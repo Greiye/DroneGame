@@ -15,6 +15,7 @@ import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
 import { Session } from './net/session.js';
 import { Builder, loadDesigns } from './ui/builder.js';
+import { CoverMap } from './ai/cover.js';
 import { Hud } from './ui/hud.js';
 
 const $ = (s) => document.querySelector(s);
@@ -35,7 +36,8 @@ const saveSettings = () => store.set('skydrone.settings', JSON.stringify(setting
 // ---------- renderer ----------
 const canvas = $('#view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(1.75, devicePixelRatio));
+const BASE_PR = Math.min(1.75, devicePixelRatio);
+renderer.setPixelRatio(BASE_PR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = settings.shadows !== false;
@@ -47,12 +49,27 @@ scene.add(camera); // the operator's view model and flashlight hang off the came
 const pipCam = new THREE.PerspectiveCamera(60, 4 / 3, 0.05, 600);
 const feed = new Feed(renderer, scene, camera);
 feed.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
-addEventListener('resize', () => {
+function applySize() {
   renderer.setSize(innerWidth, innerHeight);
   feed.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-});
+}
+addEventListener('resize', applySize);
+// Dynamic resolution: drop the render scale when the frame rate sags (e.g. zoomed in on a busy
+// city block while aiming down sights) and restore it when there is headroom again.
+const dynRes = { t: 0, pr: BASE_PR };
+function updateDynamicResolution(dt) {
+  if ((dynRes.t += dt) < 1.5) return;
+  dynRes.t = 0;
+  let pr = dynRes.pr;
+  if (fpsAvg < 50) pr = Math.max(BASE_PR * 0.55, pr - 0.15);
+  else if (fpsAvg > 59 && pr < BASE_PR) pr = Math.min(BASE_PR, pr + 0.05);
+  if (Math.abs(pr - dynRes.pr) < 0.01) return;
+  dynRes.pr = pr;
+  renderer.setPixelRatio(pr);
+  applySize();
+}
 
 const input = new Input();
 input.bindCanvas(canvas);
@@ -360,6 +377,32 @@ function deployDrone() {
   setControl('drone');
 }
 
+// In-game redesign: opens the Bot Builder over the game (paused in solo, live in multiplayer).
+function openRedesign() {
+  if (!game.running || !$('#builder').hidden) return;
+  const before = JSON.stringify(currentDesign());
+  game.paused = !game.net;
+  input.enabled = false;
+  document.exitPointerLock?.();
+  silenceMotor();
+  builder.open(currentDesign(), {
+    onSave: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); hud.toast(`Saved “${d.name}”`, 1200); },
+    onClose: () => {
+      syncDesigns();
+      if (JSON.stringify(game.design) !== before && game.bot) {
+        game.bot.dispose(); game.bot = null;
+        if (game.droneState === 'deployed') game.droneState = 'ready';
+        setControl('human');
+        hud.toast('Drone recalled — tap T to deploy the new design', 2200);
+      }
+      game.net?.announce();
+      game.paused = false;
+      input.enabled = $('#mission-end').hidden;
+      last = performance.now();
+    },
+  });
+}
+
 function setHeat(on) {
   if (on && !(game.controlMode === 'drone' && game.bot?.P.camera.thermal)) { hud.toast('This camera has no thermal sensor'); return; }
   game.heatOn = on;
@@ -376,7 +419,7 @@ function frame(now) {
   input.poll();
   menuPad();
   if (!game.running) return;
-  handleActions();
+  handleActions(dt);
 
   const simulate = !game.paused || game.net;
   const bot = game.bot, h = game.human;
@@ -418,6 +461,7 @@ function frame(now) {
     motorSound(game.paused ? 0 : lvl * (droneCtl ? 1 : 0.3), game.bot.type, game.bot.tools.some((t) => t.on));
   }
   updateCamera(dt);
+  if (!game.paused) updateDynamicResolution(dt);
   game.enemies.render(camera.position);
   updateFeed();
   hud.update(game);
@@ -454,10 +498,22 @@ function pair(a, b) {
   }
 }
 
-function handleActions() {
+const HOLD_REDESIGN = 0.5; // seconds the deploy button must be held to open the Bot Builder
+function handleActions(dt) {
+  if (!$('#builder').hidden) { if (input.pressed('menu')) builder.close(); return; }
   if (input.pressed('menu')) { $('#menu').hidden ? openMenu() : resume(); }
-  if (game.paused || !$('#mission-end').hidden) return;
-  if (input.pressed('deploy') || input.pressed('redeploy')) deployDrone();
+  if (game.paused || !$('#mission-end').hidden) { game.deployHold = 0; return; }
+  if (input.pressed('redeploy')) deployDrone();
+  // Deploy button: tap = deploy / switch, hold = redesign the drone.
+  if (input.held('deploy')) {
+    game.deployHold = (game.deployHold || 0) + dt;
+    if (game.deployHold >= HOLD_REDESIGN && !game.holdFired) { game.holdFired = true; openRedesign(); }
+  } else {
+    if (game.deployHold > 0 && !game.holdFired) deployDrone();
+    game.deployHold = 0; game.holdFired = false;
+  }
+  const hold = `${Math.round(Math.min(100, ((game.holdFired ? 0 : game.deployHold || 0) / HOLD_REDESIGN) * 100))}%`;
+  if (hold !== game._holdCss) { game._holdCss = hold; $('#drone-chip').style.setProperty('--hold', hold); }
   if (input.pressed('respawn') && !game.human?.alive && performance.now() - game.deadAt > 3000) spawnHuman();
   const drone = game.controlMode === 'drone' && game.bot;
   if (drone) {
@@ -551,6 +607,7 @@ function updateFeed() {
   const wl = game.world ? game.world.waterLevelAt(camera.position.x, camera.position.z) : -Infinity;
   u.underwater.value = camera.position.y < wl ? 1 : 0;
   u.damage.value = drone ? bot.flash : h ? h.flash : 0;
+  feed.vignette = !!drone;
 }
 
 function renderPip() {
@@ -617,6 +674,7 @@ async function startGame() {
     loading('Building world…');
     game.worldConfig = worldConfig;
     game.world = createArena(game);
+    game.cover = new CoverMap(game.world);
     game.combat = new Combat(game);
     const isAuthority = !game.net || game.net.isHost;
     game.enemies = new Enemies(game, isAuthority, game.enemyCfg);
@@ -660,7 +718,7 @@ function leaveGame() {
   game.mission?.dispose(); game.mission = null;
   game.enemies?.clear(); game.enemies = null;
   game.combat?.clear(); game.combat = null;
-  game.world?.dispose(); game.world = null;
+  game.world?.dispose(); game.world = null; game.cover = null;
   game.net?.close(); game.net = null;
   game.scores.clear();
   game.thermal.set(false); game.heatOn = false;
@@ -722,14 +780,14 @@ function buildEnemyChecks() {
     .map(([k, W]) => `<label class="check"><input type="checkbox" data-k="${k}" ${saved.weapons?.[k] === false ? '' : 'checked'}> ${W.name}</label>`).join('');
   $('#enemy-unlock').checked = !!saved.unlock;
   $('#enemy-count').max = saved.unlock ? 250 : 100;
-  $('#enemy-count').value = saved.count || 40;
+  $('#enemy-count').value = saved.count ?? 40;
   $('#enemy-behavior').value = saved.behavior || 'patrol';
   $('#enemy-difficulty').value = saved.difficulty || 'veteran';
   syncCountLabel();
 }
 function syncCountLabel() {
   const n = +$('#enemy-count').value;
-  $('#enemy-count-label').textContent = n > 100 ? `${n} (heavy load)` : n;
+  $('#enemy-count-label').textContent = n > 100 ? `${n} (heavy load)` : n === 0 ? '0 (mission machines only)' : n;
 }
 
 function designs() { return loadDesigns(); }
@@ -823,7 +881,7 @@ $('#btn-respawn').addEventListener('click', () => { if (!game.human?.alive) spaw
 $('#btn-menu').addEventListener('click', openMenu);
 $('#btn-view').addEventListener('click', () => { if (game.controlMode === 'drone') game.camMode = game.camMode === 'fpv' ? 'chase' : 'fpv'; else game.thirdPerson = !game.thirdPerson; });
 $('#btn-heat').addEventListener('click', () => setHeat(!game.heatOn));
-$('#btn-deploy').addEventListener('click', deployDrone);
+input.bindButton($('#btn-deploy'), 'deploy'); // tap = deploy, hold = redesign
 $('#btn-next').addEventListener('click', () => game.newMission());
 $('#btn-end-menu').addEventListener('click', () => { $('#mission-end').hidden = true; openMenu(); });
 

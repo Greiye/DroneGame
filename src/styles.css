@@ -191,7 +191,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 4px 0 8px;
 
 #objectives { position: absolute; left: 64px; top: 12px; max-width: 320px; padding: 8px 12px; background: var(--glass); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; font-size: .8rem; display: grid; gap: 3px; }
 #objectives b { color: var(--accent); letter-spacing: .08em; }
-#drone-chip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 4px 12px; font-size: .72rem; letter-spacing: .1em; background: var(--glass); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; }
+#drone-chip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 4px 12px; font-size: .72rem; letter-spacing: .1em; background: linear-gradient(90deg, rgba(56,189,248,.45) var(--hold, 0%), transparent 0), var(--glass); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; }
 #warn { position: absolute; left: 50%; top: 104px; transform: translateX(-50%); padding: 4px 12px; color: #fff; background: rgba(255,77,94,.85); border-radius: 6px; font-weight: 700; letter-spacing: .14em; animation: blink .5s steps(2) infinite; }
 @keyframes blink { 50% { opacity: .35; } }
 #briefing { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); width: min(560px, 92vw); padding: 16px 20px; background: var(--glass-strong); border: 1px solid var(--accent); border-radius: 12px; text-align: center; }

@@ -4,17 +4,19 @@ import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HEAT } from '../game/humanoid.js';
 import { EnemyFire } from './fire.js';
+import { sel, seq, cond, act, SUCCESS, FAILURE, RUNNING } from '../ai/bt.js';
+import { Blackboard } from '../ai/blackboard.js';
 
 const DEG = Math.PI / 180;
 const LOS_GROUPS = groups(0xffff, GROUP.STATIC);
 
 export const ENEMY_TYPES = {
-  walker: { name: 'T-Walker', kind: 'humanoid', style: 'terminator', hp: 100, walk: 1.4, run: 3.8, detect: 120, scale: 1, weapons: ['plasma'], tint: '#a3aab3', keep: [20, 60], weight: 38 },
+  walker: { name: 'T-Walker', kind: 'humanoid', style: 'terminator', hp: 100, walk: 1.4, run: 3.8, detect: 120, scale: 1, weapons: ['plasma'], tint: '#a3aab3', keep: [20, 60], weight: 38, cover: 0.9 },
   runner: { name: 'T-Runner', kind: 'humanoid', style: 'runner', hp: 60, walk: 2.0, run: 8, detect: 90, scale: 0.95, weapons: ['melee', 'emp'], all: true, tint: '#9fb4d4', keep: [0, 1.3], weight: 14 },
-  heavy: { name: 'T-Heavy', kind: 'humanoid', style: 'heavy', hp: 420, walk: 1.0, run: 2.3, detect: 140, scale: 1.35, weapons: ['minigun', 'rocket'], tint: '#7a8089', keep: [15, 70], weight: 9 },
-  sniper: { name: 'T-Sniper', kind: 'humanoid', style: 'sniper', hp: 80, walk: 1.3, run: 3.2, detect: 260, scale: 1, weapons: ['railgun'], tint: '#b5ad98', keep: [70, 200], weight: 6 },
-  commander: { name: 'T-Commander', kind: 'humanoid', style: 'commander', hp: 2500, walk: 1.1, run: 2.6, detect: 200, scale: 1.8, weapons: ['rocket', 'plasma'], all: true, tint: '#c9ccd1', keep: [25, 80], weight: 0, boss: true },
-  crawler: { name: 'T-Crawler bot', kind: 'crawler', hp: 180, walk: 3, run: 7, detect: 120, scale: 1, weapons: ['minigun', 'plasma'], tint: '#4b5058', keep: [12, 50], weight: 12 },
+  heavy: { name: 'T-Heavy', kind: 'humanoid', style: 'heavy', hp: 420, walk: 1.0, run: 2.3, detect: 140, scale: 1.35, weapons: ['minigun', 'rocket'], tint: '#7a8089', keep: [15, 70], weight: 9, cover: 0.35 },
+  sniper: { name: 'T-Sniper', kind: 'humanoid', style: 'sniper', hp: 80, walk: 1.3, run: 3.2, detect: 260, scale: 1, weapons: ['railgun'], tint: '#b5ad98', keep: [70, 200], weight: 6, cover: 1 },
+  commander: { name: 'T-Commander', kind: 'humanoid', style: 'commander', hp: 2500, walk: 1.1, run: 2.6, detect: 200, scale: 1.8, weapons: ['rocket', 'plasma'], all: true, tint: '#c9ccd1', keep: [25, 80], weight: 0, boss: true, cover: 0.7 },
+  crawler: { name: 'T-Crawler bot', kind: 'crawler', hp: 180, walk: 3, run: 7, detect: 120, scale: 1, weapons: ['minigun', 'plasma'], tint: '#4b5058', keep: [12, 50], weight: 12, cover: 0.6 },
   hk: { name: 'Aerial HK', kind: 'flyer', hp: 220, speed: 16, detect: 220, weapons: ['plasma', 'rocket'], all: true, alt: [22, 40], keep: [30, 70], radius: 1.1, weight: 6 },
   swarmer: { name: 'Kamikaze FPV', kind: 'flyer', hp: 12, speed: 30, detect: 200, weapons: ['kamikaze'], alt: [8, 25], keep: [0, 0], radius: 0.35, small: true, weight: 5, group: [3, 5], cap: 0.25 },
 };
@@ -154,6 +156,26 @@ class Instanced {
 
 let nextId = 1;
 
+/* Ground-unit brain. Structure ported from Cult Quarry's role trees (scripts/actors/cultist.gd):
+   a selector of guarded sequences, highest priority first. Combat follows Fallout 4's cover loop:
+   take cover, pop out and shoot, duck when hit, flank a pinned target, fall back and repair when
+   badly hurt, push forward when the target can't be seen from cover. */
+function buildTree() {
+  const hasTarget = (x) => !!x.target?.alive;
+  return sel('root', [
+    seq('Combat', [cond(hasTarget), sel('fight', [
+      seq('Fall back', [cond((x) => x.usesCover && (x.retreat || (!x.repaired && x.hp < x.maxHp * 0.35))), act('Falling back', (x) => x.fallBack())]),
+      seq('Flank', [cond((x) => x.flankTo || (x.usesCover && x.flankCd <= 0 && x.cover?.reached && x.seenT > 4
+        && (x.mgr.bb.get('flank:' + x.targetKey) ?? x.id) === x.id && x.mgr.engagedOn(x.targetKey) >= 2)), act('Flanking', (x) => x.flank())]),
+      seq('Take cover', [cond((x) => x.usesCover && !x.cover?.reached && x.coverRetryT <= 0), act('Moving to cover', (x) => x.takeCover())]),
+      seq('Cover fight', [cond((x) => !!x.cover?.reached), act('In cover', (x) => x.coverFight())]),
+      act('Engaging', (x) => x.engageOpen()),
+    ])]),
+    seq('Investigate', [cond((x) => x.heard && x.heardT < 12), act('Investigating', (x) => x.investigate())]),
+    act('Patrolling', (x) => x.patrol()),
+  ]);
+}
+
 // ---------- one enemy ----------
 class Enemy {
   constructor(mgr, type, pos, opts = {}) {
@@ -176,6 +198,12 @@ class Enemy {
     this.thinkT = Math.random() * 0.3; this.idle = Math.random() * 2; this.stuck = 0; this.strafeT = 0; this.strafeDir = 1;
     this.anim = { phase: Math.random() * 10, move: 0, aim: 0, run: false, swing: 0 };
     this.buffer = [];
+    // Cover AI (Fallout 4 style): hide, pop out to shoot, fall back and repair when hurt.
+    this.usesCover = !this.proxy && this.T.kind !== 'flyer' && Math.random() < (this.T.cover || 0);
+    this.cover = null; this.phase = 'hide'; this.phaseT = 0; this.coverRetryT = 0; this.checkT = 0; this.blindPeeks = 0;
+    this.suppressT = 0; this.hurtT = 99; this.repaired = false; this.repairT = 0; this.crouch = false;
+    this.heard = null; this.heardT = 99; this.flankCd = 4 + Math.random() * 6; this.action = 'Idle';
+    this.bt = this.T.kind !== 'flyer' && !this.proxy ? buildTree(this) : null;
     this.weapons = (opts.weapons || mgr.pickWeapons(this.T)).map((w) => ({ id: w, W: ENEMY_WEAPONS[w], left: ENEMY_WEAPONS[w].burst, cd: Math.random() * 2, charge: 0 }));
     const gunModel = this.weapons.find((w) => ['plasma', 'minigun', 'rocket', 'railgun'].includes(w.id));
     const guns = ['plasma', 'minigun', 'rocket', 'railgun'];
@@ -202,7 +230,8 @@ class Enemy {
   }
 
   get center() { return this.position.clone().setY(this.position.y + (this.T.kind === 'flyer' ? 0 : this.centerY)); }
-  get eye() { return this.position.clone().setY(this.position.y + (this.T.kind === 'flyer' ? 0 : this.T.kind === 'crawler' ? 0.9 : 1.75 * (this.T.scale || 1))); }
+  get eye() { return this.position.clone().setY(this.position.y + (this.T.kind === 'flyer' ? 0 : this.T.kind === 'crawler' ? 0.9 : (this.crouch ? 1.15 : 1.75) * (this.T.scale || 1))); }
+  get headY() { return this.position.y + (this.crouch ? 1.0 : 1.55) * (this.T.scale || 1); }
   get forward() { return new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
 
   // ---------- AI ----------
@@ -226,12 +255,17 @@ class Enemy {
       if (this.targetKey !== key) { this.reactT = DIFFICULTY[cfg.difficulty].react; this.targetKey = key; }
       this.target = best;
       this.visible = bestVisible;
+      if (bestVisible && !this.wasVisible) mgr.alert(this, best.pos, 45);
+      if (bestVisible) mgr.bb.put('seen:' + key, best.pos.clone(), 3);
+      const shared = !bestVisible && mgr.bb.get('seen:' + key);
       if (bestVisible || beh === 'swarm') { this.lastSeen = best.pos.clone(); this.seenT = 0; }
+      else if (shared) { this.lastSeen = shared.clone(); this.seenT = Math.min(this.seenT, 1); }
       else if (beh === 'hunt' && (this.huntT = (this.huntT || 0) - 0.3) <= 0) {
         this.huntT = 4;
         this.lastSeen = best.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
       }
     } else { this.visible = false; if (this.seenT > 8) { this.target = null; this.targetKey = null; } }
+    this.wasVisible = this.visible;
   }
 
   canSee(from, to, d) {
@@ -242,30 +276,182 @@ class Enemy {
 
   think(dt) {
     const mgr = this.mgr;
-    this.seenT += dt;
+    this.seenT += dt; this.heardT += dt; this.hurtT += dt;
+    this.suppressT -= dt; this.coverRetryT -= dt; this.flankCd -= dt;
     if ((this.thinkT -= dt) <= 0) { this.thinkT = 0.3; this.perceive(); }
     // Target snapshots are rebuilt every frame: refresh ours so we aim at where it is now.
     if (this.target) this.target = mgr.targets.find((x) => x.kind + x.id === this.targetKey) || null;
-    const t = this.target;
-    let goal = null, run = false, face = null;
     this.anim.aim = Math.max(0, this.anim.aim - dt * 2);
-    if (t && t.alive) {
-      const d = t.pos.distanceTo(this.position);
-      const [kMin, kMax] = this.T.keep;
-      const see = this.visible;
-      if (!see || d > kMax) { goal = this.lastSeen || t.pos; run = d > kMax * 1.5 || this.T.keep[1] < 2; }
-      else if (d < kMin) goal = this.position.clone().sub(t.pos).setLength(10).add(this.position);
-      else if (this.T.kind === 'humanoid' && this.type === 'walker') {
-        if ((this.strafeT -= dt) <= 0) { this.strafeT = 2 + Math.random() * 2; this.strafeDir = Math.random() < 0.5 ? -1 : 1; }
-        const side = new THREE.Vector3(-this.forward.z, 0, this.forward.x).multiplyScalar(this.strafeDir * 6);
-        goal = this.position.clone().add(side);
+    this.dt = dt;
+    const o = this.out = { goal: null, run: false, face: null, crouch: false, shoot: false };
+    if (this.bt) this.bt.tick(this);
+    else if (this.target?.alive) this.engageOpen();
+    else this.patrol();
+    const t = this.target;
+    if (o.shoot && t?.alive && this.visible) { this.anim.aim = 1; this.engage(t, t.pos.distanceTo(this.position), dt); }
+    return o;
+  }
+
+  // ---------- behavior-tree leaves ----------
+  get kMin() { return this.T.keep[0]; }
+  get kMax() { return this.T.keep[1]; }
+  get range() {
+    let r = 0;
+    for (const w of this.weapons) if (w.W.proj !== 'melee' && w.W.proj !== 'kamikaze') r = Math.max(r, w.W.range);
+    return r || 60;
+  }
+  threatPos() { const t = this.target; return (this.visible || !this.lastSeen ? t.pos : this.lastSeen).clone(); }
+  threatEye() { return this.threatPos().add(new THREE.Vector3(0, 0.6, 0)); }
+  flat(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
+  claimed(key) { const o = this.mgr.bb.get('cover:' + key); return o !== null && o !== this.id; }
+  claim(c) { this.mgr.bb.put('cover:' + c.key, this.id, 60); }
+  releaseCover() {
+    if (this.cover) this.mgr.bb.delete('cover:' + this.cover.key);
+    if (this.retreat?.key) this.mgr.bb.delete('cover:' + this.retreat.key);
+    if (this.flankTo) { this.mgr.bb.delete('cover:' + this.flankTo.key); this.mgr.bb.delete('flank:' + this.targetKey); }
+    this.cover = null; this.retreat = null; this.flankTo = null;
+  }
+  // Cover search, rate-limited across all machines. Returns undefined when out of budget this frame.
+  findCover(opts) {
+    const mgr = this.mgr;
+    if (!mgr.cover) return null;
+    if (mgr.coverBudget <= 0) return undefined;
+    mgr.coverBudget--;
+    return mgr.cover.find(this.position, this.threatEye(), { claimed: (k) => this.claimed(k), ...opts });
+  }
+
+  // Badly hurt: break off, run to cover away from the threat and self-repair once (Fallout's stimpak).
+  fallBack() {
+    const o = this.out, dt = this.dt;
+    if (!this.retreat) {
+      const c = this.findCover({ away: true, searchR: 40, minD: 20, maxD: 500, rays: 5 });
+      if (c === undefined) return this.engageOpen();
+      this.cover && this.mgr.bb.delete('cover:' + this.cover.key);
+      this.cover = null;
+      if (c) { this.claim(c); this.retreat = c; }
+      else {
+        const away = this.position.clone().sub(this.threatPos()).setY(0).setLength(18);
+        this.retreat = { pos: this.position.clone().add(away), open: true };
       }
-      if (see) { face = t.pos; this.anim.aim = 1; this.engage(t, d, dt); }
-    } else if (mgr.objective && (this.behavior === 'objective' || mgr.cfg.behavior === 'swarm')) {
-      goal = mgr.objective;
+      this.moveT = 0;
     }
-    if (!goal && !t) goal = this.wanderGoal(dt);
-    return { goal, run, face };
+    const d = this.flat(this.position, this.retreat.pos);
+    if (d > 1.2 && (this.moveT += dt) < 10) { o.goal = this.retreat.pos; o.run = true; return RUNNING; }
+    o.crouch = true;
+    o.face = this.threatPos();
+    this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.1 * dt);
+    this.repairT += dt;
+    if (this.repairT > 6 || this.hp >= this.maxHp * 0.7) {
+      this.repaired = true;
+      if (!this.retreat.open) { this.cover = this.retreat; this.cover.reached = true; this.phase = 'hide'; this.phaseT = 0.5; }
+      this.retreat = null;
+    }
+    return RUNNING;
+  }
+
+  // One machine per target swings wide to a cover spot at an angle while the rest pin it down.
+  flank() {
+    const o = this.out, mgr = this.mgr, key = 'flank:' + this.targetKey;
+    if (!this.flankTo) {
+      mgr.bb.put(key, this.id, 15);
+      const c = this.findCover({ flankFrom: this.position, searchR: 45, minD: Math.max(8, this.kMin * 0.6), maxD: this.range * 0.9, ideal: (this.kMin + this.kMax) / 2, needPeek: true, rays: 5 });
+      if (c === undefined) return RUNNING;
+      if (!c) { this.flankCd = 10; mgr.bb.delete(key); return FAILURE; }
+      this.releaseCover();
+      this.claim(c);
+      this.flankTo = c; this.moveT = 0;
+    }
+    const d = this.flat(this.position, this.flankTo.pos);
+    if ((this.moveT += this.dt) > 14) { this.releaseCover(); mgr.bb.delete(key); this.flankCd = 12; return FAILURE; }
+    if (d > 0.9) { o.goal = this.flankTo.pos; o.run = true; return RUNNING; }
+    this.cover = this.flankTo; this.cover.reached = true; this.flankTo = null;
+    this.phase = 'peek'; this.phaseT = 2.5; this.flankCd = 18;
+    mgr.bb.delete(key);
+    return SUCCESS;
+  }
+
+  // Pick a cover spot near the fight (or further forward when advancing) and run to it.
+  takeCover() {
+    const o = this.out;
+    if (!this.cover) {
+      const d = this.flat(this.position, this.threatPos());
+      const reach = Math.min(this.kMax, this.range * 0.85);
+      const ideal = this.advance ? Math.max(this.kMin, Math.min(d * 0.6, reach)) : THREE.MathUtils.clamp(d, this.kMin, reach);
+      const c = this.findCover({ ideal, minD: Math.max(this.kMin * 0.7, 6), maxD: this.range * 0.95, searchR: this.type === 'sniper' ? 45 : this.advance ? 35 : 25, needPeek: true });
+      if (c === undefined) { this.coverRetryT = 0.2; return FAILURE; }
+      this.advance = false;
+      if (!c) { this.coverRetryT = 2.5; return FAILURE; }
+      this.claim(c);
+      this.cover = c; c.reached = false; this.moveT = 0;
+    }
+    if ((this.moveT += this.dt) > 10) { this.releaseCover(); this.coverRetryT = 2; return FAILURE; }
+    const d = this.flat(this.position, this.cover.pos);
+    if (d < 0.9) { this.cover.reached = true; this.phase = 'hide'; this.phaseT = 0.4 + Math.random(); return SUCCESS; }
+    o.goal = this.cover.pos; o.run = d > 3;
+    return RUNNING;
+  }
+
+  // In cover: crouch, then pop out to the peek spot and shoot, then duck back.
+  coverFight() {
+    const o = this.out, dt = this.dt, c = this.cover, t = this.target;
+    if ((this.checkT -= dt) <= 0) {
+      this.checkT = 1 + Math.random() * 0.5;
+      if (this.mgr.cover && !this.mgr.cover.covered(c.pos, c.low || this.phase === 'hide', this.threatEye())) {
+        this.releaseCover(); this.coverRetryT = 0; return FAILURE; // flanked: find new cover
+      }
+    }
+    if (this.phase === 'hide') {
+      o.goal = c.pos; o.crouch = true; o.face = this.threatPos();
+      if (this.suppressT > 0) this.phaseT = Math.max(this.phaseT, 0.5);
+      if ((this.phaseT -= dt) <= 0) { this.phase = 'peek'; this.phaseT = this.type === 'sniper' ? 3.5 : 1.8 + Math.random() * 1.4; this.peekSaw = false; }
+      return RUNNING;
+    }
+    o.goal = c.peek ? new THREE.Vector3(c.peek.x, c.pos.y, c.peek.y) : c.pos;
+    o.face = this.threatPos(); o.shoot = true;
+    if (this.visible) this.peekSaw = true;
+    if (this.hurtT < 0.3) this.phaseT = Math.min(this.phaseT, 0.15); // took a hit: duck
+    if ((this.phaseT -= dt) <= 0) {
+      this.phase = 'hide';
+      this.phaseT = (this.type === 'heavy' ? 0.6 : 0.9) + Math.random() * 1.6;
+      this.blindPeeks = this.peekSaw ? 0 : this.blindPeeks + 1;
+      if (this.blindPeeks >= 2 || this.flat(this.position, t.pos) > this.kMax * 1.3) {
+        this.blindPeeks = 0; this.releaseCover(); this.advance = true; this.coverRetryT = 0; // push forward
+      }
+    }
+    return RUNNING;
+  }
+
+  // Fight in the open (no cover nearby, melee units, flyers).
+  engageOpen() {
+    const o = this.out, t = this.target, dt = this.dt;
+    const d = t.pos.distanceTo(this.position);
+    const [kMin, kMax] = this.T.keep;
+    const see = this.visible;
+    if (!see || d > kMax) { o.goal = this.lastSeen || t.pos; o.run = d > kMax * 1.5 || kMax < 2; }
+    else if (d < kMin) o.goal = this.position.clone().sub(t.pos).setLength(10).add(this.position);
+    else if (this.T.kind === 'humanoid' && (this.type === 'walker' || this.usesCover)) {
+      if ((this.strafeT -= dt) <= 0) { this.strafeT = 2 + Math.random() * 2; this.strafeDir = Math.random() < 0.5 ? -1 : 1; }
+      const side = new THREE.Vector3(-this.forward.z, 0, this.forward.x).multiplyScalar(this.strafeDir * 6);
+      o.goal = this.position.clone().add(side);
+    }
+    if (see) { o.face = t.pos; o.shoot = true; }
+    return RUNNING;
+  }
+
+  investigate() {
+    const o = this.out;
+    o.goal = this.heard; o.run = this.heardT < 4;
+    if (this.flat(this.position, this.heard) < 3) { this.heard = null; return SUCCESS; }
+    return RUNNING;
+  }
+
+  patrol() {
+    if (this.cover || this.retreat) this.releaseCover();
+    this.repaired = this.hp > this.maxHp * 0.6 ? false : this.repaired;
+    const mgr = this.mgr;
+    if (mgr.objective && (this.behavior === 'objective' || mgr.cfg.behavior === 'swarm')) this.out.goal = mgr.objective;
+    else this.out.goal = this.wanderGoal(this.dt);
+    return RUNNING;
   }
 
   wanderGoal(dt) {
@@ -333,12 +519,13 @@ class Enemy {
   // ---------- movement ----------
   update(dt) {
     if (this.proxy) return this.interpolate(dt);
-    const { goal, run, face } = this.think(dt);
+    const { goal, run, face, crouch } = this.think(dt);
     if (!this.alive) return;
     if (this.T.kind === 'flyer') return this.fly(dt, goal, face);
+    this.setCrouch(crouch && this.T.kind === 'humanoid');
     const ctl = this.mgr.controller;
     let vel = new THREE.Vector3();
-    const speed = run ? this.T.run : this.T.walk;
+    const speed = this.crouch ? this.T.walk * 0.5 : run ? this.T.run : this.T.walk;
     if (goal) {
       const dir = goal.clone().sub(this.position); dir.y = 0;
       if (dir.lengthSq() > 0.25) vel = dir.normalize().multiplyScalar(speed);
@@ -361,10 +548,23 @@ class Enemy {
     this.position.set(next.x, next.y - this.centerY, next.z);
     this.vel.set(mv.x / dt, mv.y / dt, mv.z / dt);
     const want = Math.hypot(desired.x, desired.z), got = Math.hypot(mv.x, mv.z);
-    if (want > 0.001 && got < want * 0.3) { if ((this.stuck += dt) > 1.2) { this.wp = null; this.idle = 0; this.stuck = 0; if (this.lastSeen) this.lastSeen = null; } }
+    if (want > 0.001 && got < want * 0.3) { if ((this.stuck += dt) > 1.2) {
+      this.wp = null; this.idle = 0; this.stuck = 0; if (this.lastSeen) this.lastSeen = null;
+      if (this.cover && !this.cover.reached) { this.releaseCover(); this.coverRetryT = 1.5; }
+    } }
     else this.stuck = 0;
     if (this.position.y < -60) this.mgr.kill(this, null, null, true);
     this.animate(dt, got / dt, run);
+  }
+
+  // Crouching shrinks the capsule so low cover actually stops shots.
+  setCrouch(on) {
+    if (on === this.crouch) return;
+    this.crouch = on;
+    this.anim.crouch = on;
+    const s = this.T.scale || 1;
+    this.collider.setHalfHeight(on ? 0.3 * s : 0.62 * s);
+    this.collider.setTranslationWrtParent({ x: 0, y: on ? -0.32 * s : 0, z: 0 });
   }
 
   fly(dt, goal, face) {
@@ -413,6 +613,7 @@ class Enemy {
     this.position.copy(p);
     this.yaw = yaw;
     this.anim.aim = last.aim ? 1 : 0;
+    this.anim.crouch = !!last.crouch;
     this.body.setNextKinematicTranslation({ x: p.x, y: p.y + this.centerY, z: p.z });
     this.animate(dt, prev.distanceTo(p) / Math.max(dt, 1e-3), last.run);
   }
@@ -457,6 +658,9 @@ export class Enemies {
     this.fire = new EnemyFire(game);
     this.renderers = {};
     this.lasers = [];
+    this.bb = new Blackboard();
+    this.cover = game.cover || null;
+    this.coverBudget = 0;
     Instanced.scene = game.scene;
     Instanced.thermal = game.thermal;
     this.controller = phys.world.createCharacterController(0.05);
@@ -531,6 +735,9 @@ export class Enemies {
   update(dt, camPos) {
     const near = (e) => this.targets.some((t) => t.pos.distanceToSquared(e.position) < 300 * 300);
     this.tick = (this.tick || 0) + 1;
+    this.bb.advance(dt);
+    if (this.tick % 600 === 0) this.bb.sweep();
+    this.coverBudget = 6;
     for (const e of [...this.list]) {
       if (!e.alive) continue;
       // Far-away enemies think at a quarter rate.
@@ -558,6 +765,35 @@ export class Enemies {
     this.laserReq = [];
   }
 
+  // Squad call-out: idle machines near `from` go and look at `pos` (Cult Quarry's noise stimuli).
+  alert(from, pos, radius) {
+    const c = from.position || from;
+    for (const e of this.list) {
+      if (e === from || e.proxy || !e.alive || e.target) continue;
+      if (e.position.distanceToSquared(c) < radius * radius) { e.heard = pos.clone(); e.heardT = 0; }
+    }
+  }
+
+  // A shot passed from a to b: machines near the line are suppressed and know where it came from.
+  suppress(a, b) {
+    if (!this.isHost) return;
+    const ab = b.clone().sub(a), len2 = Math.max(1e-6, ab.lengthSq()), p = new THREE.Vector3();
+    for (const e of this.list) {
+      if (e.proxy || !e.alive || e.T.kind === 'flyer') continue;
+      const c = e.center;
+      const k = THREE.MathUtils.clamp(c.clone().sub(a).dot(ab) / len2, 0, 1);
+      p.copy(a).addScaledVector(ab, k);
+      const d2 = p.distanceToSquared(c);
+      if (d2 < 2.5 * 2.5) { e.suppressT = 1.2; e.aggro = true; }
+      if (!e.target && d2 < 40 * 40) { e.heard = a.clone(); e.heardT = 0; }
+    }
+  }
+
+  // Loud noise (gunfire, explosions).
+  noise(pos, radius) { if (this.isHost) this.alert(pos, pos, radius); }
+
+  engagedOn(key) { let n = 0; for (const e of this.list) if (e.targetKey === key && e.alive) n++; return n; }
+
   laser(e, to) { (this.laserReq ||= []).push({ a: e.eye, b: to.clone() }); }
 
   // Host only. Returns true if the enemy died.
@@ -565,6 +801,7 @@ export class Enemies {
     if (!e.alive) return false;
     e.hp -= amount;
     e.aggro = true;
+    e.hurtT = 0; e.suppressT = Math.max(e.suppressT, 1.5);
     if (e.hp <= 0) { this.kill(e, impulse, point); this.game.onEnemyKilled(e, by); return true; }
     if (impulse && e.T.kind !== 'flyer') e.vy = Math.max(e.vy, Math.min(4, impulse.y * 0.3));
     return false;
@@ -573,6 +810,7 @@ export class Enemies {
   kill(e, impulse, point, silent, explode) {
     if (!e.alive) return;
     e.alive = false;
+    e.releaseCover?.();
     const idx = this.list.indexOf(e);
     if (idx >= 0) this.list.splice(idx, 1);
     if (!silent || explode) {
@@ -593,7 +831,7 @@ export class Enemies {
   // ---------- networking ----------
   snapshot() {
     const r = (v) => Math.round(v * 10) / 10;
-    return this.list.map((e) => [e.id, TYPE_IDS.indexOf(e.type), r(e.position.x), r(e.position.y), r(e.position.z), Math.round(e.yaw * 100) / 100, (e.anim.aim > 0.5 ? 1 : 0) | (e.anim.run ? 2 : 0), Math.round((e.hp / e.maxHp) * 9)]);
+    return this.list.map((e) => [e.id, TYPE_IDS.indexOf(e.type), r(e.position.x), r(e.position.y), r(e.position.z), Math.round(e.yaw * 100) / 100, (e.anim.aim > 0.5 ? 1 : 0) | (e.anim.run ? 2 : 0) | (e.anim.crouch ? 4 : 0), Math.round((e.hp / e.maxHp) * 9)]);
   }
   applySnapshot(arr) {
     const seen = new Set(), now = performance.now();
@@ -602,7 +840,7 @@ export class Enemies {
       let e = this.byId(id);
       if (!e) { e = new Enemy(this, TYPE_IDS[ti], new THREE.Vector3(x, y, z), { id, proxy: true, weapons: [] }); this.list.push(e); }
       e.hp = (hp / 9) * e.maxHp;
-      e.buffer.push({ t: now, p: new THREE.Vector3(x, y, z), yaw, aim: flags & 1, run: !!(flags & 2) });
+      e.buffer.push({ t: now, p: new THREE.Vector3(x, y, z), yaw, aim: flags & 1, run: !!(flags & 2), crouch: !!(flags & 4) });
       if (e.buffer.length > 10) e.buffer.shift();
     }
     for (const e of [...this.list]) if (!seen.has(e.id)) this.kill(e, null, null, true);

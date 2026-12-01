@@ -300,7 +300,7 @@ export function createArena(ctx) {
     const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y + 1, z).setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6, 0))).setCanSleep(true));
     const col = world.createCollider(desc.setMass(mass).setFriction(0.7).setCollisionGroups(GROUPS.prop).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), body);
     own(col, 'prop', null);
-    props.push({ mesh, body });
+    props.push({ mesh, body, kind });
   }
   // Alleys get bins and crates, lots get crate piles, streets get cones.
   for (let i = 0; i < 40; i++) {
@@ -342,6 +342,16 @@ export function createArena(ctx) {
     },
     waterLevelAt: (x, z) => (pondD(x, z) < 1.0 ? WATER_Y : -Infinity),
     groundAt: heightAt,
+    // Geometry the AI can hide behind (see src/ai/cover.js).
+    coverSources() {
+      const props2 = props.filter((p) => p.kind !== 'cone');
+      const R0 = { bin: 0.75, crate: 0.5, barrel: 0.35 };
+      return {
+        boxes: alleys.map((a) => ({ cx: (a.ax + a.bx) / 2, cz: (a.az + a.bz) / 2, hx: (a.bx - a.ax) / 2, hz: (a.bz - a.az) / 2 })),
+        posts: trees.map((t) => ({ x: t.x, z: t.z, r: 0.35 * t.s })),
+        props: () => props2.map((p) => { const t = p.body.translation(); return { x: t.x, z: t.z, r: R0[p.kind], low: true }; }),
+      };
+    },
     humanSpawn(i = 0) {
       const a = i * 1.3;
       return { pos: new THREE.Vector3(home.x + Math.cos(a) * 2.5, home.y + 0.1, home.z + Math.sin(a) * 2.5), yaw: -Math.PI / 2 };

@@ -93,6 +93,9 @@ export class Feed {
   render(t) {
     if (this.frozen) return;
     this.u.time.value = t;
+    // Skip the feed pass (one full-screen shader) when no effect is showing, e.g. on foot.
+    const u = this.u;
+    this.pass.enabled = u.analog.value > 0.5 || u.pixelate.value > 0.001 || u.thermal.value > 0.5 || u.underwater.value > 0.5 || u.damage.value > 0.01 || this.vignette;
     this.composer.render();
   }
 }

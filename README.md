@@ -16,6 +16,8 @@ Build RC bots from parts, then hunt terminator robots in an offline arena — so
 - **Quad flight modes**: Beginner (self-level + altitude hold), Level (angle), Acro (rate, Betaflight-style rates), 3D (reversible motors).
 - **Arena**: city with tight alleys, park with trees, pond (boats float, heavy trucks drive along the bottom), runway, charging pads.
 - **Enemies**: humanoid terminator endoskeletons that wander; ram them, bomb them, shoot them, saw them, or C4 them.
+- **Cover AI** (`src/ai/`): machines fight from cover Fallout 4 style. They run to building corners, trees or props, crouch, pop out to shoot and duck when hit. When pinned they flank, and when badly hurt they fall back and self-repair. They also push forward when they can't see you, call out sightings to nearby squadmates, and react to gunfire passing close. The behavior tree and blackboard are ported from Cult Quarry. Freed rescue survivors use the same cover map to hide from machines on their way back to base.
+- **Redesign in the field**: hold the deploy button (T / Tab / View / ⇄) to open the Bot Builder mid-game. If you change the design, the deployed drone is recalled.
 - **Camera feed**: optional analog radio static (gets worse toward the edge of controller range), digital breakup/freeze, toggleable white-hot / black-hot heat vision.
 - **Multiplayer**: P2P rooms (PeerJS, no server). Host simulates enemies; everyone sees each other, kills are shared.
 - Keyboard, mouse, gamepad (Mode 2) and touch controls.

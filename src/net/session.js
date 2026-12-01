@@ -173,7 +173,11 @@ export class Session {
   onFx(f) {
     const c = this.game.combat;
     if (!f) return;
-    if (f.t === 'shot') { c.tracer(new THREE.Vector3(...f.a), new THREE.Vector3(...f.b)); c.muzzleFlash(new THREE.Vector3(...f.a), false); }
+    if (f.t === 'shot') {
+      const a = new THREE.Vector3(...f.a), b = new THREE.Vector3(...f.b);
+      c.tracer(a, b); c.muzzleFlash(a, false);
+      this.game.enemies?.suppress(a, b); this.game.enemies?.noise(a, 70); // host: remote gunfire alerts machines too
+    }
     else if (f.t === 'boom') c.explode(new THREE.Vector3(...f.p), f.r, f.d, f.s, true);
     else if (f.t === 'bomb') c.dropBomb(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, true);
     else if (f.t === 'gren') c.throwGrenade(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, true);

@@ -114,10 +114,12 @@ export class Hud {
     $('#h-mode').textContent = bits.join(' · ');
     $('#signal-lost').hidden = true;
     const r = $('#reticle');
-    r.hidden = h.ads > 0.6 || !h.alive;
-    r.className = 'reticle cross';
+    const hide = h.ads > 0.6 || !h.alive;
+    if (r.hidden !== hide) r.hidden = hide;
+    if (!r.classList.contains('cross')) r.className = 'reticle cross';
     const spread = (h.ads > 0.5 ? W.adsSpread : W.spread) + h.bloom + (h.vel.length() > 1 ? 0.8 : 0);
-    r.style.setProperty('--gap', `${8 + spread * 7}px`);
+    const gap = `${Math.round(8 + spread * 7)}px`;
+    if (gap !== this._gap) { this._gap = gap; r.style.setProperty('--gap', gap); }
     $('#warn').hidden = true;
   }
 
@@ -128,6 +130,7 @@ export class Hud {
     else if (!game.bot) t = 'DRONE READY — <kbd>T</kbd> deploy';
     else if (game.controlMode === 'drone') t = 'PILOTING — <kbd>T</kbd> operator view';
     else t = `DRONE ${Math.round((game.bot.energy / game.bot.stats.energy) * 100)}% — <kbd>T</kbd> pilot`;
+    if (game.controlMode !== 'drone') t += ' · hold <kbd>T</kbd> redesign';
     if (el.innerHTML !== t) el.innerHTML = t;
   }
 

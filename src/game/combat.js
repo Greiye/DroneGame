@@ -38,13 +38,15 @@ export class Combat {
     const end = hit ? hit.point : origin.clone().addScaledVector(dir, range);
     this.tracer(origin, end);
     if (hit) { this.sparks(hit.point, hit.normal, 8); sfx.hit(); }
+    this.game.enemies?.suppress(origin, end);
     if (remote) return null;
+    this.game.enemies?.noise(origin, 70);
     let headshot = false;
     if (hit?.owner) {
       const o = hit.owner;
       if (o.type === 'enemy') {
         const e = o.ref;
-        headshot = e.T.kind === 'humanoid' && hit.point.y > e.position.y + 1.55 * (e.T.scale || 1);
+        headshot = e.T.kind === 'humanoid' && hit.point.y > e.headY;
         this.game.hitEnemy(e, damage * (headshot ? 2.5 : 1), dir.clone().multiplyScalar(damage * 0.05), hit.point);
       } else if (o.type === 'remote') this.game.damagePlayer(o.ref.id, damage, 'b');
       else if (o.type === 'rhuman') this.game.damagePlayer(o.ref.id, damage, 'h');
@@ -58,6 +60,7 @@ export class Combat {
   // Physics push + fireball, no damage.
   blast(pos, radius, power = 150) {
     this.explosionFx(pos, radius);
+    this.game.enemies?.noise(pos, 90);
     const cam = this.game.camera.position;
     sfx.explosion(cam.distanceTo(pos));
     this.game.input.rumble(Math.max(0.15, 1 - cam.distanceTo(pos) / 60), 300);

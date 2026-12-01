@@ -14,6 +14,8 @@ export const HUMAN_WEAPONS = {
   pistol: { name: 'Pistol', mag: 12, reserve: 72, rate: 5, auto: false, dmg: 30, spread: 1.2, adsSpread: 0.5, recoil: 1.6, reload: 1.4, range: 200 },
 };
 const GRENADES = 4;
+// Sprint is 1.6x the old 7.2 m/s.
+export const SPRINT_SPEED = 11.5;
 
 function viewModel(kind) {
   const g = new THREE.Group();
@@ -113,11 +115,14 @@ export class Human {
     const wl = g.world.waterLevelAt(this.pos.x, this.pos.z);
     const swimming = wl - this.pos.y > 1.3;
     if (active) {
-      this.yaw -= inp.lookX;
-      this.pitch = clamp(this.pitch - inp.lookY, -85 * DEG, 85 * DEG);
+      // Aiming down sights narrows the FOV 75° -> 45°: scale look speed to match so the view
+      // does not swim and overshoot while zoomed.
+      const zoom = 1 + (Math.tan(22.5 * DEG) / Math.tan(37.5 * DEG) - 1) * this.ads;
+      this.yaw -= inp.lookX * zoom;
+      this.pitch = clamp(this.pitch - inp.lookY * zoom, -85 * DEG, 85 * DEG);
       this.crouch = inp.crouch && !swimming;
       const sprint = inp.sprint && inp.moveY > 0.3 && !this.crouch && this.ads < 0.5;
-      const speed = swimming ? 2.2 : this.crouch ? 2.2 : sprint ? 7.2 : 4.6;
+      const speed = swimming ? 2.2 : this.crouch ? 2.2 : sprint ? SPRINT_SPEED : 4.6;
       move.set(inp.moveX, 0, -inp.moveY);
       if (move.lengthSq() > 1) move.normalize();
       move.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(speed);

@@ -123,7 +123,7 @@
 
       <section>
         <label for="enemy-count">Machines: <span id="enemy-count-label">40</span></label>
-        <input id="enemy-count" type="range" min="30" max="100" step="5" value="40">
+        <input id="enemy-count" type="range" min="0" max="100" step="5" value="40">
         <label class="check"><input type="checkbox" id="enemy-unlock"> Raise the limit to 250 (fast PCs only)</label>
         <div class="row">
           <select id="enemy-behavior">
@@ -204,7 +204,7 @@
           <tr><td><kbd>G</kbd> · <kbd>R</kbd></td><td>Throw grenade · reload</td></tr>
           <tr><td><kbd>Space</kbd> · <kbd>C</kbd> · <kbd>Shift</kbd></td><td>Jump · crouch · sprint</td></tr>
           <tr><td><kbd>L</kbd> · <kbd>V</kbd></td><td>Flashlight · third person</td></tr>
-          <tr><td><kbd>T</kbd> / <kbd>Tab</kbd></td><td>Deploy drone / switch between operator and drone</td></tr>
+          <tr><td><kbd>T</kbd> / <kbd>Tab</kbd></td><td>Tap: deploy drone / switch between operator and drone · Hold: redesign the drone</td></tr>
           <tr><th colspan="2">Drone</th></tr>
           <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Pitch &amp; roll (air) · gas &amp; steer (ground/water)</td></tr>
           <tr><td><kbd>Q</kbd><kbd>E</kbd> / <kbd>←</kbd><kbd>→</kbd></td><td>Yaw</td></tr>
@@ -217,7 +217,7 @@
           <tr><td>Operator</td><td>Left stick move, right stick look, RT fire, LT aim, RB grenade, X reload, Y swap, A jump, B crouch, L3 sprint, D-pad ▲ light</td></tr>
           <tr><td>Drone (air)</td><td>Mode 2: left stick throttle/yaw, right stick pitch/roll; RB/LB tools, X heat, Y camera, L3 boost, D-pad ▶ flight mode</td></tr>
           <tr><td>Drone (ground)</td><td>Left stick steer, RT gas, LT brake, A handbrake</td></tr>
-          <tr><td>Both</td><td>View button deploy/switch · Start menu</td></tr>
+          <tr><td>Both</td><td>View button: tap deploy/switch, hold redesign · Start menu</td></tr>
         </table>
         <p class="hint">Acro / Level / 3D use raw throttle: on a gamepad push the left stick up for thrust (3D: down is reverse thrust); on keyboard Space/C raise and lower a held throttle level.</p>
         <p class="hint">Drones recharge, repair and rearm inside an operator's cyan aura. Radio range is measured from your operator, so walk forward to push deeper. Refill your own ammo at the crate by the base pad.</p>

@@ -5,6 +5,7 @@ import { R, phys, GROUPS, own, disown } from '../core/physics.js';
 import { rng } from '../world/arena.js';
 import { buildHumanoid, poseHumanoid } from './humanoid.js';
 import { AURA_RADIUS } from './human.js';
+import { Survivor } from '../ai/npc.js';
 
 export const MISSION_TYPES = {
   exterminate: { name: 'Exterminate', icon: '☠', brief: (p) => `Destroy ${p.n} machines.` },
@@ -87,6 +88,8 @@ export class Mission {
 
   build() {
     const g = this.game, t = this.cfg.type;
+    // Exterminate needs machines to kill even when the ambient count is set low (or 0).
+    if (t === 'exterminate' && this.isHost) for (let i = g.enemies.targetCount; i < this.p.n; i++) g.enemies.spawnRandom();
     if (t === 'commander') {
       this.cmdPos = this.point(180, 320);
       this.searchCenter = this.cmdPos.clone().add(new THREE.Vector3((this.r() - 0.5) * 100, 0, (this.r() - 0.5) * 100));
@@ -257,10 +260,16 @@ export class Mission {
     if (t === 'rescue') {
       for (const s of this.survivors) {
         if (s.freed) continue;
-        if (this.players().some((p) => [p.bot, p.human].some((q) => q && q.distanceTo(s.pos) < 4.5))) { s.prog += dt; if (s.prog >= 4) { s.freed = true; g.announce('Survivor freed'); } }
+        if (this.players().some((p) => [p.bot, p.human].some((q) => q && q.distanceTo(s.pos) < 4.5))) { s.prog += dt; if (s.prog >= 4) { this.free(s); g.announce('Survivor freed'); } }
       }
       if (this.survivors.every((s) => s.freed)) this.finish(true, 'All survivors rescued.');
     }
+  }
+
+  free(s) {
+    if (s.npc) return;
+    s.freed = true;
+    s.npc = new Survivor(this.game, s.model, s.pos, this.isHost);
   }
 
   animate(dt) {
@@ -277,7 +286,7 @@ export class Mission {
     }
     for (const s of this.survivors || []) {
       s.flare.intensity = s.freed ? 0 : 4 + Math.sin(now * 8) * 2;
-      if (s.freed && s.model.root.visible) { s.model.root.position.y += dt * 2; if (s.model.root.position.y > s.pos.y + 3) s.model.root.visible = false; }
+      s.npc?.update(dt);
     }
   }
 
@@ -313,6 +322,7 @@ export class Mission {
     for (const b of this.beacons || []) if (b.prog < 3) M.push({ pos: b.pos.clone().setY(b.pos.y + 3), label: b.prog > 0 ? `SCAN ${Math.round((b.prog / 3) * 100)}%` : 'SCAN', color: '#3ddc97' });
     if (this.zone) M.push({ pos: this.zone.clone().setY(this.zone.y + 3), label: 'UPLINK', color: Y });
     for (const c of this.crates || []) if (c.state === 0) M.push({ pos: c.mesh.position.clone().setY(c.mesh.position.y + 1.5), label: 'CRATE', color: Y });
+    for (const s of this.survivors || []) if (s.npc && !s.npc.extracted) M.push({ pos: s.npc.pos.clone().setY(s.npc.pos.y + 2), label: 'ESCORT', color: '#3ddc97' });
     for (const s of this.survivors || []) if (!s.freed) M.push({ pos: s.pos.clone().setY(s.pos.y + 2), label: s.prog > 0 ? `FREEING ${Math.round((s.prog / 4) * 100)}%` : 'SURVIVOR', color: Y });
     return M;
   }
@@ -322,7 +332,7 @@ export class Mission {
     return {
       k: this.kills, e: Math.round(this.elapsed), w: this.wave, f: this.found ? 1 : 0, h: this.hold ? Math.round(this.hold) : 0,
       c: this.cores?.map((c) => Math.round(c.hp)), b: this.beacons?.map((b) => +b.prog.toFixed(1)),
-      cr: this.crates?.map((c) => [c.state, c.carrier]), s: this.survivors?.map((s) => (s.freed ? -1 : +s.prog.toFixed(1))),
+      cr: this.crates?.map((c) => [c.state, c.carrier]), s: this.survivors?.map((s) => (s.freed ? -1 : +s.prog.toFixed(1))), sv: this.survivors?.map((s) => s.npc?.state() || 0),
       cp: this.commander ? this.commander.position.toArray().map((v) => Math.round(v)) : null,
     };
   }
@@ -332,11 +342,13 @@ export class Mission {
     s.b?.forEach((p, i) => { this.beacons[i].prog = p; });
     this.returning = this.beacons?.every((b) => b.prog >= 3);
     s.cr?.forEach(([st, car], i) => { this.crates[i].state = st; this.crates[i].carrier = car; });
-    s.s?.forEach((p, i) => { const v = this.survivors[i]; if (p < 0) v.freed = true; else v.prog = p; });
+    s.s?.forEach((p, i) => { const v = this.survivors[i]; if (p < 0) this.free(v); else v.prog = p; });
+    s.sv?.forEach((st, i) => { if (st) this.survivors[i].npc?.applyState(st); });
     if (s.cp) this.cmdPos = new THREE.Vector3(...s.cp);
   }
 
   dispose() {
+    for (const s of this.survivors || []) s.npc?.dispose();
     for (const c of this.cores || []) if (c.hp > 0) { disown(c.body.collider(0)); phys.world.removeRigidBody(c.body); }
     this.root.traverse((o) => { if (o.isMesh) this.game.thermal.remove(o); });
     this.game.scene.remove(this.root);
