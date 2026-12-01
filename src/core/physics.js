@@ -1,0 +1,64 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import * as THREE from 'three';
+
+export let R = null;
+export const phys = { world: null, events: null, owners: new Map() };
+
+// Collision groups (bit flags).
+export const GROUP = { STATIC: 1, BOT: 2, ENEMY: 4, DEBRIS: 8, PROJ: 16, REMOTE: 32, PROP: 64 };
+export const groups = (member, filter) => ((member & 0xffff) << 16) | (filter & 0xffff);
+const ALL = 0xffff;
+export const GROUPS = {
+  static: groups(GROUP.STATIC, ALL),
+  bot: groups(GROUP.BOT, ALL),
+  enemy: groups(GROUP.ENEMY, ALL & ~GROUP.ENEMY),
+  debris: groups(GROUP.DEBRIS, GROUP.STATIC | GROUP.DEBRIS | GROUP.BOT | GROUP.PROP | GROUP.REMOTE),
+  proj: groups(GROUP.PROJ, ALL & ~GROUP.BOT & ~GROUP.PROJ),
+  remote: groups(GROUP.REMOTE, ALL),
+  prop: groups(GROUP.PROP, ALL),
+};
+
+export async function initPhysics() {
+  await RAPIER.init();
+  R = RAPIER;
+  return R;
+}
+
+export function createWorld() {
+  if (phys.world) phys.world.free();
+  phys.world = new R.World({ x: 0, y: -9.81, z: 0 });
+  phys.world.timestep = 1 / 60;
+  phys.events = new R.EventQueue(true);
+  phys.owners = new Map();
+  return phys.world;
+}
+
+// Owner registry: collider handle -> { type, ref }
+export function own(collider, type, ref) {
+  phys.owners.set(collider.handle, { type, ref });
+  return collider;
+}
+export const ownerOf = (collider) => (collider ? phys.owners.get(collider.handle) : null);
+export function disown(collider) { phys.owners.delete(collider.handle); }
+
+export function removeBody(body) {
+  if (!body || !phys.world) return;
+  for (let i = 0; i < body.numColliders(); i++) disown(body.collider(i));
+  phys.world.removeRigidBody(body);
+}
+
+// Raycast helper. Returns { point: Vector3, normal: Vector3, distance, collider, owner } or null.
+export function raycast(origin, dir, maxDist, opts = {}) {
+  const ray = new R.Ray({ x: origin.x, y: origin.y, z: origin.z }, { x: dir.x, y: dir.y, z: dir.z });
+  const hit = phys.world.castRayAndGetNormal(ray, maxDist, true, undefined, opts.groups, undefined, opts.excludeBody, opts.filter);
+  if (!hit) return null;
+  const t = hit.timeOfImpact;
+  return {
+    point: new THREE.Vector3(origin.x + dir.x * t, origin.y + dir.y * t, origin.z + dir.z * t),
+    normal: new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z),
+    distance: t, collider: hit.collider, owner: ownerOf(hit.collider),
+  };
+}
+
+export const v3 = (v) => new THREE.Vector3(v.x, v.y, v.z);
+export const quat = (q) => new THREE.Quaternion(q.x, q.y, q.z, q.w);

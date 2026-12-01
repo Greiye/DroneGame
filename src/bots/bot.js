@@ -1,0 +1,377 @@
+/* A player-controlled bot: rigid body + locomotion + battery + signal + tools. */
+import * as THREE from 'three';
+import { R, phys, GROUPS, own, removeBody, v3, quat } from '../core/physics.js';
+import { resolve, computeStats, RHO_AIR, G } from './parts.js';
+import { buildBotMesh } from './meshes.js';
+import { createTool } from './tools.js';
+
+export const UP = new THREE.Vector3(0, 1, 0);
+export const FWD = new THREE.Vector3(0, 0, -1);
+export const RIGHT = new THREE.Vector3(1, 0, 0);
+const DEG = Math.PI / 180;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// Rotate the body toward a target orientation by steering its angular velocity.
+function servo(body, q, target, kp, rate, dt) {
+  const qe = target.clone().multiply(q.clone().invert());
+  if (qe.w < 0) { qe.x = -qe.x; qe.y = -qe.y; qe.z = -qe.z; qe.w = -qe.w; }
+  const angle = 2 * Math.acos(clamp(qe.w, -1, 1));
+  const s = Math.sqrt(Math.max(0, 1 - qe.w * qe.w));
+  const desired = s < 1e-4 ? new THREE.Vector3() : new THREE.Vector3(qe.x / s, qe.y / s, qe.z / s).multiplyScalar(angle * kp);
+  const w = v3(body.angvel()).lerp(desired, Math.min(1, rate * dt));
+  body.setAngvel(w, true);
+}
+
+function rateServo(body, q, localRates, rate, dt) {
+  const desired = localRates.applyQuaternion(q);
+  const w = v3(body.angvel()).lerp(desired, Math.min(1, rate * dt));
+  body.setAngvel(w, true);
+}
+
+// ---------- locomotion ----------
+// Betaflight-style rate curve: stick (-1..1) -> deg/s.
+function bfRate(x, rc = 1.0, sup = 0.7, expo = 0.0) {
+  const ax = Math.abs(x);
+  const e = x * ax * ax * ax * expo + x * (1 - expo);
+  return (200 * rc * e) / Math.max(0.01, 1 - Math.abs(e) * sup);
+}
+
+export const FLIGHT_MODES = [
+  { id: 'beginner', name: 'Beginner', desc: 'Self-levelling + altitude hold' },
+  { id: 'level', name: 'Level', desc: 'Angle mode: self-levels, raw throttle' },
+  { id: 'acro', name: 'Acro', desc: 'Rate mode: no self-level, raw throttle' },
+  { id: '3d', name: '3D', desc: 'Acro with reversible motors (inverted flight)' },
+];
+
+class Quad {
+  constructor(bot, yaw) { this.bot = bot; this.yaw = yaw; this.thrust = 0; this.thr = 0; }
+  update(inp, dt) {
+    const bot = this.bot, b = bot.body, q = bot.q, h = bot.stats.handling;
+    const mode = bot.game.flightMode || 'beginner';
+    const maxT = bot.P.loco.thrust * (1 - 0.65 * bot.submerged);
+    if (!bot.powered) { this.thrust = 0; return 0; }
+    const up = UP.clone().applyQuaternion(q);
+    let Tcmd;
+
+    if (mode === 'beginner') {
+      this.yaw -= inp.yaw * 2.0 * Math.min(1.2, h) * dt;
+      const tilt = (inp.boost ? 42 : 28) * DEG;
+      const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(-inp.pitch * tilt, this.yaw, -inp.roll * tilt, 'YXZ'));
+      servo(b, q, target, 7 * h, 12 * h, dt);
+      const vyT = inp.throttle * (inp.boost ? 9 : 6);
+      Tcmd = (bot.mass * (G + 3.5 * (vyT - bot.preVel.y))) / Math.max(0.35, up.y);
+      this.thr = clamp(Tcmd / maxT, 0, 1);
+    } else {
+      // Raw throttle: gamepad/touch stick is absolute, keyboard nudges a held throttle level.
+      const three = mode === '3d';
+      if (inp.stickActive && inp.thrKey === 0) this.thr = three ? inp.thrStick : Math.max(0, inp.thrStick);
+      else this.thr = clamp(this.thr + inp.thrKey * 0.9 * dt, three ? -1 : 0, 1);
+      Tcmd = this.thr * maxT;
+      if (mode === 'level') {
+        // Angle mode: stick = tilt angle (max 55°), yaw stick = yaw rate.
+        const fwd = FWD.clone().applyQuaternion(q);
+        const curYaw = Math.atan2(-fwd.x, -fwd.z);
+        this.yaw = curYaw - bfRate(inp.yaw) * DEG * dt * 2;
+        const tilt = 55 * DEG;
+        const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(-inp.pitch * tilt, this.yaw, -inp.roll * tilt, 'YXZ'));
+        servo(b, q, target, 10 * h, 18, dt);
+      } else {
+        // Rate mode: sticks command body angular rates; the "gyro" holds them.
+        const k = (inp.boost ? 1.25 : 1) * DEG;
+        rateServo(b, q, new THREE.Vector3(-bfRate(inp.pitch) * k, -bfRate(inp.yaw) * k, -bfRate(inp.roll) * k), 25 * Math.min(1.2, h), dt);
+      }
+    }
+    // Motor spool-up lag (~40 ms) then thrust along the body's up axis.
+    Tcmd = clamp(Tcmd, mode === '3d' ? -maxT : 0, maxT);
+    this.thrust += (Tcmd - this.thrust) * Math.min(1, dt / 0.04);
+    b.applyImpulse(up.multiplyScalar(this.thrust * dt), true);
+    return 0.9 * Math.pow(Math.abs(this.thrust), 1.5) + 2;
+  }
+  get level() { return Math.abs(this.thrust) / this.bot.P.loco.thrust; }
+}
+
+class Wing {
+  constructor(bot) { this.bot = bot; this.thr = 0.75; }
+  update(inp, dt) {
+    const bot = this.bot, b = bot.body, q = bot.q, L = bot.P.loco;
+    const fwd = FWD.clone().applyQuaternion(q), up = UP.clone().applyQuaternion(q), right = RIGHT.clone().applyQuaternion(q);
+    const v = bot.preVel;
+    const vf = v.dot(fwd), vu = v.dot(up), vr = v.dot(right), sp = v.length();
+    this.thr = clamp(this.thr + inp.throttle * 0.7 * dt, 0, 1);
+    const S = L.wingArea;
+    const alpha = Math.atan2(-vu, Math.max(0.5, vf));
+    const stall = 15 * DEG;
+    const CL = Math.abs(alpha) < stall ? 0.35 + 4.8 * alpha : Math.sign(alpha) * 0.55 * Math.max(0, 1 - (Math.abs(alpha) - stall) / 0.7) + 0.1;
+    const qd = 0.5 * RHO_AIR * (vf * vf + vu * vu) * (1 - 0.8 * bot.submerged);
+    const F = new THREE.Vector3();
+    if (vf > 0.5) F.addScaledVector(up.clone().multiplyScalar(vf).sub(fwd.clone().multiplyScalar(vu)).normalize(), qd * S * CL);
+    if (sp > 0.1) F.addScaledVector(v.clone().normalize(), -0.5 * RHO_AIR * S * (0.035 + 0.06 * CL * CL) * sp * sp);
+    F.addScaledVector(right, -vr * Math.abs(vr) * 0.5 * RHO_AIR * 0.15);
+    const thrust = bot.powered ? this.thr * L.thrust * (inp.boost ? 1.35 : 1) : 0;
+    F.addScaledVector(fwd, thrust);
+    b.applyImpulse(F.multiplyScalar(dt), true);
+
+    const auth = clamp(sp / 12, 0.15, 1.3) * (bot.powered ? 1 : 0.6) * bot.stats.handling;
+    let pr = -inp.pitch * 2.0 * auth, rr = -inp.roll * 3.4 * auth, yr = -inp.yaw * 0.9 * auth;
+    if (sp > 3) { yr -= Math.atan2(vr, vf) * 2.5; pr -= alpha * 1.2; }
+    rateServo(b, q, new THREE.Vector3(pr, yr, rr), 6, dt);
+    this.level = this.thr;
+    return bot.powered ? thrust * 9 + 2 : 0;
+  }
+}
+
+class Wheels {
+  constructor(bot) {
+    this.bot = bot;
+    const veh = phys.world.createVehicleController(bot.body);
+    veh.indexUpAxis = 1;
+    veh.setIndexForwardAxis = 2;
+    const rest = 0.12;
+    for (const p of bot.mesh.wheelPoints) {
+      veh.addWheel({ x: p.x, y: p.y + rest, z: p.z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, rest, bot.mesh.wheelRadius);
+    }
+    for (let i = 0; i < veh.numWheels(); i++) {
+      veh.setWheelSuspensionStiffness(i, 28);
+      veh.setWheelSuspensionCompression(i, 2.4);
+      veh.setWheelSuspensionRelaxation(i, 3.2);
+      veh.setWheelMaxSuspensionTravel(i, 0.15);
+      veh.setWheelMaxSuspensionForce(i, bot.mass * 80);
+      veh.setWheelFrictionSlip(i, 2.2);
+    }
+    this.veh = veh;
+    this.flipT = 0;
+    this.level = 0;
+  }
+  update(inp, dt) {
+    const bot = this.bot, veh = this.veh, L = bot.P.loco;
+    const fs = -veh.currentVehicleSpeed();
+    const top = bot.stats.topSpeed * (inp.boost ? 1.35 : 1);
+    let engine = 0, brake = 0;
+    if (bot.powered) {
+      const t = inp.throttle;
+      if (t > 0) { if (fs < -0.5) brake = 1.5 * t; else if (fs < top) engine = t * L.engine * (inp.boost ? 1.4 : 1); }
+      else if (t < 0) { if (fs > 0.5) brake = -1.5 * t; else if (fs > -top * 0.4) engine = t * L.engine * 0.6; }
+    } else brake = 0.3;
+    const steer = (inp.steer * 0.55) / (1 + Math.abs(fs) / 12);
+    for (let i = 0; i < veh.numWheels(); i++) {
+      veh.setWheelEngineForce(i, -engine / 4);
+      const hand = inp.action && i >= 2;
+      veh.setWheelBrake(i, brake * 0.6 + (hand ? 1.2 : 0));
+      veh.setWheelFrictionSlip(i, hand ? 0.6 : 2.2);
+      if (i < 2) veh.setWheelSteering(i, -steer);
+    }
+    veh.updateVehicle(dt);
+    this.steer = steer;
+    this.level = Math.abs(engine) / L.engine;
+
+    // Auto-right when stuck upside down.
+    const up = UP.clone().applyQuaternion(bot.q);
+    if (up.y < 0.3 && Math.abs(fs) < 1.5) {
+      this.flipT += dt;
+      if (this.flipT > 1.2) { bot.uprightReset(); this.flipT = 0; }
+    } else this.flipT = 0;
+    return Math.abs(engine) * Math.max(2, Math.abs(fs)) * 0.35 + 3;
+  }
+  visual() {
+    const veh = this.veh, s = this.bot.P.frame.scale;
+    this.bot.mesh.wheels.forEach((w, i) => {
+      const len = veh.wheelSuspensionLength(i) ?? 0.12;
+      w.position.y = (this.bot.mesh.wheelPoints[i].y + 0.12 - len) / s;
+      w.rotation.order = 'YXZ';
+      w.rotation.y = veh.wheelSteering(i) || 0;
+      w.rotation.x = veh.wheelRotation(i) || 0;
+    });
+  }
+  dispose() { phys.world.removeVehicleController(this.veh); }
+}
+
+class Boat {
+  constructor(bot) { this.bot = bot; this.level = 0; }
+  update(inp, dt) {
+    const bot = this.bot, b = bot.body, q = bot.q, L = bot.P.loco;
+    const fwd = FWD.clone().applyQuaternion(q), right = RIGHT.clone().applyQuaternion(q), up = UP.clone().applyQuaternion(q);
+    const v = bot.preVel, vf = v.dot(fwd), vr = v.dot(right);
+    const prop = bot.mesh.propPoint.clone().applyQuaternion(q).add(bot.pos);
+    const wl = bot.game.world.waterLevelAt(prop.x, prop.z);
+    let power = 2;
+    this.level = 0;
+    if (prop.y < wl + 0.05 && bot.powered) {
+      const T = inp.throttle * (inp.throttle > 0 ? 1 : 0.5) * L.thrust * (inp.boost ? 1.4 : 1);
+      b.applyImpulseAtPoint(fwd.clone().multiplyScalar(T * dt), prop, true);
+      power += Math.abs(T) * 2.5;
+      this.level = Math.abs(inp.throttle);
+    }
+    if (bot.submerged > 0.05) {
+      b.applyImpulse(right.clone().multiplyScalar(-vr * bot.mass * 3 * bot.submerged * dt), true);
+      const desired = -inp.steer * (0.5 + Math.min(1, Math.abs(vf) / 4) * 1.3) * (vf < -0.3 ? -1 : 1);
+      const w = v3(b.angvel());
+      w.addScaledVector(up, (desired - w.dot(up)) * Math.min(1, 4 * dt));
+      b.setAngvel(w, true);
+    }
+    return power;
+  }
+}
+
+const LOCOS = { quad: Quad, wing: Wing, wheels: Wheels, boat: Boat };
+
+// ---------- bot ----------
+export class Bot {
+  constructor(game, design, spawn) {
+    this.game = game;
+    this.id = game.selfId;
+    this.design = design;
+    this.P = resolve(design);
+    this.stats = computeStats(design);
+    this.type = this.P.loco.type;
+    this.mass = this.stats.mass;
+    this.hp = this.stats.hp;
+    this.energy = this.stats.energy;
+    this.alive = true;
+    this.powered = true;
+    this.lost = false;
+    this.signalRatio = 0;
+    this.submerged = 0;
+    this.preVel = new THREE.Vector3();
+    this.pos = spawn.pos.clone();
+    this.q = new THREE.Quaternion().setFromAxisAngle(UP, spawn.yaw);
+    this.flash = 0;
+
+    this.mesh = buildBotMesh(design);
+    game.scene.add(this.mesh.group);
+    game.thermal.add(this.mesh.group, 0.55);
+    this.createBody(spawn);
+    this.loco = new LOCOS[this.type](this, spawn.yaw);
+    this.tools = this.mesh.tools.map((info, i) => createTool(this, info, i === 0 ? 'fire1' : 'fire2'));
+    this.hasTargeting = this.tools.some((t) => t.kind === 'target');
+    this.syncMesh();
+  }
+
+  createBody(spawn) {
+    const h = this.mesh.half, s = this.P.frame.scale;
+    const desc = R.RigidBodyDesc.dynamic()
+      .setTranslation(spawn.pos.x, spawn.pos.y, spawn.pos.z)
+      .setRotation(this.q)
+      .setCcdEnabled(true).setCanSleep(false)
+      .setLinearDamping(0.05).setAngularDamping(this.type === 'wheels' ? 0.4 : 1.0);
+    if (spawn.vel) desc.setLinvel(spawn.vel.x, spawn.vel.y, spawn.vel.z);
+    this.body = phys.world.createRigidBody(desc);
+    const events = R.ActiveEvents.COLLISION_EVENTS;
+    this.collider = own(phys.world.createCollider(
+      R.ColliderDesc.cuboid(h.x, h.y, h.z).setMass(this.mass).setFriction(this.type === 'wing' ? 0.35 : 0.6)
+        .setRestitution(0.15).setCollisionGroups(GROUPS.bot).setActiveEvents(events), this.body), 'bot', this);
+    if (this.mesh.wingHalf) {
+      const w = this.mesh.wingHalf;
+      own(phys.world.createCollider(R.ColliderDesc.cuboid(w.x, w.y, w.z).setTranslation(0, 0.07 * s, -0.08 * s)
+        .setDensity(0).setCollisionGroups(GROUPS.bot).setActiveEvents(events), this.body), 'bot', this);
+    }
+  }
+
+  get forward() { return FWD.clone().applyQuaternion(this.q); }
+  get maxHp() { return this.stats.hp; }
+
+  // Before world.step.
+  step(dt, inp) {
+    const b = this.body, game = this.game;
+    this.preVel.copy(v3(b.linvel()));
+    this.pos.copy(v3(b.translation()));
+    this.q.copy(quat(b.rotation()));
+
+    const home = game.world.home;
+    this.signalRatio = Math.hypot(this.pos.x - home.x, this.pos.z - home.z) / this.P.controller.range;
+    this.lost = this.signalRatio > 1;
+    this.powered = this.alive && this.energy > 0;
+    if (this.lost || !this.alive) inp = this.failsafe(inp);
+
+    // Water: buoyancy, drag, righting.
+    const wl = game.world.waterLevelAt(this.pos.x, this.pos.z);
+    const hh = Math.max(0.08, this.mesh.half.y * 1.4);
+    this.submerged = clamp((wl - (this.pos.y - hh)) / (2 * hh), 0, 1);
+    const v = this.preVel, sp = v.length();
+    if (this.submerged > 0) {
+      const up = UP.clone().applyQuaternion(this.q);
+      const buoy = (this.P.frame.float + (this.P.loco.float || 0)) * G * this.submerged;
+      b.applyImpulseAtPoint({ x: 0, y: buoy * dt, z: 0 }, this.pos.clone().addScaledVector(up, 0.15), true);
+      b.applyImpulse(v.clone().multiplyScalar(-(this.mass * 2.2 + sp * 0.8) * this.submerged * dt), true);
+      b.setAngvel(v3(b.angvel()).multiplyScalar(1 - Math.min(1, 2.5 * this.submerged * dt)), true);
+    }
+    const cda = (this.P.loco.cda || 0.06) * this.P.frame.scale;
+    if (sp > 0.1) b.applyImpulse(v.clone().multiplyScalar(-0.5 * RHO_AIR * cda * sp * dt), true);
+
+    let power = this.loco.update(inp, dt) || 0;
+    for (const t of this.tools) power += t.update(dt) || 0;
+    this.energy = Math.max(0, this.energy - (power + 1.5) * dt);
+
+    // Charging pads refill battery and ammo.
+    this.charging = false;
+    for (const p of game.world.pads || []) {
+      if (Math.hypot(this.pos.x - p.x, this.pos.z - p.z) < 2.6 && Math.abs(this.pos.y - p.y) < 1.2 && sp < 1.5) {
+        this.charging = true;
+        this.energy = Math.min(this.stats.energy, this.energy + this.stats.energy * 0.12 * dt);
+        this.hp = Math.min(this.maxHp, this.hp + 8 * dt);
+        this.tools.forEach((t) => t.refill && t.refill());
+      }
+    }
+  }
+
+  // After world.step.
+  postStep() {
+    const v = v3(this.body.linvel());
+    const dv = v.distanceTo(this.preVel);
+    if (this.blastT > 0) { this.blastT -= 1 / 60; return; }
+    if (dv > 7 && this.alive) {
+      const dmg = (dv - 7) * this.mass * 4 * (1 - this.stats.armor);
+      this.damage(dmg, 'impact');
+      if (dmg > 3) this.game.onBotImpact(this, dv);
+    }
+  }
+
+  failsafe(inp) {
+    if (this.type === 'quad') return { pitch: 0, roll: 0, yaw: 0, throttle: -0.25, thrKey: -0.6, thrStick: 0, stickActive: false, boost: false };
+    if (this.type === 'wing') return { pitch: -0.05, roll: 0.25, yaw: 0, throttle: 0, boost: false };
+    return { throttle: 0, steer: 0, action: true, boost: false };
+  }
+
+  damage(amount, cause) {
+    if (!this.alive || amount <= 0) return;
+    this.hp -= amount;
+    this.flash = Math.min(1, this.flash + amount / 40);
+    if (this.hp <= 0) this.destroy(cause === 'impact' ? 'Crashed' : cause || 'Destroyed');
+  }
+
+  destroy(reason) {
+    if (!this.alive) return;
+    this.alive = false;
+    this.hp = 0;
+    this.game.onBotDestroyed(this, reason);
+  }
+
+  uprightReset() {
+    const fwd = this.forward; fwd.y = 0;
+    const yaw = Math.atan2(-fwd.x, -fwd.z);
+    this.body.setRotation(new THREE.Quaternion().setFromAxisAngle(UP, yaw), true);
+    const t = this.body.translation();
+    this.body.setTranslation({ x: t.x, y: t.y + 0.6, z: t.z }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    if (this.loco.yaw !== undefined) this.loco.yaw = yaw;
+  }
+
+  syncMesh(dt = 0) {
+    const t = this.body.translation(), r = this.body.rotation();
+    this.mesh.group.position.set(t.x, t.y, t.z);
+    this.mesh.group.quaternion.set(r.x, r.y, r.z, r.w);
+    const lvl = this.alive && this.powered ? (this.loco.level ?? 0.5) : 0;
+    const spin = (this.alive && this.powered ? 25 + 60 * lvl : 0) * dt;
+    for (const p of this.mesh.props) p.rotation[this.mesh.spinAxis] += spin;
+    if (this.loco.visual) this.loco.visual();
+    for (const tool of this.tools) tool.visual && tool.visual(dt);
+    this.flash = Math.max(0, this.flash - dt * 2);
+  }
+
+  dispose() {
+    this.tools.forEach((t) => t.dispose && t.dispose());
+    if (this.loco.dispose) this.loco.dispose();
+    this.game.thermal.remove(this.mesh.group);
+    this.game.scene.remove(this.mesh.group);
+    removeBody(this.body);
+  }
+}
