@@ -114,5 +114,91 @@ class C4 extends Tool {
   hud() { return this.used ? 'USED' : this.armed > 0 ? 'ARMED!' : 'PROX'; }
 }
 
-const TOOLS = { target: Target, bomb: BombBay, gun: Gun, saw: Saw, c4: C4 };
+class Rocket extends Tool {
+  constructor(...a) { super(...a); this.ammo = this.part.ammo; this.cool = 0; }
+  update(dt) {
+    this.cool -= dt;
+    if (this.input.pressed(this.key) && this.ammo > 0 && this.cool <= 0 && this.bot.alive && this.bot.powered) {
+      this.ammo--; this.cool = 0.8;
+      const bot = this.bot, p = this.part;
+      const origin = (this.info.muzzle || this.info.group).getWorldPosition(new THREE.Vector3());
+      const dir = this.game.aimDirection(bot);
+      this.game.combat.fireRocket(origin.addScaledVector(dir, 0.4), dir.clone().multiplyScalar(55).add(bot.preVel), bot.id, p.damage, p.radius);
+      // The launch kick sends the drone reeling.
+      bot.body.applyImpulse(dir.clone().multiplyScalar(-p.recoil), true);
+      bot.body.applyTorqueImpulse({ x: (Math.random() - 0.5) * 0.6, y: (Math.random() - 0.5) * 0.4, z: (Math.random() - 0.5) * 0.6 }, true);
+      bot.blastT = 0.3;
+      sfx.shot(true);
+      this.game.input.rumble(0.9, 250);
+    }
+    return 0;
+  }
+  refill() { this.ammo = this.part.ammo; }
+  hud() { return `${this.ammo}/${this.part.ammo}`; }
+}
+
+class Emp extends Tool {
+  constructor(...a) { super(...a); this.cool = 0; }
+  update(dt) {
+    this.cool -= dt;
+    if (this.input.pressed(this.key) && this.cool <= 0 && this.bot.alive && this.bot.powered) {
+      const p = this.part, bot = this.bot;
+      this.cool = p.cooldown;
+      bot.energy = Math.max(0, bot.energy - bot.stats.energy * p.drain);
+      this.game.combat.empFx(bot.pos.clone(), p.radius);
+      this.game.empMachines(bot.pos.clone(), p.radius, p.stun);
+      this.game.input.rumble(0.5, 200);
+    }
+    return 0;
+  }
+  refill() { this.cool = 0; }
+  hud() { return this.cool > 0 ? `${Math.ceil(this.cool)}s` : 'READY'; }
+}
+
+class Lasso extends Tool {
+  constructor(...a) {
+    super(...a);
+    this.target = null;
+    this.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#d8c38a' }));
+    this.line.visible = false;
+    this.line.frustumCulled = false;
+    this.game.scene.add(this.line);
+  }
+  update(dt) {
+    const bot = this.bot, g = this.game;
+    if (this.input.pressed(this.key) && bot.alive) {
+      if (this.target) { g.releaseTether(this.target); this.target = null; }
+      else {
+        const dir = g.aimDirection(bot);
+        let best = null, bestA = 0.16;
+        for (const e of g.enemies?.list || []) {
+          const to = e.center.sub(bot.pos);
+          if (to.length() > this.part.range) continue;
+          const a = dir.angleTo(to);
+          if (a < bestA) { bestA = a; best = e; }
+        }
+        if (best) { this.target = best; this.len = Math.max(3, Math.min(12, best.center.distanceTo(bot.pos))); g.tetherMachine(best, this.len); sfx.beep(); }
+      }
+    }
+    const e = this.target;
+    if (e && (!e.alive || !bot.alive)) { this.target = null; }
+    if (this.target) {
+      const c = e.center, to = c.clone().sub(bot.pos), d = to.length();
+      // Rope tension pulls the drone toward heavy machines.
+      if (d > this.len) {
+        const m = { swarmer: 1, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 }[e.type] || 10;
+        const share = m / (m + bot.mass * 3);
+        bot.body.applyImpulse(to.normalize().multiplyScalar((d - this.len) * 40 * share * dt * bot.mass), true);
+      }
+      const pos = this.line.geometry.attributes.position;
+      pos.setXYZ(0, bot.pos.x, bot.pos.y - 0.1, bot.pos.z); pos.setXYZ(1, c.x, c.y, c.z); pos.needsUpdate = true;
+    }
+    this.line.visible = !!this.target;
+    return this.target ? 6 : 0;
+  }
+  hud() { return this.target ? 'ROPED' : 'READY'; }
+  dispose() { if (this.target) this.game.releaseTether(this.target); this.game.scene.remove(this.line); }
+}
+
+const TOOLS = { target: Target, bomb: BombBay, gun: Gun, saw: Saw, c4: C4, rocket: Rocket, emp: Emp, lasso: Lasso };
 export function createTool(bot, info, key) { return new TOOLS[info.tool.kind](bot, info, key); }

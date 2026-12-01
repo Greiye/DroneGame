@@ -17,18 +17,36 @@ const FeedShader = {
     blackHot: { value: 0 },
     underwater: { value: 0 },
     damage: { value: 0 },
+    bodycam: { value: 0 },
+    tDepth: { value: null },
+    dof: { value: 0 },
+    camNear: { value: 0.05 },
+    camFar: { value: 4000 },
+    camDamage: { value: 0 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
-    uniform float time, analog, staticAmt, pixelate, thermal, blackHot, underwater, damage;
+    #include <packing>
+    uniform float time, analog, staticAmt, pixelate, thermal, blackHot, underwater, damage, bodycam, dof, camNear, camFar, camDamage;
+    uniform sampler2D tDepth;
     uniform vec2 res;
     varying vec2 vUv;
+    float viewDepth(vec2 uv) {
+      float z = texture2D(tDepth, uv).x;
+      return -perspectiveDepthToViewZ(z, camNear, camFar);
+    }
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec2 uv = vUv;
+      if (bodycam > 0.5) {
+        // Fisheye barrel distortion.
+        vec2 c = uv - 0.5;
+        float r2 = dot(c, c);
+        uv = 0.5 + c * (1.0 + 0.32 * r2) * 0.9;
+      }
       if (pixelate > 0.001) {
         vec2 cells = res / mix(1.0, 48.0, pixelate);
         uv = (floor(uv * cells) + 0.5) / cells;
@@ -41,6 +59,26 @@ const FeedShader = {
       }
       vec4 c = texture2D(tDiffuse, uv);
       vec3 col = c.rgb;
+      if (dof > 0.5) {
+        // Cheap distance blur: blend in a small blur for far pixels.
+        float d = viewDepth(uv);
+        float k = smoothstep(60.0, 220.0, d);
+        if (k > 0.01) {
+          vec2 o = 2.0 / res;
+          vec3 b = (texture2D(tDiffuse, uv + vec2(o.x, o.y)).rgb + texture2D(tDiffuse, uv + vec2(-o.x, o.y)).rgb +
+                    texture2D(tDiffuse, uv + vec2(o.x, -o.y)).rgb + texture2D(tDiffuse, uv + vec2(-o.x, -o.y)).rgb +
+                    texture2D(tDiffuse, uv + vec2(2.0 * o.x, 0.0)).rgb + texture2D(tDiffuse, uv - vec2(2.0 * o.x, 0.0)).rgb) / 6.0;
+          col = mix(col, b, k);
+        }
+      }
+      if (bodycam > 0.5) {
+        vec2 dir = (uv - 0.5) * 0.006;
+        col.r = texture2D(tDiffuse, uv + dir).r;
+        col.b = texture2D(tDiffuse, uv - dir).b;
+        col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), 0.25);
+        col = (col - 0.5) * 1.12 + 0.5;
+        col += (hash(uv * res + fract(time) * 37.0) - 0.5) * 0.06;
+      }
       if (analog > 0.5) {
         col.r = texture2D(tDiffuse, uv + vec2(0.0018, 0.0)).r;
         col.b = texture2D(tDiffuse, uv - vec2(0.0018, 0.0)).b;
@@ -67,6 +105,14 @@ const FeedShader = {
       }
       col *= 1.0 - 0.38 * pow(length(vUv - 0.5) * 1.25, 2.0);
       col = mix(col, vec3(1.0, 0.0, 0.0), damage * 0.45);
+      if (camDamage > 0.01) {
+        // Cracked lens: a few bright fracture lines.
+        float l1 = abs(uv.y - 0.62 - (uv.x - 0.7) * 0.8);
+        float l2 = abs(uv.x - 0.35 + (uv.y - 0.3) * 0.5);
+        float crack = (1.0 - smoothstep(0.0, 0.002, l1)) * step(0.55, uv.x) + (1.0 - smoothstep(0.0, 0.002, l2)) * step(uv.y, 0.55);
+        col = mix(col, vec3(0.9), crack * camDamage);
+      }
+      if (bodycam > 0.5) col *= 1.0 - 0.6 * pow(length(vUv - 0.5) * 1.35, 3.0);
       gl_FragColor = vec4(col, 1.0);
     }`,
 };
@@ -75,6 +121,7 @@ export class Feed {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
     const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
+    rt.depthTexture = new THREE.DepthTexture(innerWidth, innerHeight);
     this.composer = new EffectComposer(renderer, rt);
     this.renderPass = new RenderPass(scene, camera);
     this.pass = new ShaderPass(FeedShader);
@@ -90,9 +137,11 @@ export class Feed {
     this.u.res.value.set(w * dpr, h * dpr);
   }
   setScene(scene, camera) { this.renderPass.scene = scene; this.renderPass.camera = camera; }
-  render(t) {
+  render(t, camera) {
     if (this.frozen) return;
     this.u.time.value = t;
+    this.u.tDepth.value = this.composer.readBuffer.depthTexture;
+    if (camera) { this.u.camNear.value = camera.near; this.u.camFar.value = camera.far; }
     this.composer.render();
   }
 }

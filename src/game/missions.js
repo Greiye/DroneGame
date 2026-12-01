@@ -61,6 +61,8 @@ export class Mission {
     game.scene.add(this.root);
     this.r = rng(cfg.seed * 7 + 3);
     this.kills = 0;
+    this.mercKills = 0;
+    this.mercCredit = 0; this.playerCredit = 0;
     this.done = false;
     this.elapsed = 0;
     this.waveT = 25;
@@ -74,6 +76,8 @@ export class Mission {
   // Deterministic random point away from home, at street/park level.
   point(minD = 90, maxD = 300, sep = 60) {
     const w = this.game.world;
+    const k = (w.bounds || 345) / 345; // scale distances with map size
+    minD *= k; maxD *= k;
     for (let i = 0; i < 200; i++) {
       const p = w.randomGroundPoint(this.r);
       const d = dist2(p, this.home);
@@ -175,15 +179,26 @@ export class Mission {
   get brief() { return this.T.brief(this.p); }
 
   // ---------- events (host) ----------
-  onEnemyKilled(e) {
-    this.kills++;
-    if (this.cfg.type === 'commander' && e === this.commander) this.finish(true, 'The T-Commander is down.');
+  onEnemyKilled(e, by) {
+    const merc = by === 'merc';
+    if (merc) this.mercKills++; else this.kills++;
+    if (this.cfg.type === 'commander' && e === this.commander) this.finish(!merc, merc ? 'Mercenaries took down the T-Commander and the bounty.' : 'The T-Commander is down.');
+    if (this.cfg.type === 'exterminate' && merc && this.mercKills >= this.p.n && this.kills < this.p.n) this.finish(false, 'The mercenaries filled the contract before you did.');
   }
-  hitCore(ref, d) {
+  // Where rival mercenaries head.
+  mercGoals() {
+    const P = [];
+    for (const c of this.cores || []) if (c.hp > 0) P.push(c.pos);
+    for (const s of this.survivors || []) if (!s.freed) P.push(s.pos);
+    if (this.zone) P.push(this.zone);
+    if (this.cfg.type === 'commander') P.push(this.cmdPos);
+    return P;
+  }
+  hitCore(ref, d, by) {
     if (!this.cores || ref.hp <= 0) return;
     if (!this.isHost) { this.game.net?.send({ t: 'hitc', i: ref.i, d }); return; }
     ref.hp -= d;
-    if (ref.hp <= 0) this.destroyCore(ref);
+    if (ref.hp <= 0) { this.destroyCore(ref); if (by === 'merc') this.mercCredit++; else this.playerCredit++; }
   }
   blastCores(pos, radius, dmg) {
     for (const c of this.cores || []) if (c.hp > 0 && c.pos.distanceTo(pos) < radius + 1.5) this.hitCore(c, dmg * 0.8);
@@ -224,7 +239,7 @@ export class Mission {
       const c = this.commander?.position || this.cmdPos;
       if (this.players().some((p) => [p.bot, p.human].some((q) => q && q.distanceTo(c) < 110))) { this.found = true; g.announce('T-Commander spotted!'); }
     }
-    if (t === 'sabotage' && this.cores.every((c) => c.hp <= 0)) this.finish(true, 'All power cores destroyed.');
+    if (t === 'sabotage' && this.cores.every((c) => c.hp <= 0)) this.finish(this.playerCredit >= this.mercCredit, this.playerCredit >= this.mercCredit ? 'All power cores destroyed.' : 'The mercenaries destroyed most of the cores and claimed the job.');
     if (t === 'recon') {
       for (const b of this.beacons) {
         if (b.prog >= 3) continue;
@@ -257,9 +272,11 @@ export class Mission {
     if (t === 'rescue') {
       for (const s of this.survivors) {
         if (s.freed) continue;
-        if (this.players().some((p) => [p.bot, p.human].some((q) => q && q.distanceTo(s.pos) < 4.5))) { s.prog += dt; if (s.prog >= 4) { s.freed = true; g.announce('Survivor freed'); } }
+        const byPlayer = this.players().some((p) => [p.bot, p.human].some((q) => q && q.distanceTo(s.pos) < 4.5));
+        const byMerc = (g.mercs?.list || []).some((m) => m.alive && m.pos.distanceTo(s.pos) < 4.5);
+        if (byPlayer || byMerc) { s.prog += dt; if (s.prog >= 4) { s.freed = true; if (byPlayer) { this.playerCredit++; g.announce('Survivor freed'); } else { this.mercCredit++; g.announce('Mercenaries grabbed a survivor'); } } }
       }
-      if (this.survivors.every((s) => s.freed)) this.finish(true, 'All survivors rescued.');
+      if (this.survivors.every((s) => s.freed)) this.finish(this.playerCredit >= this.mercCredit, this.playerCredit >= this.mercCredit ? 'All survivors rescued.' : 'The mercenaries rescued most of the survivors and took the pay.');
     }
   }
 
@@ -292,7 +309,7 @@ export class Mission {
   // ---------- UI ----------
   lines() {
     const t = this.cfg.type, p = this.p, L = [];
-    if (t === 'exterminate') L.push(`Machines destroyed: ${Math.min(this.kills, p.n)} / ${p.n}`);
+    if (t === 'exterminate') L.push(`Machines destroyed: ${Math.min(this.kills, p.n)} / ${p.n}`, `Mercenaries: ${this.mercKills} / ${p.n}`);
     if (t === 'commander') L.push(this.found ? 'Destroy the T-Commander' : 'Search the marked area for the T-Commander');
     if (t === 'sabotage') L.push(`Power cores: ${this.cores.filter((c) => c.hp <= 0).length} / ${p.n} destroyed`);
     if (t === 'recon') L.push(this.returning ? 'Return a drone to an operator' : `Beacons scanned: ${this.beacons.filter((b) => b.prog >= 3).length} / ${p.n}`);
@@ -320,14 +337,14 @@ export class Mission {
   // ---------- sync ----------
   state() {
     return {
-      k: this.kills, e: Math.round(this.elapsed), w: this.wave, f: this.found ? 1 : 0, h: this.hold ? Math.round(this.hold) : 0,
+      k: this.kills, mk: this.mercKills, e: Math.round(this.elapsed), w: this.wave, f: this.found ? 1 : 0, h: this.hold ? Math.round(this.hold) : 0,
       c: this.cores?.map((c) => Math.round(c.hp)), b: this.beacons?.map((b) => +b.prog.toFixed(1)),
       cr: this.crates?.map((c) => [c.state, c.carrier]), s: this.survivors?.map((s) => (s.freed ? -1 : +s.prog.toFixed(1))),
       cp: this.commander ? this.commander.position.toArray().map((v) => Math.round(v)) : null,
     };
   }
   applyState(s) {
-    this.kills = s.k; this.elapsed = s.e; this.wave = s.w; this.found = !!s.f; this.hold = s.h;
+    this.kills = s.k; this.mercKills = s.mk || 0; this.elapsed = s.e; this.wave = s.w; this.found = !!s.f; this.hold = s.h;
     s.c?.forEach((hp, i) => { const c = this.cores[i]; if (c.hp > 0 && hp <= 0) this.destroyCore(c); else c.hp = hp; });
     s.b?.forEach((p, i) => { this.beacons[i].prog = p; });
     this.returning = this.beacons?.every((b) => b.prog >= 3);

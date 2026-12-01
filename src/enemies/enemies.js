@@ -19,6 +19,7 @@ export const ENEMY_TYPES = {
   swarmer: { name: 'Kamikaze FPV', kind: 'flyer', hp: 12, speed: 30, detect: 200, weapons: ['kamikaze'], alt: [8, 25], keep: [0, 0], radius: 0.35, small: true, weight: 5, group: [3, 5], cap: 0.25 },
 };
 export const TYPE_IDS = Object.keys(ENEMY_TYPES);
+export const TETHER_MASS = { swarmer: 1, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 };
 
 export const ENEMY_WEAPONS = {
   plasma: { name: 'Plasma rifles', range: 120, gap: 0.14, burst: 3, pause: 1.7, dmg: 9, speed: 75, proj: 'bolt' },
@@ -206,30 +207,50 @@ class Enemy {
   get forward() { return new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
 
   // ---------- AI ----------
-  perceive() {
-    const mgr = this.mgr, cfg = mgr.cfg;
+  // Awareness builds up over time; it depends on distance, line of sight, the target's stance,
+  // movement and noise, foliage cover, night and fog. Swarm behaviour skips stealth entirely.
+  perceive(dtp = 0.3) {
+    const mgr = this.mgr, cfg = mgr.cfg, world = mgr.game.world;
     const beh = this.behavior || cfg.behavior;
     const targets = mgr.targets;
+    this.aw ||= {};
+    if (this.stunT > 0) { this.visible = false; return; }
     if (beh === 'wander' && !this.aggro) { this.target = null; return; }
-    let best = null, bestD = Infinity, bestVisible = false;
     const eye = this.eye;
+    const night = world.time === 'night' ? 0.5 : world.time === 'dusk' ? 0.8 : 1;
+    const fogD = world.fogDensity || 0;
+    let best = null, bestScore = Infinity, bestVisible = false;
     for (const t of targets) {
+      const key = t.kind + t.id;
       const d = t.pos.distanceTo(eye);
-      const range = beh === 'swarm' ? 1e9 : beh === 'hunt' ? this.T.detect * 2.5 : this.T.detect;
-      if (d > range && !(this.aggro && d < this.T.detect * 2)) continue;
-      const visible = d < this.T.detect * 1.2 && this.canSee(eye, t.pos, d);
+      const range = this.T.detect * 1.3;
+      let aw = this.aw[key] || 0;
+      if (beh === 'swarm' || (this.aggro && d < this.T.detect * 2 && aw < 1 && this.aggroKey === key)) aw = Math.max(aw, 1);
+      const see = d < range && this.canSee(eye, t.pos, d);
+      if (see) {
+        const fog = Math.exp(-fogD * d * 1.4);
+        const light = t.lit ? 1 : night;
+        const rate = 2.2 * (t.vis ?? 1) * light * fog * Math.max(0, 1 - d / range) ** 1.2;
+        aw += rate * dtp;
+      } else aw -= 0.18 * dtp;
+      if (t.noise && d < 90) aw += 0.6 * dtp * (1 - d / 90); // heard gunfire
+      aw = Math.max(0, Math.min(1.5, aw));
+      this.aw[key] = aw;
+      if (aw < 1 && !(beh === 'hunt' && aw > 0.2)) continue;
+      const visible = see && aw >= 1;
       const score = d * (visible ? 1 : 2.5);
-      if (score < bestD) { bestD = score; best = t; bestVisible = visible; }
+      if (score < bestScore) { bestScore = score; best = t; bestVisible = visible; }
     }
-    if (best && (bestVisible || beh === 'swarm' || beh === 'hunt' || this.aggro)) {
+    if (best) {
       const key = best.kind + best.id;
       if (this.targetKey !== key) { this.reactT = DIFFICULTY[cfg.difficulty].react; this.targetKey = key; }
       this.target = best;
       this.visible = bestVisible;
       if (bestVisible || beh === 'swarm') { this.lastSeen = best.pos.clone(); this.seenT = 0; }
-      else if (beh === 'hunt' && (this.huntT = (this.huntT || 0) - 0.3) <= 0) {
+      else if ((this.huntT = (this.huntT || 0) - dtp) <= 0) {
+        // Investigate roughly where it was noticed.
         this.huntT = 4;
-        this.lastSeen = best.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
+        this.lastSeen = best.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 25, 0, (Math.random() - 0.5) * 25));
       }
     } else { this.visible = false; if (this.seenT > 8) { this.target = null; this.targetKey = null; } }
   }
@@ -243,7 +264,7 @@ class Enemy {
   think(dt) {
     const mgr = this.mgr;
     this.seenT += dt;
-    if ((this.thinkT -= dt) <= 0) { this.thinkT = 0.3; this.perceive(); }
+    if ((this.thinkT -= dt) <= 0) { this.perceive(0.3 - this.thinkT); this.thinkT = 0.3; }
     // Target snapshots are rebuilt every frame: refresh ours so we aim at where it is now.
     if (this.target) this.target = mgr.targets.find((x) => x.kind + x.id === this.targetKey) || null;
     const t = this.target;
@@ -276,7 +297,8 @@ class Enemy {
       for (let i = 0; i < 6; i++) {
         const a = Math.random() * Math.PI * 2, d = this.anchor ? 5 + Math.random() * 25 : 15 + Math.random() * 45;
         const p = base.clone().add(new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d));
-        if (Math.abs(p.x) > 330 || Math.abs(p.z) > 330) continue;
+        const B = this.mgr.game.world.bounds || 330;
+        if (Math.abs(p.x) > B || Math.abs(p.z) > B) continue;
         if (this.T.kind !== 'flyer' && world.waterLevelAt(p.x, p.z) > -Infinity) continue;
         this.wp = p; break;
       }
@@ -333,6 +355,14 @@ class Enemy {
   // ---------- movement ----------
   update(dt) {
     if (this.proxy) return this.interpolate(dt);
+    if (this.stunT > 0) {
+      this.stunT -= dt;
+      if (this.T.kind === 'flyer') { this.vel.y -= 9.8 * dt; this.position.addScaledVector(this.vel, dt); const gy = this.mgr.game.world.groundAt(this.position.x, this.position.z) + 0.5; if (this.position.y < gy) { this.mgr.kill(this, null, null, false, true); return; } this.body.setNextKinematicTranslation(this.position); }
+      this.anim.aim = 0; this.anim.move = 0;
+      this.sync(dt);
+      return;
+    }
+    if (this.tether) return this.tethered(dt);
     const { goal, run, face } = this.think(dt);
     if (!this.alive) return;
     if (this.T.kind === 'flyer') return this.fly(dt, goal, face);
@@ -354,7 +384,10 @@ class Enemy {
     const desired = { x: vel.x * dt, y: this.vy * dt, z: vel.z * dt };
     ctl.computeColliderMovement(this.collider, desired, R.QueryFilterFlags.EXCLUDE_SENSORS);
     const mv = ctl.computedMovement();
-    if (ctl.computedGrounded()) this.vy = 0;
+    if (ctl.computedGrounded()) {
+      if (this.vy < -10 && this.mgr.isHost) this.mgr.damage(this, (-this.vy - 8) * 12, new THREE.Vector3(0, 2, 0), this.position.clone(), this.droppedBy || null);
+      this.vy = 0;
+    }
     const tr = this.body.translation();
     const next = { x: tr.x + mv.x, y: tr.y + mv.y, z: tr.z + mv.z };
     this.body.setNextKinematicTranslation(next);
@@ -365,6 +398,27 @@ class Enemy {
     else this.stuck = 0;
     if (this.position.y < -60) this.mgr.kill(this, null, null, true);
     this.animate(dt, got / dt, run);
+  }
+
+  // Roped by a drone's lasso: dragged toward (or hung beneath) the drone.
+  tethered(dt) {
+    const tt = this.tether;
+    const anchor = tt.anchor();
+    if (!anchor || (tt.t -= dt) <= 0) { this.tether = null; return; }
+    const c = this.center;
+    const to = anchor.clone().sub(c);
+    const d = to.length();
+    const ground = this.mgr.game.world.groundAt(this.position.x, this.position.z);
+    const k = Math.min(1, 6 / (TETHER_MASS[this.type] || 10)); // light machines are easy to drag
+    let next = this.position.clone();
+    if (d > tt.len) next.addScaledVector(to.normalize(), (d - tt.len) * k);
+    else if (this.T.kind !== 'flyer') next.y = Math.max(ground, next.y - 4 * dt);
+    if (this.T.kind !== 'flyer') next.y = Math.max(ground, next.y);
+    this.vy = (next.y - this.position.y) / Math.max(dt, 1e-3);
+    this.position.copy(next);
+    this.body.setNextKinematicTranslation({ x: next.x, y: next.y + this.centerY, z: next.z });
+    this.anim.move = 1; this.anim.run = true; this.anim.aim = 0;
+    this.animate(dt, 4, true);
   }
 
   fly(dt, goal, face) {
@@ -508,7 +562,8 @@ export class Enemies {
     let p = null;
     for (let i = 0; i < 10 && !p; i++) {
       const c = opts.near ? opts.near.clone().add(new THREE.Vector3().setFromCylindricalCoords(opts.rMin + Math.random() * (opts.rMax - opts.rMin), Math.random() * Math.PI * 2, 0)) : null;
-      const q = c && Math.abs(c.x) < 330 && Math.abs(c.z) < 330 && this.game.world.waterLevelAt(c.x, c.z) === -Infinity ? c.setY(this.game.world.groundAt(c.x, c.z)) : this.game.world.randomGroundPoint();
+      const B = this.game.world.bounds || 330;
+      const q = c && Math.abs(c.x) < B && Math.abs(c.z) < B && this.game.world.waterLevelAt(c.x, c.z) === -Infinity ? c.setY(this.game.world.groundAt(c.x, c.z)) : this.game.world.randomGroundPoint();
       if (!q) continue;
       if (!opts.near && this.targets.some((t) => t.pos.distanceTo(q) < 70)) continue;
       p = q;
@@ -569,6 +624,10 @@ export class Enemies {
     if (!e.alive) return false;
     e.hp -= amount;
     e.aggro = true;
+    // Being hit reveals the nearest player to the machine.
+    let near = null, nd = Infinity;
+    for (const t of this.targets) { const d = t.pos.distanceTo(e.position); if (d < nd) { nd = d; near = t; } }
+    if (near) { e.aw ||= {}; e.aw[near.kind + near.id] = 1.2; e.aggroKey = near.kind + near.id; }
     if (e.hp <= 0) { this.kill(e, impulse, point); this.game.onEnemyKilled(e, by); return true; }
     if (impulse && e.T.kind !== 'flyer') e.vy = Math.max(e.vy, Math.min(4, impulse.y * 0.3));
     return false;
@@ -594,10 +653,22 @@ export class Enemies {
 
   byId(id) { return this.list.find((e) => e.id === id); }
 
+  // EMP: stun machines in range; kamikaze drones drop out of the sky.
+  emp(pos, r, secs, by) {
+    for (const e of [...this.list]) {
+      if (!e.alive || e.center.distanceTo(pos) > r) continue;
+      e.stunT = secs * (e.T.boss ? 0.3 : 1);
+      e.vel.set(0, 0, 0);
+      this.damage(e, e.T.small ? 999 : 12, new THREE.Vector3(0, 1, 0), e.center, by);
+    }
+  }
+  tether(e, anchor, len, secs, by) { if (e?.alive) { e.tether = { anchor, len, t: secs }; e.droppedBy = by; } }
+  release(e) { if (e) e.tether = null; }
+
   // ---------- networking ----------
   snapshot() {
     const r = (v) => Math.round(v * 10) / 10;
-    return this.list.map((e) => [e.id, TYPE_IDS.indexOf(e.type), r(e.position.x), r(e.position.y), r(e.position.z), Math.round(e.yaw * 100) / 100, (e.anim.aim > 0.5 ? 1 : 0) | (e.anim.run ? 2 : 0), Math.round((e.hp / e.maxHp) * 9)]);
+    return this.list.map((e) => [e.id, TYPE_IDS.indexOf(e.type), r(e.position.x), r(e.position.y), r(e.position.z), Math.round(e.yaw * 100) / 100, (e.anim.aim > 0.5 ? 1 : 0) | (e.anim.run ? 2 : 0) | (e.stunT > 0 ? 4 : 0), Math.round((e.hp / e.maxHp) * 9)]);
   }
   applySnapshot(arr) {
     const seen = new Set(), now = performance.now();

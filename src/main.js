@@ -6,6 +6,8 @@ import { Input } from './core/input.js';
 import { Feed, Thermal } from './core/effects.js';
 import { initAudio, sfx, motorSound, silenceMotor } from './core/audio.js';
 import { createArena } from './world/arena.js';
+import { Mercs } from './game/mercs.js';
+import { glyph } from './core/input.js';
 import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
 import { resolve, computeStats } from './bots/parts.js';
 import { Combat } from './game/combat.js';
@@ -69,6 +71,7 @@ addEventListener('touchstart', () => document.body.classList.add('touch'), { onc
 
 const hud = new Hud();
 const builder = new Builder();
+input.onDevice = () => { if (game.bot) hud.setupDrone(game.bot); };
 
 // ---------- game state ----------
 const game = {
@@ -94,10 +97,19 @@ const game = {
   staticOn: settings.static !== false,
   flightMode: settings.flightMode || 'beginner',
   rangeScale: 1,
+  crouchMode: settings.crouchMode || 'hold',
+  money: 0,
+  mercs: null,
+  mode: settings.mode || 'skirmish',
+  mapIndex: 0,
+  gogglesOn: false,
+  sideMissions: 0,
+  playerStats: new Map(),
+  drops: [],
   agl: null,
   running: false,
   paused: false,
-  stats: { kills: 0, operatorDowns: 0, dronesLost: 0, start: 0 },
+  stats: { kills: 0, operatorDowns: 0, dronesLost: 0, start: 0, damage: 0, ff: 0, style: 0, droneTime: 0, mercKills: 0 },
   lastPos: new THREE.Vector3(),
 
   ownerOf: (c) => (c ? phys.owners.get(c.handle) : null),
@@ -115,10 +127,16 @@ const game = {
   // Everything the machines can shoot at.
   targets() {
     const T = [];
-    if (game.human?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: game.human.center, vel: game.human.vel });
-    if (game.bot?.alive) T.push({ id: game.selfId, kind: 'bot', local: true, alive: true, pos: game.bot.pos.clone(), vel: game.bot.preVel });
-    for (const [id, h] of game.net?.humans || []) if (h.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: h.center, vel: h.vel });
-    for (const [id, r] of game.net?.remotes || []) if (r.alive) T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3() });
+    const h = game.human, b = game.bot;
+    // vis: how conspicuous the target is (stance, motion, cover); noise: recent gunfire; lit: own light source.
+    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility(), noise: h.noiseT > 0, lit: !!h.flashlight });
+    if (b?.alive) {
+      const sp = b.preVel.length(), lvl = b.loco.level || 0;
+      T.push({ id: game.selfId, kind: 'bot', local: true, alive: true, pos: b.pos.clone(), vel: b.preVel, vis: Math.min(1.4, 0.35 + lvl * 0.6 + sp / 40), noise: b.tools.some((t) => t.cool > 0 && t.kind === 'gun') });
+    }
+    for (const [id, rh] of game.net?.humans || []) if (rh.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: rh.center, vel: rh.vel, vis: rh.stance === 'prone' ? 0.3 : rh.stance === 'crouch' ? 0.6 : 0.9 });
+    for (const [id, r] of game.net?.remotes || []) if (r.alive) T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3(), vis: 0.8 });
+    if (!game.net || game.net.isHost) for (const m of game.mercs?.list || []) if (m.alive) T.push({ id: m.id, kind: 'merc', local: true, alive: true, pos: m.center, vel: m.vel, vis: 1, ref: m });
     return T;
   },
 
@@ -152,14 +170,44 @@ const game = {
   // ---------- damage routing ----------
   hitEnemy(e, dmg, impulse, point) {
     if (!e?.alive) return;
+    game.stats.damage += dmg;
     if (!game.net || game.net.isHost) game.enemies.damage(e, dmg, impulse, point, game.selfId);
     else game.net.send({ t: 'hit', id: e.id, d: dmg, i: impulse.toArray(), p: point.toArray() });
     $('#reticle').classList.add('hit');
     clearTimeout(game._hm);
     game._hm = setTimeout(() => $('#reticle').classList.remove('hit'), 120);
   },
-  hitCore(ref, d) { game.mission?.hitCore(ref, d); },
-  damagePlayer(id, d, which = 'b') { if (game.friendlyFire) game.net?.t.sendTo(id, { t: 'dmg', d, w: which }); },
+  hitCore(ref, d) { game.mission?.hitCore(ref, d, game.selfId); },
+  hitMerc(m, d) {
+    if (!m?.alive) return;
+    game.stats.damage += d;
+    if (!game.net || game.net.isHost) game.mercs.damage(m, d, game.selfId);
+    else game.net.send({ t: 'hitm', id: m.id, d });
+  },
+  payBounty(id, amt) {
+    if (id === game.selfId) { game.earn(amt, 'Mercenary bounty'); game.stats.mercKills++; }
+    else game.net?.t.sendTo(id, { t: 'money', amt, why: 'Mercenary bounty', merc: 1 });
+  },
+  earn(amt, why) { game.money += amt; hud.toast(`+$${amt} ${why}`, 1200); },
+  empMachines(pos, r, secs) {
+    if (!game.net || game.net.isHost) game.enemies.emp(pos, r, secs, game.selfId);
+    else game.net.send({ t: 'empm', p: pos.toArray(), r, s: secs });
+  },
+  tetherMachine(e, len) {
+    if (!game.net || game.net.isHost) game.enemies.tether(e, () => (game.bot?.alive ? game.bot.pos : null), len, 14, game.selfId);
+    else game.net.send({ t: 'tether', id: e.id, len });
+  },
+  releaseTether(e) {
+    if (!game.net || game.net.isHost) game.enemies.release(e);
+    else game.net.send({ t: 'untether', id: e.id });
+  },
+  onOperatorHit() {
+    $('#op-hit').hidden = false;
+    clearTimeout(game._oph);
+    game._oph = setTimeout(() => { $('#op-hit').hidden = true; }, 1500);
+    input.rumble(0.7, 200);
+  },
+  damagePlayer(id, d, which = 'b') { if (game.friendlyFire) { game.stats.ff += d; game.net?.t.sendTo(id, { t: 'dmg', d, w: which }); } },
   applyLocalDamage(w, d, cause) {
     if (w === 'h') game.human?.damage(d, cause);
     else if (game.bot) game.bot.damage(d * (1 - game.bot.stats.armor), cause);
@@ -173,8 +221,10 @@ const game = {
     else if (o.type === 'bot') game.bot?.damage(d * (1 - game.bot.stats.armor), cause);
     else if (o.type === 'rhuman') game.net?.t.sendTo(o.ref.id, { t: 'edmg', w: 'h', d, c: cause });
     else if (o.type === 'remote') game.net?.t.sendTo(o.ref.id, { t: 'edmg', w: 'b', d, c: cause });
+    else if (o.type === 'merc') game.mercs?.damage(o.ref, d, 'machine');
   },
   damageTarget(t, d, cause) {
+    if (t.kind === 'merc') { game.mercs?.damage(t.ref, d, 'machine'); return; }
     if (t.local) game.applyLocalDamage(t.kind === 'human' ? 'h' : 'b', d, cause);
     else game.net?.t.sendTo(t.id, { t: 'edmg', w: t.kind === 'human' ? 'h' : 'b', d, c: cause });
   },
@@ -189,6 +239,7 @@ const game = {
   enemyEmp(pos, r) {
     for (const t of game.targets()) {
       if (t.pos.distanceTo(pos) > r) continue;
+      if (t.kind === 'merc') continue;
       const secs = t.kind === 'bot' ? 4 : 1;
       if (t.local) game.applyLocalEmp(t.kind === 'bot' ? 'b' : 'h', secs);
       else game.net?.t.sendTo(t.id, { t: 'emp', w: t.kind === 'bot' ? 'b' : 'h', d: secs });
@@ -203,10 +254,12 @@ const game = {
   announce(text) { hud.toast(text, 1800); game.net?.send({ t: 'ann', text }); },
 
   onEnemyKilled(e, by) {
-    game.mission?.onEnemyKilled(e);
+    game.mission?.onEnemyKilled(e, by);
+    if (!by || by === 'merc') return;
     const name = by === game.selfId ? game.pilotName : game.net?.remotes.get(by)?.name || 'Pilot';
     game.addKill(by, name);
     game.net?.send({ t: 'kill', by, name });
+    if (by === game.selfId) game.money += 5; else game.net?.t.sendTo(by, { t: 'money', amt: 5 });
   },
   addKill(by, name) {
     const s = game.scores.get(by) || { name, kills: 0 };
@@ -255,15 +308,29 @@ const game = {
     $('#dead').hidden = false;
     setControl('human');
     sfx.crash();
+    const anyAlive = [...(game.net?.humans.values() || [])].some((rh) => rh.alive);
+    if (!anyAlive) setTimeout(() => showScoreboard('SQUAD WIPED', 'Every operator is down.'), 1200);
   },
 
   onMissionEnd(win, text) {
+    if (win) game.earn(250, 'Mission pay');
+    if (game.mode === 'campaign') {
+      // Campaign: chain side missions, then open the exit gate.
+      hud.toast(`${win ? 'Side mission complete' : 'Side mission failed'} — ${text}`, 3500);
+      if (win) game.sideMissions++;
+      if (game.sideMissions >= CAMPAIGN_SIDE_MISSIONS) {
+        game.exitOpen = true;
+        setTimeout(() => hud.toast(`Exit gate open: head for the ${game.exitSide.toUpperCase()} gate`, 4000), 3600);
+      } else if (!game.net || game.net.isHost) setTimeout(() => game.newMission(), 4000);
+      return;
+    }
     const el = $('#mission-end');
     el.querySelector('.panel').className = `panel end ${win ? 'win' : 'lose'}`;
     $('#me-title').textContent = win ? 'MISSION COMPLETE' : 'MISSION FAILED';
     $('#me-text').textContent = text;
     const mins = Math.floor((performance.now() - game.stats.start) / 60000), secs = Math.floor(((performance.now() - game.stats.start) / 1000) % 60);
-    $('#me-stats').innerHTML = `<div><b>${game.stats.kills}</b>machines</div><div><b>${mins}:${String(secs).padStart(2, '0')}</b>time</div><div><b>${game.stats.dronesLost}</b>drones lost</div><div><b>${game.stats.operatorDowns}</b>operator downs</div>`;
+    $('#me-stats').innerHTML = `<div><b>${game.stats.kills}</b>machines</div><div><b>${mins}:${String(secs).padStart(2, '0')}</b>time</div><div><b>${game.stats.dronesLost}</b>drones lost</div><div><b>${game.stats.operatorDowns}</b>operator downs</div><div><b>$${game.money}</b>cash</div><div><b>${Math.round(game.stats.style)}</b>style</div>`;
+    $('#me-awards').innerHTML = awardsHtml();
     const canNext = !game.net || game.net.isHost;
     $('#btn-next').hidden = !canNext;
     $('#me-wait').hidden = canNext;
@@ -285,8 +352,10 @@ const game = {
     game.mission?.dispose();
     $('#mission-end').hidden = true;
     input.enabled = !game.paused;
+    if (settings.nightRun) cfg.time = 'night';
     game.missionCfg = cfg;
     game.world.setTime?.(cfg.time);
+    game.world.setFog?.(settings.fogOn !== false, settings.fogMult || 1);
     const mods = cfg.mods;
     game.rangeScale = mods.includes('interference') ? 0.6 : 1;
     if (game.enemies) {
@@ -294,7 +363,7 @@ const game = {
       game.enemyCfg.typeBoost = { heavy: mods.includes('elite') ? 2.5 : 1, sniper: mods.includes('elite') ? 2 : 1, swarmer: mods.includes('swarm') ? 4 : 1, hk: mods.includes('air') ? 4 : 1 };
     }
     game.mission = new Mission(game, cfg, !game.net || game.net.isHost);
-    game.stats = { kills: 0, operatorDowns: 0, dronesLost: 0, start: performance.now() };
+    game.stats.start = performance.now();
     if (game.human) {
       game.human.flashlight = cfg.time === 'night';
       if (mods.includes('lowammo')) { for (const a of Object.values(game.human.ammo)) a.reserve = Math.floor(a.reserve / 2); game.human.grenades = 2; }
@@ -322,20 +391,36 @@ function setControl(mode) {
   hud.setMode(game);
 }
 
-function spawnHuman() {
+// Putting the FPV goggles on / taking them off.
+function goggles(mode) {
+  if (game.switching) return;
+  const el = $('#goggles');
+  game.switching = true;
+  el.className = mode === 'drone' ? 'on' : 'off';
+  el.hidden = false;
+  if (mode === 'drone') game.gogglesOn = true;
+  setTimeout(() => { setControl(mode); if (mode !== 'drone') game.gogglesOn = false; }, 350);
+  setTimeout(() => { el.hidden = true; el.className = ''; game.switching = false; }, 720);
+}
+
+function spawnHuman(intro = false) {
   $('#dead').hidden = true;
   game.human?.dispose();
-  const sp = game.world.humanSpawn(Math.floor(Math.random() * 6));
+  const sp = game.world.humanSpawn(Math.floor(Math.random() * 4));
   game.human = new Human(game, sp.pos, sp.yaw);
-  if (game.missionCfg?.time === 'night') game.human.flashlight = true;
+  game.human.money = game.money;
+  if (game.missionCfg?.time === 'night' || settings.nightRun) game.human.flashlight = true;
+  game.gogglesOn = false;
   setControl('human');
+  // Humvee intro: start in the seat, climb out of the door.
+  if (intro && game.world.humvee) game.intro = { t: 0, dur: 2.4 };
 }
 
 function deployDrone() {
   const h = game.human;
   if (!h?.alive) return;
   if (game.droneState === 'rebuilding') { hud.toast(`Drone rebuilding: ${Math.ceil(game.rebuildT)} s`, 1000); return; }
-  if (game.bot) { setControl(game.controlMode === 'drone' ? 'human' : 'drone'); return; }
+  if (game.bot) { goggles(game.controlMode === 'drone' ? 'human' : 'drone'); return; }
   const type = resolve(game.design).loco.type;
   const fwd = new THREE.Vector3(-Math.sin(h.yaw), 0, -Math.cos(h.yaw));
   let pos, vel = h.vel.clone();
@@ -357,7 +442,7 @@ function deployDrone() {
   game.gimbal = (type === 'quad' && (game.flightMode === 'acro' || game.flightMode === '3d') ? 25 : { quad: 14, wing: 0, wheels: -4, boat: -2 }[type]) * DEG;
   hud.setupDrone(game.bot);
   game.chase = null;
-  setControl('drone');
+  goggles('drone');
 }
 
 function setHeat(on) {
@@ -386,9 +471,16 @@ function frame(now) {
     const axes = droneCtl ? input.axes(bot.type) : null;
     game.enemies.targets = game.targets();
     if (h) {
-      h.update(dt, hin, !droneCtl && !game.paused, !droneCtl && !game.thirdPerson);
+      const introOn = !!game.intro;
+      h.update(dt, introOn ? { moveX: 0, moveY: 0, lookX: 0, lookY: 0 } : hin, !droneCtl && !game.paused && !introOn, !droneCtl && !game.thirdPerson && !introOn);
       if (h.alive && game.world.ammoPos && h.pos.distanceTo(game.world.ammoPos) < 3) h.resupply(dt);
+      if (h.alive && !droneCtl) interactions(dt, hin); else $('#prompt').hidden = true;
     }
+    game.mercs?.update(dt);
+    updateDrops(dt);
+    if (droneCtl) { game.stats.droneTime += dt; styleTick(dt); }
+    checkGates();
+    if (game.net && (game.statT = (game.statT || 0) - dt) <= 0) { game.statT = 2; game.net.send({ t: 'st', s: myStats() }); }
     acc += dt;
     let steps = 0;
     while (acc >= FIXED && steps < 4) {
@@ -419,10 +511,243 @@ function frame(now) {
   }
   updateCamera(dt);
   game.enemies.render(camera.position);
-  updateFeed();
+  updateFeed(now);
   hud.update(game);
-  feed.render(now / 1000);
+  feed.render(now / 1000, camera);
   renderPip();
+}
+
+// ---------- interactions: payphones, welding, supply drops ----------
+const SUPPLY_COST = 150;
+function interactions(dt, hin) {
+  const h = game.human, w = game.world;
+  let prompt = '';
+  const key = glyph('human', 'interact', input.device);
+  const phone = w.payphones?.find((p) => p.pos.distanceTo(h.pos) < 2.4);
+  const bot = game.bot;
+  if (phone) {
+    prompt = `${key} Call supply drop ($${SUPPLY_COST}) · you have $${game.money}`;
+    if (hin.interactPressed) {
+      if (game.money >= SUPPLY_COST) { game.money -= SUPPLY_COST; callSupply(phone.pos); }
+      else hud.toast('Not enough cash — kill mercenaries or finish missions', 1800);
+    }
+  } else if (bot?.alive && bot.pos.distanceTo(h.center) < 3.5 && bot.preVel.length() < 3) {
+    const broken = bot.parts.motors.filter((v) => v <= 0).length;
+    const needs = broken || bot.hp < bot.maxHp || bot.parts.camera < 100;
+    prompt = needs ? `Hold ${key} Weld & repair drone · spare parts: ${h.spareParts}` : 'Drone in good shape';
+    if (hin.interact && needs) repairDrone(dt);
+  }
+  const el = $('#prompt');
+  el.hidden = !prompt;
+  if (prompt && el.innerHTML !== prompt) el.innerHTML = prompt;
+}
+
+function repairDrone(dt) {
+  const bot = game.bot, h = game.human;
+  game.repairT = (game.repairT || 0) + dt;
+  if (Math.random() < 0.5) game.combat.sparks(bot.pos.clone(), new THREE.Vector3(0, 1, 0), 3);
+  const i = bot.parts.motors.findIndex((v) => v <= 0);
+  if (i >= 0) {
+    if (h.spareParts <= 0) { hud.toast('No spare parts — call a supply drop or visit the humvee', 1500); return; }
+    if (game.repairT > 1.2) { game.repairT = 0; h.spareParts--; bot.parts.motors[i] = 100; bot.partFixed(i); hud.toast('Part replaced', 800); }
+    return;
+  }
+  bot.hp = Math.min(bot.maxHp, bot.hp + 22 * dt);
+  bot.parts.camera = Math.min(100, bot.parts.camera + 30 * dt);
+  bot.parts.motors = bot.parts.motors.map((v) => Math.min(100, v + 20 * dt));
+}
+
+function callSupply(at, remote = false) {
+  const pos = at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, (Math.random() - 0.5) * 6));
+  pos.y = game.world.groundAt(pos.x, pos.z);
+  const g = new THREE.Group();
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(1, 0.8, 1), new THREE.MeshStandardMaterial({ color: '#4d5a3a', emissive: '#ffb020', emissiveIntensity: 0.15 }));
+  const chute = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#d9d2c0', side: THREE.DoubleSide }));
+  chute.position.y = 3.2;
+  const flare = new THREE.PointLight('#ff4d5e', 4, 16);
+  g.add(crate, chute, flare);
+  g.position.copy(pos).setY(pos.y + 70);
+  scene.add(g);
+  const id = remote?.id ?? Math.random().toString(36).slice(2, 8);
+  game.drops.push({ id, g, chute, pos, landed: false });
+  if (!remote) { game.net?.send({ t: 'drop', id, p: pos.toArray() }); hud.toast('Supply drop inbound', 1800); }
+}
+function updateDrops(dt) {
+  for (const d of [...game.drops]) {
+    if (!d.landed) {
+      d.g.position.y -= 7 * dt;
+      if (d.g.position.y <= d.pos.y + 0.4) { d.g.position.y = d.pos.y + 0.4; d.landed = true; d.chute.visible = false; }
+    } else if (game.human?.alive && game.human.pos.distanceTo(d.g.position) < 2) {
+      takeDrop(d);
+      game.net?.send({ t: 'dropTaken', id: d.id });
+    }
+  }
+}
+function takeDrop(d, remote) {
+  scene.remove(d.g);
+  game.drops = game.drops.filter((x) => x !== d);
+  if (remote) return;
+  const h = game.human;
+  h.resupply(10);
+  h.hp = h.maxHp;
+  h.spareParts += 3;
+  if (game.bot) { game.bot.energy = game.bot.stats.energy; game.bot.tools.forEach((t) => t.refill && t.refill()); }
+  hud.toast('Supplies: ammo, grenades, +3 spare parts, medkit, drone battery', 2500);
+}
+
+// ---------- style points ----------
+const STYLE = { ring: 100, slot: 150, flip: 150 };
+function addStyle(n, label) {
+  game.stats.style += n;
+  const el = $('#style-pop');
+  el.textContent = `${label} +${Math.round(n)}`;
+  el.hidden = false;
+  clearTimeout(game._sp);
+  game._sp = setTimeout(() => { el.hidden = true; }, 900);
+}
+function styleTick(dt) {
+  const bot = game.bot;
+  if (!bot?.alive) return;
+  const p = bot.pos, sp = bot.preVel.length();
+  // Rings and slots: crossing the plane inside the radius.
+  for (const r of game.world.rings || []) {
+    const s = p.clone().sub(r.pos).dot(r.normal);
+    const prev = r._side ?? s;
+    r._side = s;
+    if (Math.sign(prev) !== Math.sign(s) && p.distanceTo(r.pos) < r.rad + 0.3 && p.distanceTo(r.pos) < r.rad * 1.2) addStyle(r.slot ? STYLE.slot : STYLE.ring, r.slot ? 'THREAD THE SLOT' : 'RING');
+  }
+  // Tight gaps between obstacles at speed.
+  if (sp > 9 && hud.frame % 3 === 0) {
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(bot.q); right.y = 0; right.normalize();
+    const a = raycast(p, right, 2.2, { excludeBody: bot.body }), b = raycast(p, right.clone().negate(), 2.2, { excludeBody: bot.body });
+    if (a && b) addStyle(40 * dt * 3 * (sp / 10), 'THREADING');
+  }
+  // Low pass and flips.
+  if (sp > 25 && game.agl !== null && game.agl < 2.5) addStyle(30 * dt, 'LOW PASS');
+  const w = bot.body.angvel();
+  game.flipAcc = (game.flipAcc || 0) + Math.hypot(w.x, w.z) * dt;
+  if (Math.hypot(w.x, w.z) < 2) game.flipAcc = Math.max(0, game.flipAcc - dt * 3);
+  if (game.flipAcc > Math.PI * 2) { game.flipAcc = 0; addStyle(STYLE.flip, 'FLIP'); }
+}
+
+// ---------- gates, campaign, travel ----------
+const CAMPAIGN_SIDE_MISSIONS = 2;
+const CAMPAIGN_UNLOCKS = [['walker', 'crawler'], ['runner', 'swarmer'], ['heavy', 'hk'], ['sniper']];
+const OPPOSITE = { east: 'west', west: 'east', north: 'south', south: 'north' };
+function checkGates() {
+  const h = game.human, w = game.world;
+  if (!h?.alive || game.traveling || game.intro) return;
+  for (const g of w.gates || []) {
+    if (Math.hypot(h.pos.x - g.pos.x, h.pos.z - g.pos.z) > g.zoneR) continue;
+    if (g.side === w.insertion.id && performance.now() - game.mapStart < 30000) continue;
+    if (game.mode === 'campaign' && (!game.exitOpen || g.side !== game.exitSide)) {
+      if (!game._gateMsg || performance.now() - game._gateMsg > 4000) { game._gateMsg = performance.now(); hud.toast(game.exitOpen ? `Wrong gate — the exit is ${game.exitSide.toUpperCase()}` : `Gate locked: finish ${CAMPAIGN_SIDE_MISSIONS - game.sideMissions} more side mission(s)`, 2000); }
+      continue;
+    }
+    if (!game.net || game.net.isHost) travel(Math.floor(Math.random() * 1e9), OPPOSITE[g.side]);
+    else if (!game._gateReq) { game._gateReq = true; game.net.send({ t: 'gate', side: g.side }); setTimeout(() => { game._gateReq = false; }, 3000); }
+    return;
+  }
+}
+
+function campaignTypes(i) {
+  const types = {};
+  for (const k of Object.keys(ENEMY_TYPES)) types[k] = false;
+  CAMPAIGN_UNLOCKS.slice(0, i + 1).flat().forEach((k) => { types[k] = true; });
+  return types;
+}
+
+function buildZone(cfg) {
+  createWorld();
+  game.worldConfig = cfg;
+  game.mapIndex = cfg.mapIndex || 0;
+  game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry });
+  game.combat = new Combat(game);
+  const isAuthority = !game.net || game.net.isHost;
+  if (game.mode === 'campaign') game.enemyCfg = { ...game.enemyCfg, types: campaignTypes(game.mapIndex) };
+  game.enemies = new Enemies(game, isAuthority, game.enemyCfg);
+  game.mercs = new Mercs(game, isAuthority);
+  game.net?.rebuildProxies?.();
+  game.exitSide = OPPOSITE[game.world.insertion.id];
+  game.exitOpen = false;
+  game.sideMissions = 0;
+  game.mapStart = performance.now();
+  spawnHuman(true);
+  game.enemies.targets = game.targets();
+  if (isAuthority) {
+    game.enemies.populate(game.enemyCfg.count);
+    game.mercs.spawnSquads(game.world.bounds > 400 ? 3 : 2);
+  }
+  game.droneState = 'ready';
+}
+
+async function travel(seed, entry, remoteCfg) {
+  if (game.traveling) return;
+  game.traveling = true;
+  loading('Crossing into the next zone…');
+  await new Promise((r) => setTimeout(r, 50));
+  const cfg = remoteCfg || { kind: 'arena', seed, size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, entry, mapIndex: (game.mapIndex || 0) + 1 };
+  if (!remoteCfg) game.net?.send({ t: 'mapnext', cfg });
+  teardownZone();
+  buildZone(cfg);
+  if (!game.net || game.net.isHost) game.newMission();
+  if (game.mode === 'campaign') {
+    const fresh = CAMPAIGN_UNLOCKS[Math.min(game.mapIndex, CAMPAIGN_UNLOCKS.length - 1)];
+    if (game.mapIndex > 0 && game.mapIndex < CAMPAIGN_UNLOCKS.length) setTimeout(() => hud.toast(`Zone ${game.mapIndex + 1}: new machines — ${fresh.map((k) => ENEMY_TYPES[k].name).join(', ')}`, 4000), 2600);
+  }
+  loading(null);
+  game.traveling = false;
+  if (game.pendingMission) { game.startMission(game.pendingMission); game.pendingMission = null; }
+}
+
+function teardownZone() {
+  game.bot?.dispose(); game.bot = null;
+  game.human?.dispose(); game.human = null;
+  game.mission?.dispose(); game.mission = null;
+  game.enemies?.clear(); game.enemies = null;
+  game.mercs?.clear(); game.mercs = null;
+  game.combat?.clear(); game.combat = null;
+  for (const d of game.drops) scene.remove(d.g);
+  game.drops = [];
+  game.world?.dispose(); game.world = null;
+  game.thermal.set(false); game.heatOn = false;
+  game.thermal.items.clear();
+}
+
+// ---------- scoreboard & awards ----------
+function myStats() {
+  return { name: game.pilotName, kills: game.stats.kills, damage: Math.round(game.stats.damage), ff: Math.round(game.stats.ff), style: Math.round(game.stats.style), drone: Math.round(game.stats.droneTime), deaths: game.stats.operatorDowns, drones: game.stats.dronesLost, mercs: game.stats.mercKills, cash: game.money };
+}
+function allStats() {
+  const list = [{ id: game.selfId, ...myStats() }];
+  for (const [id, st] of game.playerStats) if (id !== game.selfId && game.net?.humans.has(id)) list.push({ id, ...st });
+  return list;
+}
+function awardsHtml() {
+  const list = allStats();
+  const best = (k, label, desc, min = 1) => {
+    const top = [...list].sort((a, b) => (b[k] || 0) - (a[k] || 0))[0];
+    return top && (top[k] || 0) >= min ? `<div class="award"><b>${label}</b>${top.name} · ${desc(top[k])}</div>` : '';
+  };
+  return [
+    best('kills', 'Most Kills', (v) => `${v} machines`),
+    best('damage', 'Most Damage', (v) => `${v} dmg`),
+    best('ff', 'Most Friendly Fire', (v) => `${v} on teammates`),
+    best('style', 'Most Stylish', (v) => `${v} style`),
+    best('drone', 'Drone Operator of the Group', (v) => `${Math.round(v / 60)} min piloting`, 10),
+    best('mercs', 'Mercenary Hunter', (v) => `${v} mercs`),
+    best('cash', 'Richest', (v) => `$${v}`),
+  ].join('');
+}
+function showScoreboard(title, sub) {
+  const list = allStats().sort((a, b) => b.kills - a.kills);
+  $('#sb-title').textContent = title;
+  $('#sb-sub').textContent = sub || '';
+  $('#sb-table').innerHTML = '<tr><th>Player</th><th>Kills</th><th>Damage</th><th>FF</th><th>Style</th><th>Drone</th><th>Deaths</th><th>Cash</th></tr>'
+    + list.map((p) => `<tr><td>${p.name}${p.id === game.selfId ? ' (you)' : ''}</td><td>${p.kills}</td><td>${p.damage}</td><td>${p.ff}</td><td>${p.style}</td><td>${Math.round(p.drone / 60)}m</td><td>${p.deaths}</td><td>$${p.cash}</td></tr>`).join('');
+  $('#sb-awards').innerHTML = awardsHtml();
+  $('#scoreboard').hidden = false;
+  document.exitPointerLock?.();
 }
 requestAnimationFrame(frame);
 
@@ -443,6 +768,7 @@ function onCollision(h1, h2, started) {
 function pair(a, b) {
   if (!a) return;
   if (a.type === 'bomb') game.combat.bombContact(a.ref);
+  if (a.type === 'bot' && b?.type === 'merc' && a.ref.preVel.length() > 4) game.hitMerc(b.ref, a.ref.preVel.length() * a.ref.mass * a.ref.P.frame.ram * 4);
   if (a.type === 'bot' && (b?.type === 'enemy' || b?.type === 'core')) {
     const bot = a.ref, speed = bot.preVel.length();
     if (speed > 3.5) {
@@ -513,6 +839,22 @@ function updateCamera(dt) {
     return;
   }
   if (!h) return;
+  if (game.intro) {
+    // Climb out of the humvee: seat -> door -> standing.
+    const it = game.intro, hv = game.world.humvee;
+    it.t += dt;
+    const k = Math.min(1, it.t / it.dur);
+    const fwd = new THREE.Vector3(-hv.inward.x, 0, -hv.inward.z).negate();
+    const seat = hv.pos.clone().add(new THREE.Vector3(0, 2.0, 0)).addScaledVector(fwd, 0.2);
+    const e = smooth(0.35, 1, k);
+    camera.position.lerpVectors(seat, h.eye, e);
+    const qSeat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.05, Math.atan2(-fwd.x, -fwd.z), 0, 'YXZ'));
+    const qMe = new THREE.Quaternion().setFromEuler(new THREE.Euler(h.pitch, h.yaw, 0, 'YXZ'));
+    camera.quaternion.slerpQuaternions(qSeat, qMe, e);
+    for (const d of hv.doors) d.pivot.rotation.y = d.side * 1.3 * smooth(0, 0.35, k);
+    if (k >= 1) game.intro = null;
+    return;
+  }
   if (!h.alive) {
     camera.position.lerp(h.pos.clone().add(new THREE.Vector3(3, 4, 3)), 1 - Math.exp(-2 * dt));
     camera.lookAt(h.pos);
@@ -532,8 +874,20 @@ function updateCamera(dt) {
   }
 }
 
-function updateFeed() {
+function updateFeed(now) {
   const u = feed.u, bot = game.bot, h = game.human;
+  const bodycam = !!settings.bodycam && game.controlMode !== 'drone';
+  u.bodycam.value = bodycam ? 1 : 0;
+  u.dof.value = settings.dof ? 1 : 0;
+  u.camDamage.value = game.controlMode === 'drone' && bot ? 1 - bot.parts.camera / 100 : 0;
+  document.body.classList.toggle('bodycam', bodycam);
+  const ts = $('#bodycam-ts');
+  ts.hidden = !bodycam;
+  if (bodycam && Math.floor(now / 1000) !== game._tsSec) {
+    game._tsSec = Math.floor(now / 1000);
+    const d = new Date();
+    ts.textContent = `BODYCAM 0${(game.pilotName.length % 7) + 1} · ${game.pilotName.toUpperCase()}\n${d.toISOString().slice(0, 10)} ${d.toTimeString().slice(0, 8)}`;
+  }
   const drone = game.controlMode === 'drone' && bot;
   const fpv = drone && game.camMode === 'fpv';
   const cam = bot?.P.camera;
@@ -542,7 +896,7 @@ function updateFeed() {
   u.analog.value = fpv && cam.analog && game.staticOn ? 1 : 0;
   let st = 0.05 + 0.9 * smooth(0.55, 1, ratio);
   if (drone && bot.energy < bot.stats.energy * 0.1) st += 0.12;
-  if (drone) st += bot.flash * 0.35 + (bot.empT > 0 ? 0.6 : 0);
+  if (drone) st += bot.flash * 0.35 + (bot.empT > 0 ? 0.6 : 0) + (1 - bot.parts.camera / 100) * 0.4;
   u.staticAmt.value = lost ? 0.93 : clamp(st, 0, 0.95);
   u.pixelate.value = fpv && !cam.analog && game.staticOn ? smooth(0.7, 1, ratio) * 0.5 + (bot.empT > 0 ? 0.4 : 0) : 0;
   feed.frozen = !!(fpv && !cam.analog && lost);
@@ -556,12 +910,21 @@ function updateFeed() {
 function renderPip() {
   const bot = game.bot;
   const frameEl = $('#pip-frame');
-  if (!bot?.mesh.pipMount || frameEl.hidden) return;
+  const toolCam = bot?.mesh.tools.find((t) => t.cam);
+  if (!bot || (!bot.mesh.pipMount && !toolCam) || frameEl.hidden) return;
   const r = frameEl.getBoundingClientRect();
-  bot.mesh.pipMount.getWorldPosition(pipCam.position);
-  const fwd = bot.forward; fwd.y = 0; fwd.normalize();
-  pipCam.up.copy(fwd);
-  pipCam.lookAt(pipCam.position.x, pipCam.position.y - 1, pipCam.position.z);
+  if (toolCam) {
+    // Tool-mounted FPV camera.
+    toolCam.cam.getWorldPosition(pipCam.position);
+    toolCam.cam.getWorldQuaternion(pipCam.quaternion);
+    frameEl.firstChild.textContent = `${toolCam.tool.name.toUpperCase()} CAM`;
+  } else {
+    bot.mesh.pipMount.getWorldPosition(pipCam.position);
+    const fwd = bot.forward; fwd.y = 0; fwd.normalize();
+    pipCam.up.copy(fwd);
+    pipCam.lookAt(pipCam.position.x, pipCam.position.y - 1, pipCam.position.z);
+    frameEl.firstChild.textContent = 'UNDERCARRIAGE';
+  }
   pipCam.aspect = r.width / r.height;
   pipCam.updateProjectionMatrix();
   const wasVis = bot.mesh.group.visible;
@@ -615,20 +978,19 @@ async function startGame() {
     } else game.selfId = 'local';
 
     loading('Building world…');
-    game.worldConfig = worldConfig;
-    game.world = createArena(game);
-    game.combat = new Combat(game);
+    if (!game.net || game.net.isHost) {
+      game.mode = settings.mode || 'skirmish';
+      worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, mapIndex: 0, mode: game.mode };
+    } else game.mode = worldConfig.mode || 'skirmish';
+    game.money = 0;
+    game.stats = { kills: 0, operatorDowns: 0, dronesLost: 0, start: performance.now(), damage: 0, ff: 0, style: 0, droneTime: 0, mercKills: 0 };
+    buildZone(worldConfig);
     const isAuthority = !game.net || game.net.isHost;
-    game.enemies = new Enemies(game, isAuthority, game.enemyCfg);
-    spawnHuman();
-    game.enemies.targets = game.targets();
     game.scores.set(game.selfId, { name: game.pilotName, kills: game.scores.get(game.selfId)?.kills || 0 });
     if (isAuthority) {
-      game.enemies.populate(game.enemyCfg.count);
       const forced = settings.mission && settings.mission !== 'random' ? settings.mission : null;
       missionCfg = generateMission(Math.floor(Math.random() * 1e9), forced);
     }
-    game.droneState = 'ready';
     game.startMission(missionCfg);
     if (game.net?.isHost) game.net.announce();
     hud.scores(game);
@@ -655,16 +1017,13 @@ async function startGame() {
 
 function leaveGame() {
   game.running = false;
-  game.bot?.dispose(); game.bot = null;
-  game.human?.dispose(); game.human = null;
-  game.mission?.dispose(); game.mission = null;
-  game.enemies?.clear(); game.enemies = null;
-  game.combat?.clear(); game.combat = null;
-  game.world?.dispose(); game.world = null;
+  teardownZone();
   game.net?.close(); game.net = null;
   game.scores.clear();
-  game.thermal.set(false); game.heatOn = false;
-  game.thermal.items.clear();
+  game.playerStats.clear();
+  game.intro = null;
+  $('#scoreboard').hidden = true;
+  $('#prompt').hidden = true;
   silenceMotor();
   document.exitPointerLock?.();
   $('#hud').hidden = true;
@@ -761,6 +1120,18 @@ function syncMenu() {
   $('#opt-sens').value = settings.sens || 1;
   $('#opt-invert').checked = !!settings.invert;
   $('#mission-select').value = settings.mission || 'random';
+  document.querySelectorAll('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === (settings.mode || 'skirmish'))));
+  $('#mode-hint').textContent = (settings.mode || 'skirmish') === 'campaign'
+    ? `Campaign: finish ${CAMPAIGN_SIDE_MISSIONS} side missions per zone, then reach the exit gate. Each zone adds new machine types.`
+    : 'Skirmish: one mission per map; walk through any gate for a fresh map.';
+  $('#city-size').value = settings.citySize || 'medium';
+  $('#veg').value = settings.veg ?? 60; $('#veg-label').textContent = `${$('#veg').value}%`;
+  $('#opt-night').checked = !!settings.nightRun;
+  $('#opt-fog').checked = settings.fogOn !== false;
+  $('#opt-fogd').value = Math.round((settings.fogMult || 1) * 100); $('#fogd-label').textContent = `${$('#opt-fogd').value}%`;
+  $('#opt-bodycam').checked = !!settings.bodycam;
+  $('#opt-dof').checked = !!settings.dof;
+  $('#opt-crouch').value = settings.crouchMode || 'hold';
   $('#net-kind').value = settings.netKind || 'peerjs';
   $('#ws-url').value = settings.wsUrl || '';
   $('#ws-url').hidden = $('#net-kind').value !== 'websocket';
@@ -776,6 +1147,15 @@ function readMenu() {
   settings.sens = +$('#opt-sens').value; input.sensitivity = settings.sens;
   settings.invert = $('#opt-invert').checked; input.invertY = settings.invert;
   settings.mission = $('#mission-select').value;
+  settings.citySize = $('#city-size').value;
+  settings.veg = +$('#veg').value;
+  settings.nightRun = $('#opt-night').checked;
+  settings.fogOn = $('#opt-fog').checked;
+  settings.fogMult = +$('#opt-fogd').value / 100;
+  settings.bodycam = $('#opt-bodycam').checked;
+  settings.dof = $('#opt-dof').checked;
+  settings.crouchMode = $('#opt-crouch').value; game.crouchMode = settings.crouchMode;
+  game.world?.setFog?.(settings.fogOn, settings.fogMult);
   settings.netKind = $('#net-kind').value;
   settings.wsUrl = $('#ws-url').value.trim();
   const ec = enemyConfig();
@@ -816,6 +1196,14 @@ $('#net-kind').addEventListener('change', () => { $('#ws-url').hidden = $('#net-
   .forEach((s) => $(s).addEventListener('change', readMenu));
 document.querySelector('#enemy-types').addEventListener('change', readMenu);
 document.querySelector('#enemy-weapons').addEventListener('change', readMenu);
+document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener('click', () => {
+  if (game.running) { msg('Leave the current game to change mode.', true); return; }
+  readMenu(); settings.mode = b.dataset.mode; saveSettings(); syncMenu();
+}));
+$('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
+$('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
+['#city-size', '#veg', '#opt-night', '#opt-fog', '#opt-bodycam', '#opt-dof', '#opt-crouch'].forEach((q) => $(q).addEventListener('change', readMenu));
+$('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
 $('#btn-resume').addEventListener('click', resume);
 $('#btn-leave').addEventListener('click', leaveGame);
@@ -833,6 +1221,11 @@ input.sensitivity = settings.sens || 1;
 input.invertY = !!settings.invert;
 loading('Loading physics…');
 initPhysics().then(() => loading(null)).catch((e) => { loading(null); msg('Physics failed to load: ' + e.message, true); });
+
+game.travel = travel;
+game.callSupply = callSupply;
+game.takeDropById = (id) => { const d = game.drops.find((x) => x.id === id); if (d) takeDrop(d, true); };
+game.showScoreboard = showScoreboard;
 
 // Dev/test hook.
 window.__game = game;

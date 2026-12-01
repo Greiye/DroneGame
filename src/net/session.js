@@ -43,10 +43,10 @@ class RemoteBot {
     this.body.setNextKinematicRotation(q);
     for (const pr of this.mesh.props) pr.rotation[this.mesh.spinAxis] += (this.alive ? 25 + 60 * last.lvl : 0) * dt;
   }
-  dispose() {
+  dispose(physicsGone = false) {
     this.game.thermal.remove(this.mesh.group);
     this.game.scene.remove(this.mesh.group);
-    removeBody(this.body);
+    if (!physicsGone) removeBody(this.body);
   }
 }
 
@@ -81,7 +81,7 @@ export class Session {
       this.sendT = 1 / 15;
       const h = g.human, b = g.bot;
       const r3 = (v) => Math.round(v * 1000) / 1000;
-      const msg = { t: 's', h: h ? [r3(h.pos.x), r3(h.pos.y), r3(h.pos.z), Math.round(h.yaw * 100) / 100, h.alive ? 1 : 0, g.controlMode === 'drone' ? 1 : 0, h.crouch ? 1 : 0, b ? 1 : 0] : null };
+      const msg = { t: 's', h: h ? [r3(h.pos.x), r3(h.pos.y), r3(h.pos.z), Math.round(h.yaw * 100) / 100, h.alive ? 1 : 0, g.controlMode === 'drone' ? 1 : 0, ['stand', 'crouch', 'prone'].indexOf(h.stance), b ? 1 : 0, Math.round(h.lean * 10) / 10] : null };
       if (b) {
         const t = b.body.translation(), q = b.body.rotation();
         msg.b = { p: [r3(t.x), r3(t.y), r3(t.z)], q: [+q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)], a: b.alive, l: +(b.loco.level || 0).toFixed(2) };
@@ -162,8 +162,21 @@ export class Session {
       case 'eboom': if (!this.isHost) g.combat.blast(new THREE.Vector3(...m.p), m.r, m.d); break;
       case 'ms': if (!this.isHost) g.mission?.applyState(m.s); break;
       case 'mend': if (!this.isHost) { if (g.mission) g.mission.done = true; g.onMissionEnd(m.win, m.text); } break;
-      case 'mnew': if (!this.isHost) g.startMission(m.mission); break;
+      case 'mnew': if (!this.isHost) { if (g.traveling) g.pendingMission = m.mission; else g.startMission(m.mission); } break;
       case 'ann': if (!this.isHost) g.hud.toast(m.text, 1800); break;
+      case 'mc': if (!this.isHost) g.mercs?.applySnapshot(m.m); break;
+      case 'mkill': if (!this.isHost) g.mercs?.remoteKill(m.id); break;
+      case 'hitm': if (this.isHost) { const mm = g.mercs?.list.find((q) => q.id === m.id); if (mm) g.mercs.damage(mm, m.d, from); } break;
+      case 'money': g.money += m.amt; if (m.why) g.hud.toast(`+$${m.amt} ${m.why}`, 1200); if (m.merc) g.stats.mercKills++; break;
+      case 'cut': g.world?.cut?.(new THREE.Vector3(...m.p), m.r); break;
+      case 'empm': if (this.isHost) g.enemies?.emp(new THREE.Vector3(...m.p), m.r, m.s, from); break;
+      case 'tether': if (this.isHost) { const e = g.enemies?.byId(m.id); const r = this.remotes.get(from); if (e && r) g.enemies.tether(e, () => (r.alive ? r.position : null), m.len, 14, from); } break;
+      case 'untether': if (this.isHost) g.enemies?.release(g.enemies.byId(m.id)); break;
+      case 'drop': g.callSupply(new THREE.Vector3(...m.p), { id: m.id }); break;
+      case 'dropTaken': g.takeDropById(m.id); break;
+      case 'gate': if (this.isHost && !g.traveling) g.travel(Math.floor(Math.random() * 1e9), { east: 'west', west: 'east', north: 'south', south: 'north' }[m.side]); break;
+      case 'mapnext': if (!this.isHost) g.travel(m.cfg.seed, m.cfg.entry, m.cfg); break;
+      case 'st': g.playerStats.set(from, m.s); break;
       case 'kill': g.addKill(m.by, m.name); break;
       case 'fx': this.onFx(m.fx); break;
       default: break;
@@ -176,7 +189,24 @@ export class Session {
     if (f.t === 'shot') { c.tracer(new THREE.Vector3(...f.a), new THREE.Vector3(...f.b)); c.muzzleFlash(new THREE.Vector3(...f.a), false); }
     else if (f.t === 'boom') c.explode(new THREE.Vector3(...f.p), f.r, f.d, f.s, true);
     else if (f.t === 'bomb') c.dropBomb(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, true);
+    else if (f.t === 'rkt') c.fireRocket(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, f.d, f.r, true);
     else if (f.t === 'gren') c.throwGrenade(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, true);
+  }
+
+  // After a map change the physics world is new: rebuild remote proxies in it.
+  rebuildProxies() {
+    for (const [id, r] of this.remotes) {
+      const name = r.name, design = r.design;
+      r.dispose(true);
+      const nr = new RemoteBot(this.game, id, name, design);
+      nr.alive = false;
+      this.remotes.set(id, nr);
+    }
+    for (const [id, h] of this.humans) {
+      const name = h.name;
+      h.dispose(true);
+      this.humans.set(id, new RemoteHuman(this.game, id, name));
+    }
   }
 
   close() {

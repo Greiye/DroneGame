@@ -27,17 +27,39 @@ const ACTIONS = {
     fire: { keys: [], mouse: [0], pad: [7] },
     aim: { keys: [], mouse: [2], pad: [6] },
     grenade: { keys: ['KeyG'], pad: [5] },
+    melee: { keys: ['KeyV'], pad: [4] },
     reload: { keys: ['KeyR'], pad: [2] },
-    swap: { keys: ['KeyQ'], pad: [3] },
+    swap: { keys: ['KeyX'], pad: [3] },
     weapon1: { keys: ['Digit1'], pad: [] },
     weapon2: { keys: ['Digit2'], pad: [] },
     jump: { keys: ['Space'], pad: [0] },
     crouch: { keys: ['KeyC', 'ControlLeft'], pad: [1] },
+    prone: { keys: ['KeyZ'], pad: [] },
     sprint: { keys: ['ShiftLeft', 'ShiftRight'], pad: [10] },
+    leanL: { keys: ['KeyQ'], pad: [14] },
+    leanR: { keys: ['KeyE'], pad: [15] },
+    interact: { keys: ['KeyF'], pad: [13] },
     flashlight: { keys: ['KeyL'], pad: [12] },
-    view: { keys: ['KeyV'], pad: [11] },
+    view: { keys: ['KeyB'], pad: [11] },
   },
 };
+export { ACTIONS };
+
+// Button glyphs per device, for on-screen prompts.
+const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '▲', '▼', '◀', '▶'];
+const KEY_NAMES = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', Escape: 'Esc', Enter: 'Enter', Tab: 'Tab', BracketLeft: '[', BracketRight: ']', PageUp: 'PgUp', PageDown: 'PgDn' };
+export function glyph(scheme, action, device) {
+  const m = ACTIONS[scheme]?.[action] || ACTIONS.common[action];
+  if (!m) return '';
+  if (device === 'pad' && m.pad?.length) {
+    const n = PAD_NAMES[m.pad[0]];
+    return `<span class="pad pad-${n.toLowerCase()}">${n}</span>`;
+  }
+  if (device === 'touch') return '';
+  if (m.keys?.length) { const k = m.keys[0]; return `<kbd>${KEY_NAMES[k] || k.replace(/^Key|^Digit/, '')}</kbd>`; }
+  if (m.mouse?.length) return `<kbd>${m.mouse[0] === 0 ? 'LMB' : 'RMB'}</kbd>`;
+  return '';
+}
 
 export class Input {
   constructor() {
@@ -57,11 +79,15 @@ export class Input {
     const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
     addEventListener('keydown', (e) => {
       if (typing()) return;
+      this.setDevice('kbm');
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) && this.enabled) e.preventDefault();
       this.keys.add(e.code);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.mouse.clear(); });
+    addEventListener('mousedown', () => this.setDevice('kbm'));
+    addEventListener('touchstart', () => this.setDevice('touch'), { passive: true });
+    this.device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'kbm';
     addEventListener('wheel', (e) => { this.wheel += e.deltaY; }, { passive: true });
     // Browsers can report a bogus jump right after the pointer locks/unlocks: ignore it and any spikes.
     this.lockT = 0;
@@ -71,6 +97,13 @@ export class Input {
       if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
       this.lookX += e.movementX; this.lookY += e.movementY;
     });
+  }
+
+  setDevice(d) {
+    if (this.device === d) return;
+    this.device = d;
+    document.body.dataset.device = d;
+    this.onDevice?.(d);
   }
 
   bindCanvas(canvas) {
@@ -123,6 +156,7 @@ export class Input {
       p.lt = B[6] ? B[6].value : 0; p.rt = B[7] ? B[7].value : 0;
       p.a = !!(B[0] && B[0].pressed);
       p.buttons = B.map((b, i) => (i === 6 || i === 7 ? b.value > 0.5 : b.pressed));
+      if (p.buttons.some(Boolean) || Math.abs(p.lx) + Math.abs(p.ly) + Math.abs(p.rx) + Math.abs(p.ry) > 0.3) this.setDevice('pad');
       p.pad = gp;
     } else {
       p.lx = p.ly = p.rx = p.ry = p.lt = p.rt = 0; p.a = false; p.buttons = [];
@@ -136,6 +170,13 @@ export class Input {
     }
     this.wantLock = this.scheme === 'human';
     if (!this.wantLock && document.pointerLockElement) document.exitPointerLock?.();
+  }
+
+  // Gamepad: hold B for half a second to go prone.
+  padHoldB(dt) {
+    if (this.pad.buttons[1]) { this.bHold = (this.bHold || 0) + dt; if (this.bHold > 0.5 && !this.bFired) { this.bFired = true; return true; } }
+    else { this.bHold = 0; this.bFired = false; }
+    return false;
   }
 
   held(action) { return this.enabled && this.now.has(action); }
@@ -167,7 +208,9 @@ export class Input {
       fire: this.held('fire'), firePressed: this.pressed('fire'), aim: this.held('aim'),
       grenade: this.pressed('grenade'), reload: this.pressed('reload'), swap: this.pressed('swap'),
       weapon1: this.pressed('weapon1'), weapon2: this.pressed('weapon2'),
-      jump: this.pressed('jump'), crouch: this.held('crouch'), sprint: this.held('sprint'), flashlight: this.pressed('flashlight'),
+      jump: this.pressed('jump'), crouch: this.held('crouch'), crouchPressed: this.pressed('crouch'), sprint: this.held('sprint'), flashlight: this.pressed('flashlight'),
+      prone: this.pressed('prone') || this.padHoldB(dt), melee: this.pressed('melee'), interact: this.held('interact'), interactPressed: this.pressed('interact'),
+      lean: (this.held('leanR') ? 1 : 0) - (this.held('leanL') ? 1 : 0),
     };
   }
 

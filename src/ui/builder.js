@@ -97,6 +97,7 @@ export class Builder {
         cards.appendChild(b);
       }
       sec.appendChild(cards);
+      if (slot.multi) { const tc = document.createElement('div'); tc.id = 'b-toolcams'; tc.className = 'checks'; sec.appendChild(tc); }
       wrap.appendChild(sec);
     }
     this.syncCards();
@@ -125,6 +126,18 @@ export class Builder {
   }
 
   refresh() {
+    // Optional FPV cameras on the selected tools.
+    const tc = $('#b-toolcams');
+    if (tc) {
+      const p = this.design.parts;
+      p.toolCams = (p.toolCams || []).filter((id) => (p.tools || []).includes(id));
+      tc.innerHTML = (p.tools || []).length ? '<h4>FPV camera attachments (+0.06 kg each)</h4>' + p.tools.map((id) => `<label class="check"><input type="checkbox" data-cam="${id}" ${p.toolCams.includes(id) ? 'checked' : ''}> ${part(id).name} cam</label>`).join('') : '';
+      tc.querySelectorAll('input').forEach((c) => c.addEventListener('change', () => {
+        const id = c.dataset.cam;
+        p.toolCams = c.checked ? [...new Set([...p.toolCams, id])] : p.toolCams.filter((x) => x !== id);
+        this.refresh();
+      }));
+    }
     const s = computeStats(this.design);
     const type = part(this.design.parts.locomotion)?.type;
     const rows = [
