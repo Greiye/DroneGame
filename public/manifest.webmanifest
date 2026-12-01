@@ -1,0 +1,11 @@
+{
+  "name": "Sky Drone",
+  "short_name": "Sky Drone",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#05080c",
+  "theme_color": "#05080c",
+  "icons": []
+}

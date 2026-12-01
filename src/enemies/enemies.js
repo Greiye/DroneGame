@@ -510,7 +510,7 @@ class Enemy {
       case 'emp': { const v = dir.multiplyScalar(W.speed); v.y += 4; fire.spawn('emp', muzzle, v, { splash: W.splash }); break; }
       case 'hitscan': fire.hitscan(muzzle, dir, W.range, dmg, 'line'); break;
       case 'rail': fire.hitscan(muzzle, dir, W.range, dmg, 'rail'); break;
-      case 'melee': this.anim.swing = 1.2; mgr.game.damageTarget(t, dmg, 'Torn apart'); break;
+      case 'melee': this.anim.swing = 1.2; mgr.game.damageTarget(t, dmg, 'Torn apart', { part: ['torso', 'torso', 'armL', 'armR', 'head'][Math.floor(Math.random() * 5)], from: this.position }); break;
       case 'kamikaze': mgr.game.enemyBlast(this.position.clone(), W.splash, dmg, 'Kamikaze drone'); mgr.kill(this, null, null, true, true); break;
       default: break;
     }

@@ -57,7 +57,7 @@ export class EnemyFire {
     const o = hit.owner;
     if (!o) return;
     if (o.type === 'prop' || o.type === 'debris') hit.collider.parent()?.applyImpulseAtPoint(dir.clone().multiplyScalar(dmg * 0.05), hit.point, true);
-    else this.game.damageOwner(o, dmg, cause);
+    else this.game.damageOwner(o, dmg, cause, { point: hit.point, from: hit.point.clone().addScaledVector(dir, -10) });
   }
 
   update(dt) {

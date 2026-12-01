@@ -53,6 +53,7 @@ export class Input {
     this.prev = new Set();
     this.now = new Set();
     this.enabled = true;
+    this.aimToggle = false; this.crouchToggle = false; // touch buttons latch these
 
     const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
     addEventListener('keydown', (e) => {
@@ -158,10 +159,10 @@ export class Input {
       moveX: clamp(pick(k('KeyD') - k('KeyA'), p.lx, t.l.x), -1, 1),
       moveY: clamp(pick(k('KeyW') - k('KeyS'), -p.ly, -t.l.y), -1, 1),
       lookX, lookY,
-      fire: this.held('fire'), firePressed: this.pressed('fire'), aim: this.held('aim'),
+      fire: this.held('fire'), firePressed: this.pressed('fire'), aim: this.held('aim') || this.aimToggle,
       grenade: this.pressed('grenade'), reload: this.pressed('reload'), swap: this.pressed('swap'),
       weapon1: this.pressed('weapon1'), weapon2: this.pressed('weapon2'),
-      jump: this.pressed('jump'), crouch: this.held('crouch'), sprint: this.held('sprint'), flashlight: this.pressed('flashlight'),
+      jump: this.pressed('jump'), crouch: this.held('crouch') || this.crouchToggle, sprint: this.held('sprint'), flashlight: this.pressed('flashlight'),
     };
   }
 

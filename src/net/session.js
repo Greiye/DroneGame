@@ -156,7 +156,7 @@ export class Session {
       case 'dmg': // player-vs-player
         if (g.friendlyFire) g.applyLocalDamage(m.w || 'b', m.d, `Shot by ${this.remotes.get(from)?.name || 'a player'}`);
         break;
-      case 'edmg': g.applyLocalDamage(m.w, m.d, m.c || 'Machines'); break; // machine damage, decided by the host
+      case 'edmg': g.applyLocalDamage(m.w, m.d, m.c || 'Machines', { part: m.p }); break; // machine damage, decided by the host
       case 'emp': g.applyLocalEmp(m.w, m.d); break;
       case 'ef': if (!this.isHost) g.replayEnemyFire(m); break;
       case 'eboom': if (!this.isHost) g.combat.blast(new THREE.Vector3(...m.p), m.r, m.d); break;

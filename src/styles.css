@@ -237,3 +237,28 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 4px 0 8px;
 body.mode-human #bars { width: 180px; }
 .reticle.hit { border-color: var(--bad) !important; }
 .reticle.cross.hit::before, .reticle.cross.hit::after { background: var(--bad); }
+
+/* ---------- v4: body condition, full screen, touch aim ---------- */
+.touch-only[hidden], body.touch .touch-only[hidden] { display: none !important; }
+#btn-fs { top: 64px; left: 10px; }
+#body-hud { position: absolute; left: 200px; bottom: 14px; padding: 4px 6px; background: var(--glass); border: 1px solid var(--line); border-radius: 8px; }
+body.mode-drone #body-hud { display: none; }
+#body-hud svg > * { fill: var(--good); stroke: rgba(0,0,0,.5); stroke-width: .8; transition: fill .2s; }
+#body-hud .hurt { fill: #f5c542; }
+#body-hud .bad { fill: #ff7a3d; }
+#body-hud .out { fill: var(--bad); animation: blink .6s steps(2) infinite; }
+#body-hud .hit { stroke: #fff; stroke-width: 2; }
+#btn-aim { right: 260px; bottom: 60px; }
+#btn-reload { right: 120px; bottom: 196px; }
+#btn-crouch { left: 190px; bottom: 190px; }
+body.touch #body-hud { bottom: auto; top: 64px; left: 214px; }
+body.touch #score { top: 10px; right: 64px; }
+body.touch #human-hud { bottom: auto; top: 46px; right: 64px; padding: 4px 10px; }
+body.touch #hh-ammo { font-size: 1.15rem; }
+body.touch #objectives { max-width: 30vw; }
+@media (max-width: 600px) { #btn-aim { right: 200px; } }
+/* Touch: health above the move stick so it never sits under the objectives panel. */
+body.touch #bars { top: auto; bottom: 196px; left: 24px; width: 110px; }
+body.touch.mode-human #bars { width: 110px; }
+body.touch #body-hud { top: auto; bottom: 192px; left: 140px; padding: 2px 4px; }
+body.touch #body-hud svg { width: 24px; height: 48px; }

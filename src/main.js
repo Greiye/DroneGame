@@ -9,7 +9,7 @@ import { createArena } from './world/arena.js';
 import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
 import { resolve, computeStats } from './bots/parts.js';
 import { Combat } from './game/combat.js';
-import { Human, AURA_RADIUS } from './game/human.js';
+import { Human, AURA_RADIUS, partAt } from './game/human.js';
 import { Mission, generateMission } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
@@ -177,28 +177,28 @@ const game = {
   },
   hitCore(ref, d) { game.mission?.hitCore(ref, d); },
   damagePlayer(id, d, which = 'b') { if (game.friendlyFire) game.net?.t.sendTo(id, { t: 'dmg', d, w: which }); },
-  applyLocalDamage(w, d, cause) {
-    if (w === 'h') game.human?.damage(d, cause);
+  applyLocalDamage(w, d, cause, opts) {
+    if (w === 'h') game.human?.damage(d, cause, opts);
     else if (game.bot) game.bot.damage(d * (1 - game.bot.stats.armor), cause);
   },
   applyLocalEmp(w, secs) {
     if (w === 'b' && game.bot) { game.bot.empT = secs; hud.toast('EMP — drone systems down', 1500); }
     if (w === 'h' && game.human) { game.human.flash = 1; hud.toast('EMP blast', 900); }
   },
-  damageOwner(o, d, cause) {
-    if (o.type === 'human') game.human?.damage(d, cause);
+  damageOwner(o, d, cause, opts = {}) {
+    if (o.type === 'human') game.human?.damage(d, cause, opts);
     else if (o.type === 'bot') game.bot?.damage(d * (1 - game.bot.stats.armor), cause);
-    else if (o.type === 'rhuman') game.net?.t.sendTo(o.ref.id, { t: 'edmg', w: 'h', d, c: cause });
+    else if (o.type === 'rhuman') game.net?.t.sendTo(o.ref.id, { t: 'edmg', w: 'h', d, c: cause, p: partAt(o.ref.position, o.ref.yaw || 0, o.ref.crouch, opts.point) });
     else if (o.type === 'remote') game.net?.t.sendTo(o.ref.id, { t: 'edmg', w: 'b', d, c: cause });
   },
-  damageTarget(t, d, cause) {
-    if (t.local) game.applyLocalDamage(t.kind === 'human' ? 'h' : 'b', d, cause);
-    else game.net?.t.sendTo(t.id, { t: 'edmg', w: t.kind === 'human' ? 'h' : 'b', d, c: cause });
+  damageTarget(t, d, cause, opts = {}) {
+    if (t.local) game.applyLocalDamage(t.kind === 'human' ? 'h' : 'b', d, cause, opts);
+    else game.net?.t.sendTo(t.id, { t: 'edmg', w: t.kind === 'human' ? 'h' : 'b', d, c: cause, p: opts.part });
   },
   enemyBlast(pos, r, dmg, cause) {
     for (const t of game.targets()) {
       const d = t.pos.distanceTo(pos);
-      if (d < r) game.damageTarget(t, dmg * (1 - d / r), cause);
+      if (d < r) game.damageTarget(t, dmg * (1 - d / r), cause, { part: 'blast', from: pos });
     }
     game.combat.blast(pos, r, dmg);
     game.net?.send({ t: 'eboom', p: pos.toArray().map((v) => +v.toFixed(2)), r, d: dmg });
@@ -818,6 +818,7 @@ function syncMenu() {
   $('#opt-shadows').checked = settings.shadows !== false;
   $('#opt-sens').value = settings.sens || 1;
   $('#opt-invert').checked = !!settings.invert;
+  $('#opt-fs').checked = settings.fullscreen ?? matchMedia('(pointer: coarse)').matches;
   $('#mission-select').value = settings.mission || 'random';
   $('#net-kind').value = settings.netKind || 'peerjs';
   $('#ws-url').value = settings.wsUrl || '';
@@ -833,6 +834,7 @@ function readMenu() {
   renderer.shadowMap.enabled = settings.shadows;
   settings.sens = +$('#opt-sens').value; input.sensitivity = settings.sens;
   settings.invert = $('#opt-invert').checked; input.invertY = settings.invert;
+  settings.fullscreen = $('#opt-fs').checked;
   settings.mission = $('#mission-select').value;
   settings.netKind = $('#net-kind').value;
   settings.wsUrl = $('#ws-url').value.trim();
@@ -870,7 +872,7 @@ $('#enemy-unlock').addEventListener('change', (e) => {
 });
 $('#enemy-count').addEventListener('input', syncCountLabel);
 $('#net-kind').addEventListener('change', () => { $('#ws-url').hidden = $('#net-kind').value !== 'websocket'; readMenu(); });
-['#ws-url', '#pilot', '#flight-mode', '#opt-static', '#opt-blackhot', '#opt-shadows', '#opt-sens', '#opt-invert', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
+['#ws-url', '#pilot', '#flight-mode', '#opt-fs', '#opt-static', '#opt-blackhot', '#opt-shadows', '#opt-sens', '#opt-invert', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
   .forEach((s) => $(s).addEventListener('change', readMenu));
 document.querySelector('#enemy-types').addEventListener('change', readMenu);
 document.querySelector('#enemy-weapons').addEventListener('change', readMenu);
@@ -882,6 +884,33 @@ $('#btn-menu').addEventListener('click', openMenu);
 $('#btn-view').addEventListener('click', () => { if (game.controlMode === 'drone') game.camMode = game.camMode === 'fpv' ? 'chase' : 'fpv'; else game.thirdPerson = !game.thirdPerson; });
 $('#btn-heat').addEventListener('click', () => setHeat(!game.heatOn));
 input.bindButton($('#btn-deploy'), 'deploy'); // tap = deploy, hold = redesign
+input.bindButton($('#btn-reload'), 'reload');
+const latch = (id, key) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); input[key] = !input[key]; $(id).classList.toggle('on', input[key]); });
+latch('#btn-aim', 'aimToggle');
+latch('#btn-crouch', 'crouchToggle');
+
+// ---------- full screen ----------
+const fsEl = document.documentElement;
+const canFullscreen = !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen);
+const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function setFullscreen(on) {
+  if (!canFullscreen) {
+    const t = 'Full screen is not available in this browser: use its menu → Add to Home Screen and open the game from there';
+    if (game.running) hud.toast(t, 3500); else msg(t);
+    return;
+  }
+  if (on && !isFullscreen()) {
+    const req = fsEl.requestFullscreen ? fsEl.requestFullscreen({ navigationUI: 'hide' }) : fsEl.webkitRequestFullscreen();
+    Promise.resolve(req).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  } else if (!on && isFullscreen()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+}
+const syncFsButtons = () => { const on = isFullscreen(); $('#btn-fs').classList.toggle('on', on); $('#btn-fs-menu').textContent = on ? '⛶ Exit full screen' : '⛶ Full screen'; };
+document.addEventListener('fullscreenchange', syncFsButtons);
+document.addEventListener('webkitfullscreenchange', syncFsButtons);
+$('#btn-fs').addEventListener('click', () => setFullscreen(!isFullscreen()));
+$('#btn-fs-menu').addEventListener('click', () => setFullscreen(!isFullscreen()));
+// Starting or resuming a game goes full screen when the setting is on (needs this click as the gesture).
+for (const id of ['#btn-play', '#btn-resume']) $(id).addEventListener('click', () => { if ($('#opt-fs').checked) setFullscreen(true); });
 $('#btn-next').addEventListener('click', () => game.newMission());
 $('#btn-end-menu').addEventListener('click', () => { $('#mission-end').hidden = true; openMenu(); });
 

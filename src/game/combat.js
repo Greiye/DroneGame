@@ -92,7 +92,7 @@ export class Combat {
       const h = this.game.human;
       if (h?.alive) {
         const d = h.center.distanceTo(pos);
-        if (d < radius) h.damage(damage * Math.pow(1 - d / radius, 2) * own * 1.2, 'Caught in a blast');
+        if (d < radius) h.damage(damage * Math.pow(1 - d / radius, 2) * own * 1.2, 'Caught in a blast', { part: 'blast', from: pos });
       }
     }
     if (remote) {

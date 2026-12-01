@@ -1,6 +1,6 @@
 /* In-game HUD for both the human operator and the drone. */
 import * as THREE from 'three';
-import { HUMAN_WEAPONS } from '../game/human.js';
+import { HUMAN_WEAPONS, BODY_PARTS } from '../game/human.js';
 
 const $ = (s) => document.querySelector(s);
 const DEG = Math.PI / 180;
@@ -53,6 +53,8 @@ export class Hud {
     $('#stick-r span').textContent = r;
     $('#btn-action').hidden = !drone || this.droneAir;
     $('#btn-jump').hidden = !!drone;
+    for (const id of ['#btn-aim', '#btn-reload', '#btn-crouch']) $(id).hidden = !!drone;
+    for (const id of ['#btn-heat', '#btn-boost']) $(id).hidden = !drone;
     $('#btn-fire1').textContent = drone ? '①' : '✛';
     $('#btn-fire2').textContent = drone ? '②' : '●';
   }
@@ -108,6 +110,7 @@ export class Hud {
     $('#hh-gren').textContent = '● '.repeat(h.grenades).trim() || '—';
     $('#bar-hp').style.width = `${Math.max(0, h.hp)}%`;
     $('#bar-bat').parentElement.hidden = true;
+    this.bodyParts(h);
     const bits = [game.pilotName.toUpperCase(), 'OPERATOR'];
     if (h.flashlight) bits.push('LIGHT');
     if (game.thirdPerson) bits.push('3RD PERSON');
@@ -121,6 +124,18 @@ export class Hud {
     const gap = `${Math.round(8 + spread * 7)}px`;
     if (gap !== this._gap) { this._gap = gap; r.style.setProperty('--gap', gap); }
     $('#warn').hidden = true;
+  }
+
+  // Body diagram: green → yellow → orange by part health, blinking red when crippled.
+  bodyParts(h) {
+    this.partEls ||= Object.fromEntries(Object.keys(BODY_PARTS).map((k) => [k, document.getElementById(`bp-${k}`)]));
+    if (h.lastHit) { this.hitPart = h.lastHit; this.hitT = performance.now(); h.lastHit = null; }
+    const recent = performance.now() - (this.hitT || 0) < 400;
+    for (const [k, el] of Object.entries(this.partEls)) {
+      const f = h.parts[k] / BODY_PARTS[k].max;
+      const cls = (f <= 0 ? 'out' : f < 0.35 ? 'bad' : f < 0.7 ? 'hurt' : '') + (recent && (this.hitPart === k || this.hitPart === 'blast' || (this.hitPart === 'legs' && k.startsWith('leg'))) ? ' hit' : '');
+      if (el.getAttribute('class') !== cls) el.setAttribute('class', cls);
+    }
   }
 
   droneChip(game) {

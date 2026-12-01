@@ -1,0 +1,202 @@
+/* First-person weapons: detailed low-poly models with real sights, and a spring-driven animator for
+   recoil, look sway, walk/sprint bob, landing dip, reload and swap.
+   Model space: -Z is forward, the sight line runs along x = 0, y = SIGHT[kind].y. */
+import * as THREE from 'three';
+
+const DEG = Math.PI / 180;
+
+const mats = {};
+function mat(key, color, extra = {}) {
+  if (!mats[key]) mats[key] = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.5, ...extra });
+  return mats[key];
+}
+const M = {
+  metal: () => mat('metal', '#2b2e33', { metalness: 0.75, roughness: 0.38 }),
+  dark: () => mat('dark', '#16181b', { metalness: 0.6, roughness: 0.5 }),
+  poly: () => mat('poly', '#3a3d34', { metalness: 0.05, roughness: 0.85 }),
+  tan: () => mat('tan', '#7a6a4f', { metalness: 0.05, roughness: 0.8 }),
+  slide: () => mat('slide', '#202226', { metalness: 0.8, roughness: 0.3 }),
+  skin: () => mat('skin', '#c4936f', { metalness: 0, roughness: 0.8 }),
+  glove: () => mat('glove', '#2a2a2a', { metalness: 0, roughness: 0.9 }),
+  sleeve: () => mat('sleeve', '#3c4a36', { metalness: 0, roughness: 0.95 }),
+};
+
+function add(g, geo, m, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const o = new THREE.Mesh(geo, m);
+  o.position.set(x, y, z); o.rotation.set(rx, ry, rz);
+  o.castShadow = false; o.receiveShadow = false;
+  o.userData.heat = 0.5;
+  g.add(o);
+  return o;
+}
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const cyl = (r, len, seg = 12, r2 = r) => { const c = new THREE.CylinderGeometry(r, r2, len, seg); c.rotateX(Math.PI / 2); return c; };
+
+// Where each gun's sight line is, and how far in front of the eye it sits when aiming.
+export const SIGHT = {
+  rifle: { y: 0.087, adsZ: -0.25, hip: new THREE.Vector3(0.15, -0.165, -0.3) },
+  pistol: { y: 0.0255, adsZ: -0.3, hip: new THREE.Vector3(0.14, -0.15, -0.36) },
+};
+
+function hands(g, grip, support) {
+  // Gloved hands + sleeves reaching back toward the camera.
+  const hand = (p, rz) => {
+    add(g, box(0.05, 0.035, 0.09), M.glove(), p.x, p.y, p.z, 0.2, 0, rz);
+    add(g, cyl(0.032, 0.26, 10), M.sleeve(), p.x + (rz > 0 ? 0.03 : -0.02), p.y - 0.045, p.z + 0.16, 0.35, rz * 0.4, 0);
+  };
+  hand(grip, -0.25);
+  if (support) hand(support, 0.35);
+}
+
+function buildRifle() {
+  const g = new THREE.Group();
+  const s = SIGHT.rifle.y;
+  // Upper / lower receiver.
+  add(g, box(0.05, 0.05, 0.27), M.metal(), 0, 0.012, -0.04);
+  add(g, box(0.046, 0.045, 0.2), M.metal(), 0, -0.035, -0.02);
+  add(g, box(0.052, 0.012, 0.03), M.dark(), 0.026, 0.02, -0.02); // ejection port cover
+  add(g, box(0.012, 0.012, 0.035), M.dark(), 0.0, 0.032, 0.085); // charging handle
+  // Top rail with slots.
+  add(g, box(0.026, 0.01, 0.42), M.dark(), 0, 0.042, -0.11);
+  for (let i = 0; i < 14; i++) add(g, box(0.03, 0.004, 0.012), M.dark(), 0, 0.048, 0.08 - i * 0.03);
+  // Handguard (octagonal) and barrel.
+  add(g, cyl(0.033, 0.27, 8), M.poly(), 0, 0.005, -0.31).rotation.z = Math.PI / 8;
+  add(g, cyl(0.011, 0.2, 10), M.dark(), 0, 0.005, -0.54);
+  add(g, cyl(0.017, 0.055, 8), M.metal(), 0, 0.005, -0.66);
+  add(g, box(0.006, 0.02, 0.012), M.dark(), 0, 0.026, -0.43); // gas block / fixed front post (below the dot)
+  // Magazine (curved look: two angled boxes).
+  add(g, box(0.028, 0.1, 0.07), M.dark(), 0, -0.1, -0.075, 0.12);
+  add(g, box(0.028, 0.08, 0.066), M.dark(), 0, -0.185, -0.06, 0.32);
+  // Grip, trigger guard, trigger.
+  add(g, box(0.032, 0.1, 0.045), M.poly(), 0, -0.09, 0.07, -0.35);
+  add(g, box(0.008, 0.006, 0.07), M.metal(), 0, -0.068, 0.02);
+  add(g, box(0.004, 0.022, 0.006), M.metal(), 0, -0.055, 0.02, 0.3);
+  // Buffer tube + stock.
+  add(g, cyl(0.016, 0.16, 10), M.dark(), 0, 0.0, 0.17);
+  add(g, box(0.042, 0.075, 0.14), M.poly(), 0, -0.012, 0.25);
+  add(g, box(0.044, 0.09, 0.02), M.dark(), 0, -0.02, 0.325);
+  // Reflex sight: mount, hood (open tube), tinted lens, red dot on the sight line.
+  add(g, box(0.016, 0.018, 0.03), M.dark(), 0, 0.056, 0.0);
+  const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.045, 24, 1, true).rotateX(Math.PI / 2), mat('hood', '#1b1d20', { side: THREE.DoubleSide, metalness: 0.6, roughness: 0.4 }));
+  hood.position.set(0, s, 0.0);
+  g.add(hood);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.025, 24), new THREE.MeshBasicMaterial({ color: '#7fb4ff', transparent: true, opacity: 0.12, depthWrite: false }));
+  lens.position.set(0, s, -0.024);
+  g.add(lens);
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0013, 10), new THREE.MeshBasicMaterial({ color: '#ff2a2a', depthTest: false, transparent: true }));
+  dot.position.set(0, s, -0.023);
+  dot.renderOrder = 10;
+  g.add(dot);
+  g.userData.dot = dot;
+  hands(g, new THREE.Vector3(0.0, -0.085, 0.085), new THREE.Vector3(-0.02, -0.035, -0.3));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.005, -0.7); g.add(muzzle);
+  g.userData.muzzle = muzzle;
+  return g;
+}
+
+function buildPistol() {
+  const g = new THREE.Group();
+  const s = SIGHT.pistol.y;
+  add(g, box(0.03, 0.032, 0.19), M.slide(), 0, 0.0, -0.06);           // slide
+  for (let i = 0; i < 6; i++) add(g, box(0.032, 0.024, 0.003), M.dark(), 0, 0.0, 0.015 - i * 0.008); // serrations
+  add(g, box(0.012, 0.004, 0.035), M.dark(), 0.015, 0.006, -0.06);      // ejection port
+  add(g, box(0.028, 0.022, 0.16), M.poly(), 0, -0.026, -0.065);        // frame
+  add(g, cyl(0.007, 0.02, 10), M.dark(), 0, -0.002, -0.158);           // barrel tip
+  add(g, box(0.029, 0.115, 0.047), M.poly(), 0, -0.085, 0.012, -0.28); // grip
+  add(g, box(0.006, 0.005, 0.05), M.poly(), 0, -0.05, -0.04);          // trigger guard
+  add(g, box(0.004, 0.018, 0.005), M.metal(), 0, -0.04, -0.035, 0.25);
+  // Iron sights: rear notch (two posts) and front post with a tritium dot, tops on the sight line.
+  for (const x of [-0.0065, 0.0065]) add(g, box(0.006, 0.0095, 0.008), M.dark(), x, s - 0.0047, 0.025);
+  add(g, box(0.026, 0.004, 0.008), M.dark(), 0, s - 0.0075, 0.025);
+  add(g, box(0.003, 0.009, 0.006), M.dark(), 0, s - 0.0045, -0.145);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0013, 8, 6), new THREE.MeshBasicMaterial({ color: '#7dff9a' }));
+  dot.position.set(0, s - 0.0018, -0.1415);
+  g.add(dot);
+  hands(g, new THREE.Vector3(0.0, -0.08, 0.03), new THREE.Vector3(-0.022, -0.09, 0.02));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, -0.002, -0.17); g.add(muzzle);
+  g.userData.muzzle = muzzle;
+  return g;
+}
+
+export function buildViewModel(kind) { return kind === 'rifle' ? buildRifle() : buildPistol(); }
+
+// Critically damped-ish spring on a scalar.
+class Spring {
+  constructor(k = 120, c = 16) { this.x = 0; this.v = 0; this.k = k; this.c = c; }
+  kick(v) { this.v += v; }
+  step(dt, target = 0) { const a = -this.k * (this.x - target) - this.c * this.v; this.v += a * dt; this.x += this.v * dt; return this.x; }
+}
+
+// Recoil profiles: gun kick (back, up, roll/yaw jitter) and camera punch.
+const RECOIL = {
+  rifle: { back: 0.9, up: 9, side: 3.5, roll: 5, cam: 1.6 },
+  pistol: { back: 1.2, up: 18, side: 4, roll: 3, cam: 2.4 },
+};
+
+export class ViewModelAnimator {
+  constructor() {
+    this.back = new Spring(260, 26); this.rx = new Spring(160, 18); this.ry = new Spring(140, 16); this.rz = new Spring(140, 16);
+    this.camX = new Spring(90, 14); this.camY = new Spring(90, 14);
+    this.dip = new Spring(110, 12);
+    this.swayX = 0; this.swayY = 0;
+    this.bob = 0; this.breath = 0; this.sprint = 0; this.crouch = 0;
+  }
+
+  fire(kind, scale = 1) {
+    const R = RECOIL[kind];
+    const r = () => Math.random() - 0.5;
+    this.back.kick(R.back * scale);
+    this.rx.kick(R.up * scale);
+    this.ry.kick(r() * R.side * scale);
+    this.rz.kick(r() * R.roll * scale);
+    this.camX.kick(R.cam * scale);
+    this.camY.kick(r() * R.cam * 0.5 * scale);
+  }
+  land(speed) { this.dip.kick(-Math.min(1.2, speed * 0.12)); }
+
+  /* s: { kind, dt, ads (0..1), lookX, lookY, speed, grounded, sprinting, crouch, reload (0..1 or -1), swap (0..1), steady (1 normal, >1 shakier) } */
+  update(vm, s) {
+    const { dt, ads } = s;
+    const free = 1 - ads * 0.85;
+    // Look sway: the gun lags behind the view.
+    const k = Math.min(1, 10 * dt);
+    this.swayX += (THREE.MathUtils.clamp(-s.lookX * 3, -0.06, 0.06) - this.swayX) * k;
+    this.swayY += (THREE.MathUtils.clamp(s.lookY * 3, -0.05, 0.05) - this.swayY) * k;
+    // Walk bob (figure eight), sprint pose, crouch, breathing.
+    const moving = s.grounded ? Math.min(1, s.speed / 4.5) : 0;
+    this.bob += dt * (s.sprinting ? 13 : 8.5) * Math.min(1, s.speed / 3 + 0.05);
+    this.breath += dt * (1.3 + (s.steady - 1) * 1.5);
+    this.sprint += ((s.sprinting ? 1 : 0) - this.sprint) * Math.min(1, 8 * dt);
+    this.crouch += ((s.crouch ? 1 : 0) - this.crouch) * Math.min(1, 8 * dt);
+    const amp = moving * (s.sprinting ? 2 : 1) * free;
+    const bx = Math.sin(this.bob) * 0.011 * amp;
+    const by = -Math.abs(Math.cos(this.bob)) * 0.009 * amp;
+    const br = Math.sin(this.bob) * 1.4 * DEG * amp;
+    const breathe = s.steady * (1 - ads * 0.7);
+    const idleX = Math.sin(this.breath * 0.9) * 0.0018 * breathe, idleY = Math.sin(this.breath * 1.7) * 0.0022 * breathe;
+
+    const back = this.back.step(dt), rx = this.rx.step(dt), ry = this.ry.step(dt), rz = this.rz.step(dt), dip = this.dip.step(dt);
+    this.camX.step(dt); this.camY.step(dt);
+
+    const sight = SIGHT[s.kind];
+    const ads3 = new THREE.Vector3(0, -sight.y, sight.adsZ);
+    vm.position.lerpVectors(sight.hip, ads3, ads);
+    vm.position.x += bx + this.swayX * free + idleX - this.sprint * 0.04 + this.crouch * -0.01 * free;
+    vm.position.y += by + this.swayY * free + idleY + dip * 0.03 - this.sprint * 0.03;
+    vm.position.z += back * 0.06 * (1 - ads * 0.4);
+    let rotX = rx * DEG * (1 - ads * 0.55) - this.sprint * 0.35 + this.swayY * 1.5 * free;
+    let rotY = ry * DEG + this.swayX * 2 * free + this.sprint * 0.55;
+    let rotZ = rz * DEG + br + this.sprint * 0.25 + this.crouch * 0.12 * free;
+    // Reload: tip the gun down and roll it over.
+    if (s.reload >= 0) {
+      const p = Math.sin(Math.PI * s.reload);
+      vm.position.y -= 0.07 * p; vm.position.x -= 0.02 * p;
+      rotX -= 0.45 * p; rotZ += 0.8 * p;
+    }
+    if (s.swap > 0) { vm.position.y -= s.swap * 0.5; rotX -= s.swap * 1.2; }
+    vm.rotation.set(rotX, rotY, rotZ);
+  }
+
+  // Visual camera punch from recoil (radians): [pitch, yaw].
+  get camPunch() { return [this.camX.x * DEG, this.camY.x * DEG]; }
+}
