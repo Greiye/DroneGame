@@ -105,7 +105,15 @@ function heatMaterial(heat) {
   if (!heatMats.has(key)) {
     heatMats.set(key, new THREE.ShaderMaterial({
       uniforms: { heat: { value: key / 20 } },
-      vertexShader: 'varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      vertexShader: `varying vec3 vN;
+        void main() {
+          vec4 p = vec4(position, 1.0); vec3 n = normal;
+          #ifdef USE_INSTANCING
+            p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
+          #endif
+          vN = normalize(normalMatrix * n);
+          gl_Position = projectionMatrix * modelViewMatrix * p;
+        }`,
       fragmentShader: 'uniform float heat; varying vec3 vN; void main(){ float l = 0.7 + 0.3 * max(dot(normalize(vN), normalize(vec3(0.3, 0.8, 0.5))), 0.0); gl_FragColor = vec4(vec3(heat * l), 0.0); }',
       blending: THREE.NoBlending,
     }));

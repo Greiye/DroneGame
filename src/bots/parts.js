@@ -2,7 +2,7 @@
 
 export const RHO_AIR = 1.225;
 export const G = 9.81;
-export const JOULES_PER_MAH = 1350; // game-scaled battery energy
+export const JOULES_PER_MAH = 2000; // game-scaled battery energy
 
 export const SLOTS = [
   { id: 'controller', name: 'Controller' },
@@ -27,10 +27,10 @@ export const PARTS = {
     { id: 'bat-20', name: '20 mAh', mass: 0.3, capacity: 20, desc: 'Twice the energy, twice the weight.' },
   ],
   locomotion: [
-    { id: 'loco-quad', name: 'Quad Drone', type: 'quad', mass: 0.5, thrust: 38, cda: 0.05, desc: 'Four rotors. Hovers, tilts to move.' },
-    { id: 'loco-wheels', name: '4 Wheels', type: 'wheels', mass: 0.6, engine: 26, topSpeed: 22, cda: 0.12, desc: 'All-wheel drive. Works on land and underwater.' },
-    { id: 'loco-boat', name: 'Boat Propeller', type: 'boat', mass: 0.4, thrust: 16, float: 3.6, desc: 'Hull + prop. Needs water.' },
-    { id: 'loco-wing', name: 'Fixed Wing + Propeller', type: 'wing', mass: 0.45, thrust: 20, wingArea: 0.5, float: 0.6, desc: 'Fast and efficient. Must keep airspeed.' },
+    { id: 'loco-quad', name: 'Quad Drone', type: 'quad', mass: 0.5, thrust: 85, cda: 0.045, propSpeed: 75, desc: '5" FPV power: ~7:1 thrust-to-weight on a light build.' },
+    { id: 'loco-wheels', name: '4 Wheels', type: 'wheels', mass: 0.6, engine: 40, topSpeed: 30, cda: 0.1, desc: 'All-wheel drive. Works on land and underwater.' },
+    { id: 'loco-boat', name: 'Boat Propeller', type: 'boat', mass: 0.4, thrust: 24, float: 3.6, desc: 'Hull + prop. Needs water.' },
+    { id: 'loco-wing', name: 'Fixed Wing + Propeller', type: 'wing', mass: 0.45, thrust: 34, wingArea: 0.5, float: 0.6, desc: 'Fast and efficient. Must keep airspeed.' },
   ],
   camera: [
     { id: 'cam-analog', name: 'Analog FPV', mass: 0.02, analog: true, thermal: false, fov: 100, desc: 'Low latency, static at range.' },
@@ -39,7 +39,7 @@ export const PARTS = {
     { id: 'cam-digital-th', name: 'Digital + Thermal', mass: 0.07, analog: false, thermal: true, fov: 90, desc: 'HD feed with heat vision.' },
   ],
   tools: [
-    { id: 'tool-target', name: 'Target Identifier', mass: 0.03, kind: 'target', desc: 'Marks enemies and players on screen.' },
+    { id: 'tool-target', name: 'Target Identifier', mass: 0.08, kind: 'target', special: true, desc: 'Special: marks enemies through walls, warns of incoming fire, locks on and gives aim assist.' },
     { id: 'tool-bomb', name: 'Undercarriage Cam + Bomb', mass: 0.5, kind: 'bomb', ammo: 3, desc: 'Down-looking camera and 3 drop bombs.' },
     { id: 'tool-pistol', name: 'Gun, Pistol', mass: 0.6, kind: 'gun', damage: 25, rate: 4, ammo: 15, reload: 1.5, recoil: 0.5, spread: 0.012, desc: 'Quick semi-auto, 15 rounds.' },
     { id: 'tool-revolver', name: 'Gun, Revolver', mass: 0.9, kind: 'gun', damage: 80, rate: 1.1, ammo: 6, reload: 2.5, recoil: 2.2, spread: 0.004, desc: 'Big hits, big recoil, 6 rounds.' },
@@ -52,14 +52,15 @@ const byId = new Map(Object.values(PARTS).flat().map((p) => [p.id, p]));
 export const part = (id) => byId.get(id);
 
 export const PRESETS = [
-  { id: 'preset-racer', name: 'Racer Quad', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-quad', camera: 'cam-analog', tools: ['tool-target'] } },
-  { id: 'preset-bomber', name: 'Bomber Quad', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-analog-th', tools: ['tool-bomb', 'tool-target'] } },
-  { id: 'preset-gunship', name: 'Gunship Quad', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-digital-th', tools: ['tool-pistol', 'tool-target'] } },
+  { id: 'preset-racer', name: 'Freestyle 5"', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-quad', camera: 'cam-analog', tools: [] } },
+  { id: 'preset-bomber', name: 'Bomber Quad', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-analog-th', tools: ['tool-bomb'] } },
+  { id: 'preset-gunship', name: 'Gunship Quad', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-digital-th', tools: ['tool-pistol'] } },
+  { id: 'preset-spotter', name: 'Spotter (Target ID)', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-digital-th', tools: ['tool-target', 'tool-pistol'] } },
   { id: 'preset-rammer', name: 'Heavy Rammer', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-heavy', battery: 'bat-10', locomotion: 'loco-quad', camera: 'cam-analog', tools: ['tool-chainsaw'] } },
-  { id: 'preset-subtruck', name: 'Sub Truck', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-heavy', battery: 'bat-20', locomotion: 'loco-wheels', camera: 'cam-digital-th', tools: ['tool-revolver', 'tool-target'] } },
-  { id: 'preset-drift', name: 'Saw Buggy', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-wheels', camera: 'cam-analog', tools: ['tool-chainsaw', 'tool-target'] } },
-  { id: 'preset-boat', name: 'Patrol Boat', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-boat', camera: 'cam-digital', tools: ['tool-pistol', 'tool-target'] } },
-  { id: 'preset-kamikaze', name: 'Kamikaze Wing', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-wing', camera: 'cam-analog-th', tools: ['tool-c4', 'tool-target'] } },
+  { id: 'preset-subtruck', name: 'Sub Truck', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-heavy', battery: 'bat-20', locomotion: 'loco-wheels', camera: 'cam-digital-th', tools: ['tool-revolver'] } },
+  { id: 'preset-drift', name: 'Saw Buggy', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-wheels', camera: 'cam-analog', tools: ['tool-chainsaw'] } },
+  { id: 'preset-boat', name: 'Patrol Boat', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-boat', camera: 'cam-digital', tools: ['tool-pistol'] } },
+  { id: 'preset-kamikaze', name: 'Kamikaze Wing', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-wing', camera: 'cam-analog-th', tools: ['tool-c4'] } },
 ];
 
 export function resolve(design) {
@@ -74,7 +75,8 @@ export function resolve(design) {
   };
 }
 
-export const hoverPower = (weightN) => 0.9 * Math.pow(weightN, 1.5) + 2;
+export const motorPower = (thrustN) => 0.55 * Math.pow(Math.abs(thrustN), 1.5) + 2;
+export const hoverPower = (weightN) => motorPower(weightN);
 
 export function computeStats(design) {
   const r = resolve(design);
@@ -91,14 +93,15 @@ export function computeStats(design) {
   const t = r.loco.type;
   if (t === 'quad') {
     out.twr = r.loco.thrust / W;
-    const tilt = 40 * Math.PI / 180;
-    out.topSpeed = out.twr > 1 ? Math.sqrt((W * Math.tan(tilt)) / (0.5 * RHO_AIR * r.loco.cda * r.frame.scale)) : 0;
+    // Full-throttle level flight: horizontal thrust component balances drag.
+    const T = r.loco.thrust, horiz = out.twr > 1 ? Math.sqrt(Math.max(0, T * T - W * W)) : 0;
+    out.topSpeed = Math.sqrt(horiz / (0.5 * RHO_AIR * r.loco.cda * r.frame.scale));
     out.endurance = energy / hoverPower(W) / 60;
     if (out.twr < 1.05) out.warnings.push('Too heavy to take off — lighten the build.');
     else if (out.twr < 1.5) out.warnings.push('Low thrust-to-weight: sluggish climbs.');
   } else if (t === 'wheels') {
     out.topSpeed = r.loco.topSpeed * Math.min(1, 1.6 / Math.sqrt(mass));
-    out.endurance = energy / (r.loco.engine * 0.35 * out.topSpeed * 0.5 + 3) / 60;
+    out.endurance = energy / (r.loco.engine * 0.12 * out.topSpeed * 0.5 + 3) / 60;
     out.accel = r.loco.engine / mass;
     if (!out.floats) out.notes = 'Sinks and drives along the bottom underwater.';
   } else if (t === 'boat') {
@@ -109,11 +112,12 @@ export function computeStats(design) {
     out.twr = r.loco.thrust / W;
     out.stallSpeed = Math.sqrt((2 * W) / (RHO_AIR * r.loco.wingArea * 1.2));
     out.topSpeed = Math.sqrt(r.loco.thrust / (0.5 * RHO_AIR * r.loco.wingArea * 0.035));
-    out.endurance = energy / (r.loco.thrust * 0.6 * 12 + 3) / 60;
+    out.endurance = energy / (r.loco.thrust * 0.6 * 3 + 3) / 60;
     if (out.stallSpeed > 13) out.warnings.push('High stall speed — hard to keep airborne.');
   }
   if (r.tools.some((x) => x.kind === 'bomb') && t !== 'quad' && t !== 'wing') out.warnings.push('Bombs work best from the air.');
   if (r.tools.length === 0) out.warnings.push('No tools: you can still ram enemies.');
+  if (!r.tools.some((x) => x.kind === 'target')) out.notes = (out.notes ? out.notes + ' ' : '') + 'No Target Identifier: enemies are not marked.';
   return out;
 }
 

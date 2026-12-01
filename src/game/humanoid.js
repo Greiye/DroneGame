@@ -1,0 +1,160 @@
+/* Humanoid models (terminator endoskeletons and human soldiers). Pieces are merged per joint and
+   material so a whole figure is ~20 meshes, which lets terminators be drawn with GPU instancing. */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
+export const HMATS = {
+  chrome: std('#ffffff', 1, 0.3),
+  dark: std('#2a2d33', 0.8, 0.45),
+  eye: std('#ff1a1a', 0, 0.5, { emissive: '#ff0000', emissiveIntensity: 4 }),
+  gold: std('#d4af37', 1, 0.25),
+  fabric: std('#4b5a3a', 0, 0.9),
+  vest: std('#353b2c', 0.05, 0.85),
+  skin: std('#c99a7a', 0, 0.7),
+  helmet: std('#3d4a33', 0.1, 0.7),
+  boot: std('#1b1b1b', 0.1, 0.8),
+  gun: std('#1f2125', 0.7, 0.4),
+  glass: std('#0b1218', 0.6, 0.15),
+};
+export const HEAT = { chrome: 0.82, dark: 0.85, eye: 1, gold: 0.82, fabric: 0.75, vest: 0.7, skin: 0.95, helmet: 0.7, boot: 0.6, gun: 0.5, glass: 0.6 };
+
+const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const C = (r, h, s = 8) => new THREE.CylinderGeometry(r, r, h, s);
+const S = (r) => new THREE.SphereGeometry(r, 8, 6);
+
+const STYLES = {
+  terminator: { body: 'chrome', joint: 'dark', limb: 0.045, torso: [0.46, 0.36, 0.24], shoulder: 0.3, ribs: true },
+  runner: { body: 'chrome', joint: 'dark', limb: 0.036, torso: [0.4, 0.32, 0.2], shoulder: 0.27, ribs: true, claws: true },
+  heavy: { body: 'chrome', joint: 'dark', limb: 0.06, torso: [0.58, 0.44, 0.32], shoulder: 0.36, ribs: true, plates: true },
+  sniper: { body: 'chrome', joint: 'dark', limb: 0.042, torso: [0.44, 0.36, 0.22], shoulder: 0.29, ribs: true, monocle: true },
+  commander: { body: 'chrome', joint: 'gold', limb: 0.055, torso: [0.56, 0.42, 0.3], shoulder: 0.35, ribs: true, plates: true, cannons: true },
+  soldier: { body: 'fabric', joint: 'fabric', limb: 0.065, torso: [0.42, 0.42, 0.24], shoulder: 0.27, soldier: true },
+};
+
+export function buildHumanoid(style = 'terminator') {
+  const st = STYLES[style] || STYLES.terminator;
+  const root = new THREE.Group();
+  const pieces = new Map(); // pivot -> Map(mat -> geos[])
+  const add = (pivot, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const g = geo.clone();
+    if (rx || ry || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+    g.translate(x, y, z);
+    if (!pieces.has(pivot)) pieces.set(pivot, new Map());
+    const m = pieces.get(pivot);
+    if (!m.has(mat)) m.set(mat, []);
+    m.get(mat).push(g);
+  };
+  const L = st.limb, [tw, th, td] = st.torso, sw = st.shoulder;
+  const pelvis = new THREE.Group(); pelvis.position.y = 0.98; root.add(pelvis);
+  const chest = new THREE.Group(); chest.position.y = 0.48; pelvis.add(chest);
+  const head = new THREE.Group(); head.position.y = th / 2 + 0.16; chest.add(head);
+
+  if (st.soldier) {
+    add(pelvis, B(0.36, 0.18, 0.22), 'fabric', 0, 0, 0);
+    add(pelvis, B(0.38, 0.05, 0.24), 'vest', 0, 0.08, 0);
+    add(pelvis, C(0.12, 0.3), 'fabric', 0, 0.22, 0);
+    add(chest, B(tw, th, td), 'fabric', 0, 0, 0);
+    add(chest, B(tw + 0.04, th * 0.8, td + 0.06), 'vest', 0, 0.02, 0);
+    add(chest, B(0.12, 0.1, 0.05), 'vest', -0.1, -0.08, -0.16);
+    add(chest, B(0.12, 0.1, 0.05), 'vest', 0.1, -0.08, -0.16);
+    add(head, C(0.05, 0.1), 'skin', 0, -0.08, 0);
+    add(head, B(0.18, 0.22, 0.2), 'skin', 0, 0.06, 0);
+    add(head, S(0.14), 'helmet', 0, 0.13, 0.01);
+    add(head, B(0.17, 0.05, 0.03), 'glass', 0, 0.08, -0.105);
+  } else {
+    add(pelvis, B(0.36, 0.12, 0.2), st.body, 0, 0, 0);
+    add(pelvis, C(0.035, 0.34), st.joint, 0, 0.2, 0);
+    add(chest, B(tw, th, td), st.body, 0, 0, 0);
+    if (st.ribs) for (let i = 0; i < 3; i++) add(chest, B(tw + 0.02, 0.03, td + 0.02), st.joint, 0, -th / 3 + i * th / 3.6, 0);
+    add(chest, B(0.2, 0.12, 0.05), st.joint, 0, 0.05, -td / 2 - 0.01);
+    if (st.plates) { add(chest, B(tw + 0.08, 0.1, td + 0.08), st.joint, 0, th / 2 - 0.02, 0); add(pelvis, B(0.44, 0.08, 0.26), st.joint, 0, -0.06, 0); }
+    if (st.cannons) for (const s of [1, -1]) { add(chest, B(0.12, 0.12, 0.34), 'dark', s * (sw + 0.02), th / 2 + 0.08, -0.04); add(chest, C(0.035, 0.14), 'dark', s * (sw + 0.02), th / 2 + 0.08, -0.26, Math.PI / 2); }
+    add(head, C(0.03, 0.1), st.joint, 0, -0.06, 0);
+    add(head, B(0.2, 0.22, 0.22), st.body, 0, 0.08, 0);
+    add(head, B(0.16, 0.06, 0.12), st.body, 0, -0.04, -0.05);
+    if (st.monocle) add(head, C(0.035, 0.06), 'eye', 0.05, 0.1, -0.12, Math.PI / 2);
+    else { add(head, B(0.04, 0.025, 0.02), 'eye', 0.05, 0.1, -0.115); add(head, B(0.04, 0.025, 0.02), 'eye', -0.05, 0.1, -0.115); }
+  }
+
+  const arms = [], legs = [];
+  for (const side of [1, -1]) {
+    const sh = new THREE.Group(); sh.position.set(side * sw, th / 3, 0); chest.add(sh);
+    const el = new THREE.Group(); el.position.y = -0.33; sh.add(el);
+    const hip = new THREE.Group(); hip.position.set(side * 0.12, -0.04, 0); pelvis.add(hip);
+    const kn = new THREE.Group(); kn.position.y = -0.44; hip.add(kn);
+    if (st.soldier) {
+      add(sh, C(L, 0.32), 'fabric', 0, -0.16, 0);
+      add(el, C(L * 0.9, 0.28), 'fabric', 0, -0.14, 0);
+      add(el, B(0.08, 0.1, 0.06), 'skin', 0, -0.31, 0);
+      add(hip, C(L * 1.2, 0.44), 'fabric', 0, -0.22, 0);
+      add(kn, C(L * 1.05, 0.42), 'fabric', 0, -0.22, 0);
+      add(kn, B(0.12, 0.09, 0.26), 'boot', 0, -0.45, -0.04);
+    } else {
+      add(sh, S(L + 0.02), st.joint, 0, 0, 0);
+      add(sh, C(L, 0.3), st.body, 0, -0.17, 0);
+      add(el, C(L * 0.85, 0.28), st.body, 0, -0.15, 0);
+      add(el, B(0.08, 0.1, 0.05), st.joint, 0, -0.33, 0);
+      if (st.claws) for (let i = -1; i <= 1; i++) add(el, B(0.012, 0.12, 0.012), 'dark', i * 0.025, -0.42, -0.02);
+      add(hip, C(L * 1.1, 0.42), st.body, 0, -0.22, 0);
+      add(kn, S(L + 0.015), st.joint, 0, 0, 0);
+      add(kn, C(L, 0.42), st.body, 0, -0.22, 0);
+      add(kn, B(0.11, 0.06, 0.22), st.joint, 0, -0.46, -0.04);
+    }
+    arms.push({ sh, el, side });
+    legs.push({ hip, kn, side });
+  }
+
+  const parts = [];
+  for (const [pivot, mats] of pieces) {
+    for (const [mat, geos] of mats) {
+      const mesh = new THREE.Mesh(mergeGeometries(geos), HMATS[mat]);
+      mesh.castShadow = true;
+      mesh.userData.heat = HEAT[mat];
+      mesh.userData.matKey = mat;
+      pivot.add(mesh);
+      parts.push({ mesh, pivot, mat });
+      geos.forEach((g) => g.dispose());
+    }
+  }
+  return { root, pelvis, chest, head, arms, legs, parts, hand: arms[0].el };
+}
+
+// Weapon models held in the right hand (attached at the forearm pivot).
+export function buildWeapon(kind) {
+  const g = new THREE.Group();
+  const m = (geo, mat, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, HMATS[mat] || mat); o.position.set(x, y, z); o.rotation.x = rx; o.castShadow = true; g.add(o); return o; };
+  const glow = (c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 3 });
+  if (kind === 'plasma') { m(B(0.07, 0.09, 0.5), 'gun', 0, 0, -0.15); m(C(0.02, 0.2), glow('#ff3b3b'), 0, 0.02, -0.45, Math.PI / 2); }
+  else if (kind === 'minigun') { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; m(C(0.014, 0.55), 'gun', Math.cos(a) * 0.04, Math.sin(a) * 0.04, -0.3, Math.PI / 2); } m(B(0.14, 0.14, 0.2), 'dark', 0, 0, 0); }
+  else if (kind === 'rocket') { m(C(0.07, 0.8), 'helmet', 0, 0.05, -0.2, Math.PI / 2); m(B(0.06, 0.12, 0.1), 'gun', 0, -0.06, 0); }
+  else if (kind === 'railgun') { m(B(0.05, 0.08, 0.9), 'gun', 0, 0, -0.3); m(B(0.02, 0.02, 0.85), glow('#7dd3fc'), 0.035, 0, -0.32); m(C(0.03, 0.12), 'glass', 0, 0.07, -0.1, Math.PI / 2); }
+  else if (kind === 'rifle') { m(B(0.06, 0.1, 0.62), 'gun', 0, 0, -0.18); m(B(0.04, 0.14, 0.06), 'gun', 0, -0.1, -0.1); m(C(0.012, 0.25), 'gun', 0, 0.02, -0.58, Math.PI / 2); m(B(0.05, 0.06, 0.14), 'glass', 0, 0.08, -0.12); }
+  g.position.set(0, -0.32, -0.05);
+  return g;
+}
+
+/* Pose a humanoid. a = { phase, move (0..1 walk blend), aim (0..1), run, pilot, swing } */
+export function poseHumanoid(h, a) {
+  const k = a.move || 0;
+  const sw = Math.sin(a.phase) * (a.run ? 0.8 : 0.55) * k;
+  for (const l of h.legs) {
+    l.hip.rotation.x = sw * l.side;
+    l.kn.rotation.x = Math.max(0, -Math.sin(a.phase + (l.side > 0 ? 0 : Math.PI)) * (a.run ? 1.2 : 0.9) * k);
+  }
+  const aim = a.aim || 0;
+  for (const arm of h.arms) {
+    const walkSwing = -sw * arm.side * 0.8;
+    if (a.pilot) { arm.sh.rotation.set(-0.9, 0, arm.side * 0.25); arm.el.rotation.set(-1.0, 0, 0); continue; }
+    if (arm.side > 0) {
+      arm.sh.rotation.set(walkSwing * (1 - aim) - 1.45 * aim - (a.swing || 0), 0, 0);
+      arm.el.rotation.set(-0.35 * (1 - aim) - 0.1 * aim, 0, 0);
+    } else {
+      arm.sh.rotation.set(walkSwing * (1 - aim) - 1.2 * aim, 0, -0.5 * aim);
+      arm.el.rotation.set(-0.35 * (1 - aim) - 0.7 * aim, 0, 0);
+    }
+  }
+  h.pelvis.position.y = 0.98 + Math.abs(Math.cos(a.phase)) * 0.03 * k - (a.crouch ? 0.35 : 0);
+  h.chest.rotation.x = a.crouch ? 0.3 : 0;
+  h.head.rotation.y = a.look || 0;
+}

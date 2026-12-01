@@ -24,6 +24,11 @@
     <div id="tools-panel"></div>
     <div id="score"></div>
     <div id="pip-frame" hidden><span>UNDERCARRIAGE</span></div>
+    <div id="objectives" hidden></div>
+    <div id="drone-chip"></div>
+    <div id="warn" hidden>⚠ INCOMING FIRE</div>
+    <div id="briefing" hidden></div>
+    <div id="human-hud"><div id="hh-weapon"></div><div id="hh-ammo"></div><div id="hh-gren"></div></div>
     <div id="bars"><div class="bar"><i id="bar-hp"></i><b>HP</b></div><div class="bar"><i id="bar-bat"></i><b>BAT</b></div></div>
     <button id="btn-menu" class="hud-btn" title="Menu (Esc)">☰</button>
     <button id="btn-view" class="hud-btn touch-only" title="Camera (V)">◉</button>
@@ -32,8 +37,23 @@
     <button id="btn-fire1" class="hud-btn touch-only big" title="Tool 1">①</button>
     <button id="btn-fire2" class="hud-btn touch-only big" title="Tool 2">②</button>
     <button id="btn-action" class="hud-btn touch-only" title="Handbrake">⏚</button>
+    <button id="btn-jump" class="hud-btn touch-only" title="Jump">⤒</button>
+    <button id="btn-deploy" class="hud-btn touch-only" title="Deploy / switch (T)">⇄</button>
     <div class="stick touch-only" id="stick-l"><div class="knob"></div><span></span></div>
     <div class="stick touch-only" id="stick-r"><div class="knob"></div><span></span></div>
+  </div>
+
+  <div id="mission-end" class="overlay" hidden>
+    <div class="panel end">
+      <h2 id="me-title">MISSION COMPLETE</h2>
+      <p id="me-text"></p>
+      <div id="me-stats"></div>
+      <div class="actions">
+        <button id="btn-next" class="primary">Next mission</button>
+        <button id="btn-end-menu" class="ghost">Menu</button>
+      </div>
+      <p id="me-wait" class="hint" hidden>Waiting for the host to start the next mission…</p>
+    </div>
   </div>
 
   <div id="dead" hidden>
@@ -48,7 +68,7 @@
   <div id="menu" class="overlay">
     <div class="panel">
       <h1>SKY<span>DRONE</span></h1>
-      <p class="tag">Build RC bots. Hunt terminator robots. Solo or multiplayer.</p>
+      <p class="tag">Operators on foot, drones in the air. Hunt the machines. Solo or multiplayer.</p>
 
       <section>
         <label for="pilot">Pilot name</label>
@@ -82,6 +102,47 @@
           <ul id="results"></ul>
           <div id="presets"></div>
         </div>
+      </section>
+
+      <section>
+        <label for="mission-select">Mission</label>
+        <div class="row">
+          <select id="mission-select">
+            <option value="random">Random every game</option>
+            <option value="exterminate">Exterminate</option>
+            <option value="commander">Decapitation Strike</option>
+            <option value="sabotage">Sabotage</option>
+            <option value="recon">Recon Sweep</option>
+            <option value="uplink">Uplink</option>
+            <option value="survive">Last Stand</option>
+            <option value="supply">Supply Run</option>
+            <option value="rescue">Rescue</option>
+          </select>
+        </div>
+      </section>
+
+      <section>
+        <label for="enemy-count">Machines: <span id="enemy-count-label">40</span></label>
+        <input id="enemy-count" type="range" min="30" max="100" step="5" value="40">
+        <label class="check"><input type="checkbox" id="enemy-unlock"> Raise the limit to 250 (fast PCs only)</label>
+        <div class="row">
+          <select id="enemy-behavior">
+            <option value="patrol">Patrol — wander, attack what they see</option>
+            <option value="hunt">Hunters — track players down</option>
+            <option value="swarm">Swarm — everything converges on you</option>
+            <option value="wander">Passive — just walk around</option>
+          </select>
+          <select id="enemy-difficulty">
+            <option value="recruit">Recruit</option>
+            <option value="veteran" selected>Veteran</option>
+            <option value="terminator">Terminator</option>
+          </select>
+        </div>
+        <details>
+          <summary>Machine types &amp; weapons</summary>
+          <div id="enemy-types" class="checks"></div>
+          <div id="enemy-weapons" class="checks"></div>
+        </details>
       </section>
 
       <section>
@@ -119,6 +180,9 @@
         <label class="check"><input type="checkbox" id="opt-static" checked> Analog radio static (FPV feed effect)</label>
         <label class="check"><input type="checkbox" id="opt-blackhot"> Thermal: black-hot (default white-hot)</label>
         <label class="check"><input type="checkbox" id="opt-shadows" checked> Shadows</label>
+        <label for="opt-sens">Look sensitivity</label>
+        <input id="opt-sens" type="range" min="0.3" max="3" step="0.1" value="1">
+        <label class="check"><input type="checkbox" id="opt-invert"> Invert look Y</label>
         <label for="net-kind">Network</label>
         <div class="row">
           <select id="net-kind">
@@ -133,27 +197,30 @@
       <details class="controls">
         <summary>Controls</summary>
         <table>
-          <tr><th colspan="2">Keyboard &amp; mouse</th></tr>
+          <tr><th colspan="2">Operator (on foot)</th></tr>
+          <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + mouse</td><td>Move / look (click the game to capture the mouse)</td></tr>
+          <tr><td>Left / right click</td><td>Fire / aim down sights</td></tr>
+          <tr><td><kbd>1</kbd> <kbd>2</kbd> / <kbd>Q</kbd> / wheel</td><td>Rifle / pistol / swap</td></tr>
+          <tr><td><kbd>G</kbd> · <kbd>R</kbd></td><td>Throw grenade · reload</td></tr>
+          <tr><td><kbd>Space</kbd> · <kbd>C</kbd> · <kbd>Shift</kbd></td><td>Jump · crouch · sprint</td></tr>
+          <tr><td><kbd>L</kbd> · <kbd>V</kbd></td><td>Flashlight · third person</td></tr>
+          <tr><td><kbd>T</kbd> / <kbd>Tab</kbd></td><td>Deploy drone / switch between operator and drone</td></tr>
+          <tr><th colspan="2">Drone</th></tr>
           <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Pitch &amp; roll (air) · gas &amp; steer (ground/water)</td></tr>
           <tr><td><kbd>Q</kbd><kbd>E</kbd> / <kbd>←</kbd><kbd>→</kbd></td><td>Yaw</td></tr>
-          <tr><td><kbd>Space</kbd> <kbd>C</kbd></td><td>Up / down · throttle (wing) · handbrake</td></tr>
-          <tr><td><kbd>F</kbd> / left click</td><td>Tool 1</td></tr>
-          <tr><td><kbd>G</kbd> / right click</td><td>Tool 2</td></tr>
-          <tr><td><kbd>H</kbd></td><td>Heat vision (thermal cameras)</td></tr>
-          <tr><td><kbd>N</kbd></td><td>Analog static on/off</td></tr>
-          <tr><td><kbd>V</kbd></td><td>FPV / chase camera</td></tr>
-          <tr><td><kbd>[</kbd> <kbd>]</kbd> / wheel</td><td>Camera tilt</td></tr>
-          <tr><td><kbd>Shift</kbd></td><td>Boost</td></tr>
-          <tr><td><kbd>M</kbd></td><td>Cycle quad flight mode (Beginner / Level / Acro / 3D)</td></tr>
-          <tr><td><kbd>Enter</kbd></td><td>Respawn</td></tr>
-          <tr><td><kbd>Esc</kbd></td><td>Menu</td></tr>
+          <tr><td><kbd>Space</kbd> <kbd>C</kbd></td><td>Up / down · throttle · handbrake</td></tr>
+          <tr><td><kbd>F</kbd> / <kbd>G</kbd> (or clicks)</td><td>Tool 1 / tool 2</td></tr>
+          <tr><td><kbd>H</kbd> · <kbd>N</kbd> · <kbd>V</kbd></td><td>Heat vision · analog static · FPV/chase</td></tr>
+          <tr><td><kbd>M</kbd></td><td>Flight mode: Beginner / Level / Acro / 3D</td></tr>
+          <tr><td><kbd>[</kbd> <kbd>]</kbd> / wheel · <kbd>Shift</kbd></td><td>Camera tilt · boost</td></tr>
           <tr><th colspan="2">Gamepad (Xbox layout)</th></tr>
-          <tr><td>Air</td><td>Mode 2: left stick throttle/yaw, right stick pitch/roll</td></tr>
-          <tr><td>Ground / water</td><td>Left stick steer, RT gas, LT brake, A handbrake</td></tr>
-          <tr><td>Buttons</td><td>RB tool 1 · LB tool 2 · X heat · View static · Y camera · B respawn · L3 boost · D-pad ▲▼ tilt · D-pad ▶ flight mode · Start menu</td></tr>
+          <tr><td>Operator</td><td>Left stick move, right stick look, RT fire, LT aim, RB grenade, X reload, Y swap, A jump, B crouch, L3 sprint, D-pad ▲ light</td></tr>
+          <tr><td>Drone (air)</td><td>Mode 2: left stick throttle/yaw, right stick pitch/roll; RB/LB tools, X heat, Y camera, L3 boost, D-pad ▶ flight mode</td></tr>
+          <tr><td>Drone (ground)</td><td>Left stick steer, RT gas, LT brake, A handbrake</td></tr>
+          <tr><td>Both</td><td>View button deploy/switch · Start menu</td></tr>
         </table>
         <p class="hint">Acro / Level / 3D use raw throttle: on a gamepad push the left stick up for thrust (3D: down is reverse thrust); on keyboard Space/C raise and lower a held throttle level.</p>
-        <p class="hint">Fly back to a glowing pad to recharge, repair and reload. Your controller range is measured from the home pad.</p>
+        <p class="hint">Drones recharge, repair and rearm inside an operator's cyan aura. Radio range is measured from your operator, so walk forward to push deeper. Refill your own ammo at the crate by the base pad.</p>
       </details>
     </div>
   </div>

@@ -1,22 +1,42 @@
-/* Unified keyboard / gamepad / touch input. */
+/* Unified keyboard / mouse / gamepad / touch input with separate human and drone control schemes. */
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const pick = (...vals) => vals.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
 const dz = (v) => (Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88);
 
-// Action -> keyboard codes / mouse buttons / gamepad buttons.
+// Action -> keyboard codes / mouse buttons / gamepad buttons, per control scheme.
 const ACTIONS = {
-  fire1: { keys: ['KeyF'], mouse: [0], pad: [5] },
-  fire2: { keys: ['KeyG'], mouse: [2], pad: [4] },
-  heat: { keys: ['KeyH'], pad: [2] },
-  static: { keys: ['KeyN'], pad: [8] },
-  view: { keys: ['KeyV'], pad: [3] },
-  respawn: { keys: ['Enter'], pad: [1] },
-  menu: { keys: ['Escape'], pad: [9] },
-  boost: { keys: ['ShiftLeft', 'ShiftRight'], pad: [10] },
-  tiltUp: { keys: ['BracketRight', 'PageUp'], pad: [12] },
-  tiltDown: { keys: ['BracketLeft', 'PageDown'], pad: [13] },
-  mode: { keys: ['KeyM'], pad: [15] },
+  common: {
+    menu: { keys: ['Escape'], pad: [9] },
+    deploy: { keys: ['KeyT', 'Tab'], pad: [8] },
+    respawn: { keys: ['Enter'], pad: [] },
+  },
+  drone: {
+    fire1: { keys: ['KeyF'], mouse: [0], pad: [5] },
+    fire2: { keys: ['KeyG'], mouse: [2], pad: [4] },
+    heat: { keys: ['KeyH'], pad: [2] },
+    static: { keys: ['KeyN'], pad: [14] },
+    view: { keys: ['KeyV'], pad: [3] },
+    redeploy: { keys: [], pad: [1] },
+    boost: { keys: ['ShiftLeft', 'ShiftRight'], pad: [10] },
+    tiltUp: { keys: ['BracketRight', 'PageUp'], pad: [12] },
+    tiltDown: { keys: ['BracketLeft', 'PageDown'], pad: [13] },
+    mode: { keys: ['KeyM'], pad: [15] },
+  },
+  human: {
+    fire: { keys: [], mouse: [0], pad: [7] },
+    aim: { keys: [], mouse: [2], pad: [6] },
+    grenade: { keys: ['KeyG'], pad: [5] },
+    reload: { keys: ['KeyR'], pad: [2] },
+    swap: { keys: ['KeyQ'], pad: [3] },
+    weapon1: { keys: ['Digit1'], pad: [] },
+    weapon2: { keys: ['Digit2'], pad: [] },
+    jump: { keys: ['Space'], pad: [0] },
+    crouch: { keys: ['KeyC', 'ControlLeft'], pad: [1] },
+    sprint: { keys: ['ShiftLeft', 'ShiftRight'], pad: [10] },
+    flashlight: { keys: ['KeyL'], pad: [12] },
+    view: { keys: ['KeyV'], pad: [11] },
+  },
 };
 
 export class Input {
@@ -24,8 +44,12 @@ export class Input {
     this.keys = new Set();
     this.mouse = new Set();
     this.wheel = 0;
+    this.lookX = 0; this.lookY = 0;
+    this.sensitivity = 1;
+    this.invertY = false;
+    this.scheme = 'human';
     this.pad = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, a: false, buttons: [], connected: false };
-    this.touch = { l: { x: 0, y: 0 }, r: { x: 0, y: 0 }, held: new Set() };
+    this.touch = { l: { x: 0, y: 0 }, r: { x: 0, y: 0 }, held: new Set(), lookX: 0, lookY: 0 };
     this.prev = new Set();
     this.now = new Set();
     this.enabled = true;
@@ -39,10 +63,17 @@ export class Input {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.mouse.clear(); });
     addEventListener('wheel', (e) => { this.wheel += e.deltaY; }, { passive: true });
+    addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement) { this.lookX += e.movementX; this.lookY += e.movementY; }
+    });
   }
 
   bindCanvas(canvas) {
-    canvas.addEventListener('mousedown', (e) => this.mouse.add(e.button));
+    this.canvas = canvas;
+    canvas.addEventListener('mousedown', (e) => {
+      this.mouse.add(e.button);
+      if (this.wantLock && !document.pointerLockElement && this.enabled) canvas.requestPointerLock?.();
+    });
     addEventListener('mouseup', (e) => this.mouse.delete(e.button));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -85,17 +116,20 @@ export class Input {
       p.lx = dz(ax[0] || 0); p.ly = dz(ax[1] || 0); p.rx = dz(ax[2] || 0); p.ry = dz(ax[3] || 0);
       p.lt = B[6] ? B[6].value : 0; p.rt = B[7] ? B[7].value : 0;
       p.a = !!(B[0] && B[0].pressed);
-      p.buttons = B.map((b) => b.pressed);
+      p.buttons = B.map((b, i) => (i === 6 || i === 7 ? b.value > 0.5 : b.pressed));
       p.pad = gp;
     } else {
       p.lx = p.ly = p.rx = p.ry = p.lt = p.rt = 0; p.a = false; p.buttons = [];
     }
     this.prev = this.now;
     this.now = new Set();
-    for (const [name, m] of Object.entries(ACTIONS)) {
+    const table = { ...ACTIONS.common, ...ACTIONS[this.scheme] };
+    for (const [name, m] of Object.entries(table)) {
       if (m.keys?.some((k) => this.keys.has(k)) || m.mouse?.some((b) => this.mouse.has(b)) ||
         m.pad?.some((i) => p.buttons[i]) || this.touch.held.has(name)) this.now.add(name);
     }
+    this.wantLock = this.scheme === 'human';
+    if (!this.wantLock && document.pointerLockElement) document.exitPointerLock?.();
   }
 
   held(action) { return this.enabled && this.now.has(action); }
@@ -109,9 +143,32 @@ export class Input {
     if (va?.playEffect) va.playEffect('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: strength }).catch(() => {});
   }
 
-  // Control axes for a locomotion type.
+  // On-foot controls.
+  human(dt) {
+    const k = (c) => (this.keys.has(c) ? 1 : 0);
+    const p = this.pad, t = this.touch;
+    const mouseK = 0.0022 * this.sensitivity;
+    const padK = 2.6 * this.sensitivity * dt;
+    const inv = this.invertY ? -1 : 1;
+    let lookX = this.lookX * mouseK + p.rx * padK + t.r.x * padK * 1.2;
+    let lookY = (this.lookY * mouseK + p.ry * padK + t.r.y * padK) * inv;
+    this.lookX = 0; this.lookY = 0;
+    if (!this.enabled) return { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
+    return {
+      moveX: clamp(pick(k('KeyD') - k('KeyA'), p.lx, t.l.x), -1, 1),
+      moveY: clamp(pick(k('KeyW') - k('KeyS'), -p.ly, -t.l.y), -1, 1),
+      lookX, lookY,
+      fire: this.held('fire'), firePressed: this.pressed('fire'), aim: this.held('aim'),
+      grenade: this.pressed('grenade'), reload: this.pressed('reload'), swap: this.pressed('swap'),
+      weapon1: this.pressed('weapon1'), weapon2: this.pressed('weapon2'),
+      jump: this.pressed('jump'), crouch: this.held('crouch'), sprint: this.held('sprint'), flashlight: this.pressed('flashlight'),
+    };
+  }
+
+  // Drone control axes for a locomotion type.
   axes(type) {
-    if (!this.enabled) return { pitch: 0, roll: 0, yaw: 0, throttle: 0, steer: 0, action: false, boost: false };
+    this.lookX = 0; this.lookY = 0;
+    if (!this.enabled) return null;
     const k = (c) => (this.keys.has(c) ? 1 : 0);
     const p = this.pad, t = this.touch;
     const boost = this.held('boost');
@@ -122,7 +179,6 @@ export class Input {
         roll: pick(k('KeyD') - k('KeyA'), p.rx, t.r.x),
         yaw: pick(k('KeyE') + k('ArrowRight') - k('KeyQ') - k('ArrowLeft'), p.lx, t.l.x),
         throttle: pick(k('Space') + k('ArrowUp') - k('KeyC') - k('ArrowDown') - k('ControlLeft'), -p.ly, type === 'wing' ? p.rt - p.lt : 0, -t.l.y),
-        // Separate throttle sources so acro/3D modes can treat sticks as absolute and keys as incremental.
         thrKey: k('Space') + k('ArrowUp') - k('KeyC') - k('ArrowDown') - k('ControlLeft'),
         thrStick: pick(-p.ly, -t.l.y),
         stickActive: p.connected || t.l.x !== 0 || t.l.y !== 0,
