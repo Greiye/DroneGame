@@ -533,9 +533,13 @@ export class Enemies {
     this.tick = (this.tick || 0) + 1;
     for (const e of [...this.list]) {
       if (!e.alive) continue;
-      // Far-away enemies think at a quarter rate.
-      if (!e.proxy && !near(e)) { if ((this.tick + e.id) % 4) continue; e.update(dt * 4); continue; }
-      e.update(dt);
+      if (e.proxy) { e.update(dt); continue; }
+      // Stagger AI: nearby machines run at 30 Hz, distant ones at 10 Hz, spread across steps.
+      e.acc = (e.acc || 0) + dt;
+      const every = near(e) ? 2 : 6;
+      if ((this.tick + e.id) % every) continue;
+      e.update(Math.min(e.acc, 0.12));
+      e.acc = 0;
     }
     if (this.isHost && this.list.length < this.targetCount) {
       if ((this.respawnT -= dt) <= 0) { this.spawnRandom(); this.respawnT = 2.5; }

@@ -84,7 +84,7 @@ export class Human {
     // First-person view model + flashlight live on the camera.
     this.vmGroup = new THREE.Group();
     this.vms = { rifle: viewModel('rifle'), pistol: viewModel('pistol') };
-    for (const v of Object.values(this.vms)) this.vmGroup.add(v);
+    for (const v of Object.values(this.vms)) { v.children.forEach((c) => { c.position.multiplyScalar(0.55); c.scale.setScalar(0.55); }); this.vmGroup.add(v); }
     game.camera.add(this.vmGroup);
     this.light = new THREE.SpotLight('#fff6e0', 0, 60, 0.45, 0.5, 1.2);
     this.light.position.set(0.2, -0.1, 0);
@@ -178,7 +178,7 @@ export class Human {
     this.vmGroup.visible = firstPerson;
     this.bob += dt * sp * 1.6;
     const vm = this.vms[this.weapon];
-    const hip = new THREE.Vector3(0.17, -0.17, -0.32), ads = new THREE.Vector3(0, -0.105, -0.26);
+    const hip = new THREE.Vector3(0.16, -0.15, -0.36), ads = new THREE.Vector3(0, -0.066, -0.3);
     vm.position.lerpVectors(hip, ads, this.ads);
     vm.position.x += Math.sin(this.bob) * 0.012 * (1 - this.ads);
     vm.position.y += Math.abs(Math.cos(this.bob)) * 0.01 * (1 - this.ads) - (this.swapT > 0 ? this.swapT * 0.6 : 0) - (this.reloading > 0 ? 0.08 : 0);
