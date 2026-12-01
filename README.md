@@ -1,13 +1,38 @@
 # Sky Drone
 
-Fly, drive and sail RC vehicles around real places using Google Photorealistic 3D Tiles (CesiumJS).
+Build RC bots from parts, then hunt terminator robots in an offline arena — solo or multiplayer.
 
-Vehicles: quad drone, RC plane, helicopter, RC truck, drift car, speedboat, RC robot.
-Controls: keyboard, gamepad (Mode 2 for aircraft), touch.
+**Play:** https://greiye.github.io/DroneGame/
 
-## Run
-Static site — serve the folder (e.g. `python -m http.server`) and open `index.html`,
-or enable GitHub Pages.
+## Features
+- **Bot Builder** — mix and match parts; each part changes weight, thrust, speed, endurance, handling, armor and range.
+  - Controller: Basic 2.4 GHz (400 m) · Long Range 900 MHz (1.5 km)
+  - Frame: Light · Heavy
+  - Battery: 10 mAh · 20 mAh
+  - Locomotion: Quad Drone · 4 Wheels · Boat Propeller · Fixed Wing + Propeller
+  - Camera: Analog / Digital, with or without thermal
+  - Tools (up to 2): Target Identifier · Undercarriage Cam + Bomb · Pistol · Revolver · Chainsaw · Adhered C4 Proximity Charge
+- **Physics** (Rapier): thrust, drag, lift, buoyancy, water drag, raycast-vehicle wheels, ramming, explosions, debris, pushable props.
+- **Quad flight modes**: Beginner (self-level + altitude hold), Level (angle), Acro (rate, Betaflight-style rates), 3D (reversible motors).
+- **Arena**: city with tight alleys, park with trees, pond (boats float, heavy trucks drive along the bottom), runway, charging pads.
+- **Enemies**: humanoid terminator endoskeletons that wander; ram them, bomb them, shoot them, saw them, or C4 them.
+- **Camera feed**: optional analog radio static (gets worse toward the edge of controller range), digital breakup/freeze, toggleable white-hot / black-hot heat vision.
+- **Multiplayer**: P2P rooms (PeerJS, no server). Host simulates enemies; everyone sees each other, kills are shared.
+- Keyboard, mouse, gamepad (Mode 2) and touch controls.
 
-Needs a Google Maps API key with the **Map Tiles API** enabled (restrict it by HTTP referrer).
-"Demo (no key)" runs on a flat OpenStreetMap globe.
+## Develop
+```bash
+npm install
+npm run dev       # http://localhost:5173
+npm run build     # outputs dist/
+```
+Pushes to `main` or the working branch are built and published to the `gh-pages` branch by `.github/workflows/deploy.yml`.
+
+## Multiplayer backends
+The game talks to `src/net/transport.js`. Implementations live in `src/net/transports/`:
+- `peerjs.js` — default, browser-to-browser WebRTC.
+- `websocket.js` + `server/relay.js` — self-hosted relay (`cd server && npm install && npm start`), select "WebSocket relay" in Settings.
+- `firebase.js` — stub with implementation notes.
+
+## Google 3D (paused)
+`src/world/google.js` streams Google Photorealistic 3D Tiles with physics colliders. It is not wired into the menu yet.

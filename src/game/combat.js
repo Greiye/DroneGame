@@ -1,0 +1,274 @@
+/* Weapons, explosions, debris and visual effects. */
+import * as THREE from 'three';
+import { R, phys, GROUPS, own, removeBody, raycast, v3 } from '../core/physics.js';
+import { sfx } from '../core/audio.js';
+
+function radialTexture(inner, outer) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, inner); grd.addColorStop(1, outer);
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export class Combat {
+  constructor(game) {
+    this.game = game;
+    this.fx = [];
+    this.bombs = [];
+    this.debris = [];
+    this.sawAccum = new Map();
+    this.flashTex = radialTexture('rgba(255,240,200,1)', 'rgba(255,120,20,0)');
+    this.smokeTex = radialTexture('rgba(90,90,90,0.8)', 'rgba(60,60,60,0)');
+    this.sparkMat = new THREE.PointsMaterial({ color: '#ffd27a', size: 0.12, transparent: true, depthWrite: false });
+  }
+  get scene() { return this.game.scene; }
+
+  // ---------- guns ----------
+  hitscan(origin, dir, range, damage, shooter, remote = false) {
+    const hit = raycast(origin, dir, range, {
+      excludeBody: shooter?.body,
+      filter: (c) => { const o = this.game.ownerOf(c); return !o || (o.type !== 'bomb'); },
+    });
+    const end = hit ? hit.point : origin.clone().addScaledVector(dir, range);
+    this.tracer(origin, end);
+    if (hit) { this.sparks(hit.point, hit.normal, 8); sfx.hit(); }
+    if (remote) return;
+    if (hit?.owner) {
+      const o = hit.owner;
+      if (o.type === 'enemy') this.game.hitEnemy(o.ref, damage, dir.clone().multiplyScalar(damage * 0.05), hit.point);
+      else if (o.type === 'remote') this.game.damagePlayer(o.ref.id, damage);
+      else if (o.type === 'prop' || o.type === 'debris') hit.collider.parent()?.applyImpulseAtPoint(dir.clone().multiplyScalar(damage * 0.03), hit.point, true);
+    }
+    this.game.net?.fx({ t: 'shot', a: origin.toArray(), b: end.toArray() });
+  }
+
+  // ---------- explosions ----------
+  explode(pos, radius, damage, sourceId, remote = false) {
+    this.explosionFx(pos, radius);
+    const cam = this.game.camera.position;
+    sfx.explosion(cam.distanceTo(pos));
+    this.game.input.rumble(Math.max(0.2, 1 - cam.distanceTo(pos) / 60), 350);
+    // Push every dynamic body in range.
+    const seen = new Set();
+    phys.world.intersectionsWithShape(pos, { x: 0, y: 0, z: 0, w: 1 }, new R.Ball(radius), (c) => {
+      const b = c.parent();
+      if (!b || !b.isDynamic() || seen.has(b.handle)) return true;
+      seen.add(b.handle);
+      const bp = v3(b.translation());
+      const d = bp.distanceTo(pos);
+      const k = Math.max(0, 1 - d / radius);
+      const dir = bp.sub(pos).normalize(); dir.y += 0.4; dir.normalize();
+      b.applyImpulse(dir.multiplyScalar(Math.min(b.mass(), 30) * 16 * k * Math.min(2, damage / 150)), true);
+      return true;
+    });
+    // Our own bot takes blast damage.
+    const bot = this.game.bot;
+    if (bot?.alive && (sourceId === this.game.selfId || !remote || this.game.friendlyFire)) {
+      const d = bot.pos.distanceTo(pos);
+      bot.blastT = 0.4; // blast knock-back shouldn't also count as a crash
+      const own = sourceId === this.game.selfId ? 0.3 : 0.6;
+      if (d < radius) bot.damage(damage * Math.pow(1 - d / radius, 2) * own * (1 - bot.stats.armor), 'Blown up');
+    }
+    if (remote) {
+      // Remove the remote bomb copy that caused this.
+      for (const b of this.bombs) if (b.remote && v3(b.body.translation()).distanceTo(pos) < 4) b.done = true;
+      return;
+    }
+    for (const e of this.game.enemies.list) {
+      const d = e.position.distanceTo(pos);
+      if (d < radius + 0.5) {
+        const k = 1 - Math.min(1, d / radius);
+        const dir = e.position.clone().sub(pos).normalize(); dir.y += 0.6;
+        this.game.hitEnemy(e, damage * (0.3 + 0.7 * k), dir.normalize().multiplyScalar(6 + 10 * k), pos);
+      }
+    }
+    this.game.net?.fx({ t: 'boom', p: pos.toArray(), r: radius, d: damage, s: sourceId });
+  }
+
+  // ---------- bombs ----------
+  dropBomb(pos, vel, owner, remote = false) {
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.07, 4, 8), new THREE.MeshStandardMaterial({ color: '#3f4a2a' }));
+    this.scene.add(mesh);
+    const body = phys.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
+      .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setAngularDamping(2));
+    const bomb = { mesh, body, owner: owner?.id, t: 0, remote, done: false };
+    own(phys.world.createCollider(R.ColliderDesc.ball(0.05).setMass(0.3).setCollisionGroups(GROUPS.proj)
+      .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), body), 'bomb', bomb);
+    this.bombs.push(bomb);
+    this.game.thermal.add(mesh, 0.3);
+    if (!remote) this.game.net?.fx({ t: 'bomb', p: pos.toArray(), v: vel.toArray() });
+    return bomb;
+  }
+  bombContact(bomb) {
+    if (bomb.t > 0.12 && !bomb.done && !bomb.remote) this.detonate(bomb);
+  }
+  detonate(bomb) {
+    bomb.done = true;
+    this.explode(v3(bomb.body.translation()), 7, 180, bomb.owner);
+  }
+
+  // ---------- chainsaw ----------
+  sawHit(tip, q, dps, dt, shooter) {
+    const hitEnemies = new Set();
+    phys.world.intersectionsWithShape(tip, q, new R.Cuboid(0.15, 0.15, 0.32), (c) => {
+      const o = this.game.ownerOf(c);
+      if (!o) return true;
+      if (o.type === 'enemy' && !hitEnemies.has(o.ref)) {
+        hitEnemies.add(o.ref);
+        this.game.hitEnemy(o.ref, dps * dt, shooter.forward.multiplyScalar(0.3), tip);
+        if (Math.random() < 0.5) this.sparks(tip, new THREE.Vector3(0, 1, 0), 4);
+      } else if (o.type === 'remote') {
+        const acc = (this.sawAccum.get(o.ref.id) || 0) + dps * dt;
+        if (acc > 10) { this.game.damagePlayer(o.ref.id, acc); this.sawAccum.set(o.ref.id, 0); } else this.sawAccum.set(o.ref.id, acc);
+      } else if (o.type === 'prop' || o.type === 'debris') {
+        c.parent()?.applyImpulse(shooter.forward.multiplyScalar(0.4), true);
+        if (Math.random() < 0.3) this.sparks(tip, new THREE.Vector3(0, 1, 0), 3);
+      } else if (o.type !== 'bot' && Math.random() < 0.2) this.sparks(tip, new THREE.Vector3(0, 1, 0), 2);
+      return true;
+    }, undefined, undefined, undefined, shooter.body);
+  }
+
+  // ---------- debris ----------
+  spawnDebris(meshes, center, strength, heat = 0.8) {
+    for (const m of meshes) {
+      m.updateWorldMatrix(true, false);
+      const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+      m.matrixWorld.decompose(p, q, s);
+      m.geometry.computeBoundingBox();
+      const size = m.geometry.boundingBox.getSize(new THREE.Vector3()).multiply(s);
+      const off = m.geometry.boundingBox.getCenter(new THREE.Vector3()).multiply(s).applyQuaternion(q);
+      m.removeFromParent();
+      this.scene.add(m);
+      m.position.copy(p); m.quaternion.copy(q); m.scale.copy(s);
+      const body = phys.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x + off.x, p.y + off.y, p.z + off.z).setRotation(q).setLinearDamping(0.1));
+      own(phys.world.createCollider(R.ColliderDesc.cuboid(Math.max(0.03, size.x / 2), Math.max(0.03, size.y / 2), Math.max(0.03, size.z / 2))
+        .setDensity(400).setFriction(0.8).setCollisionGroups(GROUPS.debris), body), 'debris', null);
+      const dir = p.clone().sub(center); dir.y = Math.abs(dir.y) + 0.5; dir.normalize();
+      body.applyImpulse(dir.multiplyScalar(strength * body.mass() * (0.6 + Math.random() * 0.8)), true);
+      body.setAngvel({ x: (Math.random() - 0.5) * 12, y: (Math.random() - 0.5) * 12, z: (Math.random() - 0.5) * 12 }, true);
+      // Mesh pivot differs from geometry centre; keep that offset.
+      const d = { mesh: m, body, t: 0, heat, local: off.clone().applyQuaternion(q.clone().invert()).negate() };
+      this.game.thermal.remove(m);
+      this.game.thermal.add(m, heat);
+      this.debris.push(d);
+    }
+    while (this.debris.length > 160) this.removeDebris(this.debris.shift());
+  }
+  removeDebris(d) {
+    this.game.thermal.remove(d.mesh);
+    this.scene.remove(d.mesh);
+    removeBody(d.body);
+  }
+
+  // ---------- effects ----------
+  tracer(a, b) {
+    const g = new THREE.BufferGeometry().setFromPoints([a, b]);
+    const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.9 }));
+    this.scene.add(line);
+    this.fx.push({ obj: line, life: 0.08, max: 0.08, kind: 'fade' });
+  }
+  sparks(p, n, count) {
+    const pts = [], vel = [];
+    for (let i = 0; i < count; i++) {
+      pts.push(p.clone());
+      vel.push(n.clone().multiplyScalar(2 + Math.random() * 3).add(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4)));
+    }
+    const g = new THREE.BufferGeometry().setFromPoints(pts);
+    const obj = new THREE.Points(g, this.sparkMat);
+    this.scene.add(obj);
+    this.fx.push({ obj, life: 0.4, max: 0.4, kind: 'sparks', vel });
+  }
+  muzzleFlash(p, big) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false }));
+    s.position.copy(p); s.scale.setScalar(big ? 0.6 : 0.35);
+    const light = new THREE.PointLight('#ffb347', big ? 8 : 4, 6);
+    light.position.copy(p);
+    this.scene.add(s, light);
+    this.fx.push({ obj: s, life: 0.05, max: 0.05, kind: 'fade' }, { obj: light, life: 0.06, max: 0.06, kind: 'light', base: light.intensity });
+  }
+  explosionFx(pos, radius) {
+    const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false }));
+    flash.position.copy(pos);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: '#ff8c2a', transparent: true }));
+    ball.position.copy(pos);
+    const light = new THREE.PointLight('#ff9d4d', 60, radius * 6);
+    light.position.copy(pos);
+    this.scene.add(flash, ball, light);
+    this.game.thermal.add(ball, 1);
+    this.fx.push(
+      { obj: flash, life: 0.35, max: 0.35, kind: 'grow', size: radius * 3 },
+      { obj: ball, life: 0.6, max: 0.6, kind: 'ball', size: radius * 0.8 },
+      { obj: light, life: 0.5, max: 0.5, kind: 'light', base: 60 },
+    );
+    for (let i = 0; i < 10; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, transparent: true, depthWrite: false }));
+      s.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * radius * 0.6, Math.random() * radius * 0.3, (Math.random() - 0.5) * radius * 0.6));
+      s.userData.rise = 1 + Math.random() * 2;
+      this.scene.add(s);
+      this.fx.push({ obj: s, life: 3 + Math.random() * 2, max: 5, kind: 'smoke', size: radius * (0.6 + Math.random() * 0.6) });
+    }
+  }
+
+  update(dt) {
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i];
+      f.life -= dt;
+      const k = Math.max(0, f.life / f.max);
+      const o = f.obj;
+      if (f.kind === 'fade') o.material.opacity = k;
+      else if (f.kind === 'light') o.intensity = f.base * k;
+      else if (f.kind === 'grow') { o.scale.setScalar(f.size * (1.2 - k)); o.material.opacity = k; }
+      else if (f.kind === 'ball') { o.scale.setScalar(f.size * (1.1 - k * 0.7)); o.material.opacity = k; }
+      else if (f.kind === 'smoke') { o.position.y += o.userData.rise * dt; o.scale.setScalar(f.size * (1.6 - k)); o.material.opacity = k * 0.7; }
+      else if (f.kind === 'sparks') {
+        const a = o.geometry.attributes.position;
+        f.vel.forEach((v, j) => { v.y -= 9.8 * dt; a.setXYZ(j, a.getX(j) + v.x * dt, a.getY(j) + v.y * dt, a.getZ(j) + v.z * dt); });
+        a.needsUpdate = true;
+      }
+      if (f.life <= 0) {
+        this.scene.remove(o);
+        if (f.kind === 'ball') this.game.thermal.remove(o);
+        o.geometry?.dispose();
+        if (o.material && o.material !== this.sparkMat) o.material.dispose();
+        this.fx.splice(i, 1);
+      }
+    }
+    for (let i = this.bombs.length - 1; i >= 0; i--) {
+      const b = this.bombs[i];
+      b.t += dt;
+      if (!b.done && b.t > 8) { if (b.remote) b.done = true; else this.detonate(b); }
+      if (b.done) {
+        this.game.thermal.remove(b.mesh);
+        this.scene.remove(b.mesh);
+        removeBody(b.body);
+        this.bombs.splice(i, 1);
+        continue;
+      }
+      const t = b.body.translation(), r = b.body.rotation();
+      b.mesh.position.set(t.x, t.y, t.z);
+      b.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+    }
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const d = this.debris[i];
+      d.t += dt;
+      if (d.t > 30) { this.removeDebris(d); this.debris.splice(i, 1); continue; }
+      if (Math.floor(d.t) !== Math.floor(d.t - dt)) this.game.thermal.setHeat(d.mesh, Math.max(0.2, d.heat * (1 - d.t / 20)));
+      if (d.body.isSleeping()) continue;
+      const t = d.body.translation(), r = d.body.rotation();
+      d.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+      d.mesh.position.set(t.x, t.y, t.z).add(d.local.clone().applyQuaternion(d.mesh.quaternion));
+    }
+  }
+
+  clear() {
+    for (const f of this.fx) this.scene.remove(f.obj);
+    for (const b of this.bombs) { this.scene.remove(b.mesh); removeBody(b.body); }
+    for (const d of this.debris) this.removeDebris(d);
+    this.fx = []; this.bombs = []; this.debris = [];
+  }
+}

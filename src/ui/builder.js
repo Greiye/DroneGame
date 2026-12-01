@@ -1,0 +1,187 @@
+/* Bot Builder: mix and match parts, preview the bot in 3D, see stats, save designs. */
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { SLOTS, PARTS, PRESETS, computeStats, newDesignId, part } from '../bots/parts.js';
+import { buildBotMesh } from '../bots/meshes.js';
+
+const KEY = 'skydrone.designs';
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+};
+
+export function loadDesigns() {
+  let custom = [];
+  try { custom = JSON.parse(store.get(KEY)) || []; } catch (e) { custom = []; }
+  return [...PRESETS, ...custom.filter((d) => d && d.parts)];
+}
+function saveCustom(list) { store.set(KEY, JSON.stringify(list.filter((d) => !d.builtin))); }
+
+const $ = (s) => document.querySelector(s);
+const clone = (d) => JSON.parse(JSON.stringify(d));
+
+function partStat(p) {
+  const bits = [`${p.mass} kg`];
+  if (p.range) bits.push(`${p.range} m range`);
+  if (p.hp) bits.push(`${p.hp} HP`);
+  if (p.capacity) bits.push(`${p.capacity} mAh`);
+  if (p.thrust) bits.push(`${p.thrust} N thrust`);
+  if (p.engine) bits.push(`${p.engine} N drive`);
+  if (p.damage) bits.push(`${p.damage} dmg`);
+  if (p.dps) bits.push(`${p.dps} dmg/s`);
+  if (p.thermal) bits.push('thermal');
+  return bits.join(' · ');
+}
+
+export class Builder {
+  constructor() {
+    this.el = $('#builder');
+    this.canvas = $('#b-preview');
+    this.renderer = null;
+    $('#b-close').addEventListener('click', () => this.close());
+    $('#b-save').addEventListener('click', () => this.save(false));
+    $('#b-saveas').addEventListener('click', () => this.save(true));
+    $('#b-delete').addEventListener('click', () => this.remove());
+    $('#b-name').addEventListener('input', (e) => { this.design.name = e.target.value; });
+  }
+
+  initPreview() {
+    if (this.renderer) return;
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    this.scene = new THREE.Scene();
+    this.scene.environment = new THREE.PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.add(new THREE.HemisphereLight('#ffffff', '#334455', 1.4));
+    const sun = new THREE.DirectionalLight('#ffffff', 2); sun.position.set(2, 4, 3); this.scene.add(sun);
+    const grid = new THREE.GridHelper(4, 16, '#335', '#223'); grid.position.y = -0.35; this.scene.add(grid);
+    this.camera = new THREE.PerspectiveCamera(35, 1, 0.05, 50);
+    this.turn = 0;
+  }
+
+  open(design, { onSave, onClose }) {
+    this.initPreview();
+    this.onSave = onSave; this.onClose = onClose;
+    this.original = design;
+    this.design = clone(design);
+    if (this.design.builtin) { this.design.name = `${this.design.name} (custom)`; }
+    this.el.hidden = false;
+    $('#b-name').value = this.design.name;
+    $('#b-delete').hidden = !!design.builtin;
+    this.renderSlots();
+    this.refresh();
+    const loop = () => { if (this.el.hidden) return; this.drawPreview(); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  }
+
+  close() {
+    this.el.hidden = true;
+    this.onClose && this.onClose();
+  }
+
+  renderSlots() {
+    const wrap = $('#b-slots');
+    wrap.innerHTML = '';
+    for (const slot of SLOTS) {
+      const sec = document.createElement('div');
+      sec.className = 'slot';
+      sec.innerHTML = `<h3>${slot.name}${slot.multi ? ` <small>pick up to ${slot.multi}</small>` : ''}</h3>`;
+      const cards = document.createElement('div');
+      cards.className = 'cards';
+      for (const p of PARTS[slot.id]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'card';
+        b.dataset.id = p.id;
+        b.innerHTML = `<b>${p.name}</b><span>${p.desc}</span><em>${partStat(p)}</em>`;
+        b.addEventListener('click', () => this.pick(slot, p.id));
+        cards.appendChild(b);
+      }
+      sec.appendChild(cards);
+      wrap.appendChild(sec);
+    }
+    this.syncCards();
+  }
+
+  pick(slot, id) {
+    const parts = this.design.parts;
+    if (slot.multi) {
+      const list = parts.tools || [];
+      const i = list.indexOf(id);
+      if (i >= 0) list.splice(i, 1);
+      else { list.push(id); while (list.length > slot.multi) list.shift(); }
+      parts.tools = list;
+    } else parts[slot.id] = id;
+    this.syncCards();
+    this.refresh();
+  }
+
+  syncCards() {
+    const p = this.design.parts;
+    document.querySelectorAll('#b-slots .card').forEach((c) => {
+      const id = c.dataset.id;
+      const on = Object.values(p).some((v) => (Array.isArray(v) ? v.includes(id) : v === id));
+      c.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  refresh() {
+    const s = computeStats(this.design);
+    const type = part(this.design.parts.locomotion)?.type;
+    const rows = [
+      ['Weight', s.mass, 5, `${s.mass.toFixed(2)} kg`],
+      type === 'quad' || type === 'wing' ? ['Thrust / weight', s.twr, 4, `${s.twr.toFixed(2)}×`] : ['Acceleration', s.accel || s.topSpeed / 4, 20, s.accel ? `${s.accel.toFixed(1)} m/s²` : '—'],
+      ['Top speed', s.topSpeed, 50, `${Math.round(s.topSpeed * 3.6)} km/h`],
+      ['Endurance', s.endurance, 14, `${s.endurance.toFixed(1)} min`],
+      ['Handling', s.handling, 1.6, `${Math.round(s.handling * 100)}%`],
+      ['Armor', s.hp, 160, `${s.hp} HP${s.armor ? ` · ${Math.round(s.armor * 100)}%` : ''}`],
+      ['Ram power', s.ram, 8, s.ram.toFixed(1)],
+      ['Radio range', s.range, 1500, `${s.range} m`],
+    ];
+    if (s.stallSpeed) rows.push(['Stall speed', s.stallSpeed, 20, `${Math.round(s.stallSpeed * 3.6)} km/h`]);
+    const html = rows.map(([name, v, max, label]) => `<div class="stat"><span>${name}</span><div class="track"><i style="width:${Math.max(2, Math.min(100, (v / max) * 100))}%"></i></div><span class="v">${label}</span></div>`).join('');
+    const notes = [
+      `<p class="note">${s.floats ? 'Floats in water.' : 'Sinks in water.'}${s.notes ? ' ' + s.notes : ''}</p>`,
+      ...s.warnings.map((w) => `<p class="warn">${w}</p>`),
+    ].join('');
+    $('#b-stats').innerHTML = html + notes;
+
+    if (this.mesh) this.scene.remove(this.mesh.group);
+    this.mesh = buildBotMesh(this.design);
+    this.scene.add(this.mesh.group);
+    const box = new THREE.Box3().setFromObject(this.mesh.group);
+    this.radius = box.getSize(new THREE.Vector3()).length() * 0.55 + 0.2;
+  }
+
+  drawPreview() {
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    if (this.canvas.width !== Math.floor(w * this.renderer.getPixelRatio())) this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / Math.max(1, h);
+    this.camera.updateProjectionMatrix();
+    this.turn += 0.008;
+    const r = this.radius * 2.4;
+    this.camera.position.set(Math.sin(this.turn) * r, r * 0.45, Math.cos(this.turn) * r);
+    this.camera.lookAt(0, 0, 0);
+    for (const p of this.mesh.props) p.rotation[this.mesh.spinAxis] += 0.6;
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  save(asNew) {
+    const list = loadDesigns();
+    const d = this.design;
+    d.name = ($('#b-name').value || 'My Bot').trim();
+    if (asNew || d.builtin || !list.some((x) => x.id === d.id)) { d.id = newDesignId(); delete d.builtin; list.push(d); }
+    else list.splice(list.findIndex((x) => x.id === d.id), 1, d);
+    saveCustom(list);
+    this.original = clone(d);
+    $('#b-delete').hidden = false;
+    this.onSave && this.onSave(clone(d));
+  }
+
+  remove() {
+    if (this.design.builtin) return;
+    const list = loadDesigns().filter((x) => x.id !== this.design.id);
+    saveCustom(list);
+    this.onSave && this.onSave(clone(PRESETS[0]));
+    this.close();
+  }
+}

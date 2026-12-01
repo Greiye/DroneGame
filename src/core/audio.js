@@ -1,0 +1,64 @@
+/* Tiny synthesized sound effects (no audio files). */
+let ctx = null, master = null, noiseBuf = null;
+let motor = null;
+
+export function initAudio() {
+  if (ctx) { ctx.resume(); return; }
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+  } catch (e) { return; }
+  master = ctx.createGain();
+  master.gain.value = 0.5;
+  master.connect(ctx.destination);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+
+function noise(dur, freq, gain, type = 'lowpass') {
+  if (!ctx) return;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const f = ctx.createBiquadFilter();
+  f.type = type; f.frequency.value = freq;
+  const g = ctx.createGain();
+  const t = ctx.currentTime;
+  g.gain.setValueAtTime(gain, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f); f.connect(g); g.connect(master);
+  src.start(t, Math.random()); src.stop(t + dur);
+}
+
+export const sfx = {
+  shot(big) { noise(big ? 0.35 : 0.15, big ? 1800 : 3000, big ? 0.9 : 0.5); },
+  explosion(dist = 0) { const k = 1 / (1 + dist / 40); noise(1.6, 400, 1.2 * k); noise(0.4, 2000, 0.5 * k); },
+  hit() { noise(0.06, 5000, 0.3, 'highpass'); },
+  beep() {
+    if (!ctx) return;
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.frequency.value = 1800; g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.12);
+  },
+  crash() { noise(0.5, 900, 0.8); },
+};
+
+// Continuous motor / engine hum. level 0..1, kind changes timbre.
+export function motorSound(level, kind = 'quad', saw = false) {
+  if (!ctx) return;
+  if (!motor) {
+    const o = ctx.createOscillator(); o.type = 'sawtooth';
+    const o2 = ctx.createOscillator(); o2.type = 'square';
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+    const g = ctx.createGain(); g.gain.value = 0;
+    o.connect(f); o2.connect(f); f.connect(g); g.connect(master);
+    o.start(); o2.start();
+    motor = { o, o2, f, g };
+  }
+  const base = { quad: 140, wing: 110, wheels: 55, boat: 70 }[kind] || 100;
+  const t = ctx.currentTime;
+  motor.o.frequency.setTargetAtTime(base + level * base * 1.6, t, 0.05);
+  motor.o2.frequency.setTargetAtTime(saw ? 95 + level * 60 : (base + level * base * 1.6) * 0.5, t, 0.05);
+  motor.g.gain.setTargetAtTime(0.02 + level * 0.07 + (saw ? 0.06 : 0), t, 0.08);
+}
+
+export function silenceMotor() { if (motor) motor.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); }
