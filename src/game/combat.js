@@ -20,6 +20,7 @@ export class Combat {
     this.game = game;
     this.fx = [];
     this.bombs = [];
+    this.grenades = [];
     this.debris = [];
     this.sawAccum = new Map();
     this.flashTex = radialTexture('rgba(255,240,200,1)', 'rgba(255,120,20,0)');
@@ -32,65 +33,82 @@ export class Combat {
   hitscan(origin, dir, range, damage, shooter, remote = false) {
     const hit = raycast(origin, dir, range, {
       excludeBody: shooter?.body,
-      filter: (c) => { const o = this.game.ownerOf(c); return !o || (o.type !== 'bomb'); },
+      filter: (c) => { const o = this.game.ownerOf(c); return !o || (o.type !== 'bomb' && o.type !== 'grenade'); },
     });
     const end = hit ? hit.point : origin.clone().addScaledVector(dir, range);
     this.tracer(origin, end);
     if (hit) { this.sparks(hit.point, hit.normal, 8); sfx.hit(); }
-    if (remote) return;
+    if (remote) return null;
+    let headshot = false;
     if (hit?.owner) {
       const o = hit.owner;
-      if (o.type === 'enemy') this.game.hitEnemy(o.ref, damage, dir.clone().multiplyScalar(damage * 0.05), hit.point);
-      else if (o.type === 'remote') this.game.damagePlayer(o.ref.id, damage);
+      if (o.type === 'enemy') {
+        const e = o.ref;
+        headshot = e.T.kind === 'humanoid' && hit.point.y > e.position.y + 1.55 * (e.T.scale || 1);
+        this.game.hitEnemy(e, damage * (headshot ? 2.5 : 1), dir.clone().multiplyScalar(damage * 0.05), hit.point);
+      } else if (o.type === 'remote') this.game.damagePlayer(o.ref.id, damage, 'b');
+      else if (o.type === 'rhuman') this.game.damagePlayer(o.ref.id, damage, 'h');
+      else if (o.type === 'core') this.game.hitCore(o.ref, damage);
       else if (o.type === 'prop' || o.type === 'debris') hit.collider.parent()?.applyImpulseAtPoint(dir.clone().multiplyScalar(damage * 0.03), hit.point, true);
     }
-    this.game.net?.fx({ t: 'shot', a: origin.toArray(), b: end.toArray() });
+    this.game.net?.fx({ t: 'shot', a: origin.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)) });
+    return { hit, headshot };
   }
 
-  // ---------- explosions ----------
-  explode(pos, radius, damage, sourceId, remote = false) {
+  // Physics push + fireball, no damage.
+  blast(pos, radius, power = 150) {
     this.explosionFx(pos, radius);
     const cam = this.game.camera.position;
     sfx.explosion(cam.distanceTo(pos));
-    this.game.input.rumble(Math.max(0.2, 1 - cam.distanceTo(pos) / 60), 350);
-    // Push every dynamic body in range.
+    this.game.input.rumble(Math.max(0.15, 1 - cam.distanceTo(pos) / 60), 300);
     const seen = new Set();
     phys.world.intersectionsWithShape(pos, { x: 0, y: 0, z: 0, w: 1 }, new R.Ball(radius), (c) => {
       const b = c.parent();
       if (!b || !b.isDynamic() || seen.has(b.handle)) return true;
       seen.add(b.handle);
       const bp = v3(b.translation());
-      const d = bp.distanceTo(pos);
-      const k = Math.max(0, 1 - d / radius);
+      const k = Math.max(0, 1 - bp.distanceTo(pos) / radius);
       const dir = bp.sub(pos).normalize(); dir.y += 0.4; dir.normalize();
-      b.applyImpulse(dir.multiplyScalar(Math.min(b.mass(), 30) * 16 * k * Math.min(2, damage / 150)), true);
+      b.applyImpulse(dir.multiplyScalar(Math.min(b.mass(), 30) * 16 * k * Math.min(2, power / 150)), true);
       return true;
     });
-    // Our own bot takes blast damage.
-    const bot = this.game.bot;
-    if (bot?.alive && (sourceId === this.game.selfId || !remote || this.game.friendlyFire)) {
-      const d = bot.pos.distanceTo(pos);
-      bot.blastT = 0.4; // blast knock-back shouldn't also count as a crash
+    if (this.game.bot) this.game.bot.blastT = 0.4;
+  }
+
+  // ---------- explosions (player weapons) ----------
+  explode(pos, radius, damage, sourceId, remote = false) {
+    this.blast(pos, radius, damage);
+    // Our own bot and operator take blast damage (always from our own, from others only with friendly fire).
+    if (sourceId === this.game.selfId || !remote || this.game.friendlyFire) {
       const own = sourceId === this.game.selfId ? 0.3 : 0.6;
-      if (d < radius) bot.damage(damage * Math.pow(1 - d / radius, 2) * own * (1 - bot.stats.armor), 'Blown up');
+      const bot = this.game.bot;
+      if (bot?.alive) {
+        const d = bot.pos.distanceTo(pos);
+        if (d < radius) bot.damage(damage * Math.pow(1 - d / radius, 2) * own * (1 - bot.stats.armor), 'Blown up');
+      }
+      const h = this.game.human;
+      if (h?.alive) {
+        const d = h.center.distanceTo(pos);
+        if (d < radius) h.damage(damage * Math.pow(1 - d / radius, 2) * own * 1.2, 'Caught in a blast');
+      }
     }
     if (remote) {
-      // Remove the remote bomb copy that caused this.
-      for (const b of this.bombs) if (b.remote && v3(b.body.translation()).distanceTo(pos) < 4) b.done = true;
+      for (const b of [...this.bombs, ...this.grenades]) if (b.remote && v3(b.body.translation()).distanceTo(pos) < 4) b.done = true;
       return;
     }
     for (const e of this.game.enemies.list) {
-      const d = e.position.distanceTo(pos);
+      const d = e.center.distanceTo(pos);
       if (d < radius + 0.5) {
         const k = 1 - Math.min(1, d / radius);
         const dir = e.position.clone().sub(pos).normalize(); dir.y += 0.6;
         this.game.hitEnemy(e, damage * (0.3 + 0.7 * k), dir.normalize().multiplyScalar(6 + 10 * k), pos);
       }
     }
-    this.game.net?.fx({ t: 'boom', p: pos.toArray(), r: radius, d: damage, s: sourceId });
+    this.game.mission?.blastCores(pos, radius, damage);
+    this.game.net?.fx({ t: 'boom', p: pos.toArray().map((v) => +v.toFixed(2)), r: radius, d: damage, s: sourceId });
   }
 
-  // ---------- bombs ----------
+  // ---------- bombs & grenades ----------
   dropBomb(pos, vel, owner, remote = false) {
     const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.07, 4, 8), new THREE.MeshStandardMaterial({ color: '#3f4a2a' }));
     this.scene.add(mesh);
@@ -112,6 +130,20 @@ export class Combat {
     this.explode(v3(bomb.body.translation()), 7, 180, bomb.owner);
   }
 
+  throwGrenade(pos, vel, ownerId, remote = false) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshStandardMaterial({ color: '#3b4a2c', roughness: 0.7 }));
+    this.scene.add(mesh);
+    const body = phys.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
+      .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setAngularDamping(1).setLinearDamping(0.1));
+    const g = { mesh, body, owner: ownerId, t: 0, fuse: 2.6, remote, done: false };
+    own(phys.world.createCollider(R.ColliderDesc.ball(0.07).setMass(0.4).setRestitution(0.35).setFriction(0.8)
+      .setCollisionGroups(GROUPS.proj), body), 'grenade', g);
+    this.grenades.push(g);
+    this.game.thermal.add(mesh, 0.4);
+    if (!remote) this.game.net?.fx({ t: 'gren', p: pos.toArray(), v: vel.toArray() });
+    return g;
+  }
+
   // ---------- chainsaw ----------
   sawHit(tip, q, dps, dt, shooter) {
     const hitEnemies = new Set();
@@ -122,9 +154,13 @@ export class Combat {
         hitEnemies.add(o.ref);
         this.game.hitEnemy(o.ref, dps * dt, shooter.forward.multiplyScalar(0.3), tip);
         if (Math.random() < 0.5) this.sparks(tip, new THREE.Vector3(0, 1, 0), 4);
-      } else if (o.type === 'remote') {
-        const acc = (this.sawAccum.get(o.ref.id) || 0) + dps * dt;
-        if (acc > 10) { this.game.damagePlayer(o.ref.id, acc); this.sawAccum.set(o.ref.id, 0); } else this.sawAccum.set(o.ref.id, acc);
+      } else if (o.type === 'remote' || o.type === 'rhuman') {
+        const key = o.ref.id + o.type;
+        const acc = (this.sawAccum.get(key) || 0) + dps * dt;
+        if (acc > 10) { this.game.damagePlayer(o.ref.id, acc, o.type === 'rhuman' ? 'h' : 'b'); this.sawAccum.set(key, 0); } else this.sawAccum.set(key, acc);
+      } else if (o.type === 'core') {
+        this.game.hitCore(o.ref, dps * dt);
+        if (Math.random() < 0.4) this.sparks(tip, new THREE.Vector3(0, 1, 0), 3);
       } else if (o.type === 'prop' || o.type === 'debris') {
         c.parent()?.applyImpulse(shooter.forward.multiplyScalar(0.4), true);
         if (Math.random() < 0.3) this.sparks(tip, new THREE.Vector3(0, 1, 0), 3);
@@ -214,7 +250,35 @@ export class Combat {
     }
   }
 
+  empFx(pos, radius) {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: '#7dd3fc', wireframe: true, transparent: true }));
+    ball.position.copy(pos);
+    const light = new THREE.PointLight('#7dd3fc', 30, radius * 4);
+    light.position.copy(pos);
+    this.scene.add(ball, light);
+    this.fx.push({ obj: ball, life: 0.6, max: 0.6, kind: 'ball', size: radius }, { obj: light, life: 0.4, max: 0.4, kind: 'light', base: 30 });
+    sfx.beep();
+  }
+  puff(pos) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, transparent: true, depthWrite: false }));
+    s.position.copy(pos); s.userData.rise = 0.5;
+    this.scene.add(s);
+    this.fx.push({ obj: s, life: 1.2, max: 1.2, kind: 'smoke', size: 0.8 });
+  }
+
   update(dt) {
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const g = this.grenades[i];
+      g.t += dt;
+      if (!g.done && g.t >= g.fuse) { g.done = true; if (!g.remote) this.explode(v3(g.body.translation()), 7, 220, g.owner); }
+      if (g.done || g.t > g.fuse + 1) {
+        this.game.thermal.remove(g.mesh); this.scene.remove(g.mesh); removeBody(g.body);
+        this.grenades.splice(i, 1);
+        continue;
+      }
+      const t = g.body.translation();
+      g.mesh.position.set(t.x, t.y, t.z);
+    }
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i];
       f.life -= dt;
@@ -267,7 +331,8 @@ export class Combat {
 
   clear() {
     for (const f of this.fx) this.scene.remove(f.obj);
-    for (const b of this.bombs) { this.scene.remove(b.mesh); removeBody(b.body); }
+    for (const b of [...this.bombs, ...this.grenades]) { this.scene.remove(b.mesh); removeBody(b.body); }
+    this.grenades = [];
     for (const d of this.debris) this.removeDebris(d);
     this.fx = []; this.bombs = []; this.debris = [];
   }

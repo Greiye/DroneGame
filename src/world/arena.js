@@ -134,6 +134,9 @@ export function createArena(ctx) {
   scene.fog = new THREE.FogExp2('#b9d4ec', 0.0011);
   const hemi = new THREE.HemisphereLight('#dfefff', '#4a5a3a', 0.55);
   scene.environmentIntensity = 0.35;
+  const moonGlow = new THREE.Mesh(new THREE.SphereGeometry(18, 16, 12), new THREE.MeshBasicMaterial({ color: '#e8eefc', fog: false }));
+  moonGlow.visible = false;
+  root.add(moonGlow);
   root.add(hemi);
   const sun = new THREE.DirectionalLight('#fff3dd', 2.0);
   sun.position.set(120, 200, 80);
@@ -253,11 +256,8 @@ export function createArena(ctx) {
     const b = addBox(1.8, 0.45, 0.5, x, heightAt(x, z) + 0.45, z, wood);
     b.rotation.y = -a;
   }
-  const pads = [
-    { x: 18, z: 0, kind: 'home' },
-    { x: POND.x - POND.rx + 15, z: POND.z, kind: 'dock' },
-    { x: RUNWAY.x, z: RUNWAY.z1 - 20, kind: 'runway' },
-  ];
+  // Operator base: where humans spawn, with an ammo crate that refills weapons.
+  const pads = [{ x: 18, z: 0, kind: 'home' }];
   const padMat = new THREE.MeshStandardMaterial({ color: '#1d2733', emissive: '#00c2ff', emissiveIntensity: 0.25 });
   const ringMat = new THREE.MeshBasicMaterial({ color: '#00e5ff' });
   for (const p of pads) {
@@ -270,6 +270,17 @@ export function createArena(ctx) {
     ring.position.set(p.x, p.y + 0.06, p.z);
     root.add(pad, ring);
   }
+  const ammo = new THREE.Group();
+  const crateBox = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 0.8), new THREE.MeshStandardMaterial({ color: '#4d5a3a', roughness: 0.8 }));
+  crateBox.position.y = 0.35;
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.12, 0.82), new THREE.MeshStandardMaterial({ color: '#ffd166', emissive: '#ffb020', emissiveIntensity: 0.4 }));
+  stripe.position.y = 0.5;
+  ammo.add(crateBox, stripe);
+  const ammoPos = new THREE.Vector3(pads[0].x - 4, heightAt(pads[0].x - 4, -4), -4);
+  ammo.position.copy(ammoPos);
+  crateBox.castShadow = true;
+  root.add(ammo);
+  addStatic(R.ColliderDesc.cuboid(0.6, 0.35, 0.4).setTranslation(ammoPos.x, ammoPos.y + 0.35, ammoPos.z), 'static');
 
   // ---------- dynamic props ----------
   const props = [];
@@ -307,15 +318,33 @@ export function createArena(ctx) {
 
   // ---------- API ----------
   const home = new THREE.Vector3(pads[0].x, pads[0].y, pads[0].z);
+  const TIMES = {
+    day: { bg: '#9cc7ee', fog: '#b9d4ec', density: 0.0011, hemi: 0.55, sun: 2.0, sunColor: '#fff3dd', env: 0.35, pos: [120, 200, 80] },
+    dusk: { bg: '#e9926a', fog: '#c98a72', density: 0.0016, hemi: 0.35, sun: 1.6, sunColor: '#ff9a5a', env: 0.2, pos: [200, 40, -60] },
+    night: { bg: '#060a16', fog: '#0a1020', density: 0.0022, hemi: 0.12, sun: 0.35, sunColor: '#9fb4ff', env: 0.05, pos: [-80, 160, 120], moon: true },
+    fog: { bg: '#a7adb3', fog: '#a7adb3', density: 0.012, hemi: 0.6, sun: 0.8, sunColor: '#ffffff', env: 0.3, pos: [120, 200, 80] },
+  };
+  let sunOffset = new THREE.Vector3(120, 200, 80);
   return {
     name: 'Arena',
-    root, home, pads, sun,
+    root, home, pads, sun, ammoPos,
+    setTime(kind) {
+      const t = TIMES[kind] || TIMES.day;
+      scene.background = new THREE.Color(t.bg);
+      scene.fog = new THREE.FogExp2(t.fog, t.density);
+      hemi.intensity = t.hemi;
+      sun.intensity = t.sun; sun.color.set(t.sunColor);
+      scene.environmentIntensity = t.env;
+      sunOffset = new THREE.Vector3(...t.pos);
+      moonGlow.visible = !!t.moon;
+      moonGlow.position.set(-900, 700, 800);
+      this.time = kind;
+    },
     waterLevelAt: (x, z) => (pondD(x, z) < 1.0 ? WATER_Y : -Infinity),
     groundAt: heightAt,
-    spawnFor(type) {
-      if (type === 'boat') return { pos: new THREE.Vector3(pads[1].x + 6, WATER_Y + 0.3, pads[1].z), yaw: -Math.PI / 2 };
-      if (type === 'wing') return { pos: new THREE.Vector3(RUNWAY.x, 28, RUNWAY.z1 - 40), yaw: 0, vel: new THREE.Vector3(0, 0, -15) };
-      return { pos: new THREE.Vector3(home.x, home.y + 0.6, home.z), yaw: -Math.PI / 2 };
+    humanSpawn(i = 0) {
+      const a = i * 1.3;
+      return { pos: new THREE.Vector3(home.x + Math.cos(a) * 2.5, home.y + 0.1, home.z + Math.sin(a) * 2.5), yaw: -Math.PI / 2 };
     },
     // Random walkable point for enemies (street level, not water, not inside buildings).
     randomGroundPoint(rand = Math.random) {
@@ -335,7 +364,7 @@ export function createArena(ctx) {
       }
       if (focus) {
         sun.target.position.copy(focus);
-        sun.position.copy(focus).add(new THREE.Vector3(120, 200, 80));
+        sun.position.copy(focus).add(sunOffset);
       }
     },
     dispose() {

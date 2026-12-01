@@ -1,7 +1,7 @@
 /* A player-controlled bot: rigid body + locomotion + battery + signal + tools. */
 import * as THREE from 'three';
 import { R, phys, GROUPS, own, removeBody, v3, quat } from '../core/physics.js';
-import { resolve, computeStats, RHO_AIR, G } from './parts.js';
+import { resolve, computeStats, motorPower, RHO_AIR, G } from './parts.js';
 import { buildBotMesh } from './meshes.js';
 import { createTool } from './tools.js';
 
@@ -46,21 +46,29 @@ export const FLIGHT_MODES = [
 class Quad {
   constructor(bot, yaw) { this.bot = bot; this.yaw = yaw; this.thrust = 0; this.thr = 0; }
   update(inp, dt) {
-    const bot = this.bot, b = bot.body, q = bot.q, h = bot.stats.handling;
-    const mode = bot.game.flightMode || 'beginner';
-    const maxT = bot.P.loco.thrust * (1 - 0.65 * bot.submerged);
+    const bot = this.bot, b = bot.body, q = bot.q, h = bot.stats.handling, L = bot.P.loco;
+    // An unpiloted drone (operator on foot) holds position like Beginner mode.
+    const mode = inp.hold ? 'beginner' : bot.game.flightMode || 'beginner';
     if (!bot.powered) { this.thrust = 0; return 0; }
     const up = UP.clone().applyQuaternion(q);
+    const v = bot.preVel;
+    // Real props lose thrust as inflow speed along the thrust axis approaches their pitch speed;
+    // battery voltage sags as it drains; ground effect adds lift right above the ground.
+    const vAxial = v.dot(up);
+    const propEff = clamp(1 - vAxial / (L.propSpeed || 75), 0.25, 1.15);
+    const sag = 0.82 + 0.18 * (bot.energy / bot.stats.energy);
+    const ge = bot.agl != null && bot.agl < 0.6 ? 1 + 0.15 * (1 - bot.agl / 0.6) : 1;
+    const maxT = L.thrust * (1 - 0.65 * bot.submerged) * propEff * sag * ge;
     let Tcmd;
 
     if (mode === 'beginner') {
-      this.yaw -= inp.yaw * 2.0 * Math.min(1.2, h) * dt;
-      const tilt = (inp.boost ? 42 : 28) * DEG;
+      this.yaw -= inp.yaw * 3.0 * Math.min(1.2, h) * dt;
+      const tilt = (inp.boost ? 60 : 45) * DEG;
       const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(-inp.pitch * tilt, this.yaw, -inp.roll * tilt, 'YXZ'));
-      servo(b, q, target, 7 * h, 12 * h, dt);
-      const vyT = inp.throttle * (inp.boost ? 9 : 6);
-      Tcmd = (bot.mass * (G + 3.5 * (vyT - bot.preVel.y))) / Math.max(0.35, up.y);
-      this.thr = clamp(Tcmd / maxT, 0, 1);
+      servo(b, q, target, 9 * h, 16 * h, dt);
+      const vyT = inp.throttle * (inp.boost ? 16 : 10);
+      Tcmd = (bot.mass * (G + 4 * (vyT - v.y))) / Math.max(0.3, up.y);
+      this.thr = clamp(Tcmd / L.thrust, 0, 1);
     } else {
       // Raw throttle: gamepad/touch stick is absolute, keyboard nudges a held throttle level.
       const three = mode === '3d';
@@ -68,24 +76,28 @@ class Quad {
       else this.thr = clamp(this.thr + inp.thrKey * 0.9 * dt, three ? -1 : 0, 1);
       Tcmd = this.thr * maxT;
       if (mode === 'level') {
-        // Angle mode: stick = tilt angle (max 55°), yaw stick = yaw rate.
         const fwd = FWD.clone().applyQuaternion(q);
-        const curYaw = Math.atan2(-fwd.x, -fwd.z);
-        this.yaw = curYaw - bfRate(inp.yaw) * DEG * dt * 2;
+        this.yaw = Math.atan2(-fwd.x, -fwd.z) - bfRate(inp.yaw) * DEG * dt * 2;
         const tilt = 55 * DEG;
         const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(-inp.pitch * tilt, this.yaw, -inp.roll * tilt, 'YXZ'));
-        servo(b, q, target, 10 * h, 18, dt);
+        servo(b, q, target, 12 * h, 20, dt);
       } else {
-        // Rate mode: sticks command body angular rates; the "gyro" holds them.
+        // Rate mode: sticks command body angular rates; the gyro loop holds them.
         const k = (inp.boost ? 1.25 : 1) * DEG;
-        rateServo(b, q, new THREE.Vector3(-bfRate(inp.pitch) * k, -bfRate(inp.yaw) * k, -bfRate(inp.roll) * k), 25 * Math.min(1.2, h), dt);
+        rateServo(b, q, new THREE.Vector3(-bfRate(inp.pitch) * k, -bfRate(inp.yaw) * k, -bfRate(inp.roll) * k), 28 * Math.min(1.2, h), dt);
       }
     }
-    // Motor spool-up lag (~40 ms) then thrust along the body's up axis.
+    // Prop wash: descending fast through your own downwash makes the quad wobble.
+    const horiz = Math.hypot(v.x - up.x * vAxial, v.z - up.z * vAxial);
+    if (vAxial < -3 && horiz < 4) {
+      const k = Math.min(1, (-vAxial - 3) / 6) * 3;
+      b.setAngvel(v3(b.angvel()).add(new THREE.Vector3((Math.random() - 0.5) * k, 0, (Math.random() - 0.5) * k)), true);
+    }
+    // Motor response lag (~30 ms), thrust along the body's up axis.
     Tcmd = clamp(Tcmd, mode === '3d' ? -maxT : 0, maxT);
-    this.thrust += (Tcmd - this.thrust) * Math.min(1, dt / 0.04);
+    this.thrust += (Tcmd - this.thrust) * Math.min(1, dt / 0.03);
     b.applyImpulse(up.multiplyScalar(this.thrust * dt), true);
-    return 0.9 * Math.pow(Math.abs(this.thrust), 1.5) + 2;
+    return motorPower(this.thrust);
   }
   get level() { return Math.abs(this.thrust) / this.bot.P.loco.thrust; }
 }
@@ -116,7 +128,7 @@ class Wing {
     if (sp > 3) { yr -= Math.atan2(vr, vf) * 2.5; pr -= alpha * 1.2; }
     rateServo(b, q, new THREE.Vector3(pr, yr, rr), 6, dt);
     this.level = this.thr;
-    return bot.powered ? thrust * 9 + 2 : 0;
+    return bot.powered ? thrust * 3 + 2 : 0;
   }
 }
 
@@ -170,7 +182,7 @@ class Wheels {
       this.flipT += dt;
       if (this.flipT > 1.2) { bot.uprightReset(); this.flipT = 0; }
     } else this.flipT = 0;
-    return Math.abs(engine) * Math.max(2, Math.abs(fs)) * 0.35 + 3;
+    return Math.abs(engine) * Math.max(2, Math.abs(fs)) * 0.12 + 3;
   }
   visual() {
     const veh = this.veh, s = this.bot.P.frame.scale;
@@ -276,10 +288,13 @@ export class Bot {
     this.pos.copy(v3(b.translation()));
     this.q.copy(quat(b.rotation()));
 
-    const home = game.world.home;
-    this.signalRatio = Math.hypot(this.pos.x - home.x, this.pos.z - home.z) / this.P.controller.range;
+    // Radio range is measured from the operator (the human who deployed this drone).
+    const home = game.operatorPos();
+    this.signalRatio = Math.hypot(this.pos.x - home.x, this.pos.z - home.z) / (this.P.controller.range * (game.rangeScale || 1));
     this.lost = this.signalRatio > 1;
-    this.powered = this.alive && this.energy > 0;
+    this.empT = Math.max(0, (this.empT || 0) - dt);
+    this.powered = this.alive && this.energy > 0 && this.empT <= 0;
+    if (!inp) inp = this.holdInput();
     if (this.lost || !this.alive) inp = this.failsafe(inp);
 
     // Water: buoyancy, drag, righting.
@@ -301,16 +316,23 @@ export class Bot {
     for (const t of this.tools) power += t.update(dt) || 0;
     this.energy = Math.max(0, this.energy - (power + 1.5) * dt);
 
-    // Charging pads refill battery and ammo.
+    // Operators project a repair aura: fly into it to recharge, repair and rearm.
     this.charging = false;
-    for (const p of game.world.pads || []) {
-      if (Math.hypot(this.pos.x - p.x, this.pos.z - p.z) < 2.6 && Math.abs(this.pos.y - p.y) < 1.2 && sp < 1.5) {
+    for (const p of game.supplyPoints()) {
+      if (this.pos.distanceTo(p.pos) < p.r && sp < 4) {
         this.charging = true;
-        this.energy = Math.min(this.stats.energy, this.energy + this.stats.energy * 0.12 * dt);
-        this.hp = Math.min(this.maxHp, this.hp + 8 * dt);
+        this.energy = Math.min(this.stats.energy, this.energy + this.stats.energy * 0.15 * dt);
+        this.hp = Math.min(this.maxHp, this.hp + 15 * dt);
         this.tools.forEach((t) => t.refill && t.refill());
+        break;
       }
     }
+  }
+
+  holdInput() {
+    if (this.type === 'quad') return { pitch: 0, roll: 0, yaw: 0, throttle: 0, hold: true, boost: false };
+    if (this.type === 'wing') return { pitch: 0, roll: 0.35, yaw: 0, throttle: 0, boost: false };
+    return { throttle: 0, steer: 0, action: true, boost: false };
   }
 
   // After world.step.

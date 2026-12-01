@@ -1,17 +1,20 @@
-/* In-game HUD: readouts, bars, tools, target brackets, scores, toasts. */
+/* In-game HUD for both the human operator and the drone. */
 import * as THREE from 'three';
+import { HUMAN_WEAPONS } from '../game/human.js';
 
 const $ = (s) => document.querySelector(s);
+const DEG = Math.PI / 180;
 
 export class Hud {
   constructor() {
     this.readouts = [];
-    this.tgtPool = [];
+    this.pool = [];
     this.frame = 0;
     this.toastTimer = 0;
+    this.lock = null;
   }
 
-  setup(bot) {
+  setupDrone(bot) {
     const box = $('#readouts');
     box.innerHTML = '';
     const names = ['SPD', 'ALT', 'BAT', 'SIG'];
@@ -33,80 +36,176 @@ export class Hud {
       return d.querySelector('b');
     });
     const air = bot.type === 'quad' || bot.type === 'wing';
-    $('#stick-l span').textContent = air ? 'THROTTLE / YAW' : 'STEER';
-    $('#stick-r span').textContent = air ? 'PITCH / ROLL' : 'GAS / BRAKE';
-    $('#btn-action').hidden = air;
-    $('#btn-fire1').hidden = bot.tools.length < 1 || bot.tools[0].kind === 'target';
-    $('#btn-fire2').hidden = bot.tools.length < 2 || bot.tools[1].kind === 'target';
-    $('#pip-frame').hidden = !bot.mesh.pipMount;
+    this.droneSticks = air ? ['THROTTLE / YAW', 'PITCH / ROLL'] : ['STEER', 'GAS / BRAKE'];
+    this.droneAir = air;
+  }
+
+  setMode(game) {
+    const drone = game.controlMode === 'drone' && game.bot;
+    document.body.classList.toggle('mode-drone', !!drone);
+    document.body.classList.toggle('mode-human', !drone);
+    $('#readouts').hidden = !drone;
+    $('#tools-panel').hidden = !drone;
+    $('#human-hud').hidden = !!drone;
+    $('#pip-frame').hidden = !(drone && game.bot.mesh.pipMount);
+    const [l, r] = drone ? this.droneSticks : ['MOVE', 'LOOK'];
+    $('#stick-l span').textContent = l;
+    $('#stick-r span').textContent = r;
+    $('#btn-action').hidden = !drone || this.droneAir;
+    $('#btn-jump').hidden = !!drone;
+    $('#btn-fire1').textContent = drone ? '①' : '✛';
+    $('#btn-fire2').textContent = drone ? '②' : '●';
   }
 
   update(game) {
     this.frame++;
-    const bot = game.bot;
-    if (bot && this.frame % 3 === 0) {
-      const sp = Math.round(Math.hypot(bot.preVel.x, bot.preVel.y, bot.preVel.z) * 3.6);
-      const vals = [['SPD', sp, 'km/h']];
-      vals.push(['ALT', game.agl === null ? '—' : Math.max(0, Math.round(game.agl)), 'm']);
-      if (bot.type === 'wing' || bot.type === 'quad') vals.push(['THR', Math.round((bot.loco.thr || 0) * 100), '%']);
-      const bat = Math.round((bot.energy / bot.stats.energy) * 100);
-      vals.push(['BAT', bat, bot.charging ? '⚡' : '%']);
-      const sig = Math.max(0, Math.round((1 - bot.signalRatio) * 100));
-      vals.push(['SIG', sig, '%']);
-      vals.forEach(([l, v, u], i) => {
-        const r = this.readouts[i];
-        if (!r) return;
-        r.children[0].textContent = l; r.children[1].textContent = v; r.children[2].textContent = u;
-        r.classList.toggle('warn-r', (l === 'BAT' && v < 15) || (l === 'SIG' && v < 15));
-      });
-      $('#bar-hp').style.width = `${Math.max(0, (bot.hp / bot.maxHp) * 100)}%`;
-      $('#bar-bat').style.width = `${Math.max(0, bat)}%`;
-      bot.tools.forEach((t, i) => { if (this.toolEls[i]) this.toolEls[i].textContent = t.hud(); });
-      const chip = $('#h-mode');
-      const bits = [bot.design.name.toUpperCase(), game.camMode === 'fpv' ? 'FPV' : 'CHASE'];
-      if (bot.type === 'quad') bits.push(game.flightMode.toUpperCase());
-      if (game.heatOn) bits.push(game.blackHot ? 'BLACK-HOT' : 'WHITE-HOT');
-      if (bot.pos.y < game.world.waterLevelAt(bot.pos.x, bot.pos.z) - 0.25) bits.push('UNDERWATER');
-      if (!bot.powered && bot.alive) bits.push('BATTERY DEAD');
-      chip.textContent = bits.join(' · ');
-      $('#signal-lost').hidden = !bot.lost || !bot.alive;
-      $('#reticle').hidden = game.camMode !== 'fpv';
+    const bot = game.bot, h = game.human;
+    const drone = game.controlMode === 'drone' && bot;
+    if (this.frame % 3 === 0) {
+      if (drone) this.droneReadouts(game, bot);
+      else if (h) this.humanReadouts(game, h);
+      this.droneChip(game);
+      this.objectives(game);
     }
-    this.targets(game);
+    this.markers(game);
   }
 
-  targets(game) {
-    const cam = game.camera, bot = game.bot;
-    const w = innerWidth, h = innerHeight;
+  droneReadouts(game, bot) {
+    const sp = Math.round(Math.hypot(bot.preVel.x, bot.preVel.y, bot.preVel.z) * 3.6);
+    const vals = [['SPD', sp, 'km/h'], ['ALT', game.agl === null ? '—' : Math.max(0, Math.round(game.agl)), 'm']];
+    if (bot.type === 'wing' || bot.type === 'quad') vals.push(['THR', Math.round(Math.abs(bot.loco.thr || 0) * 100), '%']);
+    const bat = Math.round((bot.energy / bot.stats.energy) * 100);
+    vals.push(['BAT', bat, bot.charging ? '⚡' : '%']);
+    vals.push(['SIG', Math.max(0, Math.round((1 - bot.signalRatio) * 100)), '%']);
+    vals.forEach(([l, v, u], i) => {
+      const r = this.readouts[i];
+      if (!r) return;
+      r.children[0].textContent = l; r.children[1].textContent = v; r.children[2].textContent = u;
+      r.classList.toggle('warn-r', (l === 'BAT' && v < 20) || (l === 'SIG' && v < 15));
+    });
+    $('#bar-hp').style.width = `${Math.max(0, (bot.hp / bot.maxHp) * 100)}%`;
+    $('#bar-bat').style.width = `${Math.max(0, bat)}%`;
+    $('#bar-bat').parentElement.hidden = false;
+    bot.tools.forEach((t, i) => { if (this.toolEls[i]) this.toolEls[i].textContent = t.hud(); });
+    const bits = [bot.design.name.toUpperCase(), game.camMode === 'fpv' ? 'FPV' : 'CHASE'];
+    if (bot.type === 'quad') bits.push(game.flightMode.toUpperCase());
+    if (game.heatOn) bits.push(game.blackHot ? 'BLACK-HOT' : 'WHITE-HOT');
+    if (bot.pos.y < game.world.waterLevelAt(bot.pos.x, bot.pos.z) - 0.25) bits.push('UNDERWATER');
+    if (bot.empT > 0) bits.push('EMP!');
+    else if (!bot.powered && bot.alive) bits.push('BATTERY DEAD');
+    if (bat < 20) bits.push('RTB');
+    $('#h-mode').textContent = bits.join(' · ');
+    $('#signal-lost').hidden = !bot.lost || !bot.alive;
+    $('#reticle').className = 'reticle';
+    $('#reticle').hidden = game.camMode !== 'fpv';
+    $('#warn').hidden = !this.incoming(game, bot);
+  }
+
+  humanReadouts(game, h) {
+    const W = HUMAN_WEAPONS[h.weapon], a = h.ammo[h.weapon];
+    $('#hh-weapon').textContent = W.name.toUpperCase();
+    $('#hh-ammo').textContent = h.reloading > 0 ? 'RELOADING' : `${a.mag} | ${a.reserve}`;
+    $('#hh-gren').textContent = '● '.repeat(h.grenades).trim() || '—';
+    $('#bar-hp').style.width = `${Math.max(0, h.hp)}%`;
+    $('#bar-bat').parentElement.hidden = true;
+    const bits = [game.pilotName.toUpperCase(), 'OPERATOR'];
+    if (h.flashlight) bits.push('LIGHT');
+    if (game.thirdPerson) bits.push('3RD PERSON');
+    $('#h-mode').textContent = bits.join(' · ');
+    $('#signal-lost').hidden = true;
+    const r = $('#reticle');
+    r.hidden = h.ads > 0.6 || !h.alive;
+    r.className = 'reticle cross';
+    const spread = (h.ads > 0.5 ? W.adsSpread : W.spread) + h.bloom + (h.vel.length() > 1 ? 0.8 : 0);
+    r.style.setProperty('--gap', `${8 + spread * 7}px`);
+    $('#warn').hidden = true;
+  }
+
+  droneChip(game) {
+    const el = $('#drone-chip');
+    let t;
+    if (game.droneState === 'rebuilding') t = `DRONE REBUILDING ${Math.ceil(game.rebuildT)}s`;
+    else if (!game.bot) t = 'DRONE READY — <kbd>T</kbd> deploy';
+    else if (game.controlMode === 'drone') t = 'PILOTING — <kbd>T</kbd> operator view';
+    else t = `DRONE ${Math.round((game.bot.energy / game.bot.stats.energy) * 100)}% — <kbd>T</kbd> pilot`;
+    if (el.innerHTML !== t) el.innerHTML = t;
+  }
+
+  objectives(game) {
+    const m = game.mission;
+    const el = $('#objectives');
+    if (!m) { el.hidden = true; return; }
+    el.hidden = false;
+    const html = `<b>${m.T.icon} ${m.name}</b>${m.lines().map((l) => `<div>${l}</div>`).join('')}`;
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+
+  // Is any machine aiming at this drone? (Target Identifier only.)
+  incoming(game, bot) {
+    if (!bot.hasTargeting) return false;
+    for (const e of game.enemies?.list || []) {
+      if (e.anim.aim < 0.5) continue;
+      const to = bot.pos.clone().sub(e.position);
+      if (to.length() > 200) continue;
+      to.y = 0;
+      if (e.forward.angleTo(to.normalize()) < 15 * DEG) return true;
+    }
+    return false;
+  }
+
+  // Screen-space markers: enemies (Target Identifier), team, objectives, operator.
+  markers(game) {
+    const cam = game.camera, w = innerWidth, h = innerHeight;
     const marks = [];
-    const v = new THREE.Vector3();
-    const camPos = cam.position;
-    if (bot?.hasTargeting) {
+    const bot = game.bot, drone = game.controlMode === 'drone' && bot;
+    this.lock = null;
+    if (drone && bot.hasTargeting) {
+      let best = 40;
       for (const e of game.enemies?.list || []) {
-        const d = e.position.distanceTo(camPos);
-        if (d > 300) continue;
-        marks.push({ p: v.copy(e.position).setY(e.position.y + 1).clone(), label: `${Math.round(d)} m`, cls: '' });
+        const d = e.position.distanceTo(cam.position);
+        if (d > 400) continue;
+        const m = { p: e.center.setY(e.center.y + (e.T.kind === 'flyer' ? 0.6 : 0.9 * (e.T.scale || 1))), label: `${e.T.name} ${Math.round(d)}m`, cls: 'tgt', enemy: e, hp: e.hp / e.maxHp };
+        marks.push(m);
+      }
+      // Lock-on: the marked enemy closest to screen centre.
+      for (const m of marks) {
+        const s = m.p.clone().project(cam);
+        if (s.z > 1) continue;
+        const dd = Math.hypot(s.x * w / 2, s.y * h / 2);
+        if (dd < best) { best = dd; this.lock = m.enemy; }
       }
     }
-    for (const r of game.net?.remotes.values() || []) {
-      if (!r.alive) continue;
-      marks.push({ p: r.position.clone().setY(r.position.y + 0.4), label: r.name, cls: 'player' });
-    }
+    for (const [id, r] of game.net?.humans || []) if (r.alive) marks.push({ p: r.position.clone().setY(r.position.y + 2.1), label: r.name, cls: 'mk team' });
+    for (const r of game.net?.remotes.values() || []) if (r.alive) marks.push({ p: r.position.clone().setY(r.position.y + 0.5), label: `${r.name}'s drone`, cls: 'mk team' });
+    for (const m of game.mission?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });
+    if (drone && game.human?.alive) marks.push({ p: game.human.pos.clone().setY(game.human.pos.y + 2.2), label: `OPERATOR ${Math.round(game.human.pos.distanceTo(bot.pos))}m`, cls: 'mk op', edge: true });
+    if (!drone && bot?.alive) marks.push({ p: bot.pos.clone().setY(bot.pos.y + 0.6), label: `DRONE ${Math.round(bot.pos.distanceTo(cam.position))}m`, cls: 'mk op' });
+
     let n = 0;
+    const v = new THREE.Vector3();
     for (const m of marks) {
-      m.p.project(cam);
-      if (m.p.z > 1 || m.p.z < -1 || Math.abs(m.p.x) > 1.05 || Math.abs(m.p.y) > 1.05) continue;
-      const x = (m.p.x * 0.5 + 0.5) * w, y = (-m.p.y * 0.5 + 0.5) * h;
-      let el = this.tgtPool[n];
-      if (!el) { el = document.createElement('div'); el.innerHTML = '<span></span>'; $('#targets').appendChild(el); this.tgtPool.push(el); }
-      el.className = 'tgt ' + m.cls + (!m.cls && Math.hypot(x - w / 2, y - h / 2) < 40 ? ' lock' : '');
+      v.copy(m.p).project(cam);
+      let x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
+      const behind = v.z > 1;
+      const off = behind || x < 0 || x > w || y < 0 || y > h;
+      if (off && !m.edge) continue;
+      if (off) {
+        // Pin to the screen edge.
+        let dx = (behind ? -1 : 1) * (x - w / 2), dy = (behind ? -1 : 1) * (y - h / 2);
+        const k = Math.min((w / 2 - 40) / Math.abs(dx || 1), (h / 2 - 60) / Math.abs(dy || 1));
+        x = w / 2 + dx * k; y = h / 2 + dy * k;
+      }
+      let el = this.pool[n];
+      if (!el) { el = document.createElement('div'); el.innerHTML = '<i></i><span></span>'; $('#targets').appendChild(el); this.pool.push(el); }
+      el.className = m.cls + (m.enemy && m.enemy === this.lock ? ' lock' : '') + (off ? ' off' : '');
       el.style.transform = `translate(${x}px, ${y}px)`;
-      el.style.left = '0'; el.style.top = '0';
-      el.firstChild.textContent = m.label;
+      el.style.setProperty('--c', m.color || '');
+      el.lastChild.textContent = m.label;
+      el.firstChild.style.width = m.hp !== undefined ? `${Math.max(0, m.hp * 100)}%` : '0';
       el.hidden = false;
       n++;
     }
-    for (let i = n; i < this.tgtPool.length; i++) this.tgtPool[i].hidden = true;
+    for (let i = n; i < this.pool.length; i++) this.pool[i].hidden = true;
   }
 
   scores(game) {
@@ -120,5 +219,15 @@ export class Hud {
     el.textContent = msg; el.hidden = false;
     clearTimeout(this.toastTimer);
     if (ms) this.toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+  }
+
+  briefing(m) {
+    const el = $('#briefing');
+    el.innerHTML = `<small>MISSION</small><h2>${m.T.icon} ${m.name}</h2><p>${m.brief}</p>`
+      + `<p class="meta">${{ day: 'Day', dusk: 'Dusk', night: 'Night — use heat vision and your flashlight (L)', fog: 'Heavy fog' }[m.cfg.time]}</p>`
+      + (m.cfg.mods.length ? `<ul>${m.cfg.mods.map((k) => `<li><b>${m.modInfo[k].name}</b> — ${m.modInfo[k].desc}</li>`).join('')}</ul>` : '');
+    el.hidden = false;
+    clearTimeout(this.briefT);
+    this.briefT = setTimeout(() => { el.hidden = true; }, 9000);
   }
 }

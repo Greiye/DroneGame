@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { R, phys, GROUPS, own, removeBody } from '../core/physics.js';
 import { buildBotMesh } from '../bots/meshes.js';
+import { RemoteHuman } from '../game/human.js';
 
 class RemoteBot {
   constructor(game, id, name, design) {
@@ -53,7 +54,9 @@ export class Session {
   constructor(game, transport) {
     this.game = game;
     this.t = transport;
-    this.remotes = new Map();
+    this.remotes = new Map(); // id -> RemoteBot (their drone)
+    this.humans = new Map();  // id -> RemoteHuman (their operator)
+    this.missionT = 0;
     this.sendT = 0;
     this.enemyT = 0;
     transport.on('message', (from, msg) => this.onMessage(from, msg));
@@ -76,29 +79,42 @@ export class Session {
     this.sendT -= dt;
     if (this.sendT <= 0) {
       this.sendT = 1 / 15;
-      const b = g.bot;
+      const h = g.human, b = g.bot;
+      const r3 = (v) => Math.round(v * 1000) / 1000;
+      const msg = { t: 's', h: h ? [r3(h.pos.x), r3(h.pos.y), r3(h.pos.z), Math.round(h.yaw * 100) / 100, h.alive ? 1 : 0, g.controlMode === 'drone' ? 1 : 0, h.crouch ? 1 : 0, b ? 1 : 0] : null };
       if (b) {
-        const t = b.body.translation(), r = b.body.rotation();
-        this.send({ t: 's', p: [+t.x.toFixed(3), +t.y.toFixed(3), +t.z.toFixed(3)], q: [+r.x.toFixed(4), +r.y.toFixed(4), +r.z.toFixed(4), +r.w.toFixed(4)], a: b.alive, l: +(b.loco.level || 0).toFixed(2) });
-      } else {
-        this.send({ t: 's', p: g.lastPos.toArray(), q: [0, 0, 0, 1], a: false, l: 0 });
+        const t = b.body.translation(), q = b.body.rotation();
+        msg.b = { p: [r3(t.x), r3(t.y), r3(t.z)], q: [+q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)], a: b.alive, l: +(b.loco.level || 0).toFixed(2) };
       }
+      this.send(msg);
     }
     if (this.isHost) {
       this.enemyT -= dt;
       if (this.enemyT <= 0) { this.enemyT = 0.1; this.send({ t: 'en', e: g.enemies.snapshot() }); }
+      this.missionT -= dt;
+      if (this.missionT <= 0 && g.mission) { this.missionT = 0.5; this.send({ t: 'ms', s: g.mission.state() }); }
     }
     for (const r of this.remotes.values()) r.update(dt);
+    for (const r of this.humans.values()) r.update(dt);
   }
 
   remote(id, name, design) {
     let r = this.remotes.get(id);
-    if (!r && design) { r = new RemoteBot(this.game, id, name, design); this.remotes.set(id, r); this.game.onPlayersChanged(); }
+    if (!r && design) {
+      r = new RemoteBot(this.game, id, name, design);
+      r.alive = false;
+      this.remotes.set(id, r);
+      this.humans.set(id, new RemoteHuman(this.game, id, name));
+      this.game.onPlayersChanged();
+    }
     return r;
   }
   removeRemote(id) {
     const r = this.remotes.get(id);
-    if (r) { r.dispose(); this.remotes.delete(id); this.game.toast(`${r.name} left`); this.game.onPlayersChanged(); }
+    if (r) { r.dispose(); this.remotes.delete(id); this.game.toast(`${r.name} left`); }
+    const h = this.humans.get(id);
+    if (h) { h.dispose(); this.humans.delete(id); }
+    this.game.onPlayersChanged();
   }
 
   onMessage(from, m) {
@@ -108,31 +124,46 @@ export class Session {
       case 'hello': {
         const isNew = !this.remotes.has(from);
         const r = this.remote(from, m.name, m.design);
-        if (r && !isNew) { r.name = m.name; if (JSON.stringify(r.design) !== JSON.stringify(m.design)) r.build(m.design); }
+        if (r && !isNew) { r.name = m.name; this.humans.get(from).name = m.name; if (JSON.stringify(r.design) !== JSON.stringify(m.design)) r.build(m.design); }
         if (isNew) g.toast(`${m.name || 'A pilot'} joined`);
         this.t.sendTo(from, { t: 'player', name: g.pilotName, design: g.design });
-        if (this.isHost) this.t.sendTo(from, { t: 'welcome', world: g.worldConfig, ff: g.friendlyFire, scores: [...g.scores] });
+        if (this.isHost) this.t.sendTo(from, { t: 'welcome', world: g.worldConfig, ff: g.friendlyFire, scores: [...g.scores], mission: g.missionCfg, enemyCfg: g.enemyCfg });
         break;
       }
       case 'player': {
         const r = this.remote(from, m.name, m.design);
-        if (r) { r.name = m.name; if (JSON.stringify(r.design) !== JSON.stringify(m.design)) r.build(m.design); }
+        if (r) { r.name = m.name; this.humans.get(from).name = m.name; if (JSON.stringify(r.design) !== JSON.stringify(m.design)) r.build(m.design); }
         g.onPlayersChanged();
         break;
       }
       case 'welcome': g.onWelcome(m); break;
-      case 's': this.remotes.get(from)?.push(m); break;
+      case 's': {
+        const r = this.remotes.get(from);
+        if (!r) break;
+        if (m.b) r.push(m.b); else r.push({ p: [0, -1000, 0], q: [0, 0, 0, 1], a: false, l: 0 });
+        if (m.h) this.humans.get(from)?.push(m.h);
+        break;
+      }
       case 'en': if (!this.isHost) g.enemies?.applySnapshot(m.e); break;
-      case 'ekill': if (!this.isHost) g.enemies?.remoteKill(m.id, m.p, m.s); break;
+      case 'ekill': if (!this.isHost) g.enemies?.remoteKill(m.id, m.p, m.s, m.x); break;
       case 'hit':
         if (this.isHost) {
           const e = g.enemies.byId(m.id);
           if (e) g.enemies.damage(e, m.d, new THREE.Vector3(...m.i), new THREE.Vector3(...m.p), from);
         }
         break;
-      case 'dmg':
-        if (g.friendlyFire && g.bot?.alive) g.bot.damage(m.d, `Shot by ${this.remotes.get(from)?.name || 'a player'}`);
+      case 'hitc': if (this.isHost && g.mission?.cores?.[m.i]) g.mission.hitCore(g.mission.cores[m.i], m.d); break;
+      case 'dmg': // player-vs-player
+        if (g.friendlyFire) g.applyLocalDamage(m.w || 'b', m.d, `Shot by ${this.remotes.get(from)?.name || 'a player'}`);
         break;
+      case 'edmg': g.applyLocalDamage(m.w, m.d, m.c || 'Machines'); break; // machine damage, decided by the host
+      case 'emp': g.applyLocalEmp(m.w, m.d); break;
+      case 'ef': if (!this.isHost) g.replayEnemyFire(m); break;
+      case 'eboom': if (!this.isHost) g.combat.blast(new THREE.Vector3(...m.p), m.r, m.d); break;
+      case 'ms': if (!this.isHost) g.mission?.applyState(m.s); break;
+      case 'mend': if (!this.isHost) { if (g.mission) g.mission.done = true; g.onMissionEnd(m.win, m.text); } break;
+      case 'mnew': if (!this.isHost) g.startMission(m.mission); break;
+      case 'ann': if (!this.isHost) g.hud.toast(m.text, 1800); break;
       case 'kill': g.addKill(m.by, m.name); break;
       case 'fx': this.onFx(m.fx); break;
       default: break;
@@ -145,11 +176,14 @@ export class Session {
     if (f.t === 'shot') { c.tracer(new THREE.Vector3(...f.a), new THREE.Vector3(...f.b)); c.muzzleFlash(new THREE.Vector3(...f.a), false); }
     else if (f.t === 'boom') c.explode(new THREE.Vector3(...f.p), f.r, f.d, f.s, true);
     else if (f.t === 'bomb') c.dropBomb(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, true);
+    else if (f.t === 'gren') c.throwGrenade(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, true);
   }
 
   close() {
     for (const r of this.remotes.values()) r.dispose();
+    for (const h of this.humans.values()) h.dispose();
     this.remotes.clear();
+    this.humans.clear();
     this.t.close();
   }
 }
