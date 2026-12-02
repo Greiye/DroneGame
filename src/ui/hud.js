@@ -123,7 +123,7 @@ export class Hud {
     $('#h-mode').textContent = bits.join(' · ');
     $('#signal-lost').hidden = true;
     const r = $('#reticle');
-    const hide = h.ads > 0.6 || !h.alive;
+    const hide = h.ads > 0.6 || !h.alive || !!h.vehicle;
     if (r.hidden !== hide) r.hidden = hide;
     if (!r.classList.contains('cross')) r.className = 'reticle cross';
     const spread = (h.ads > 0.5 ? W.adsSpread : W.spread) + h.bloom + (h.vel.length() > 1 ? 0.8 : 0);
@@ -236,7 +236,7 @@ export class Hud {
     }
     for (const p of game.world?.payphones || []) if (p.pos.distanceTo(cam.position) < 120) marks.push({ p: p.pos.clone().setY(p.pos.y + 2.8), label: '☎ $150', cls: 'mk obj', color: '#9fd0ff' });
     if (!drone && game.human) {
-      for (const m of [...(game.loot?.markers(game.human.pos) || []), ...(game.benches?.markers(game.human.pos) || [])]) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
+      for (const m of [...(game.loot?.markers(game.human.pos) || []), ...(game.benches?.markers(game.human.pos) || []), ...(game.vehicles?.markers(game.human.pos) || [])]) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
       for (const s of game.strays || []) if (s.alive) marks.push({ p: s.pos.clone().setY(s.pos.y + 0.6), label: `${s.deadBattery ? 'DEAD DRONE' : 'PARKED DRONE'} ${Math.round(s.pos.distanceTo(cam.position))}m`, cls: 'mk op', edge: true });
     }
     for (const m of game.gates?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });

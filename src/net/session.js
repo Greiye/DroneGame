@@ -86,7 +86,7 @@ export class Session {
       this.sendT = 1 / 15;
       const h = g.human, b = g.bot;
       const r3 = (v) => Math.round(v * 1000) / 1000;
-      const msg = { t: 's', h: h ? [r3(h.pos.x), r3(h.pos.y), r3(h.pos.z), Math.round(h.yaw * 100) / 100, h.alive ? 1 : 0, g.controlMode === 'drone' ? 1 : 0, ['stand', 'crouch', 'prone'].indexOf(h.stance), b ? 1 : 0, Math.round(h.lean * 10) / 10] : null };
+      const msg = { t: 's', h: h ? [r3(h.pos.x), r3(h.pos.y), r3(h.pos.z), Math.round(h.yaw * 100) / 100, h.alive ? 1 : 0, g.controlMode === 'drone' ? 1 : 0, ['stand', 'crouch', 'prone'].indexOf(h.stance), b ? 1 : 0, Math.round(h.lean * 10) / 10, h.vehicle ? (h.vehicle.kind === 'car' ? 1 : 2) : 0] : null };
       if (b) {
         const t = b.body.translation(), q = b.body.rotation();
         msg.b = { p: [r3(t.x), r3(t.y), r3(t.z)], q: [+q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)], a: b.alive, l: +(b.loco.level || 0).toFixed(2), lc: b.activeLoco };
@@ -186,6 +186,7 @@ export class Session {
       case 'fx': this.onFx(m.fx); break;
       case 'hitg': case 'gst': g.gates?.onMsg(m, this.isHost); break;
       case 'loot': g.loot?.remove(m.id); break;
+      case 'vseat': case 'vfix': case 'vst': g.vehicles?.onMsg(m, from); break;
       default: break;
     }
   }

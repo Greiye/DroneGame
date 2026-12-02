@@ -211,6 +211,7 @@ export class Human {
       for (const k in this.parts) if (this.parts[k] > 0) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 3 * dt);
     }
     if (!this.alive) { this.vmGroup.visible = false; this.model.root.rotation.x = -Math.PI / 2; this.model.root.visible = true; return; }
+    if (this.vehicle) return this.seated(dt, inp, active);
 
     let move = new THREE.Vector3();
     const wl = g.world.waterLevelAt(this.pos.x, this.pos.z);
@@ -426,6 +427,41 @@ export class Human {
     }
   }
 
+  // ---- vehicles ----
+  enterVehicle(v, seat) {
+    this.vehicle = v; this.seat = seat;
+    this.collider.setEnabled(false);
+    this.ads = 0; this.reloading = 0; this.setStance?.('stand');
+    this.yaw = Math.atan2(-v.forward.x, -v.forward.z); this.pitch = -0.15;
+  }
+  exitVehicle(at) {
+    this.vehicle = null;
+    this.collider.setEnabled(true);
+    this.body.setTranslation({ x: at.x, y: at.y + this.S.center + 0.1, z: at.z }, true);
+    this.pos.copy(at); this.vel.set(0, 0, 0); this.vy = 0;
+  }
+  seated(dt, inp, active) {
+    const v = this.vehicle;
+    if (active) { this.yaw -= inp.lookX; this.pitch = clamp(this.pitch - inp.lookY, -70 * DEG, 50 * DEG); }
+    const sp = v.seatPos(this.seat);
+    this.pos.set(sp.x, sp.y - 0.55, sp.z);
+    this.body.setNextKinematicTranslation({ x: sp.x, y: sp.y + 0.3, z: sp.z });
+    this.vel.set(0, 0, 0); this.vy = 0; this.grounded = true; this.sprinting = false;
+    this.ads = 0; this.moved = 0;
+    this.tickHeal(dt);
+    const m = this.model;
+    m.root.position.copy(this.pos);
+    m.root.quaternion.copy(v.q);
+    this.anim.pilot = true; this.anim.move = 0; this.anim.crouch = true;
+    poseHumanoid(m, this.anim);
+    m.root.visible = v.kind !== 'car'; // riders show on a motorcycle; a car hides its occupants
+    this.vmGroup.visible = false;
+    this.aura.visible = false;
+    const H = this.hurt;
+    for (const ax of ['x', 'y', 'z']) { const vv = 'v' + ax; H[vv] += (-70 * H[ax] - 11 * H[vv]) * dt; H[ax] += H[vv] * dt; }
+    this.light.intensity = 0;
+  }
+
   // Medkit: 1.5 s to apply. Restores health and patches the worst wound (un-crippling it).
   useMedkit() {
     if (this.healT > 0) return;
@@ -476,6 +512,7 @@ export class Human {
      opts.point: hit position (picks the part); opts.from: where the damage came from (camera jolt). */
   damage(d, cause, opts = {}) {
     if (!this.alive || d <= 0) return;
+    if (this.vehicle) d *= 1 - this.vehicle.K.armor; // the vehicle takes most of it
     let part = opts.part;
     if (!part || !(part in BODY_PARTS || part === 'blast' || part === 'legs')) part = partAt(this.pos, this.yaw, this.crouch, opts.point);
     let total;
@@ -551,7 +588,7 @@ export class RemoteHuman {
   }
   get center() { return this.position.clone().setY(this.position.y + 0.95); }
   push(h) {
-    this.buffer.push({ t: performance.now(), p: new THREE.Vector3(h[0], h[1], h[2]), yaw: h[3], alive: !!h[4], pilot: !!h[5], stance: h[6] || 0, hasBot: !!h[7], lean: h[8] || 0 });
+    this.buffer.push({ t: performance.now(), p: new THREE.Vector3(h[0], h[1], h[2]), yaw: h[3], alive: !!h[4], pilot: !!h[5], stance: h[6] || 0, hasBot: !!h[7], lean: h[8] || 0, inCar: h[9] === 1 });
     if (this.buffer.length > 12) this.buffer.shift();
   }
   update(dt) {
@@ -575,7 +612,7 @@ export class RemoteHuman {
     this.anim.phase += dt * Math.min(sp, 7) * 3;
     this.yaw = yaw; this.crouch = !!last.crouch;
     const m = this.model;
-    m.root.visible = this.alive;
+    m.root.visible = this.alive && !last.inCar;
     m.root.position.copy(p);
     m.root.rotation.set(!this.alive || this.stance === 'prone' ? -1.45 : 0, yaw, -(last.lean || 0) * 0.25, 'YXZ');
     if (this.stance === 'prone') m.root.position.y += 0.2;

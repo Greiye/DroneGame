@@ -21,6 +21,7 @@ import { CoverMap } from './ai/cover.js';
 import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
 import { Loot } from './game/loot.js';
+import { Vehicles } from './game/vehicles.js';
 import { Hud } from './ui/hud.js';
 
 const $ = (s) => document.querySelector(s);
@@ -250,6 +251,7 @@ const game = {
   },
   damageOwner(o, d, cause, opts = {}) {
     if (o.type === 'gate') { game.gates?.damage(o.ref, d, false); return; }
+    if (o.type === 'vehicle') { game.vehicles?.damage(o.ref, d); return; }
     if (o.type === 'human') game.human?.damage(d, cause, opts);
     else if (o.type === 'bot') game.bot?.damage(d * (1 - game.bot.stats.armor), cause);
     else if (o.type === 'rhuman') game.net?.t.sendTo(o.ref.id, { t: 'edmg', w: 'h', d, c: cause, p: partAt(o.ref.position, o.ref.yaw || 0, o.ref.crouch, opts.point) });
@@ -335,6 +337,7 @@ const game = {
   },
 
   onHumanDown(h, cause) {
+    if (h.vehicle) game.vehicles?.exit(h);
     game.stats.operatorDowns++;
     game.lastPos.copy(h.pos);
     if (game.bot) game.bot.destroy('Operator down — link lost');
@@ -457,6 +460,8 @@ function spawnHuman(intro = false) {
 function deployDrone() {
   const h = game.human;
   if (!h?.alive) return;
+  const seat = game.vehicles?.seatOf(game.selfId);
+  if (seat?.s === 0 && game.controlMode !== 'drone') { hud.toast('You are driving — let your partner fly, or pull over and get out', 1600); return; }
   if (game.bot && !game.bot.deadBattery) { goggles(game.controlMode === 'drone' ? 'human' : 'drone'); return; }
   launchDrone();
 }
@@ -583,6 +588,7 @@ function frame(now) {
     while (acc >= FIXED && steps < 4) {
       game.bot?.step(FIXED, droneCtl && !game.bot.deadBattery ? axes : null);
       for (const s of game.strays) s.step(FIXED, null);
+      game.vehicles?.update(FIXED, { throttle: hin.moveY || 0, steer: hin.moveX || 0, handbrake: !!hin.jumpHeld, boost: !!hin.sprint });
       game.enemies.update(FIXED);
       phys.world.step(phys.events);
       phys.events.drainCollisionEvents(onCollision);
@@ -605,6 +611,7 @@ function frame(now) {
     if (!h?.alive && game.deadAt && performance.now() - game.deadAt > 8000) spawnHuman();
   }
   for (const s of game.strays || []) s.syncMesh(dt);
+  game.vehicles?.post(dt);
   if (game.bot) {
     game.bot.syncMesh(dt);
     if (hud.frame % 4 === 0) {
@@ -701,6 +708,14 @@ function interactions(dt, hin) {
   const loot = game.loot?.nearest(h.pos);
   const mine = [game.bot, ...game.strays].filter(Boolean).find((b) => b.alive && b.pos.distanceTo(h.center) < 3.5 && b.preVel.length() < 3);
   const hg = game.hangar;
+  const car = h.vehicle ? null : game.vehicles?.near(h.pos);
+  if (h.vehicle) {
+    prompt = `${key} Get out`;
+    if (tap) game.vehicles.exit(h);
+    const el0 = $('#prompt'); el0.hidden = false; if (el0.innerHTML !== prompt) el0.innerHTML = prompt;
+    if (hin.heal) h.useMedkit();
+    return;
+  }
   if (phone) {
     prompt = `${key} Call supply drop ($${SUPPLY_COST}) · you have $${game.money}`;
     if (hin.interactPressed) {
@@ -716,6 +731,15 @@ function interactions(dt, hin) {
     prompt = `${key} Pick up drone${mine.deadBattery ? ' (battery dead)' : ''}${needs ? ` · hold ${key} weld & repair (parts: ${h.spareParts})` : ''}`;
     if (tap) packDrone(mine);
     else if (hold && needs) repairDrone(dt, mine);
+  } else if (car) {
+    if (car.broken) {
+      prompt = `Hold ${key} repair ${car.K.name.toLowerCase()} (${car.K.parts} spare parts, you have ${h.spareParts})${car.fixT > 0 ? ` · ${Math.round((car.fixT / 3) * 100)}%` : ''}`;
+      if (hold) game.vehicles.repair(car, h, dt); else car.fixT = 0;
+    } else {
+      const free = car.seats[0] ? (car.seats[1] ? null : 'ride as passenger') : 'drive';
+      prompt = free ? `${key} Get in: ${free} (${car.K.name.toLowerCase()})` : `${car.K.name} is full`;
+      if (tap && free) game.vehicles.enter(car, h);
+    }
   } else if (bench) {
     prompt = `${key} Workbench: redesign & refit · hold ${key} build a drone (${BUILD_PARTS.bench} parts, you have ${h.spareParts}) · ${hg.status(true)}`;
     if (tap) openRedesign(true);
@@ -855,6 +879,7 @@ function buildZone(cfg) {
   game.cover = new CoverMap(game.world);
   game.gates = new Gates(game, game.world);
   game.loot = new Loot(game, game.world);
+  game.vehicles = new Vehicles(game, game.world);
   game.benches = new Workbenches(game, game.world, game.gates.base);
   game.hangar ||= new Hangar(game, game.design);
   game.strays = [];
@@ -907,6 +932,7 @@ function teardownZone() {
   game.drops = [];
   game.gates?.dispose(); game.gates = null;
   game.loot?.dispose(); game.loot = null;
+  game.vehicles?.dispose(); game.vehicles = null;
   game.benches?.dispose(); game.benches = null;
   for (const s of game.strays || []) s.dispose();
   game.strays = [];
@@ -1072,6 +1098,19 @@ function updateCamera(dt) {
   if (!h.alive) {
     camera.position.lerp(h.pos.clone().add(new THREE.Vector3(3, 4, 3)), 1 - Math.exp(-2 * dt));
     camera.lookAt(h.pos);
+    return;
+  }
+  // In a vehicle: chase camera orbiting the car with mouse/stick look.
+  if (h.vehicle) {
+    const v = h.vehicle;
+    if (Math.abs(camera.fov - 75) > 0.1) { camera.fov = 75; camera.updateProjectionMatrix(); }
+    const target = v.pos.clone().add(new THREE.Vector3(0, v.kind === 'car' ? 1.4 : 1.2, 0));
+    const look = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(h.pitch, h.yaw, 0, 'YXZ'));
+    const dist = v.kind === 'car' ? 6.5 : 4.2;
+    const dir = look.clone().negate();
+    const hit = raycast(target, dir, dist, { excludeBody: v.body, filter: camFilter });
+    camera.position.copy(target).addScaledVector(dir, hit ? Math.max(0.6, hit.distance - 0.3) : dist);
+    camera.lookAt(target.clone().addScaledVector(look, 4));
     return;
   }
   const fov = 75 - 30 * h.ads;

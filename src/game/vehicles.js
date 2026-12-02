@@ -1,0 +1,293 @@
+/* Drivable cars and motorcycles. Most are wrecks: weld them back to life with drone spare parts
+   (hold Interact). Then tap Interact to get in: the first player takes the wheel, a second rides as
+   passenger, safe behind armour, free to put the goggles on and fly a drone while the driver keeps
+   them moving. Bullets hit the vehicle, not the people inside; blasts are mostly absorbed.
+   Multiplayer: whoever drives simulates the vehicle (the host when nobody does) and streams it. */
+import * as THREE from 'three';
+import { R, phys, GROUP, groups, own, disown, v3, quat } from '../core/physics.js';
+import { rng } from '../world/arena.js';
+import { sfx } from '../core/audio.js';
+
+const UP = new THREE.Vector3(0, 1, 0);
+const KINDS = {
+  car: { name: 'Car', mass: 700, half: [0.95, 0.42, 2.1], wheels: [[0.85, -1.35], [-0.85, -1.35], [0.85, 1.35], [-0.85, 1.35]], radius: 0.38, engine: 2600, top: 30, steer: 0.55, hp: 600, parts: 3, seats: [[-0.42, 0.35, -0.2], [0.42, 0.35, -0.2]], armor: 0.85 },
+  moto: { name: 'Motorcycle', mass: 190, half: [0.28, 0.38, 1.0], wheels: [[0.2, -0.75], [-0.2, -0.75], [0.2, 0.75], [-0.2, 0.75]], radius: 0.34, engine: 1200, top: 42, steer: 0.45, hp: 220, parts: 2, seats: [[0, 0.55, 0.05], [0, 0.6, 0.55]], armor: 0.3, lean: true },
+};
+const VEH_GROUPS = groups(GROUP.PROP, 0xffff & ~GROUP.REMOTE);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+function buildMesh(kind, color) {
+  const K = KINDS[kind];
+  const g = new THREE.Group();
+  const lean = new THREE.Group(); g.add(lean);
+  const m = (c, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.4, ...extra });
+  const add = (geo, mat, x, y, z, p = lean) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; p.add(o); return o; };
+  const body = m(color), dark = m('#1b1d20'), glass = m('#9fc3d6', { transparent: true, opacity: 0.35, roughness: 0.1 }), chrome = m('#c9ced6', { metalness: 0.9, roughness: 0.25 });
+  const wheels = [];
+  if (kind === 'car') {
+    add(new THREE.BoxGeometry(1.9, 0.55, 4.2), body, 0, 0.05, 0);
+    add(new THREE.BoxGeometry(1.7, 0.55, 2.0), body, 0, 0.6, 0.15);
+    add(new THREE.BoxGeometry(1.72, 0.45, 0.06), glass, 0, 0.62, -0.86).rotation.x = -0.45;
+    add(new THREE.BoxGeometry(1.72, 0.4, 0.06), glass, 0, 0.62, 1.16).rotation.x = 0.4;
+    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.04, 0.38, 1.7), glass, sx * 0.86, 0.62, 0.15);
+    for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(0.3, 0.12, 0.05), m('#fff6d0', { emissive: '#ffe9a0', emissiveIntensity: 0.6 }), sx * 0.65, 0.12, -2.11); add(new THREE.BoxGeometry(0.3, 0.1, 0.05), m('#c81e1e', { emissive: '#ff2a2a', emissiveIntensity: 0.4 }), sx * 0.7, 0.15, 2.11); }
+    add(new THREE.BoxGeometry(1.95, 0.18, 0.15), chrome, 0, -0.15, -2.12);
+  } else {
+    add(new THREE.BoxGeometry(0.26, 0.32, 1.1), body, 0, 0.15, 0);
+    add(new THREE.BoxGeometry(0.3, 0.16, 0.5), body, 0, 0.42, -0.15);
+    add(new THREE.BoxGeometry(0.28, 0.1, 0.55), dark, 0, 0.42, 0.35);
+    add(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 8), chrome, 0, 0.62, -0.62).rotation.z = Math.PI / 2;
+    add(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 8), chrome, 0, 0.3, -0.62).rotation.x = 0.35;
+    add(new THREE.BoxGeometry(0.14, 0.1, 0.05), m('#fff6d0', { emissive: '#ffe9a0', emissiveIntensity: 0.6 }), 0, 0.5, -0.78);
+  }
+  // Visual wheels (moto shows only one per axle).
+  K.wheels.forEach(([x, z], i) => {
+    if (kind === 'moto' && x < 0) { wheels.push(null); return; }
+    const w = new THREE.Group(); w.position.set(kind === 'moto' ? 0 : x, -K.half[1] + 0.05, z);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(K.radius, K.radius, kind === 'moto' ? 0.12 : 0.26, 18), dark); tire.rotation.z = Math.PI / 2; tire.castShadow = true;
+    w.add(tire, new THREE.Mesh(new THREE.BoxGeometry(kind === 'moto' ? 0.13 : 0.27, K.radius * 1.1, 0.08), chrome));
+    lean.add(w); wheels.push(w);
+  });
+  // Wreck dressing: rust patches and a smoke emitter point.
+  const rust = new THREE.Mesh(new THREE.BoxGeometry(kind === 'car' ? 1.6 : 0.2, 0.02, kind === 'car' ? 1.4 : 0.6), m('#6b3a1f', { roughness: 1 }));
+  rust.position.set(0, kind === 'car' ? 0.89 : 0.51, kind === 'car' ? 0.15 : -0.15);
+  lean.add(rust);
+  return { group: g, lean, wheels, rust };
+}
+
+class Vehicle {
+  constructor(mgr, i, kind, pos, yaw, broken) {
+    this.mgr = mgr; this.i = i; this.kind = kind; this.K = KINDS[kind];
+    this.hp = this.K.hp; this.broken = broken; this.fixT = 0;
+    this.seats = [null, null];
+    this.buffer = [];
+    const colors = ['#7a1f1f', '#2f4f6f', '#4d5a3a', '#8a8a8a', '#c9a227'];
+    this.mesh = buildMesh(kind, colors[i % colors.length]);
+    this.mesh.rust.visible = broken;
+    mgr.game.scene.add(this.mesh.group);
+    mgr.game.thermal.add(this.mesh.group, 0.4);
+    const q = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
+    this.body = phys.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y + 1, pos.z).setRotation(q).setCanSleep(true).setLinearDamping(0.1).setAngularDamping(0.8));
+    const [hx, hy, hz] = this.K.half;
+    this.collider = own(phys.world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setMass(this.K.mass).setFriction(0.5).setCollisionGroups(VEH_GROUPS), this.body), 'vehicle', this);
+    const veh = phys.world.createVehicleController(this.body);
+    veh.indexUpAxis = 1; veh.setIndexForwardAxis = 2;
+    for (const [x, z] of this.K.wheels) veh.addWheel({ x, y: -hy + 0.15, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, 0.3, this.K.radius);
+    for (let w = 0; w < veh.numWheels(); w++) {
+      veh.setWheelSuspensionStiffness(w, 30); veh.setWheelSuspensionCompression(w, 2.5); veh.setWheelSuspensionRelaxation(w, 3.3);
+      veh.setWheelMaxSuspensionTravel(w, 0.25); veh.setWheelMaxSuspensionForce(w, this.K.mass * 60); veh.setWheelFrictionSlip(w, 2.6);
+    }
+    this.veh = veh;
+    this.pos = v3(this.body.translation()); this.q = quat(this.body.rotation());
+    this.speed = 0; this.steer = 0; this.smoke = 0;
+  }
+
+  get owner() { return this.seats[0] || 'host'; }
+  get mine() { const g = this.mgr.game; return this.seats[0] ? this.seats[0] === g.selfId : !g.net || g.net.isHost; }
+  get forward() { return new THREE.Vector3(0, 0, -1).applyQuaternion(this.q); }
+  seatPos(s) { const [x, y, z] = this.K.seats[s]; return new THREE.Vector3(x, y, z).applyQuaternion(this.q).add(this.pos); }
+
+  // Local simulation (this peer owns the vehicle).
+  drive(inp, dt) {
+    const veh = this.veh, K = this.K;
+    if (this.seats[0] && this.body.isSleeping()) this.body.wakeUp();
+    const fs = -veh.currentVehicleSpeed();
+    let engine = 0, brake = 0;
+    const t = this.broken ? 0 : inp.throttle;
+    if (t > 0) { if (fs < -0.5) brake = 25 * t; else if (fs < K.top * (inp.boost ? 1.2 : 1)) engine = t * K.engine * (inp.boost ? 1.3 : 1); }
+    else if (t < 0) { if (fs > 0.5) brake = -25 * t; else if (fs > -8) engine = t * K.engine * 0.5; }
+    else brake = this.seats[0] ? 2 : 8;
+    if (inp.handbrake) brake += 40;
+    this.steer += ((inp.steer * K.steer) / (1 + Math.abs(fs) / 18) - this.steer) * Math.min(1, 8 * dt);
+    for (let i = 0; i < veh.numWheels(); i++) {
+      veh.setWheelEngineForce(i, -engine / veh.numWheels());
+      veh.setWheelBrake(i, brake * (inp.handbrake && i >= 2 ? 1.5 : 0.6));
+      if (i < 2) veh.setWheelSteering(i, -this.steer);
+    }
+    veh.updateVehicle(dt);
+    // Motorcycles balance themselves and lean into turns; cars get flipped back if they roll.
+    const b = this.body, up = UP.clone().applyQuaternion(this.q);
+    if (K.lean) {
+      const fwd = this.forward;
+      const leanTo = -this.steer * clamp(fs / 10, 0, 1) * 0.6;
+      const targetUp = UP.clone().applyAxisAngle(fwd, leanTo);
+      const err = up.clone().cross(targetUp).dot(fwd);
+      const w = v3(b.angvel());
+      const roll = w.dot(fwd);
+      b.setAngvel(w.addScaledVector(fwd, (err * 10 - roll) * Math.min(1, 12 * dt)), true);
+    } else if (up.y < 0.2 && Math.abs(fs) < 1) {
+      this.flipT = (this.flipT || 0) + dt;
+      if (this.flipT > 2) { const yaw = Math.atan2(-this.forward.x, -this.forward.z); b.setRotation(new THREE.Quaternion().setFromAxisAngle(UP, yaw), true); b.setTranslation({ x: this.pos.x, y: this.pos.y + 1, z: this.pos.z }, true); this.flipT = 0; }
+    }
+    this.speed = fs;
+  }
+
+  sync(dt) {
+    if (this.mine) { this.pos.copy(v3(this.body.translation())); this.q.copy(quat(this.body.rotation())); }
+    else {
+      // Interpolate the owner's stream; keep a kinematic body so it still blocks things.
+      const renderT = performance.now() - 120, buf = this.buffer;
+      while (buf.length > 2 && buf[1].t <= renderT) buf.shift();
+      if (buf.length) {
+        let p = buf[0].p, q = buf[0].q;
+        if (buf.length > 1 && renderT > buf[0].t) { const a = buf[0], c = buf[1], k = Math.min(1, (renderT - a.t) / Math.max(1, c.t - a.t)); p = a.p.clone().lerp(c.p, k); q = a.q.clone().slerp(c.q, k); }
+        this.speed = this.pos.distanceTo(p) / Math.max(dt, 1e-3) * Math.sign(this.forward.dot(p.clone().sub(this.pos)) || 1);
+        this.pos.copy(p); this.q.copy(q);
+        this.body.setNextKinematicTranslation(p); this.body.setNextKinematicRotation(q);
+      }
+    }
+    const M = this.mesh;
+    M.group.position.copy(this.pos); M.group.quaternion.copy(this.q);
+    M.wheels.forEach((w, i) => {
+      if (!w) return;
+      w.rotation.order = 'YXZ';
+      w.rotation.x -= this.speed * dt / this.K.radius;
+      if (i < 2) w.rotation.y = this.steer || 0;
+    });
+    if (this.K.lean) M.lean.rotation.z = 0;
+    if ((this.broken || this.hp < this.K.hp * 0.35) && (this.smoke -= dt) <= 0) { this.smoke = 0.25; this.mgr.game.combat?.puff?.(this.pos.clone().add(new THREE.Vector3(0, this.K.half[1] + 0.3, 0).applyQuaternion(this.q)).addScaledVector(this.forward, this.K.half[2] * 0.7)); }
+  }
+
+  setOwner() {
+    const dyn = this.mine;
+    if (dyn === this.body.isDynamic()) return;
+    this.body.setBodyType(dyn ? R.RigidBodyType.Dynamic : R.RigidBodyType.KinematicPositionBased, true);
+    this.buffer = [];
+  }
+
+  dispose() {
+    this.mgr.game.thermal.remove(this.mesh.group);
+    this.mgr.game.scene.remove(this.mesh.group);
+    phys.world.removeVehicleController(this.veh);
+    disown(this.collider);
+    if (phys.world.getRigidBody(this.body.handle)) phys.world.removeRigidBody(this.body);
+  }
+}
+
+export class Vehicles {
+  constructor(game, world) {
+    this.game = game;
+    this.list = [];
+    this.sendT = 0;
+    const r = rng(((world.seed ?? 1) | 0) * 23 + 9);
+    const base = game.gates?.base;
+    const spots = [];
+    // A working pair just outside the base's front gate, plus wrecks around town.
+    if (base) {
+      const front = base.center.clone().addScaledVector(base.inward, base.half + 7);
+      spots.push({ kind: 'car', pos: front.clone().addScaledVector(base.side, 5), yaw: Math.atan2(-base.inward.x, -base.inward.z), broken: false });
+      spots.push({ kind: 'moto', pos: front.clone().addScaledVector(base.side, -4), yaw: Math.atan2(-base.inward.x, -base.inward.z), broken: false });
+    }
+    for (let k = 0; k < 6; k++) {
+      const p = world.randomGroundPoint(r);
+      if (!p || world.buildings?.some((b) => p.x > b.ax - 3 && p.x < b.bx + 3 && p.z > b.az - 3 && p.z < b.bz + 3)) continue;
+      spots.push({ kind: r() < 0.55 ? 'car' : 'moto', pos: p, yaw: r() * Math.PI * 2, broken: true });
+    }
+    spots.forEach((s, i) => { s.pos.y = world.groundAt(s.pos.x, s.pos.z); this.list.push(new Vehicle(this, i, s.kind, s.pos, s.yaw, s.broken)); });
+  }
+
+  near(pos, r = 3.2) {
+    let best = null, bd = r;
+    for (const v of this.list) { const d = v.pos.distanceTo(pos) - v.K.half[2] * 0.5; if (d < bd) { bd = d; best = v; } }
+    return best;
+  }
+  seatOf(id) { for (const v of this.list) { const s = v.seats.indexOf(id); if (s >= 0) return { v, s }; } return null; }
+
+  // ---- local player actions ----
+  enter(v, h) {
+    if (v.broken) return false;
+    const s = v.seats[0] ? (v.seats[1] ? -1 : 1) : 0;
+    if (s < 0) { this.game.hud.toast(`${v.K.name} is full`, 1000); return false; }
+    this.setSeat(v, s, this.game.selfId);
+    this.game.net?.send({ t: 'vseat', i: v.i, s, id: this.game.selfId });
+    h.enterVehicle(v, s);
+    this.game.hud.toast(s === 0 ? `Driving: W/S gas, A/D steer, Space handbrake, F to get out` : 'Passenger: you are covered — put the goggles on (T) and fly while your partner drives', 2600);
+    return true;
+  }
+  exit(h) {
+    const at = this.seatOf(this.game.selfId);
+    if (!at) return;
+    this.setSeat(at.v, at.s, null);
+    this.game.net?.send({ t: 'vseat', i: at.v.i, s: at.s, id: null });
+    const side = new THREE.Vector3(at.s === 0 ? -1.6 : 1.6, 0, 0).applyQuaternion(at.v.q).add(at.v.pos);
+    side.y = this.game.world.groundAt(side.x, side.z);
+    h.exitVehicle(side);
+  }
+  setSeat(v, s, id) {
+    if (id) for (const o of this.list) o.seats = o.seats.map((x) => (x === id ? null : x));
+    v.seats[s] = id;
+    v.setOwner();
+  }
+  repair(v, h, dt) {
+    if (!v.broken) return;
+    if (h.spareParts < v.K.parts && v.fixT === 0) { this.game.hud.toast(`Need ${v.K.parts} spare parts to fix the ${v.K.name.toLowerCase()} (you have ${h.spareParts})`, 1600); return 'noparts'; }
+    v.fixT += dt;
+    if (Math.random() < 0.4) this.game.combat.sparks(v.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), UP.clone(), 3);
+    if (v.fixT >= 3) {
+      h.spareParts -= v.K.parts; v.fixT = 0;
+      this.fix(v);
+      this.game.net?.send({ t: 'vfix', i: v.i });
+      this.game.hud.toast(`${v.K.name} running`, 1400);
+    }
+  }
+  fix(v) { v.broken = false; v.hp = v.K.hp; v.mesh.rust.visible = false; }
+
+  damage(v, d) {
+    if (v.hp <= 0) return;
+    v.hp -= d * (1 - v.K.armor * 0.2);
+    if (v.hp <= 0) {
+      v.broken = true; v.mesh.rust.visible = true; v.hp = 0;
+      this.game.combat.explosionFx(v.pos.clone(), v.kind === 'car' ? 4 : 2.5);
+      sfx.explosion(this.game.camera.position.distanceTo(v.pos));
+      // Everyone inside is thrown out, hurt.
+      const me = this.seatOf(this.game.selfId);
+      if (me?.v === v) { this.exit(this.game.human); this.game.human.damage(35, 'Vehicle destroyed', { part: 'blast' }); }
+      v.seats = [null, null]; v.setOwner();
+      setTimeout(() => { if (v.hp <= 0) v.hp = 1; }, 100); // wreck: can be welded again
+    }
+  }
+  // Share of blast damage that reaches occupants.
+  shield(id) { const at = this.seatOf(id); return at ? 1 - at.v.K.armor : 1; }
+
+  update(dt, inp) {
+    const g = this.game, me = this.seatOf(g.selfId);
+    for (const v of this.list) {
+      v.setOwner();
+      if (v.mine) {
+        const driving = me?.v === v && me.s === 0;
+        v.drive(driving ? inp : { throttle: 0, steer: 0, handbrake: !v.seats[0] }, dt);
+      }
+    }
+  }
+  post(dt) {
+    for (const v of this.list) v.sync(dt);
+    // Stream the vehicles this peer owns.
+    const g = this.game;
+    if (g.net && (this.sendT -= dt) <= 0) {
+      this.sendT = 1 / 12;
+      const r = (x) => Math.round(x * 100) / 100;
+      const mine = this.list.filter((v) => v.mine && (v.seats[0] || v.body.isMoving?.() || v.speed > 0.2 || !v._sentIdle));
+      for (const v of mine) { v._sentIdle = v.speed < 0.2 && !v.seats[0]; }
+      if (mine.length) g.net.send({ t: 'vst', v: mine.map((v) => [v.i, r(v.pos.x), r(v.pos.y), r(v.pos.z), +v.q.x.toFixed(3), +v.q.y.toFixed(3), +v.q.z.toFixed(3), +v.q.w.toFixed(3), Math.round(v.hp), v.broken ? 1 : 0]) });
+    }
+  }
+
+  onMsg(m, from) {
+    if (m.t === 'vseat') { const v = this.list[m.i]; if (v) this.setSeat(v, m.s, m.id); }
+    if (m.t === 'vfix') { const v = this.list[m.i]; if (v) this.fix(v); }
+    if (m.t === 'vst') for (const [i, x, y, z, qx, qy, qz, qw, hp, broken] of m.v) {
+      const v = this.list[i];
+      if (!v || v.mine) continue;
+      v.buffer.push({ t: performance.now(), p: new THREE.Vector3(x, y, z), q: new THREE.Quaternion(qx, qy, qz, qw) });
+      if (v.buffer.length > 10) v.buffer.shift();
+      v.hp = hp; if (!!broken !== v.broken) { v.broken = !!broken; v.mesh.rust.visible = v.broken; }
+    }
+  }
+
+  markers(pos) {
+    return this.list.filter((v) => v.pos.distanceTo(pos) < 60 && !v.seats.includes(this.game.selfId))
+      .map((v) => ({ pos: v.pos.clone().setY(v.pos.y + 1.8), label: `${v.K.name.toUpperCase()}${v.broken ? ' (needs repair)' : ''}`, color: v.broken ? '#c9a27a' : '#7cf3ff' }));
+  }
+
+  dispose() { for (const v of this.list) v.dispose(); this.list = []; }
+}

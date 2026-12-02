@@ -213,7 +213,7 @@ export class Input {
       fire: this.held('fire'), firePressed: this.pressed('fire'), aim: this.held('aim') || this.aimToggle,
       grenade: this.pressed('grenade'), reload: this.pressed('reload'), swap: this.pressed('swap'),
       weapon1: this.pressed('weapon1'), weapon2: this.pressed('weapon2'), weapon3: this.pressed('weapon3'), heal: this.pressed('heal'),
-      jump: this.pressed('jump'), crouch: this.held('crouch') || this.crouchToggle, crouchPressed: this.pressed('crouch'), sprint: this.held('sprint'), flashlight: this.pressed('flashlight'),
+      jump: this.pressed('jump'), jumpHeld: this.held('jump'), crouch: this.held('crouch') || this.crouchToggle, crouchPressed: this.pressed('crouch'), sprint: this.held('sprint'), flashlight: this.pressed('flashlight'),
       prone: this.pressed('prone') || this.padHoldB(dt), melee: this.pressed('melee'), interact: this.held('interact'), interactPressed: this.pressed('interact'),
       lean: (this.held('leanR') ? 1 : 0) - (this.held('leanL') ? 1 : 0),
     };
