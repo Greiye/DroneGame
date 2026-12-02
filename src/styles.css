@@ -324,3 +324,27 @@ body.mode-drone #body-hud { display: none; }
 body.touch #body-hud { top: auto; bottom: 40px; left: calc(50% - 130px); padding: 2px 4px; }
 body.touch #body-hud svg { width: 24px; height: 48px; }
 #race-hud { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); padding: 4px 12px; font-weight: 700; letter-spacing: .1em; font-size: .8rem; color: #3ddc97; background: var(--glass-strong); border: 1px solid #3ddc97; border-radius: 999px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Goggles slip when the operator is hit while piloting: dark lens rim closes in and daylight leaks in at the bottom. */
+#goggle-slip { position: fixed; inset: 0; z-index: 3; pointer-events: none;
+  background:
+    radial-gradient(ellipse 120% 90% at 50% 45%, transparent calc(70% - var(--edge, .15) * 40%), rgba(0,0,0,.92) calc(92% - var(--edge, .15) * 30%)),
+    linear-gradient(0deg, rgba(255,236,200, calc(var(--leak, 0) * .85)) 0%, rgba(255,214,160, calc(var(--leak, 0) * .35)) 14%, transparent 30%),
+    radial-gradient(circle at var(--side, 50%) 100%, rgba(255,240,220, calc(var(--leak, 0) * .6)), transparent 40%); }
+
+/* Drone OSD is affected by the analog feed: jitter and drop-outs (driven from main.js). */
+body.mode-drone #targets, body.mode-drone #readouts, body.mode-drone #h-mode, body.mode-drone #tools-panel,
+body.mode-drone #race-hud, body.mode-drone #objectives, body.mode-drone #bars, body.mode-drone #reticle, body.mode-drone #drone-chip,
+body.mode-drone #style-pop, body.mode-drone #parts-hud { translate: var(--hjx, 0) var(--hjy, 0); opacity: var(--hop, 1); }
+#btn-use { right: 120px; bottom: 260px; }
+#btn-heal { left: 260px; bottom: 120px; }
+#btn-launch { top: 226px; right: 10px; }
+
+/* Drone-cam viewport while on foot (picture drawn by WebGL under this frame). */
+#dronecam { position: absolute; right: 12px; top: 118px; width: min(26vw, 300px); aspect-ratio: 16 / 9; border: 2px solid #3ddc97; border-radius: 6px; box-shadow: 0 0 0 1px #000; overflow: hidden; }
+#dronecam span { position: absolute; left: 6px; top: 3px; z-index: 1; font-size: .58rem; letter-spacing: .12em; color: #3ddc97; text-shadow: 0 0 3px #000; }
+#dronecam i { position: absolute; inset: 0; opacity: var(--noise, 0); background: repeating-linear-gradient(0deg, rgba(255,255,255,.18) 0 1px, rgba(0,0,0,.25) 1px 3px), radial-gradient(circle, rgba(200,200,200,.5), rgba(40,40,40,.8)); animation: dc-roll .25s steps(4) infinite; }
+#dronecam.lost i { opacity: 1; }
+#dronecam.lost::after { content: 'NO SIGNAL'; position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; letter-spacing: .2em; color: #fff; }
+@keyframes dc-roll { to { background-position: 0 6px, 0 0; } }
+body.touch #dronecam { top: auto; bottom: 120px; right: auto; left: 50%; transform: translateX(-50%); width: 30vw; }

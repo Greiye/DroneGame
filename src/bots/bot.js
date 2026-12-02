@@ -327,11 +327,13 @@ export class Bot {
     let power = this.loco.update(inp, dt) || 0;
     for (const t of this.tools) power += t.update(dt) || 0;
     this.energy = Math.max(0, this.energy - (power + 1.5) * dt);
+    // A flat battery is final: the drone is dead weight until recovered (the aura can't revive it).
+    if (this.energy <= 0 && !this.deadBattery && this.alive) { this.deadBattery = true; game.onBatteryDead?.(this); }
 
     // Operators project a repair aura: fly into it to recharge, repair and rearm.
     this.charging = false;
     for (const p of game.supplyPoints()) {
-      if (this.pos.distanceTo(p.pos) < p.r && sp < 4) {
+      if (!this.deadBattery && this.pos.distanceTo(p.pos) < p.r && sp < 4) {
         this.charging = true;
         this.energy = Math.min(this.stats.energy, this.energy + this.stats.energy * 0.15 * dt);
         this.tools.forEach((t) => t.refill && t.refill());

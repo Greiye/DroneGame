@@ -14,6 +14,8 @@ export const AURA_RADIUS = 5;
 export const HUMAN_WEAPONS = {
   rifle: { name: 'Rifle', mag: 30, reserve: 210, rate: 10, auto: true, dmg: 22, spread: 1.6, adsSpread: 0.35, recoil: 1.1, reload: 2.2, range: 400 },
   pistol: { name: 'Pistol', mag: 12, reserve: 72, rate: 5, auto: false, dmg: 30, spread: 1.2, adsSpread: 0.5, recoil: 1.6, reload: 1.4, range: 200 },
+  // 9 pellets per shell; devastating up close, falls off with range.
+  shotgun: { name: 'Shotgun', mag: 6, reserve: 36, rate: 1.3, auto: false, dmg: 13, pellets: 9, cone: 4.5, spread: 1.0, adsSpread: 0.6, recoil: 5, reload: 2.8, range: 70 },
 };
 const GRENADES = 4;
 // Sprint is 1.6x the old 7.2 m/s.
@@ -33,6 +35,9 @@ const PART_WEIGHTS = [['torso', 0.45], ['head', 0.09], ['armL', 0.1], ['armR', 0
 const randomPart = () => { let r = Math.random(); for (const [k, w] of PART_WEIGHTS) if ((r -= w) <= 0) return k; return 'torso'; };
 
 // Which part a point hits on a standing / crouching body at `feet` facing `yaw`.
+export const WEAPON_ORDER = ['rifle', 'pistol', 'shotgun'];
+const nextWeapon = (w) => WEAPON_ORDER[(WEAPON_ORDER.indexOf(w) + 1) % WEAPON_ORDER.length];
+
 export function partAt(feet, yaw, crouch, point) {
   if (!point) return randomPart();
   const h = point.y - feet.y, k = crouch ? 0.68 : 1;
@@ -78,6 +83,7 @@ export class Human {
     this.ammo = Object.fromEntries(Object.entries(HUMAN_WEAPONS).map(([k, w]) => [k, { mag: w.mag, reserve: w.reserve }]));
     this.grenades = GRENADES;
     this.spareParts = 4;
+    this.medkits = 1; this.healT = 0;
     this.weapon = 'rifle';
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.recoilKick = 0; this.ads = 0; this.swapT = 0; this.meleeT = 0;
     this.anim = { phase: 0, move: 0, aim: 1, run: false };
@@ -110,7 +116,7 @@ export class Human {
     game.scene.add(this.aura);
 
     this.vmGroup = new THREE.Group();
-    this.vms = { rifle: buildViewModel('rifle'), pistol: buildViewModel('pistol') };
+    this.vms = { rifle: buildViewModel('rifle'), pistol: buildViewModel('pistol'), shotgun: buildViewModel('shotgun') };
     for (const v of Object.values(this.vms)) this.vmGroup.add(v);
     this.blade = machete();
     this.blade.visible = false;
@@ -311,7 +317,8 @@ export class Human {
       if (before > 0.32 && this.meleeT <= 0.32) this.meleeHit();
       if (this.meleeT <= 0) this.showWeapon();
     }
-    if (active && !this.climbing && !this.mantle) this.handleWeapons(inp);
+    this.tickHeal(dt);
+    if (active && !this.climbing && !this.mantle && this.healT <= 0) this.handleWeapons(inp);
 
     // Body model.
     const sp = this.moved || 0;
@@ -328,7 +335,7 @@ export class Human {
     poseHumanoid(m, this.anim);
     m.root.visible = !firstPerson;
     this.aura.position.set(this.pos.x, this.pos.y + 0.05, this.pos.z);
-    this.aura.visible = !!g.bot;
+    this.aura.visible = !!g.bot && !firstPerson; // visible from the drone or in 3rd person, not around your own feet
     this.aura.children[0].material.opacity = 0.35 + Math.sin(performance.now() / 300) * 0.15;
 
     // View model: recoil springs, look sway, walk/sprint bob, landing dip, reload, swap.
@@ -359,8 +366,8 @@ export class Human {
 
   handleWeapons(inp) {
     const g = this.game;
-    if (inp.swap || inp.weapon1 || inp.weapon2) {
-      const next = inp.weapon1 ? 'rifle' : inp.weapon2 ? 'pistol' : this.weapon === 'rifle' ? 'pistol' : 'rifle';
+    if (inp.swap || inp.weapon1 || inp.weapon2 || inp.weapon3) {
+      const next = inp.weapon1 ? 'rifle' : inp.weapon2 ? 'pistol' : inp.weapon3 ? 'shotgun' : nextWeapon(this.weapon);
       if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35; this.showWeapon(); }
     }
     if (inp.flashlight) this.flashlight = !this.flashlight;
@@ -390,15 +397,24 @@ export class Human {
       this.noiseT = 2;
       const stanceK = { stand: 1, crouch: 0.75, prone: 0.5 }[this.stance];
       const spread = ((this.ads > 0.5 ? W.adsSpread : W.spread) + this.bloom + (this.vel.length() > 1 ? 0.8 : 0)) * stanceK * [1, 1.8, 2.5][this.armsHurt] + (this.crippled('head') ? 0.6 : 0);
-      const dir = this.forward;
+      const aim = this.forward;
       const k = Math.tan(spread * DEG);
-      dir.add(new THREE.Vector3((Math.random() - 0.5) * k * 2, (Math.random() - 0.5) * k * 2, (Math.random() - 0.5) * k * 2)).normalize();
+      aim.add(new THREE.Vector3((Math.random() - 0.5) * k * 2, (Math.random() - 0.5) * k * 2, (Math.random() - 0.5) * k * 2)).normalize();
       const origin = g.camera.position.clone();
-      const res = g.combat.hitscan(origin, dir, W.range, W.dmg, this);
-      if (res?.headshot) g.hud.toast('HEADSHOT', 500);
+      let headshot = false;
+      // One ray per pellet, spread in a cone around the aim point (short range keeps it a close-quarters gun).
+      const cone = Math.tan((W.cone || 0) * DEG);
+      for (let p = 0; p < (W.pellets || 1); p++) {
+        const dir = aim.clone();
+        if (cone) dir.add(new THREE.Vector3((Math.random() - 0.5) * cone * 2, (Math.random() - 0.5) * cone * 2, (Math.random() - 0.5) * cone * 2)).normalize();
+        const res = g.combat.hitscan(origin, dir, W.range, W.dmg, this);
+        headshot ||= !!res?.headshot;
+      }
+      if (headshot) g.hud.toast('HEADSHOT', 500);
       const muzzle = this.vms[this.weapon].userData.muzzle.getWorldPosition(new THREE.Vector3());
-      g.combat.muzzleFlash(muzzle, this.weapon === 'rifle');
+      g.combat.muzzleFlash(muzzle, this.weapon !== 'pistol');
       sfx.shot(this.weapon === 'pistol');
+      if (this.weapon === 'shotgun') sfx.shot(false);
       const kick = [1, 1.35, 1.7][this.armsHurt] * stanceK;
       this.pitch += W.recoil * DEG * (this.ads > 0.5 ? 0.5 : 0.8) * kick;
       this.yaw += (Math.random() - 0.5) * W.recoil * 0.6 * DEG * kick;
@@ -408,6 +424,28 @@ export class Human {
       g.input.rumble(0.25, 60);
       if (a.mag === 0 && a.reserve > 0) this.startReload(W);
     }
+  }
+
+  // Medkit: 1.5 s to apply. Restores health and patches the worst wound (un-crippling it).
+  useMedkit() {
+    if (this.healT > 0) return;
+    const hurt = this.hp < this.maxHp || Object.keys(this.parts).some((k) => this.parts[k] < BODY_PARTS[k].max);
+    if (!this.medkits) { this.game.hud.toast('No medkits — search bodies and gear piles', 1400); return; }
+    if (!hurt) { this.game.hud.toast('Not hurt', 800); return; }
+    this.medkits--;
+    this.healT = 1.5;
+    this.reloading = 0;
+    this.game.hud.toast('Applying medkit…', 1200);
+  }
+  tickHeal(dt) {
+    if (this.healT <= 0) return;
+    this.healT -= dt;
+    if (this.healT > 0) return;
+    this.hp = Math.min(this.maxHp, this.hp + 50);
+    const worst = Object.keys(this.parts).sort((a, b) => this.parts[a] / BODY_PARTS[a].max - this.parts[b] / BODY_PARTS[b].max)[0];
+    this.parts[worst] = Math.max(this.parts[worst], BODY_PARTS[worst].max * 0.6);
+    for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + BODY_PARTS[k].max * 0.3);
+    this.game.hud.toast(`Patched up (${BODY_PARTS[worst].name.toLowerCase()} treated)`, 1400);
   }
 
   startReload(W) { this.reloadMax = W.reload * (1 + 0.3 * this.armsHurt); this.reloading = this.reloadMax; this.reloadP = 0; }
@@ -464,7 +502,7 @@ export class Human {
     this.hurt.vz += -side * 1.4 * j;
     this.game.input.rumble(Math.min(1, total / 30), 120);
     this.game.stats.damageTaken = (this.game.stats.damageTaken || 0) + total;
-    if (this.game.controlMode === 'drone') this.game.onOperatorHit?.(total);
+    if (this.game.controlMode === 'drone') this.game.onOperatorHit?.(total, Math.sign(side) || 1, part);
     if (this.hp <= 0) { this.hp = 0; this.alive = false; this.game.onHumanDown(this, cause); }
   }
 

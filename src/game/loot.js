@@ -1,0 +1,141 @@
+/* Scavenging: fallen soldiers and gear piles (seeded per map), mercenary bodies, machine scrap, and
+   medkits. Walk up and press Interact to search. Scrap from machines gives spare parts for drone
+   repairs; machine drones (HK gunships, kamikaze FPVs) carry motors and props that fit yours, so
+   they are worth more. Everyone builds the same seeded loot; a taken pile disappears for all. */
+import * as THREE from 'three';
+import { rng } from '../world/arena.js';
+import { buildHumanoid, poseHumanoid } from './humanoid.js';
+import { HUMAN_WEAPONS } from './human.js';
+
+export const MEDKIT_MAX = 3;
+const mat = (c, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, metalness: 0.1, ...extra });
+const MATS = {
+  bag: mat('#4a4f36'), strap: mat('#2a2c22'), box: mat('#3d4a33'), red: mat('#b3262e'), white: mat('#e9e6df'),
+  scrap: mat('#8c939c', { metalness: 0.8, roughness: 0.4 }), dark: mat('#2a2d33', { metalness: 0.7, roughness: 0.45 }),
+  eye: mat('#ff1a1a', { emissive: '#ff0000', emissiveIntensity: 2 }),
+};
+
+function meshOf(kind) {
+  const g = new THREE.Group();
+  const add = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = true; g.add(o); return o; };
+  if (kind === 'medkit') {
+    add(new THREE.BoxGeometry(0.42, 0.18, 0.3), MATS.white, 0, 0.09, 0);
+    add(new THREE.BoxGeometry(0.2, 0.19, 0.06), MATS.red, 0, 0.09, 0);
+    add(new THREE.BoxGeometry(0.06, 0.19, 0.2), MATS.red, 0, 0.09, 0);
+  } else if (kind === 'scrap' || kind === 'dronescrap') {
+    for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.12 + Math.random() * 0.2, 0.05 + Math.random() * 0.08, 0.1 + Math.random() * 0.25), i % 2 ? MATS.scrap : MATS.dark, (Math.random() - 0.5) * 0.5, 0.05, (Math.random() - 0.5) * 0.5, Math.random() * 3);
+    add(new THREE.SphereGeometry(0.04, 8, 6), MATS.eye, 0.05, 0.1, 0.05);
+    if (kind === 'dronescrap') for (let i = 0; i < 2; i++) { const p = add(new THREE.BoxGeometry(0.4, 0.01, 0.04), MATS.white, (i - 0.5) * 0.3, 0.12, 0.1, Math.random() * 3); p.rotation.z = 0.3; }
+  } else {
+    // Gear pile: duffel, ammo can, a helmet.
+    add(new THREE.CapsuleGeometry(0.16, 0.45, 4, 8), MATS.bag, 0, 0.16, 0).rotation.z = Math.PI / 2;
+    add(new THREE.BoxGeometry(0.3, 0.2, 0.16), MATS.box, 0.35, 0.1, 0.2, 0.4);
+    add(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), MATS.box, -0.3, 0.02, 0.25);
+  }
+  return g;
+}
+
+export class Loot {
+  constructor(game, world) {
+    this.game = game;
+    this.world = world;
+    this.items = new Map();
+    this.root = new THREE.Group();
+    world.root.add(this.root);
+    const r = rng(((world.seed ?? 1) | 0) * 13 + 5);
+    const n = Math.round(14 * Math.sqrt((world.bounds || 330) / 330));
+    for (let i = 0; i < n; i++) {
+      const p = world.randomGroundPoint(r);
+      if (!p) continue;
+      const roll = r();
+      const kind = roll < 0.4 ? 'body' : roll < 0.75 ? 'gear' : 'medkit';
+      this.add(`s${i}`, kind, p, r);
+    }
+  }
+
+  add(id, kind, pos, r = Math.random) {
+    if (this.items.has(id)) return;
+    let g;
+    if (kind === 'body') {
+      // A fallen soldier, face down, with gear beside them.
+      g = new THREE.Group();
+      const h = buildHumanoid('soldier');
+      h.root.rotation.set(-Math.PI / 2 + 0.05, r() * 6, 0, 'YXZ');
+      h.root.position.y = 0.18;
+      poseHumanoid(h, { phase: 0, move: 0, aim: 0 });
+      h.arms.forEach((a, i) => a.sh.rotation.set(-2.6 + i * 0.8, 0, a.side * 0.4));
+      g.add(h.root);
+      const bag = meshOf('gear'); bag.position.set(0.7, 0, 0.3); bag.scale.setScalar(0.8); g.add(bag);
+      this.game.thermal.add(h.root, 0.25); // cold
+    } else g = meshOf(kind);
+    g.position.copy(pos);
+    g.position.y = this.world.groundAt(pos.x, pos.z) + 0.02;
+    this.root.add(g);
+    this.items.set(id, { id, kind, pos: g.position.clone(), g, seed: Math.floor(r() * 1e9) });
+  }
+
+  // Machine killed: some drop scrap. Deterministic per machine id so every peer agrees.
+  machineDown(e) {
+    const flyer = e.T.kind === 'flyer';
+    const k = ((e.id * 2654435761) >>> 0) / 4294967296;
+    const chance = flyer ? (e.T.small ? 0.45 : 0.9) : e.type === 'heavy' || e.type === 'commander' ? 0.75 : e.type === 'crawler' ? 0.6 : 0.35;
+    if (k > chance) return;
+    const pos = e.position.clone();
+    pos.y = this.world.groundAt(pos.x, pos.z);
+    this.add(`e${e.id}`, flyer ? 'dronescrap' : 'scrap', pos);
+  }
+  mercDown(m) { this.add(`m${m.id}`, 'body', m.pos.clone()); }
+
+  nearest(pos, r = 2.2) {
+    let best = null, bd = r;
+    for (const it of this.items.values()) { const d = it.pos.distanceTo(pos); if (d < bd) { bd = d; best = it; } }
+    return best;
+  }
+
+  label(it) { return { body: 'Search body', gear: 'Search gear', medkit: 'Take medkit', scrap: 'Salvage machine parts', dronescrap: 'Salvage drone parts' }[it.kind]; }
+
+  // Local player takes it.
+  take(it, h) {
+    const rr = rng(it.seed);
+    const got = [];
+    const ammo = (k, n) => { const a = h.ammo[k]; if (!a) return; a.reserve = Math.min(HUMAN_WEAPONS[k].reserve * 2, a.reserve + n); got.push(`${HUMAN_WEAPONS[k].name} ammo`); };
+    if (it.kind === 'medkit') { if (h.medkits >= MEDKIT_MAX) { this.game.hud.toast(`Medkits full (${MEDKIT_MAX})`, 1200); return false; } h.medkits++; got.push('medkit'); }
+    if (it.kind === 'body' || it.kind === 'gear') {
+      ammo('rifle', 30 + Math.floor(rr() * 60));
+      if (rr() < 0.6) ammo('shotgun', 6 + Math.floor(rr() * 10));
+      if (rr() < 0.6) ammo('pistol', 12 + Math.floor(rr() * 24));
+      if (rr() < 0.5) { h.grenades = Math.min(6, h.grenades + 1); got.push('grenade'); }
+      if (rr() < 0.4 && h.medkits < MEDKIT_MAX) { h.medkits++; got.push('medkit'); }
+      if (rr() < 0.5) { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} spare part${n > 1 ? 's' : ''}`); }
+      if (it.kind === 'body' && rr() < 0.5) { const m = 20 + Math.floor(rr() * 60); this.game.money += m; got.push(`$${m}`); }
+    }
+    if (it.kind === 'scrap') { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} spare part${n > 1 ? 's' : ''}`); }
+    if (it.kind === 'dronescrap') {
+      const n = 2 + Math.floor(rr() * 3); h.spareParts += n; got.push(`${n} drone parts`);
+      this.game.hangar?.chargeAll(0.35); got.push('battery cells');
+    }
+    this.game.hud.toast(`Found: ${got.join(', ') || 'nothing useful'}`, 2200);
+    this.remove(it.id);
+    this.game.net?.send({ t: 'loot', id: it.id });
+    return true;
+  }
+
+  remove(id) {
+    const it = this.items.get(id);
+    if (!it) return;
+    this.game.thermal.remove(it.g);
+    this.root.remove(it.g);
+    this.items.delete(id);
+  }
+
+  markers(pos) {
+    const out = [];
+    for (const it of this.items.values()) {
+      const d = it.pos.distanceTo(pos);
+      if (d < 18) out.push({ pos: it.pos.clone().setY(it.pos.y + 0.9), label: it.kind === 'medkit' ? '✚' : it.kind.includes('scrap') ? '⚙' : '⌂', color: it.kind === 'medkit' ? '#ff6b6b' : '#c9d1d9' });
+    }
+    return out;
+  }
+
+  dispose() { this.root.parent?.remove(this.root); }
+}

@@ -878,6 +878,7 @@ export class Enemies {
     if (!e.alive) return;
     e.alive = false;
     e.releaseCover?.();
+    if (!silent || explode) this.game.loot?.machineDown(e);
     const idx = this.list.indexOf(e);
     if (idx >= 0) this.list.splice(idx, 1);
     if (!silent || explode) {

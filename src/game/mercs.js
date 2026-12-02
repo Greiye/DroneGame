@@ -185,6 +185,7 @@ export class Mercs {
   }
   kill(m, byId) {
     m.alive = false;
+    this.game.loot?.mercDown(m);
     const meshes = [];
     m.model.root.traverse((o) => { if (o.isMesh) meshes.push(o); });
     this.game.combat.spawnDebris(meshes, m.center, 3, 0.9);

@@ -11,7 +11,7 @@ import { glyph } from './core/input.js';
 import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
 import { resolve, computeStats } from './bots/parts.js';
 import { Combat } from './game/combat.js';
-import { Human, AURA_RADIUS, partAt } from './game/human.js';
+import { Human, AURA_RADIUS, partAt, WEAPON_ORDER } from './game/human.js';
 import { Mission, generateMission } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
@@ -19,6 +19,8 @@ import { Session } from './net/session.js';
 import { Builder, loadDesigns } from './ui/builder.js';
 import { CoverMap } from './ai/cover.js';
 import { Gates } from './world/gates.js';
+import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
+import { Loot } from './game/loot.js';
 import { Hud } from './ui/hud.js';
 
 const $ = (s) => document.querySelector(s);
@@ -26,7 +28,6 @@ const FIXED = 1 / 60;
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const REBUILD_TIME = 10;
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -50,6 +51,17 @@ scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnviron
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.03, 4000);
 scene.add(camera); // the operator's view model and flashlight hang off the camera
 const pipCam = new THREE.PerspectiveCamera(60, 4 / 3, 0.05, 600);
+// Drone-cam viewport shown while on foot: rendered small into a texture a few times a second,
+// then drawn into a corner of the screen every frame (cheap).
+const droneCam = {
+  cam: new THREE.PerspectiveCamera(90, 16 / 9, 0.05, 900),
+  rt: new THREE.WebGLRenderTarget(384, 216),
+  t: 0,
+};
+droneCam.quadScene = new THREE.Scene();
+droneCam.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+droneCam.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: droneCam.rt.texture }));
+droneCam.quadScene.add(droneCam.quad);
 const feed = new Feed(renderer, scene, camera);
 feed.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
 function applySize() {
@@ -219,11 +231,13 @@ const game = {
     if (!game.net || game.net.isHost) game.enemies.release(e);
     else game.net.send({ t: 'untether', id: e.id });
   },
-  onOperatorHit() {
-    $('#op-hit').hidden = false;
-    clearTimeout(game._oph);
-    game._oph = setTimeout(() => { $('#op-hit').hidden = true; }, 1500);
-    input.rumble(0.7, 200);
+  // Diegetic cue while you wear the goggles: you feel the hit. The headset jolts the feed, the
+  // goggles slip and daylight leaks in at the edge, and you hear the impact through your body.
+  onOperatorHit(d, side = 0, part = 'torso') {
+    const k = Math.min(1, d / 25);
+    game.jolt = { t: 0.45, max: 0.45, k: Math.max(0.35, k), side: side || (Math.random() < 0.5 ? -1 : 1), head: part === 'head' };
+    sfx.bodyHit(0.5 + k * 0.5);
+    input.rumble(0.5 + k * 0.5, 220);
   },
   damagePlayer(id, d, which = 'b') { if (game.friendlyFire) { game.stats.ff += d; game.net?.t.sendTo(id, { t: 'dmg', d, w: which }); } },
   applyLocalDamage(w, d, cause, opts) {
@@ -301,6 +315,7 @@ const game = {
   },
 
   onBotDestroyed(bot, reason) {
+    const stray = bot !== game.bot;
     const meshes = [];
     bot.mesh.group.traverse((m) => { if (m.isMesh && !m.userData.noHeat) meshes.push(m); });
     game.combat.explosionFx(bot.pos.clone(), 2);
@@ -308,13 +323,14 @@ const game = {
     game.combat.spawnDebris(meshes, bot.pos.clone(), 4, 0.6);
     game.lastPos.copy(bot.pos);
     bot.dispose();
-    game.bot = null;
-    game.droneState = 'rebuilding';
-    game.rebuildT = REBUILD_TIME;
     game.stats.dronesLost++;
+    if (stray) { game.strays = game.strays.filter((s) => s !== bot); hud.toast(`A parked drone was lost: ${reason}`, 1800); return; }
+    game.bot = null;
+    game.droneState = 'ready';
     silenceMotor();
     setControl('human');
-    hud.toast(`Drone lost: ${reason}. Rebuilding…`, 2500);
+    const n = game.hangar?.count ?? 0;
+    hud.toast(`Drone lost: ${reason}. ${n ? `${n} drone${n > 1 ? 's' : ''} left in your pack` : 'No drones left — build one at a workbench'}`, 2800);
     input.rumble(0.8, 400);
   },
 
@@ -432,6 +448,8 @@ function spawnHuman(intro = false) {
   if (game.missionCfg?.time === 'night' || settings.nightRun) game.human.flashlight = true;
   game.gogglesOn = false;
   setControl('human');
+  // Never leave a respawned operator with no way to get a drone.
+  if (game.hangar && !game.hangar.count && !game.bot) game.hangar.drones.push(game.hangar.fresh(game.design));
   // Humvee intro: start in the seat, climb out of the door.
   if (intro && game.world.humvee) game.intro = { t: 0, dur: 2.4 };
 }
@@ -439,9 +457,24 @@ function spawnHuman(intro = false) {
 function deployDrone() {
   const h = game.human;
   if (!h?.alive) return;
-  if (game.droneState === 'rebuilding') { hud.toast(`Drone rebuilding: ${Math.ceil(game.rebuildT)} s`, 1000); return; }
-  if (game.bot) { goggles(game.controlMode === 'drone' ? 'human' : 'drone'); return; }
-  const type = resolve(game.design).loco.type;
+  if (game.bot && !game.bot.deadBattery) { goggles(game.controlMode === 'drone' ? 'human' : 'drone'); return; }
+  launchDrone();
+}
+
+// Launch a carried drone. If one is already out it stays where it is (holding position) and you
+// take control of the new one; Launch again cycles between your drones in the air.
+function launchDrone(swap = false) {
+  const h = game.human;
+  if (!h?.alive) return;
+  const hg = game.hangar;
+  const flying = [game.bot, ...game.strays].filter((b) => b?.alive && !b.deadBattery);
+  if (swap && !hg?.ready && flying.length > 1) { switchDrone(); return; }
+  if (hg?.job?.kind === 'refit') { hud.toast('Your carried drones are being refitted', 1400); return; }
+  if (!hg?.ready) { hud.toast(hg?.count ? 'Your carried drones are flat — recharge at a workbench or in the base' : 'No drones in your pack — recover yours, or build one at a workbench', 2400); return; }
+  const kit = hg.take();
+  // The drone already out is parked (holds position); a dead one stays where it fell.
+  if (game.bot) { game.strays.push(game.bot); game.bot = null; }
+  const type = resolve(kit.design).loco.type;
   const fwd = new THREE.Vector3(-Math.sin(h.yaw), 0, -Math.cos(h.yaw));
   let pos, vel = h.vel.clone();
   if (type === 'wing') { pos = h.eye.addScaledVector(fwd, 1); vel = fwd.clone().multiplyScalar(14).add(new THREE.Vector3(0, 2.5, 0)); }
@@ -457,16 +490,35 @@ function deployDrone() {
     const hit = raycast(pos.clone().setY(pos.y + 2), new THREE.Vector3(0, -1, 0), 6);
     pos.y = (hit ? hit.point.y : h.pos.y) + (type === 'quad' ? 0.25 : 0.45);
   }
-  game.bot = new Bot(game, game.design, { pos, yaw: h.yaw, vel });
+  game.bot = new Bot(game, kit.design, { pos, yaw: h.yaw, vel });
+  game.bot.energy = kit.energy * game.bot.stats.energy;
+  game.bot.hp = kit.hp * game.bot.maxHp;
+  if (kit.motors && kit.motors.length === game.bot.parts.motors.length) { game.bot.parts.motors = kit.motors.slice(); kit.motors.forEach((v, i) => { if (v <= 0) game.bot.partBroken(i); }); }
+  game.bot.parts.camera = kit.camera ?? 100;
   game.droneState = 'deployed';
   game.gimbal = (type === 'quad' && (game.flightMode === 'acro' || game.flightMode === '3d') ? 25 : { quad: 14, wing: 0, wheels: -4, boat: -2 }[type]) * DEG;
   hud.setupDrone(game.bot);
   game.chase = null;
-  goggles('drone');
+  if (game.controlMode === 'drone') { setControl('drone'); hud.toast(`Launched ${kit.design.name || 'drone'}`, 1200); }
+  else goggles('drone');
+}
+
+// Take control of the next drone in the air (the current one parks and holds position).
+function switchDrone() {
+  const flying = game.strays.filter((b) => b.alive && !b.deadBattery);
+  if (!flying.length) { hud.toast('No other drone in the air', 1000); return; }
+  const next = flying[0];
+  game.strays = game.strays.filter((b) => b !== next);
+  if (game.bot) game.strays.push(game.bot);
+  game.bot = next;
+  hud.setupDrone(next);
+  game.chase = null;
+  if (game.controlMode === 'drone') setControl('drone');
+  hud.toast(`Switched to ${next.design.name || 'drone'}`, 1000);
 }
 
 // In-game redesign: opens the Bot Builder over the game (paused in solo, live in multiplayer).
-function openRedesign() {
+function openRedesign(atBench = false) {
   if (!game.running || !$('#builder').hidden) return;
   const before = JSON.stringify(currentDesign());
   game.paused = !game.net;
@@ -477,11 +529,10 @@ function openRedesign() {
     onSave: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); hud.toast(`Saved “${d.name}”`, 1200); },
     onClose: () => {
       syncDesigns();
-      if (JSON.stringify(game.design) !== before && game.bot) {
-        game.bot.dispose(); game.bot = null;
-        if (game.droneState === 'deployed') game.droneState = 'ready';
-        setControl('human');
-        hud.toast('Drone recalled — tap T to deploy the new design', 2200);
+      // Carried drones are refitted to the new design: slow in the field, quick at a workbench.
+      // A drone already out keeps flying as it is; Launch sends out a refitted one.
+      if (JSON.stringify(game.design) !== before) {
+        if (!game.hangar?.startRefit(game.design, atBench)) hud.toast('Design saved — drones you build next will use it', 2000);
       }
       game.net?.announce();
       game.paused = false;
@@ -530,22 +581,30 @@ function frame(now) {
     acc += dt;
     let steps = 0;
     while (acc >= FIXED && steps < 4) {
-      game.bot?.step(FIXED, droneCtl ? axes : null);
+      game.bot?.step(FIXED, droneCtl && !game.bot.deadBattery ? axes : null);
+      for (const s of game.strays) s.step(FIXED, null);
       game.enemies.update(FIXED);
       phys.world.step(phys.events);
       phys.events.drainCollisionEvents(onCollision);
       game.bot?.postStep();
+      for (const s of game.strays) s.postStep();
       acc -= FIXED; steps++;
     }
     if (steps === 4) acc = 0;
     game.mission?.update(dt);
-    if (game.droneState === 'rebuilding' && (game.rebuildT -= dt) <= 0) { game.droneState = 'ready'; hud.toast('Drone ready — press T to deploy', 1500); }
+    if (h?.alive && game.hangar) {
+      const B = game.gates?.base;
+      const inBase = !!B && Math.abs(h.pos.clone().sub(B.center).dot(B.side)) < B.half && Math.abs(h.pos.clone().sub(B.center).dot(B.inward)) < B.half;
+      game.atBench = !!game.benches?.near(h.pos);
+      game.hangar.update(dt, game.atBench, inBase, game.controlMode !== 'drone');
+    }
     game.combat.update(dt);
     game.world.update(dt, game.getFocus());
     game.gates?.update(dt);
     game.net?.update(dt);
     if (!h?.alive && game.deadAt && performance.now() - game.deadAt > 8000) spawnHuman();
   }
+  for (const s of game.strays || []) s.syncMesh(dt);
   if (game.bot) {
     game.bot.syncMesh(dt);
     if (hud.frame % 4 === 0) {
@@ -560,38 +619,119 @@ function frame(now) {
   if (!game.paused) updateDynamicResolution(dt);
   game.enemies.render(camera.position);
   updateFeed(now);
+  goggleFx(dt);
   hud.update(game);
   feed.render(now / 1000, camera);
   renderPip();
+  renderDroneCam(dt);
+}
+
+// ---------- goggles: feel the operator's body while piloting ----------
+function goggleFx(dt) {
+  const el = $('#goggle-slip'), view = $('#view');
+  const j = game.jolt, piloting = game.controlMode === 'drone' && game.gogglesOn;
+  let tx = 0, ty = 0, rot = 0, leak = 0;
+  if (j && piloting) {
+    j.t -= dt;
+    const f = Math.max(0, j.t / j.max);
+    const shake = j.k * f;
+    tx = (Math.random() - 0.5) * 26 * shake + j.side * 18 * shake;
+    ty = 30 * shake * (j.head ? 1.6 : 1) + (Math.random() - 0.5) * 12 * shake;
+    rot = j.side * 3.5 * shake;
+    leak = Math.min(1, j.k * 1.4) * f;
+    if (j.t <= 0) game.jolt = null;
+  } else game.jolt = null;
+  // Heartbeat through the headset when the operator is badly hurt.
+  const h = game.human;
+  if (piloting && h?.alive && h.hp < 40) {
+    game.beatT = (game.beatT ?? 0) - dt;
+    if (game.beatT <= 0) { game.beatT = 0.45 + h.hp / 60; sfx.heartbeat(1 - h.hp / 60); game.beatPulse = 1; }
+  }
+  game.beatPulse = Math.max(0, (game.beatPulse || 0) - dt * 3);
+  const css = tx || ty || rot ? `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) rotate(${rot.toFixed(2)}deg) scale(1.04)` : '';
+  if (view.style.transform !== css) view.style.transform = css;
+  const lowHp = piloting && h?.alive ? Math.max(0, (40 - h.hp) / 40) : 0;
+  const show = leak > 0.01 || lowHp > 0;
+  el.hidden = !show;
+  if (show) {
+    el.style.setProperty('--leak', leak.toFixed(3));
+    el.style.setProperty('--edge', (0.15 + lowHp * 0.25 + game.beatPulse * lowHp * 0.25).toFixed(3));
+    el.style.setProperty('--side', `${50 + (j?.side || 0) * 30}%`);
+  }
 }
 
 // ---------- interactions: payphones, welding, supply drops ----------
 const SUPPLY_COST = 150;
+// A flat battery kills the drone: it drops where it is (no explosion) and the feed dies.
+function batteryDead(bot) {
+  bot.deadBattery = true;
+  bot.powered = false;
+  if (bot !== game.bot) { hud.toast('A parked drone ran out of battery', 1600); return; }
+  bot.lost = true;
+  hud.toast('Drone battery dead — it is down. Recover it, or launch another drone', 3000);
+  if (game.controlMode === 'drone') setTimeout(() => { if (game.controlMode === 'drone' && game.bot?.deadBattery) goggles('human'); }, 1200);
+}
+
+function packDrone(bot) {
+  if (!game.hangar.store(bot)) { hud.toast(`Pack full: you carry ${MAX_DRONES} drones`, 1400); return; }
+  if (bot === game.bot) {
+    game.bot = null; silenceMotor();
+    // Another drone still in the air becomes the active one.
+    const next = game.strays.find((b) => b.alive);
+    if (next) { game.strays = game.strays.filter((b) => b !== next); game.bot = next; hud.setupDrone(next); }
+  } else game.strays = game.strays.filter((s) => s !== bot);
+  bot.dispose();
+  game.droneState = 'ready';
+  hud.toast(`Drone packed (${game.hangar.count}/${MAX_DRONES})`, 1200);
+}
+
+// Interact: tap for the main action, hold for the secondary one (weld, build).
 function interactions(dt, hin) {
   const h = game.human, w = game.world;
   let prompt = '';
   const key = glyph('human', 'interact', input.device);
+  const held = hin.interact;
+  const wasHeld = game.fHeld || 0;
+  game.fHeld = held ? wasHeld + dt : 0;
+  const tap = !held && wasHeld > 0 && wasHeld < 0.35;
+  const hold = held && game.fHeld >= 0.35;
+  const holdStart = hold && wasHeld < 0.35;
   const phone = w.payphones?.find((p) => p.pos.distanceTo(h.pos) < 2.4);
-  const bot = game.bot;
+  const bench = game.benches?.near(h.pos);
+  const loot = game.loot?.nearest(h.pos);
+  const mine = [game.bot, ...game.strays].filter(Boolean).find((b) => b.alive && b.pos.distanceTo(h.center) < 3.5 && b.preVel.length() < 3);
+  const hg = game.hangar;
   if (phone) {
     prompt = `${key} Call supply drop ($${SUPPLY_COST}) · you have $${game.money}`;
     if (hin.interactPressed) {
       if (game.money >= SUPPLY_COST) { game.money -= SUPPLY_COST; callSupply(phone.pos); }
       else hud.toast('Not enough cash — kill mercenaries or finish missions', 1800);
     }
-  } else if (bot?.alive && bot.pos.distanceTo(h.center) < 3.5 && bot.preVel.length() < 3) {
-    const broken = bot.parts.motors.filter((v) => v <= 0).length;
-    const needs = broken || bot.hp < bot.maxHp || bot.parts.camera < 100;
-    prompt = needs ? `Hold ${key} Weld & repair drone · spare parts: ${h.spareParts}` : 'Drone in good shape';
-    if (hin.interact && needs) repairDrone(dt);
+  } else if (loot) {
+    prompt = `${key} ${game.loot.label(loot)}`;
+    if (tap) game.loot.take(loot, h);
+  } else if (mine) {
+    const broken = mine.parts.motors.filter((v) => v <= 0).length;
+    const needs = broken || mine.hp < mine.maxHp || mine.parts.camera < 100;
+    prompt = `${key} Pick up drone${mine.deadBattery ? ' (battery dead)' : ''}${needs ? ` · hold ${key} weld & repair (parts: ${h.spareParts})` : ''}`;
+    if (tap) packDrone(mine);
+    else if (hold && needs) repairDrone(dt, mine);
+  } else if (bench) {
+    prompt = `${key} Workbench: redesign & refit · hold ${key} build a drone (${BUILD_PARTS.bench} parts, you have ${h.spareParts}) · ${hg.status(true)}`;
+    if (tap) openRedesign(true);
+    else if (holdStart && !hg.busy) hg.startBuild(true, h);
+  } else if (hg && !hg.count && !game.bot && !hg.busy) {
+    prompt = `Hold ${key} assemble a drone in the field (${BUILD_PARTS.field} spare parts, slow) · or find a workbench`;
+    if (holdStart) hg.startBuild(false, h);
   }
+  if (hin.heal) h.useMedkit();
   const el = $('#prompt');
   el.hidden = !prompt;
   if (prompt && el.innerHTML !== prompt) el.innerHTML = prompt;
 }
 
-function repairDrone(dt) {
-  const bot = game.bot, h = game.human;
+function repairDrone(dt, bot = game.bot) {
+  const h = game.human;
   game.repairT = (game.repairT || 0) + dt;
   if (Math.random() < 0.5) game.combat.sparks(bot.pos.clone(), new THREE.Vector3(0, 1, 0), 3);
   const i = bot.parts.motors.findIndex((v) => v <= 0);
@@ -639,6 +779,8 @@ function takeDrop(d, remote) {
   h.resupply(10);
   h.hp = h.maxHp;
   h.spareParts += 3;
+  h.medkits = Math.min(3, (h.medkits || 0) + 1);
+  game.hangar?.chargeAll(1);
   if (game.bot) { game.bot.energy = game.bot.stats.energy; game.bot.tools.forEach((t) => t.refill && t.refill()); }
   hud.toast('Supplies: ammo, grenades, +3 spare parts, medkit, drone battery', 2500);
 }
@@ -712,6 +854,10 @@ function buildZone(cfg) {
   game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry });
   game.cover = new CoverMap(game.world);
   game.gates = new Gates(game, game.world);
+  game.loot = new Loot(game, game.world);
+  game.benches = new Workbenches(game, game.world, game.gates.base);
+  game.hangar ||= new Hangar(game, game.design);
+  game.strays = [];
   game.combat = new Combat(game);
   const isAuthority = !game.net || game.net.isHost;
   if (game.mode === 'campaign') game.enemyCfg = { ...game.enemyCfg, types: campaignTypes(game.mapIndex) };
@@ -760,6 +906,10 @@ function teardownZone() {
   for (const d of game.drops) scene.remove(d.g);
   game.drops = [];
   game.gates?.dispose(); game.gates = null;
+  game.loot?.dispose(); game.loot = null;
+  game.benches?.dispose(); game.benches = null;
+  for (const s of game.strays || []) s.dispose();
+  game.strays = [];
   game.world?.dispose(); game.world = null; game.cover = null;
   game.thermal.set(false); game.heatOn = false;
   game.thermal.items.clear();
@@ -836,7 +986,7 @@ function handleActions(dt) {
   if (!$('#builder').hidden) { if (input.pressed('menu')) builder.close(); return; }
   if (input.pressed('menu')) { $('#menu').hidden ? openMenu() : resume(); }
   if (game.paused || !$('#mission-end').hidden) { game.deployHold = 0; return; }
-  if (input.pressed('redeploy')) deployDrone();
+  if (input.pressed('redeploy') || input.pressed('launch')) launchDrone(true);
   // Deploy button: tap = deploy / switch, hold = redesign the drone.
   if (input.held('deploy')) {
     game.deployHold = (game.deployHold || 0) + dt;
@@ -867,7 +1017,7 @@ function handleActions(dt) {
   } else {
     if (input.pressed('view')) game.thirdPerson = !game.thirdPerson;
     const w = input.takeWheel();
-    if (w && game.human) { game.human.weapon = game.human.weapon === 'rifle' ? 'pistol' : 'rifle'; game.human.swapT = 0.35; game.human.reloading = 0; game.human.showWeapon(); }
+    if (w && game.human) { game.human.weapon = WEAPON_ORDER[(WEAPON_ORDER.indexOf(game.human.weapon) + (w > 0 ? 1 : WEAPON_ORDER.length - 1)) % WEAPON_ORDER.length]; game.human.swapT = 0.35; game.human.reloading = 0; game.human.showWeapon(); }
   }
 }
 
@@ -937,6 +1087,22 @@ function updateCamera(dt) {
   }
 }
 
+const hudVars = { x: '', y: '', o: '' };
+function hudStatic(n, analog) {
+  let x = 0, y = 0, o = 1;
+  if (n > 0.01) {
+    if (analog) {
+      if (Math.random() < 0.25 + n * 0.6) { x = (Math.random() - 0.5) * 34 * n; y = (Math.random() - 0.5) * 8 * n; }
+      o = 1 - n * (0.3 + Math.random() * 0.55);
+      if (Math.random() < n * n * 0.5) o = 0.05; // drop-out
+    } else if (Math.random() < n * 0.15) { x = (Math.random() - 0.5) * 20 * n; o = Math.random() < n * 0.5 ? 0 : 1; }
+  }
+  const b = document.body.style, vx = `${x.toFixed(1)}px`, vy = `${y.toFixed(1)}px`, vo = o.toFixed(2);
+  if (vx !== hudVars.x) b.setProperty('--hjx', hudVars.x = vx);
+  if (vy !== hudVars.y) b.setProperty('--hjy', hudVars.y = vy);
+  if (vo !== hudVars.o) b.setProperty('--hop', hudVars.o = vo);
+}
+
 function updateFeed(now) {
   const u = feed.u, bot = game.bot, h = game.human;
   const bodycam = !!settings.bodycam && game.controlMode !== 'drone';
@@ -963,12 +1129,53 @@ function updateFeed(now) {
   u.staticAmt.value = lost ? 0.93 : clamp(st, 0, 0.95);
   u.pixelate.value = fpv && !cam.analog && game.staticOn ? smooth(0.7, 1, ratio) * 0.5 + (bot.empT > 0 ? 0.4 : 0) : 0;
   feed.frozen = !!(fpv && !cam.analog && lost);
+  // The OSD rides on the same analog signal: as static rises it jitters, rolls and drops out.
+  // Digital feeds stutter instead (the overlay holds still, then jumps).
+  let hn = 0;
+  if (fpv && game.staticOn) hn = cam.analog ? clamp((u.staticAmt.value - 0.1) / 0.8, 0, 1) : u.pixelate.value * 1.4 + (lost ? 1 : 0);
+  hudStatic(hn, cam?.analog);
   u.thermal.value = game.heatOn && drone ? 1 : 0;
   u.blackHot.value = game.blackHot ? 1 : 0;
   const wl = game.world ? game.world.waterLevelAt(camera.position.x, camera.position.z) : -Infinity;
   u.underwater.value = camera.position.y < wl ? 1 : 0;
   u.damage.value = drone ? bot.flash : h ? h.flash : 0;
   feed.vignette = !!drone;
+}
+
+function renderDroneCam(dt) {
+  const el = $('#dronecam');
+  const bot = game.bot, h = game.human;
+  const show = game.running && game.controlMode !== 'drone' && h?.alive && bot?.alive && !bot.deadBattery && !game.paused;
+  if (el.hidden === !!show) el.hidden = !show;
+  if (!show) return;
+  const r = el.getBoundingClientRect();
+  if (r.width < 10) return;
+  // Signal: static grows toward the edge of radio range; past it, the picture is gone.
+  const lost = bot.lost;
+  const noise = lost ? 1 : Math.max(0, Math.min(1, (bot.signalRatio - 0.55) / 0.45));
+  el.style.setProperty('--noise', (bot.P.camera.analog ? noise : noise * 0.4).toFixed(2));
+  el.classList.toggle('lost', lost);
+  const label = `DRONE CAM · ${Math.round(bot.pos.distanceTo(h.pos))} m · BAT ${Math.round((bot.energy / bot.stats.energy) * 100)}%`;
+  if (el.firstChild.textContent !== label) el.firstChild.textContent = label;
+  if ((droneCam.t -= dt) <= 0 && !lost) {
+    droneCam.t = 1 / 15;
+    const c = droneCam.cam;
+    bot.mesh.camMount.getWorldPosition(c.position);
+    c.quaternion.copy(bot.q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), game.gimbal || 0));
+    c.fov = bot.P.camera.fov; c.aspect = r.width / r.height; c.updateProjectionMatrix();
+    const vis = bot.mesh.group.visible, vm = h.vmGroup.visible;
+    bot.mesh.group.visible = false; h.vmGroup.visible = false;
+    renderer.setRenderTarget(droneCam.rt);
+    renderer.render(scene, c);
+    renderer.setRenderTarget(null);
+    bot.mesh.group.visible = vis; h.vmGroup.visible = vm;
+  }
+  renderer.setScissorTest(true);
+  renderer.setViewport(r.left, innerHeight - r.bottom, r.width, r.height);
+  renderer.setScissor(r.left, innerHeight - r.bottom, r.width, r.height);
+  renderer.render(droneCam.quadScene, droneCam.quadCam);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, innerWidth, innerHeight);
 }
 
 function renderPip() {
@@ -1082,6 +1289,7 @@ async function startGame() {
 function leaveGame() {
   game.running = false;
   teardownZone();
+  game.hangar = null;
   game.net?.close(); game.net = null;
   game.scores.clear();
   game.playerStats.clear();
@@ -1231,17 +1439,18 @@ function readMenu() {
 
 $('#design-select').addEventListener('change', (e) => {
   settings.designId = e.target.value; saveSettings(); syncDesigns();
-  if (game.running && game.bot) { game.bot.dispose(); game.bot = null; game.droneState = 'ready'; setControl('human'); hud.toast('New design ready — press T to deploy'); }
+  if (game.running) game.hangar?.startRefit(game.design, !!game.atBench);
   if (game.running) game.net?.announce();
 });
 $('#btn-builder').addEventListener('click', () => {
+  game._menuDesign = JSON.stringify(game.design);
   $('#menu').hidden = true;
   builder.open(currentDesign(), {
     onSave: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); msg(`Saved “${d.name}”.`); },
     onClose: () => {
       $('#menu').hidden = false;
       syncDesigns();
-      if (game.running && game.bot) { game.bot.dispose(); game.bot = null; game.droneState = 'ready'; setControl('human'); }
+      if (game.running && JSON.stringify(game.design) !== game._menuDesign) game.hangar?.startRefit(game.design, !!game.atBench);
       if (game.running) game.net?.announce();
     },
   });
@@ -1279,6 +1488,9 @@ $('#btn-view').addEventListener('click', () => { if (game.controlMode === 'drone
 $('#btn-heat').addEventListener('click', () => setHeat(!game.heatOn));
 input.bindButton($('#btn-deploy'), 'deploy'); // tap = deploy, hold = redesign
 input.bindButton($('#btn-reload'), 'reload');
+input.bindButton($('#btn-use'), 'interact');
+input.bindButton($('#btn-heal'), 'heal');
+input.bindButton($('#btn-launch'), 'launch');
 const latch = (id, key) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); input[key] = !input[key]; $(id).classList.toggle('on', input[key]); });
 latch('#btn-aim', 'aimToggle');
 latch('#btn-crouch', 'crouchToggle');
@@ -1317,6 +1529,7 @@ initPhysics().then(() => loading(null)).catch((e) => { loading(null); msg('Physi
 
 game.travel = travel;
 game.callSupply = callSupply;
+game.onBatteryDead = batteryDead;
 game.takeDropById = (id) => { const d = game.drops.find((x) => x.id === id); if (d) takeDrop(d, true); };
 game.showScoreboard = showScoreboard;
 

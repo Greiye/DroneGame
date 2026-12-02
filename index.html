@@ -28,6 +28,7 @@
     <div id="tools-panel"></div>
     <div id="score"></div>
     <div id="pip-frame" hidden><span>UNDERCARRIAGE</span></div>
+    <div id="dronecam" hidden><span>DRONE CAM</span><i></i></div>
     <div id="objectives" hidden></div>
     <div id="drone-chip"></div>
     <div id="warn" hidden>⚠ INCOMING FIRE</div>
@@ -39,7 +40,7 @@
     <div id="style-pop" hidden></div>
     <div id="race-hud" hidden></div>
     <div id="detect" hidden><i></i></div>
-    <div id="op-hit" hidden>⚠ OPERATOR UNDER FIRE</div>
+    <div id="goggle-slip" hidden></div>
     <div id="bodycam-ts" hidden></div>
     <div id="bars"><div class="bar"><i id="bar-hp"></i><b>HP</b></div><div class="bar"><i id="bar-bat"></i><b>BAT</b></div></div>
     <div id="body-hud" aria-label="Body condition">
@@ -57,6 +58,9 @@
     <button id="btn-aim" class="hud-btn touch-only big" title="Aim down sights">◎</button>
     <button id="btn-reload" class="hud-btn touch-only" title="Reload">↻</button>
     <button id="btn-crouch" class="hud-btn touch-only" title="Crouch">⤓</button>
+    <button id="btn-use" class="hud-btn touch-only" title="Interact: tap / hold">✋</button>
+    <button id="btn-heal" class="hud-btn touch-only" title="Use medkit (H)">✚</button>
+    <button id="btn-launch" class="hud-btn touch-only" title="Launch / switch drone (Y)">⇪</button>
     <button id="btn-view" class="hud-btn touch-only" title="Camera (V)">◉</button>
     <button id="btn-heat" class="hud-btn touch-only" title="Heat vision (H)">♨</button>
     <button id="btn-boost" class="hud-btn touch-only" title="Boost">⚡</button>
@@ -272,7 +276,7 @@
           <tr><th colspan="2">Operator (on foot)</th></tr>
           <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + mouse</td><td>Move / look (click the game to capture the mouse)</td></tr>
           <tr><td>Left / right click</td><td>Fire / aim down sights</td></tr>
-          <tr><td><kbd>1</kbd> <kbd>2</kbd> / <kbd>X</kbd> / wheel</td><td>Rifle / pistol / swap</td></tr>
+          <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> / <kbd>X</kbd> / wheel</td><td>Rifle / pistol / shotgun / swap</td></tr>
           <tr><td><kbd>V</kbd> · <kbd>G</kbd> · <kbd>R</kbd></td><td>Machete (cuts foliage) · grenade · reload</td></tr>
           <tr><td><kbd>Space</kbd></td><td>Jump · vault/mantle onto ledges</td></tr>
           <tr><td><kbd>C</kbd> · <kbd>Z</kbd></td><td>Crouch (hold or toggle in Settings) · prone</td></tr>
@@ -281,6 +285,8 @@
           <tr><td><kbd>F</kbd></td><td>Interact: payphone · hold near your drone to weld/repair</td></tr>
           <tr><td><kbd>W</kbd> at a ladder</td><td>Climb</td></tr>
           <tr><td><kbd>L</kbd> · <kbd>B</kbd></td><td>Flashlight · third person</td></tr>
+          <tr><td><kbd>Y</kbd></td><td>Launch your other drone (the first one parks) · switch between drones in the air</td></tr>
+          <tr><td><kbd>H</kbd></td><td>Use a medkit</td></tr>
           <tr><td><kbd>T</kbd> / <kbd>Tab</kbd></td><td>Tap: goggles on, deploy / pilot the drone · goggles off · Hold: redesign the drone</td></tr>
           <tr><th colspan="2">Drone</th></tr>
           <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Pitch &amp; roll (air) · gas &amp; steer (ground/water)</td></tr>

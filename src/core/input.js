@@ -9,6 +9,7 @@ const ACTIONS = {
   common: {
     menu: { keys: ['Escape'], pad: [9] },
     deploy: { keys: ['KeyT', 'Tab'], pad: [8] },
+    launch: { keys: ['KeyY'], pad: [] },
     respawn: { keys: ['Enter'], pad: [] },
   },
   drone: {
@@ -32,6 +33,7 @@ const ACTIONS = {
     swap: { keys: ['KeyX'], pad: [3] },
     weapon1: { keys: ['Digit1'], pad: [] },
     weapon2: { keys: ['Digit2'], pad: [] },
+    weapon3: { keys: ['Digit3'], pad: [] },
     jump: { keys: ['Space'], pad: [0] },
     crouch: { keys: ['KeyC', 'ControlLeft'], pad: [1] },
     prone: { keys: ['KeyZ'], pad: [] },
@@ -39,6 +41,7 @@ const ACTIONS = {
     leanL: { keys: ['KeyQ'], pad: [14] },
     leanR: { keys: ['KeyE'], pad: [15] },
     interact: { keys: ['KeyF'], pad: [13] },
+    heal: { keys: ['KeyH'], pad: [] },
     flashlight: { keys: ['KeyL'], pad: [12] },
     view: { keys: ['KeyB'], pad: [11] },
   },
@@ -208,7 +211,7 @@ export class Input {
       lookX, lookY,
       fire: this.held('fire'), firePressed: this.pressed('fire'), aim: this.held('aim') || this.aimToggle,
       grenade: this.pressed('grenade'), reload: this.pressed('reload'), swap: this.pressed('swap'),
-      weapon1: this.pressed('weapon1'), weapon2: this.pressed('weapon2'),
+      weapon1: this.pressed('weapon1'), weapon2: this.pressed('weapon2'), weapon3: this.pressed('weapon3'), heal: this.pressed('heal'),
       jump: this.pressed('jump'), crouch: this.held('crouch') || this.crouchToggle, crouchPressed: this.pressed('crouch'), sprint: this.held('sprint'), flashlight: this.pressed('flashlight'),
       prone: this.pressed('prone') || this.padHoldB(dt), melee: this.pressed('melee'), interact: this.held('interact'), interactPressed: this.pressed('interact'),
       lean: (this.held('leanR') ? 1 : 0) - (this.held('leanL') ? 1 : 0),

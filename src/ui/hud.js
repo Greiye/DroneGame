@@ -54,7 +54,7 @@ export class Hud {
     $('#stick-r span').textContent = r;
     $('#btn-action').hidden = !drone || this.droneAir;
     $('#btn-jump').hidden = !!drone;
-    for (const id of ['#btn-aim', '#btn-reload', '#btn-crouch']) $(id).hidden = !!drone;
+    for (const id of ['#btn-aim', '#btn-reload', '#btn-crouch', '#btn-use', '#btn-heal']) $(id).hidden = !!drone;
     for (const id of ['#btn-heat', '#btn-boost']) $(id).hidden = !drone;
     $('#btn-fire1').textContent = drone ? '①' : '✛';
     $('#btn-fire2').textContent = drone ? '②' : '●';
@@ -147,10 +147,11 @@ export class Hud {
     const el = $('#drone-chip');
     const k = glyph('common', 'deploy', this.device);
     let t;
-    if (game.droneState === 'rebuilding') t = `DRONE REBUILDING ${Math.ceil(game.rebuildT)}s`;
-    else if (!game.bot) t = `DRONE READY — ${k} goggles on & deploy`;
+    const hg = game.hangar, kl = glyph('common', 'launch', this.device);
+    if (!game.bot || game.bot.deadBattery) t = hg?.ready && !hg.busy ? `${hg.status(game.atBench)} — ${k} goggles on & launch` : (hg ? hg.status(game.atBench) : 'NO DRONE');
     else if (game.controlMode === 'drone') t = `PILOTING — ${k} goggles off`;
     else t = `DRONE ${Math.round((game.bot.energy / game.bot.stats.energy) * 100)}% — ${k} goggles on`;
+    if (game.bot && !game.bot.deadBattery && hg) t += ` · ${hg.status(game.atBench)}${hg.ready && !hg.busy ? ` · ${kl} launch another` : ''}`;
     if (game.controlMode !== 'drone') t += ` · hold ${k} redesign`;
     if (el.innerHTML !== t) el.innerHTML = t;
   }
@@ -159,7 +160,7 @@ export class Hud {
     const el = $('#parts-hud'), bot = game.bot;
     const show = game.controlMode === 'drone' && bot;
     el.hidden = !show;
-    if (game.human) $('#hh-parts').textContent = `Spare parts: ${game.human.spareParts}`;
+    if (game.human) $('#hh-parts').textContent = `Spare parts: ${game.human.spareParts} · ✚ ${game.human.medkits || 0}`;
     if (!show) return;
     const name = bot.type === 'wheels' ? 'W' : bot.type === 'quad' ? 'M' : 'P';
     const cls = (v) => (v <= 0 ? 'bad' : v < 50 ? 'warn' : '');
@@ -233,6 +234,10 @@ export class Hud {
       if (exit) marks.push({ p: g.pos.clone().setY(g.pos.y + 12), label: `${game.mode === 'campaign' ? 'EXIT' : 'GATE'} ${Math.round(g.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: '#7cf3ff', edge: game.mode === 'campaign' });
     }
     for (const p of game.world?.payphones || []) if (p.pos.distanceTo(cam.position) < 120) marks.push({ p: p.pos.clone().setY(p.pos.y + 2.8), label: '☎ $150', cls: 'mk obj', color: '#9fd0ff' });
+    if (!drone && game.human) {
+      for (const m of [...(game.loot?.markers(game.human.pos) || []), ...(game.benches?.markers(game.human.pos) || [])]) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
+      for (const s of game.strays || []) if (s.alive) marks.push({ p: s.pos.clone().setY(s.pos.y + 0.6), label: `${s.deadBattery ? 'DEAD DRONE' : 'PARKED DRONE'} ${Math.round(s.pos.distanceTo(cam.position))}m`, cls: 'mk op', edge: true });
+    }
     for (const m of game.gates?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });
     for (const m of game.mission?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });
     if (drone && game.human?.alive) marks.push({ p: game.human.pos.clone().setY(game.human.pos.y + 2.2), label: `OPERATOR ${Math.round(game.human.pos.distanceTo(bot.pos))}m`, cls: 'mk op', edge: true });

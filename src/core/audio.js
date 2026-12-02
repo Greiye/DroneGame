@@ -40,6 +40,24 @@ export const sfx = {
     o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.12);
   },
   crash() { noise(0.5, 900, 0.8); },
+  // Your own body taking a hit (heard through the headset): low thud.
+  bodyHit(k = 1) {
+    if (!ctx) return;
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.25);
+    g.gain.setValueAtTime(0.9 * k, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.3);
+    noise(0.12, 600, 0.6 * k);
+  },
+  heartbeat(k = 1) {
+    if (!ctx) return;
+    for (const [dt, a] of [[0, 1], [0.16, 0.7]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + dt;
+      o.frequency.setValueAtTime(60, t); o.frequency.exponentialRampToValueAtTime(35, t + 0.12);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6 * k * a, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.18);
+    }
+  },
 };
 
 // Continuous motor / engine hum. level 0..1, kind changes timbre.

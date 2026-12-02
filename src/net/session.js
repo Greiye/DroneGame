@@ -180,6 +180,7 @@ export class Session {
       case 'kill': g.addKill(m.by, m.name); break;
       case 'fx': this.onFx(m.fx); break;
       case 'hitg': case 'gst': g.gates?.onMsg(m, this.isHost); break;
+      case 'loot': g.loot?.remove(m.id); break;
       default: break;
     }
   }

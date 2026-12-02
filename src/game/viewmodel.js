@@ -36,6 +36,7 @@ const cyl = (r, len, seg = 12, r2 = r) => { const c = new THREE.CylinderGeometry
 export const SIGHT = {
   rifle: { y: 0.087, adsZ: -0.25, hip: new THREE.Vector3(0.15, -0.165, -0.3) },
   pistol: { y: 0.0255, adsZ: -0.3, hip: new THREE.Vector3(0.14, -0.15, -0.36) },
+  shotgun: { y: 0.034, adsZ: -0.2, hip: new THREE.Vector3(0.15, -0.16, -0.3) },
 };
 
 function hands(g, grip, support) {
@@ -118,7 +119,40 @@ function buildPistol() {
   return g;
 }
 
-export function buildViewModel(kind) { return kind === 'rifle' ? buildRifle() : buildPistol(); }
+// Pump-action shotgun: rear ghost ring and a brass front bead on the sight line.
+function buildShotgun() {
+  const g = new THREE.Group();
+  const s = SIGHT.shotgun.y;
+  const wood = mat('wood', '#6b4527', { metalness: 0.05, roughness: 0.7 });
+  add(g, box(0.05, 0.06, 0.24), M.metal(), 0, 0.0, -0.02);              // receiver
+  add(g, cyl(0.014, 0.5, 12), M.dark(), 0, 0.016, -0.38);              // barrel
+  add(g, cyl(0.012, 0.38, 10), M.dark(), 0, -0.018, -0.33);            // magazine tube
+  add(g, box(0.008, 0.005, 0.44), M.dark(), 0, 0.0285, -0.36);         // vent rib (top sits just under the bead)
+  const pump = new THREE.Group();
+  add(pump, cyl(0.024, 0.16, 10), wood, 0, -0.016, 0);                  // forend
+  for (let i = 0; i < 4; i++) add(pump, box(0.05, 0.004, 0.012), M.dark(), 0, -0.016, -0.06 + i * 0.04);
+  pump.position.z = -0.32;
+  g.add(pump);
+  g.userData.pump = pump;
+  add(g, box(0.034, 0.09, 0.045), wood, 0, -0.07, 0.11, -0.4);          // grip
+  add(g, box(0.042, 0.075, 0.2), wood, 0, -0.03, 0.24, 0.08);           // stock
+  add(g, box(0.044, 0.085, 0.02), M.dark(), 0, -0.04, 0.345, 0.08);     // butt pad
+  add(g, box(0.008, 0.005, 0.06), M.metal(), 0, -0.045, 0.04);          // trigger guard
+  // Ghost ring rear sight (ring centred on the sight line) and brass bead at the muzzle.
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0075, 0.0018, 8, 20), M.dark());
+  ring.position.set(0, s, 0.06); g.add(ring);
+  add(g, box(0.004, s - 0.03, 0.006), M.dark(), 0.0085, 0.03 + (s - 0.03) / 2 - 0.0075, 0.06);
+  add(g, box(0.004, s - 0.03, 0.006), M.dark(), -0.0085, 0.03 + (s - 0.03) / 2 - 0.0075, 0.06);
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 10, 8), new THREE.MeshStandardMaterial({ color: '#f2c14e', emissive: '#a87b10', emissiveIntensity: 0.6, metalness: 0.9, roughness: 0.25 }));
+  bead.position.set(0, s - 0.0015, -0.62); g.add(bead);
+  add(g, box(0.003, s - 0.031, 0.004), M.dark(), 0, 0.031 + (s - 0.031) / 2 - 0.002, -0.62);
+  hands(g, new THREE.Vector3(0.0, -0.08, 0.1), new THREE.Vector3(-0.02, -0.05, -0.32));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.016, -0.64); g.add(muzzle);
+  g.userData.muzzle = muzzle;
+  return g;
+}
+
+export function buildViewModel(kind) { return kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : buildPistol(); }
 
 // Critically damped-ish spring on a scalar.
 class Spring {
@@ -131,6 +165,7 @@ class Spring {
 const RECOIL = {
   rifle: { back: 0.9, up: 9, side: 3.5, roll: 5, cam: 1.6 },
   pistol: { back: 1.2, up: 18, side: 4, roll: 3, cam: 2.4 },
+  shotgun: { back: 2.2, up: 22, side: 5, roll: 6, cam: 4.5 },
 };
 
 export class ViewModelAnimator {
@@ -150,6 +185,7 @@ export class ViewModelAnimator {
     this.ry.kick(r() * R.side * scale);
     this.rz.kick(r() * R.roll * scale);
     this.camX.kick(R.cam * scale);
+    if (kind === 'shotgun') this.pumpT = 0.55;
     this.camY.kick(r() * R.cam * 0.5 * scale);
   }
   land(speed) { this.dip.kick(-Math.min(1.2, speed * 0.12)); }
@@ -194,6 +230,13 @@ export class ViewModelAnimator {
       rotX -= 0.45 * p; rotZ += 0.8 * p;
     }
     if (s.swap > 0) { vm.position.y -= s.swap * 0.5; rotX -= s.swap * 1.2; }
+    // Rack the pump after each shell.
+    if (vm.userData.pump) {
+      this.pumpT = Math.max(0, (this.pumpT || 0) - dt);
+      const k = this.pumpT > 0.3 ? 0 : this.pumpT > 0 ? Math.sin(((0.3 - this.pumpT) / 0.3) * Math.PI) : 0;
+      vm.userData.pump.position.z = -0.32 + k * 0.09;
+      rotZ += k * 0.08;
+    }
     vm.rotation.set(rotX, rotY, rotZ);
   }
 
