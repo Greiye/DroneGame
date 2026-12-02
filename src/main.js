@@ -11,7 +11,8 @@ import { glyph } from './core/input.js';
 import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
 import { resolve, computeStats } from './bots/parts.js';
 import { Combat } from './game/combat.js';
-import { Human, AURA_RADIUS, partAt, WEAPON_ORDER } from './game/human.js';
+import { Human, AURA_RADIUS, partAt } from './game/human.js';
+import { LOADOUT_WEAPONS, ARMOR, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
 import { Mission, generateMission } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
@@ -21,6 +22,7 @@ import { CoverMap } from './ai/cover.js';
 import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
 import { Loot } from './game/loot.js';
+import { HackDeck } from './game/hacking.js';
 import { Vehicles } from './game/vehicles.js';
 import { Hud } from './ui/hud.js';
 
@@ -238,6 +240,22 @@ const game = {
   },
   // Diegetic cue while you wear the goggles: you feel the hit. The headset jolts the feed, the
   // goggles slip and daylight leaks in at the edge, and you hear the impact through your body.
+  // ---- hacking ----
+  applyHack(e, payload) { game.enemies?.applyHack(e, payload, game.selfId); },
+  // Host -> drone owner: a T-Infiltrator is breaking into your drone's control link.
+  droneIntrusion(id, hid, eta, pos) {
+    if (id === game.selfId) onIntrusion(hid, eta);
+    else game.net?.t.sendTo(id, { t: 'intr', h: hid, eta });
+  },
+  droneIntrusionEnd(id, hid, why) {
+    if (id === game.selfId) endIntrusion(why);
+    else game.net?.t.sendTo(id, { t: 'intrx', h: hid, w: why });
+  },
+  droneHijack(id, hid, secs) {
+    if (id === game.selfId) onHijack(hid, secs);
+    else game.net?.t.sendTo(id, { t: 'hijack', h: hid, s: secs });
+  },
+
   onOperatorHit(d, side = 0, part = 'torso') {
     const k = Math.min(1, d / 25);
     game.jolt = { t: 0.45, max: 0.45, k: Math.max(0.35, k), side: side || (Math.random() < 0.5 ? -1 : 1), head: part === 'head' };
@@ -295,7 +313,7 @@ const game = {
 
   onEnemyKilled(e, by) {
     game.mission?.onEnemyKilled(e, by);
-    if (!by || by === 'merc') return;
+    if (!by || by === 'merc' || by === 'hack') return;
     const name = by === game.selfId ? game.pilotName : game.net?.remotes.get(by)?.name || 'Pilot';
     game.addKill(by, name);
     game.net?.send({ t: 'kill', by, name });
@@ -579,7 +597,8 @@ function frame(now) {
     if (h) {
       const introOn = !!game.intro;
       h.update(dt, introOn ? { moveX: 0, moveY: 0, lookX: 0, lookY: 0 } : hin, !droneCtl && !game.paused && !introOn, !droneCtl && !game.thirdPerson && !introOn);
-      if (h.alive && game.world.ammoPos && h.pos.distanceTo(game.world.ammoPos) < 3) h.resupply(dt);
+      if (h.alive && game.world.ammoPos && h.pos.distanceTo(game.world.ammoPos) < 3) { h.resupply(dt); if (game.deck) game.deck.battery = Math.min(100, game.deck.battery + 30 * dt); }
+      if (h.alive) game.deck?.update(dt, h); else if (game.deck?.active) game.deck.abort('Operator down.');
       if (h.alive && !droneCtl) interactions(dt, hin); else $('#prompt').hidden = true;
     }
     game.mercs?.update(dt);
@@ -672,6 +691,43 @@ function goggleFx(dt) {
 }
 
 // ---------- interactions: payphones, welding, supply drops ----------
+// ---- drone link intrusion (T-Infiltrator) ----
+// Defence: frequency-hop (J / touch ⌁). The link drops for a moment but the intruder loses its session.
+function onIntrusion(hid, eta) {
+  if (!game.bot?.alive) return;
+  game.intrusion = { h: hid, t: eta, max: eta };
+  hud.toast('⚠ UNAUTHORIZED UPLINK on your drone — frequency hop (J)!', 2500);
+  sfx.beep();
+}
+function endIntrusion(why) {
+  if (!game.intrusion) return;
+  game.intrusion = null;
+  if (why === 'lost') hud.toast('Intrusion dropped', 1000);
+}
+function onHijack(hid, secs) {
+  game.intrusion = null;
+  const bot = game.bot;
+  if (!bot?.alive) return;
+  bot.hijackT = secs;
+  hud.toast('✖ DRONE HIJACKED — it is coming for you. Frequency hop (J) or take cover!', 3000);
+  input.rumble(0.8, 400);
+}
+function frequencyHop() {
+  const bot = game.bot;
+  if (!bot?.alive || (!game.intrusion && !(bot.hijackT > 0))) return;
+  if ((game.hopCd || 0) > 0) { hud.toast(`Radio still re-keying: ${Math.ceil(game.hopCd)} s`, 900); return; }
+  const h = game.intrusion?.h;
+  game.intrusion = null;
+  bot.hijackT = 0;
+  bot.hopT = 1.5;
+  game.hopCd = 5;
+  hud.toast('Frequency hop: link re-keyed (1.5 s blackout)', 1500);
+  if (h != null) {
+    if (!game.net || game.net.isHost) game.enemies?.byId(h)?.dropHack(false);
+    else game.net.send({ t: 'hop', h });
+  }
+}
+
 const SUPPLY_COST = 150;
 // A flat battery kills the drone: it drops where it is (no explosion) and the feed dies.
 function batteryDead(bot) {
@@ -851,7 +907,7 @@ function styleTick(dt) {
 
 // ---------- gates, campaign, travel ----------
 const CAMPAIGN_SIDE_MISSIONS = 2;
-const CAMPAIGN_UNLOCKS = [['walker', 'crawler'], ['runner', 'swarmer'], ['heavy', 'hk'], ['sniper']];
+const CAMPAIGN_UNLOCKS = [['walker', 'crawler'], ['runner', 'swarmer'], ['heavy', 'hk', 'infiltrator'], ['sniper']];
 const OPPOSITE = { east: 'west', west: 'east', north: 'south', south: 'north' };
 function checkGates() {
   const h = game.human, w = game.world;
@@ -887,6 +943,7 @@ function buildZone(cfg) {
   game.vehicles = new Vehicles(game, game.world);
   game.benches = new Workbenches(game, game.world, game.gates.base);
   game.hangar ||= new Hangar(game, game.design);
+  game.deck ||= new HackDeck(game);
   game.strays = [];
   game.combat = new Combat(game);
   const isAuthority = !game.net || game.net.isHost;
@@ -1018,6 +1075,9 @@ function handleActions(dt) {
   if (input.pressed('menu')) { $('#menu').hidden ? openMenu() : resume(); }
   if (game.paused || !$('#mission-end').hidden) { game.deployHold = 0; return; }
   if (input.pressed('redeploy') || input.pressed('launch')) launchDrone(true);
+  if (input.pressed('hop')) frequencyHop();
+  game.hopCd = Math.max(0, (game.hopCd || 0) - dt);
+  if (game.intrusion && (game.intrusion.t -= dt) < -2) game.intrusion = null;
   if (input.pressed('transform') && game.controlMode === 'drone' && game.bot?.transform()) { hud.setupDrone(game.bot); hud.setMode(game); camera.fov = game.bot.P.camera.fov; camera.updateProjectionMatrix(); }
   // Deploy button: tap = deploy / switch, hold = redesign the drone.
   if (input.held('deploy')) {
@@ -1049,7 +1109,7 @@ function handleActions(dt) {
   } else {
     if (input.pressed('view')) game.thirdPerson = !game.thirdPerson;
     const w = input.takeWheel();
-    if (w && game.human) { game.human.weapon = WEAPON_ORDER[(WEAPON_ORDER.indexOf(game.human.weapon) + (w > 0 ? 1 : WEAPON_ORDER.length - 1)) % WEAPON_ORDER.length]; game.human.swapT = 0.35; game.human.reloading = 0; game.human.showWeapon(); }
+    if (w && game.human) { { const W = game.human.weapons; game.human.weapon = W[(W.indexOf(game.human.weapon) + (w > 0 ? 1 : W.length - 1)) % W.length]; } game.human.swapT = 0.35; game.human.reloading = 0; game.human.showWeapon(); }
   }
 }
 
@@ -1171,6 +1231,8 @@ function updateFeed(now) {
   let st = 0.05 + 0.9 * smooth(0.55, 1, ratio);
   if (drone && bot.energy < bot.stats.energy * 0.1) st += 0.12;
   if (drone) st += bot.flash * 0.35 + (bot.empT > 0 ? 0.6 : 0) + (1 - bot.parts.camera / 100) * 0.4;
+  if (drone && game.intrusion) st += 0.25 + 0.4 * (1 - game.intrusion.t / game.intrusion.max);
+  if (drone && (bot.hijackT > 0 || bot.hopT > 0)) st += bot.hopT > 0 ? 0.8 : 0.35;
   u.staticAmt.value = lost ? 0.93 : clamp(st, 0, 0.95);
   u.pixelate.value = fpv && !cam.analog && game.staticOn ? smooth(0.7, 1, ratio) * 0.5 + (bot.empT > 0 ? 0.4 : 0) : 0;
   feed.frozen = !!(fpv && !cam.analog && lost);
@@ -1537,9 +1599,66 @@ input.bindButton($('#btn-use'), 'interact');
 input.bindButton($('#btn-heal'), 'heal');
 input.bindButton($('#btn-launch'), 'launch');
 input.bindButton($('#btn-transform'), 'transform');
+input.bindButton($('#btn-hop'), 'hop');
 const latch = (id, key) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); input[key] = !input[key]; $(id).classList.toggle('on', input[key]); });
 latch('#btn-aim', 'aimToggle');
 latch('#btn-crouch', 'crouchToggle');
+
+// ---------- loadout ----------
+game.loadout = normalizeLoadout(settings.loadout);
+const LO_PART_NAMES = { head: 'Head', torso: 'Torso', arms: 'Arms', legs: 'Legs' };
+function loadoutSummary() {
+  const L = loadoutStats(game.loadout), l = game.loadout;
+  const name = (slot, id) => LOADOUT_WEAPONS[slot].find((w) => w.id === id)?.name;
+  const armor = Object.entries(l.armor).flatMap(([s, ids]) => ids.map((id) => ARMOR[s].find((a) => a.id === id).name));
+  $('#loadout-summary').textContent = `${[name('primary', l.primary), l.secondary !== 'none' && name('secondary', l.secondary), l.gadget !== 'none' && name('gadget', l.gadget)].filter(Boolean).join(' · ')} — ${armor.length ? armor.join(', ') : 'no armor'} · ${L.kg.toFixed(1)} kg${L.speedK < 1 ? ` (−${Math.round((1 - L.speedK) * 100)}% speed)` : ''}`;
+}
+function renderLoadout() {
+  const l = game.loadout, wrap = $('#lo-slots');
+  wrap.innerHTML = '';
+  const card = (label, desc, stat, on, click) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'card'; b.setAttribute('aria-pressed', String(on));
+    b.innerHTML = `<b>${label}</b><span>${desc}</span><em>${stat}</em>`;
+    b.addEventListener('click', click);
+    return b;
+  };
+  const section = (title, sub) => { const sec = document.createElement('div'); sec.className = 'slot'; sec.innerHTML = `<h3>${title}${sub ? ` <small>${sub}</small>` : ''}</h3>`; const c = document.createElement('div'); c.className = 'cards'; sec.appendChild(c); wrap.appendChild(sec); return c; };
+  for (const [slot, title] of [['primary', 'Primary'], ['secondary', 'Secondary'], ['gadget', 'Gadget']]) {
+    const c = section(title);
+    for (const w of LOADOUT_WEAPONS[slot]) {
+      const taken = slot === 'secondary' && w.id === l.primary;
+      c.appendChild(card(w.name, taken ? 'Already your primary.' : w.desc, `${w.kg} kg`, l[slot] === w.id, () => { if (!taken) { l[slot] = w.id; if (slot === 'primary' && l.secondary === w.id) l.secondary = 'none'; saveLoadout(); } }));
+    }
+  }
+  for (const [sec, items] of Object.entries(ARMOR)) {
+    const c = section(`Armor · ${LO_PART_NAMES[sec]}`, 'layers stack');
+    for (const a of items) {
+      const on = l.armor[sec].includes(a.id);
+      c.appendChild(card(a.name, `Stops ${Math.round(a.protect * 100)}% of hits here until worn out.`, `${a.kg} kg · ${a.dur} durability`, on, () => {
+        l.armor[sec] = on ? l.armor[sec].filter((x) => x !== a.id) : [...l.armor[sec], a.id];
+        saveLoadout();
+      }));
+    }
+  }
+  const L = loadoutStats(l);
+  document.querySelectorAll('.lo-body [data-p]').forEach((el) => {
+    const p = L.parts[el.dataset.p];
+    const k = p ? p.protect : 0;
+    el.style.fill = k ? `rgba(159,180,212,${(0.15 + k * 0.8).toFixed(2)})` : '';
+    el.style.strokeWidth = k ? 1.4 : '';
+  });
+  const pct = (p) => Math.round((L.parts[p]?.protect || 0) * 100);
+  $('#lo-weight').textContent = `${L.kg.toFixed(1)} kg carried`;
+  $('#lo-stats').innerHTML = `<div class="stat"><span>Weight</span><div class="track"><i style="width:${Math.min(100, (L.kg / 20) * 100)}%"></i></div><span class="v">${L.kg.toFixed(1)} kg</span></div>`
+    + `<div class="stat"><span>Move speed</span><div class="track"><i style="width:${L.speedK * 100}%"></i></div><span class="v ${L.speedK < 1 ? 'heavy' : ''}">${Math.round(L.speedK * 100)}%</span></div>`
+    + ['head', 'torso', 'armL', 'legL'].map((p) => `<div class="stat"><span>${{ head: 'Head', torso: 'Torso', armL: 'Arms', legL: 'Legs' }[p]}</span><div class="track"><i style="width:${pct(p)}%"></i></div><span class="v">${pct(p)}%</span></div>`).join('')
+    + `<p class="note">Over ${8} kg you slow down. Armor soaks part of each hit on its section until its durability runs out; refill at the ammo crate.</p>`;
+}
+function saveLoadout() { game.loadout = normalizeLoadout(game.loadout); settings.loadout = game.loadout; saveSettings(); renderLoadout(); loadoutSummary(); }
+$('#btn-loadout').addEventListener('click', () => { $('#menu').hidden = true; $('#loadout').hidden = false; renderLoadout(); });
+$('#lo-close').addEventListener('click', () => { $('#loadout').hidden = true; $('#menu').hidden = false; if (game.running) hud.toast('New loadout applies when you respawn', 2200); });
+loadoutSummary();
 
 // ---------- full screen ----------
 const fsEl = document.documentElement;
@@ -1576,6 +1695,7 @@ initPhysics().then(() => loading(null)).catch((e) => { loading(null); msg('Physi
 game.travel = travel;
 game.callSupply = callSupply;
 game.onBatteryDead = batteryDead;
+game.onIntrusion = onIntrusion; game.endIntrusion = endIntrusion; game.onHijack = onHijack;
 game.takeDropById = (id) => { const d = game.drops.find((x) => x.id === id); if (d) takeDrop(d, true); };
 game.showScoreboard = showScoreboard;
 

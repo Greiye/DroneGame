@@ -4,24 +4,37 @@ import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HMATS } from './humanoid.js';
 import { sfx } from '../core/audio.js';
+import { npcHackPlan } from './hacking.js';
 
 const DEG = Math.PI / 180;
 const LOS = groups(0xffff, GROUP.STATIC);
 export const MERC_BOUNTY = 60;
 const vestMat = new THREE.MeshStandardMaterial({ color: '#7a2f22', roughness: 0.85 });
 const fabricMat = new THREE.MeshStandardMaterial({ color: '#6b5a44', roughness: 0.9 });
+const hackerVest = new THREE.MeshStandardMaterial({ color: '#2f5f4a', roughness: 0.85 });
+
+// A hacker's kit: a rugged laptop held open in front, with a directional antenna.
+function hackKit() {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.22), new THREE.MeshStandardMaterial({ color: '#2b2f36' })); g.add(base);
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.015), new THREE.MeshStandardMaterial({ color: '#1b1d20' })); lid.position.set(0, 0.1, 0.11); lid.rotation.x = -0.3; g.add(lid);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.17), new THREE.MeshBasicMaterial({ color: '#3ddc97' })); scr.position.set(0, 0.1, 0.1); scr.rotation.set(-0.3, Math.PI, 0); g.add(scr);
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.4, 6), new THREE.MeshStandardMaterial({ color: '#111' })); ant.position.set(0.14, 0.25, 0.1); g.add(ant);
+  g.position.set(0.15, -0.15, -0.25);
+  return g;
+}
 
 let nextId = 1;
 class Merc {
-  constructor(mgr, pos, squad, id, proxy) {
-    this.mgr = mgr; this.id = id ?? nextId++; this.squad = squad; this.proxy = !!proxy;
+  constructor(mgr, pos, squad, id, proxy, role = 'rifle') {
+    this.mgr = mgr; this.id = id ?? nextId++; this.squad = squad; this.proxy = !!proxy; this.role = role;
     this.pos = pos.clone(); this.vel = new THREE.Vector3(); this.yaw = Math.random() * 6; this.vy = 0;
     this.hp = 80; this.alive = true; this.cd = Math.random(); this.burst = 4; this.thinkT = Math.random() * 0.4;
     this.target = null; this.hostile = new Set(); this.buffer = [];
     this.anim = { phase: Math.random() * 6, move: 0, aim: 0, run: false };
     this.model = buildHumanoid('soldier');
-    this.model.root.traverse((o) => { if (o.isMesh && o.material === HMATS.vest) o.material = vestMat; else if (o.isMesh && o.material === HMATS.fabric) o.material = fabricMat; });
-    this.model.hand.add(buildWeapon('rifle'));
+    this.model.root.traverse((o) => { if (o.isMesh && o.material === HMATS.vest) o.material = role === 'hacker' ? hackerVest : vestMat; else if (o.isMesh && o.material === HMATS.fabric) o.material = fabricMat; });
+    if (role === 'hacker') this.model.chest.add(hackKit()); else this.model.hand.add(buildWeapon('rifle'));
     mgr.game.scene.add(this.model.root);
     mgr.game.thermal.add(this.model.root, 0.92);
     this.body = phys.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y + 0.9, pos.z));
@@ -34,6 +47,7 @@ class Merc {
     const g = this.mgr.game, eye = this.eye;
     let best = null, bd = 140;
     for (const e of g.enemies?.list || []) {
+      if (e.hackedT > 0) continue;
       const d = e.center.distanceTo(eye);
       if (d < bd && this.see(eye, e.center, d)) { bd = d; best = { kind: 'enemy', ref: e, pos: e.center }; }
     }
@@ -53,6 +67,7 @@ class Merc {
     let goal = this.squad.goal, run = false, face = null;
     const t = this.target;
     this.anim.aim = 0;
+    if (this.role === 'hacker') return this.hackerTick(dt, goal);
     if (t) {
       const tp = t.kind === 'enemy' ? t.ref.center : t.ref.pos;
       if (t.kind === 'enemy' && !t.ref.alive) this.target = null;
@@ -102,6 +117,62 @@ class Merc {
     this.animate(dt, Math.hypot(mv.x, mv.z) / dt, run);
   }
 
+  // Hackers don't shoot: they find a machine in sight, crouch, and run the same pen-test steps the
+  // player does (recon, exploit, payload), then usually flip its IFF so it fights for them.
+  hackerTick(dt, goal) {
+    const g = this.mgr.game;
+    let face = null, crouch = false;
+    this.hkCd = (this.hkCd || 0) - dt;
+    if (this.hk) {
+      const e = this.hk.e, d = e.center.distanceTo(this.eye);
+      if (!e.alive || e.hackedT > 0) this.hk = null;
+      else {
+        if (d > 70 || !this.see(this.eye, e.center, d)) { if ((this.hk.lost += dt) > 2) this.hk = null; }
+        else this.hk.lost = 0;
+        if (this.hk) {
+          this.hk.t += dt; face = e.center; crouch = true; goal = null;
+          if (Math.random() < dt * 4) g.combat.tracer(this.eye.add(new THREE.Vector3(0, -0.3, 0)), e.center, 0x3ddc97, 0.1);
+          if (this.hk.t >= this.hk.need) {
+            if (Math.random() < this.hk.odds) {
+              const p = e.T.kind === 'flyer' || Math.random() < 0.7 ? 'iff' : 'halt';
+              g.enemies.applyHack(e, p, 'merc');
+              if (g.human && g.human.pos.distanceTo(this.pos) < 140) g.hud.toast(`Rebel hacker ${p === 'iff' ? 'turned' : 'shut down'} a ${e.T.name}`, 1600);
+            } else { e.aggro = true; e.aw ||= {}; e.aw['merc' + this.id] = 1.2; }
+            this.hk = null; this.hkCd = 7;
+          }
+        }
+      }
+    } else if (this.hkCd <= 0 && this.target?.kind === 'enemy' && this.target.ref.alive && !(this.target.ref.hackedT > 0)) {
+      const e = this.target.ref, plan = npcHackPlan(e);
+      if (plan && e.center.distanceTo(this.eye) < 60) this.hk = { e, t: 0, need: plan.time, odds: plan.odds, lost: 0 };
+      else goal = e.position; // get closer
+    }
+    let vel = new THREE.Vector3(), run = false;
+    if (goal) {
+      const off = new THREE.Vector3(Math.cos(this.id * 2.1) * 4, 0, Math.sin(this.id * 2.1) * 4);
+      const to = goal.clone().add(off).sub(this.pos); to.y = 0;
+      if (to.length() > 1.5) { run = to.length() > 25; vel = to.normalize().multiplyScalar(run ? 5 : 2.6); }
+    }
+    const look = face || (vel.lengthSq() > 0.1 ? this.pos.clone().add(vel) : null);
+    if (look) {
+      const want = Math.atan2(-(look.x - this.pos.x), -(look.z - this.pos.z));
+      const dy = ((want - this.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      this.yaw += Math.sign(dy) * Math.min(Math.abs(dy), 4 * dt);
+    }
+    const ctl = this.mgr.ctl;
+    this.vy = Math.max(-20, this.vy - 9.8 * dt);
+    ctl.computeColliderMovement(this.collider, { x: vel.x * dt, y: this.vy * dt, z: vel.z * dt });
+    const mv = ctl.computedMovement();
+    if (ctl.computedGrounded()) this.vy = 0;
+    const tr = this.body.translation();
+    const next = { x: tr.x + mv.x, y: tr.y + mv.y, z: tr.z + mv.z };
+    this.body.setNextKinematicTranslation(next);
+    this.pos.set(next.x, next.y - 0.9, next.z);
+    this.vel.set(mv.x / dt, 0, mv.z / dt);
+    this.anim.crouch = crouch; this.anim.aim = this.hk ? 1 : 0;
+    this.animate(dt, Math.hypot(mv.x, mv.z) / dt, run);
+  }
+
   interpolate(dt) {
     const rt = performance.now() - 120, buf = this.buffer;
     while (buf.length > 2 && buf[1].t <= rt) buf.shift();
@@ -147,7 +218,7 @@ export class Mercs {
       base.y = w.groundAt(base.x, base.z);
       const squad = { id: s, goal: base.clone(), retarget: 0 };
       this.squads.push(squad);
-      for (let i = 0; i < 3; i++) this.list.push(new Merc(this, base.clone().add(new THREE.Vector3(i * 1.5, 0.3, 0)), squad));
+      for (let i = 0; i < 4; i++) this.list.push(new Merc(this, base.clone().add(new THREE.Vector3(i * 1.5, 0.3, 0)), squad, undefined, false, i === 3 ? 'hacker' : 'rifle'));
     }
   }
 
@@ -170,7 +241,7 @@ export class Mercs {
       this.snapT -= dt;
       if (this.snapT <= 0 && this.game.net) {
         this.snapT = 0.12;
-        this.game.net.send({ t: 'mc', m: this.list.filter((m) => m.alive).map((m) => [m.id, Math.round(m.pos.x * 10) / 10, Math.round(m.pos.y * 10) / 10, Math.round(m.pos.z * 10) / 10, Math.round(m.yaw * 100) / 100, m.anim.aim ? 1 : 0]) });
+        this.game.net.send({ t: 'mc', m: this.list.filter((m) => m.alive).map((m) => [m.id, Math.round(m.pos.x * 10) / 10, Math.round(m.pos.y * 10) / 10, Math.round(m.pos.z * 10) / 10, Math.round(m.yaw * 100) / 100, (m.anim.aim ? 1 : 0) | (m.role === 'hacker' ? 2 : 0) | (m.anim.crouch ? 4 : 0)]) });
       }
     }
     for (const m of this.list) if (m.alive) m.update(dt);
@@ -209,8 +280,9 @@ export class Mercs {
     for (const [id, x, y, z, yaw, aim] of arr) {
       seen.add(id);
       let m = this.list.find((q) => q.id === id);
-      if (!m) { m = new Merc(this, new THREE.Vector3(x, y, z), { goal: null }, id, true); this.list.push(m); }
-      m.buffer.push({ t: now, p: new THREE.Vector3(x, y, z), yaw, aim });
+      if (!m) { m = new Merc(this, new THREE.Vector3(x, y, z), { goal: null }, id, true, aim & 2 ? 'hacker' : 'rifle'); this.list.push(m); }
+      m.anim.crouch = !!(aim & 4);
+      m.buffer.push({ t: now, p: new THREE.Vector3(x, y, z), yaw, aim: aim & 1 });
       if (m.buffer.length > 10) m.buffer.shift();
     }
     for (const m of [...this.list]) if (!seen.has(m.id)) { m.remove(); this.list = this.list.filter((q) => q !== m); }

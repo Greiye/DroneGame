@@ -62,6 +62,9 @@
     <button id="btn-heal" class="hud-btn touch-only" title="Use medkit (H)">✚</button>
     <button id="btn-launch" class="hud-btn touch-only" title="Launch / switch drone (Y)">⇪</button>
     <button id="btn-transform" class="hud-btn touch-only" title="Transform (X)">⟲</button>
+    <button id="btn-hop" class="hud-btn" title="Frequency hop (J)" hidden>⌁</button>
+    <div id="intrusion" hidden></div>
+    <div id="hack-panel" hidden></div>
     <button id="btn-view" class="hud-btn touch-only" title="Camera (V)">◉</button>
     <button id="btn-heat" class="hud-btn touch-only" title="Heat vision (H)">♨</button>
     <button id="btn-boost" class="hud-btn touch-only" title="Boost">⚡</button>
@@ -117,6 +120,14 @@
       <section>
         <label for="pilot">Pilot name</label>
         <input id="pilot" type="text" maxlength="16" placeholder="Pilot">
+      </section>
+
+      <section>
+        <label>Operator loadout</label>
+        <div class="row">
+          <button id="btn-loadout" class="ghost" type="button">Loadout</button>
+        </div>
+        <p id="loadout-summary" class="hint"></p>
       </section>
 
       <section>
@@ -288,6 +299,8 @@
           <tr><td><kbd>L</kbd> · <kbd>B</kbd></td><td>Flashlight · third person</td></tr>
           <tr><td><kbd>Y</kbd></td><td>Launch your other drone (the first one parks) · switch between drones in the air</td></tr>
           <tr><td><kbd>H</kbd></td><td>Use a medkit</td></tr>
+          <tr><td><kbd>J</kbd></td><td>Frequency hop: kick an intruder off your drone link (short blackout)</td></tr>
+          <tr><td>Hack deck: aim + fire, then <kbd>1</kbd>–<kbd>3</kbd></td><td>Recon → pick an exploit that fits a service → pick a payload. Watch the trace meter.</td></tr>
           <tr><td><kbd>T</kbd> / <kbd>Tab</kbd></td><td>Tap: goggles on, deploy / pilot the drone · goggles off · Hold: redesign the drone</td></tr>
           <tr><th colspan="2">Drone</th></tr>
           <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Pitch &amp; roll (air) · gas &amp; steer (ground/water)</td></tr>
@@ -312,6 +325,31 @@
   </div>
 
   <!-- ===================== BOT BUILDER ===================== -->
+  <div id="loadout" class="overlay" hidden>
+    <div class="builder loadout">
+      <header>
+        <h2>OPERATOR <span>LOADOUT</span></h2>
+        <div class="row"><span id="lo-weight" class="hint"></span><button id="lo-close" class="primary" type="button">Done</button></div>
+      </header>
+      <div class="b-body">
+        <div id="lo-slots"></div>
+        <div class="b-side">
+          <div class="lo-body">
+            <svg viewBox="0 0 40 80" aria-hidden="true">
+              <circle data-p="head" cx="20" cy="8" r="6.5"/>
+              <rect data-p="torso" x="13" y="16" width="14" height="27" rx="3"/>
+              <rect data-p="armL" x="4.5" y="17" width="7" height="25" rx="3"/>
+              <rect data-p="armR" x="28.5" y="17" width="7" height="25" rx="3"/>
+              <rect data-p="legL" x="13" y="45" width="6.5" height="32" rx="3"/>
+              <rect data-p="legR" x="20.5" y="45" width="6.5" height="32" rx="3"/>
+            </svg>
+          </div>
+          <div id="lo-stats"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="builder" class="overlay" hidden>
     <div class="builder">
       <header>

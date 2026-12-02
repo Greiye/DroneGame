@@ -15,6 +15,7 @@ export const ENEMY_TYPES = {
   runner: { name: 'T-Runner', kind: 'humanoid', style: 'runner', hp: 60, walk: 2.0, run: 8, detect: 90, scale: 0.95, weapons: ['melee', 'emp'], all: true, tint: '#9fb4d4', keep: [0, 1.3], weight: 14 },
   heavy: { name: 'T-Heavy', kind: 'humanoid', style: 'heavy', hp: 420, walk: 1.0, run: 2.3, detect: 140, scale: 1.35, weapons: ['minigun', 'rocket'], tint: '#7a8089', keep: [15, 70], weight: 9, cover: 0.35 },
   sniper: { name: 'T-Sniper', kind: 'humanoid', style: 'sniper', hp: 80, walk: 1.3, run: 3.2, detect: 260, scale: 1, weapons: ['railgun'], tint: '#b5ad98', keep: [70, 200], weight: 6, cover: 1 },
+  infiltrator: { name: 'T-Infiltrator', kind: 'humanoid', style: 'sniper', hp: 90, walk: 1.4, run: 3.6, detect: 170, scale: 0.95, weapons: ['plasma'], tint: '#5d7a5a', keep: [30, 60], weight: 5, cover: 1, hacker: true },
   commander: { name: 'T-Commander', kind: 'humanoid', style: 'commander', hp: 2500, walk: 1.1, run: 2.6, detect: 200, scale: 1.8, weapons: ['rocket', 'plasma'], all: true, tint: '#c9ccd1', keep: [25, 80], weight: 0, boss: true, cover: 0.7 },
   crawler: { name: 'T-Crawler bot', kind: 'crawler', hp: 180, walk: 3, run: 7, detect: 120, scale: 1, weapons: ['minigun', 'plasma'], tint: '#4b5058', keep: [12, 50], weight: 12, cover: 0.6 },
   hk: { name: 'Aerial HK', kind: 'flyer', hp: 220, speed: 16, detect: 220, weapons: ['plasma', 'rocket'], all: true, alt: [22, 40], keep: [30, 70], radius: 1.1, weight: 6 },
@@ -297,6 +298,8 @@ class Enemy {
 
   think(dt) {
     const mgr = this.mgr;
+    this.beaconT = Math.max(0, (this.beaconT || 0) - dt);
+    if (this.hackedT > 0) { this.hackedT -= dt; if (this.hackedT <= 0) mgr.game.hud?.toast(`${this.T.name} IFF restored — hostile again`, 1500); return this.thinkHacked(dt); }
     this.seenT += dt; this.heardT += dt; this.hurtT += dt;
     this.suppressT -= dt; this.coverRetryT -= dt; this.flankCd -= dt;
     if ((this.thinkT -= dt) <= 0) { this.perceive(0.3 - this.thinkT); this.thinkT = 0.3; }
@@ -308,9 +311,71 @@ class Enemy {
     if (this.bt) this.bt.tick(this);
     else if (this.target?.alive) this.engageOpen();
     else this.patrol();
+    if (this.T.hacker) this.hackDrones(dt);
     const t = this.target;
-    if (o.shoot && t?.alive && this.visible) { this.anim.aim = 1; this.engage(t, t.pos.distanceTo(this.position), dt); }
+    if (o.shoot && t?.alive && this.visible && !this.hj) { this.anim.aim = 1; this.engage(t, t.pos.distanceTo(this.position), dt); }
     return o;
+  }
+
+  // ---- hacked by a player or NPC hacker: fights the other machines for a while ----
+  thinkHacked(dt) {
+    const mgr = this.mgr, o = this.out = { goal: null, run: false, face: null, crouch: false, shoot: false };
+    if ((this.hkThinkT = (this.hkThinkT || 0) - dt) <= 0) {
+      this.hkThinkT = 0.4;
+      let best = null, bd = this.T.detect;
+      const eye = this.eye;
+      for (const e of mgr.list) {
+        if (e === this || !e.alive || e.hackedT > 0 || e.proxy) continue;
+        const d = e.center.distanceTo(eye);
+        if (d < bd && this.canSee(eye, e.center, d)) { bd = d; best = e; }
+      }
+      this.hkTarget = best;
+    }
+    const t = this.hkTarget;
+    if (t?.alive) {
+      const d = t.position.distanceTo(this.position);
+      o.face = t.center; this.anim.aim = 1;
+      if (d > 40) { o.goal = t.position; o.run = true; }
+      if ((this.hkCd = (this.hkCd || 0) - dt) <= 0) {
+        const W = this.weapons[0]?.W;
+        const melee = !W || W.proj === 'melee' || W.proj === 'kamikaze';
+        if (!melee || d < 2.5) {
+          this.hkCd = melee ? 1 : Math.max(0.25, (W.pause || 1) / Math.max(1, W.burst || 1) + 0.15);
+          const from = this.eye.addScaledVector(this.forward, 0.5);
+          mgr.game.combat.tracer(from, t.center, 0x6bff9a, 0.09);
+          if (Math.random() < 0.7) mgr.damage(t, (W?.dmg || 20) * (melee ? 1 : 1.2), t.center.sub(from).setLength(2), t.center, 'hack');
+        }
+      }
+    } else o.goal = this.wanderGoal(dt);
+    return o;
+  }
+
+  // ---- T-Infiltrator: breaks into player drones' control links ----
+  hackDrones(dt) {
+    const mgr = this.mgr, g = mgr.game, o = this.out;
+    this.hjCd = (this.hjCd || 0) - dt;
+    if (this.hj) {
+      const t = mgr.targets.find((x) => x.kind === 'bot' && x.id === this.hj.id);
+      const d = t ? t.pos.distanceTo(this.eye) : Infinity;
+      if (!t || d > 70 || !this.canSee(this.eye, t.pos, d)) { if ((this.hj.lost += dt) > 1.5) return this.dropHack(true); }
+      else this.hj.lost = 0;
+      this.hj.t += dt;
+      o.goal = null; o.shoot = false; o.crouch = true; if (t) o.face = t.pos;
+      if (Math.random() < dt * 6 && t) g.combat.tracer(this.eye, t.pos, 0xff3b3b, 0.06);
+      if (this.hj.t >= this.hj.eta) { g.droneHijack(this.hj.id, this.id, 10); this.hj = null; this.hjCd = 22; }
+      return;
+    }
+    if (this.hjCd > 0 || this.stunT > 0) return;
+    for (const t of mgr.targets) {
+      if (t.kind !== 'bot') continue;
+      const d = t.pos.distanceTo(this.eye);
+      if (d < 55 && this.canSee(this.eye, t.pos, d)) { this.hj = { id: t.id, t: 0, eta: 4.5, lost: 0 }; g.droneIntrusion(t.id, this.id, 4.5, this.position); break; }
+    }
+  }
+  dropHack(lost) {
+    if (!this.hj) return;
+    this.mgr.game.droneIntrusionEnd(this.hj.id, this.id, lost ? 'lost' : 'hop');
+    this.hj = null; this.hjCd = 6;
   }
 
   // ---------- behavior-tree leaves ----------
@@ -519,6 +584,12 @@ class Enemy {
 
   fire(w, t, d, diff) {
     const W = w.W, mgr = this.mgr, fire = mgr.fire;
+    if (t.kind === 'enemy') {
+      const from = this.eye.addScaledVector(this.forward, 0.5);
+      mgr.game.combat.tracer(from, t.pos, 0xff9a5a, 0.07);
+      if (Math.random() < 0.55) mgr.damage(t.ref, (W.dmg || 10) * diff.dmg, t.pos.clone().sub(from).setLength(1), t.pos, null);
+      return;
+    }
     const muzzle = this.T.kind === 'flyer' ? this.position.clone().add(new THREE.Vector3(0, -0.4, 0)) : this.eye.addScaledVector(this.forward, 0.5).add(new THREE.Vector3(0, -0.25, 0));
     const travel = W.speed ? d / W.speed : 0;
     const aim = t.pos.clone().addScaledVector(t.vel || new THREE.Vector3(), travel * diff.lead);
@@ -792,6 +863,7 @@ export class Enemies {
   }
 
   update(dt, camPos) {
+    for (const e of this.list) if (e.hackedT > 0 && e.alive) this.targets.push({ id: 'e' + e.id, kind: 'enemy', local: true, alive: true, pos: e.center, vel: e.vel, ref: e });
     const near = (e) => this.targets.some((t) => t.pos.distanceToSquared(e.position) < 300 * 300);
     this.tick = (this.tick || 0) + 1;
     this.bb.advance(dt);
@@ -855,6 +927,15 @@ export class Enemies {
   // Loud noise (gunfire, explosions).
   noise(pos, radius) { if (this.isHost) this.alert(pos, pos, radius); }
 
+  // Hack payloads (host). Clients ask the host.
+  applyHack(e, payload, by) {
+    if (!e?.alive) return;
+    if (!this.isHost) { this.game.net?.send({ t: 'hackm', id: e.id, p: payload }); return; }
+    if (payload === 'iff') { e.hackedT = 25; e.target = null; e.targetKey = null; e.releaseCover?.(); e.dropHack?.(true); }
+    else if (payload === 'halt') { e.stunT = 10; e.vel.set(0, 0, 0); e.dropHack?.(true); }
+    else if (payload === 'beacon') e.beaconT = 90;
+  }
+
   engagedOn(key) { let n = 0; for (const e of this.list) if (e.targetKey === key && e.alive) n++; return n; }
 
   laser(e, to) { (this.laserReq ||= []).push({ a: e.eye, b: to.clone() }); }
@@ -911,7 +992,7 @@ export class Enemies {
   // ---------- networking ----------
   snapshot() {
     const r = (v) => Math.round(v * 10) / 10;
-    return this.list.map((e) => [e.id, TYPE_IDS.indexOf(e.type), r(e.position.x), r(e.position.y), r(e.position.z), Math.round(e.yaw * 100) / 100, (e.anim.aim > 0.5 ? 1 : 0) | (e.anim.run ? 2 : 0) | (e.stunT > 0 ? 4 : 0) | (e.anim.crouch ? 8 : 0), Math.round((e.hp / e.maxHp) * 9)]);
+    return this.list.map((e) => [e.id, TYPE_IDS.indexOf(e.type), r(e.position.x), r(e.position.y), r(e.position.z), Math.round(e.yaw * 100) / 100, (e.anim.aim > 0.5 ? 1 : 0) | (e.anim.run ? 2 : 0) | (e.stunT > 0 ? 4 : 0) | (e.anim.crouch ? 8 : 0) | (e.hackedT > 0 ? 16 : 0) | (e.beaconT > 0 ? 32 : 0), Math.round((e.hp / e.maxHp) * 9)]);
   }
   applySnapshot(arr) {
     const seen = new Set(), now = performance.now();
@@ -921,6 +1002,7 @@ export class Enemies {
       if (!e) { e = new Enemy(this, TYPE_IDS[ti], new THREE.Vector3(x, y, z), { id, proxy: true, weapons: [] }); this.list.push(e); }
       e.hp = (hp / 9) * e.maxHp;
       e.buffer.push({ t: now, p: new THREE.Vector3(x, y, z), yaw, aim: flags & 1, run: !!(flags & 2), crouch: !!(flags & 8) });
+      e.hackedT = flags & 16 ? 1 : 0; e.beaconT = flags & 32 ? 1 : 0;
       if (e.buffer.length > 10) e.buffer.shift();
     }
     for (const e of [...this.list]) if (!seen.has(e.id)) this.kill(e, null, null, true);

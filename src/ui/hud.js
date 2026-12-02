@@ -76,6 +76,7 @@ export class Hud {
       this.detection(game);
     }
     this.markers(game);
+    this.intrusion(game);
   }
 
   droneReadouts(game, bot) {
@@ -112,7 +113,7 @@ export class Hud {
   humanReadouts(game, h) {
     const W = HUMAN_WEAPONS[h.weapon], a = h.ammo[h.weapon];
     $('#hh-weapon').textContent = W.name.toUpperCase();
-    $('#hh-ammo').textContent = h.reloading > 0 ? 'RELOADING' : `${a.mag} | ${a.reserve}`;
+    $('#hh-ammo').textContent = W.gadget ? `BATT ${Math.round(game.deck?.battery ?? 100)}%` : h.reloading > 0 ? 'RELOADING' : `${a.mag} | ${a.reserve}`;
     $('#hh-gren').textContent = '● '.repeat(h.grenades).trim() || '—';
     $('#bar-hp').style.width = `${Math.max(0, h.hp)}%`;
     $('#bar-bat').parentElement.hidden = true;
@@ -139,16 +140,29 @@ export class Hud {
     const recent = performance.now() - (this.hitT || 0) < 400;
     for (const [k, el] of Object.entries(this.partEls)) {
       const f = h.parts[k] / BODY_PARTS[k].max;
-      const cls = (f <= 0 ? 'out' : f < 0.35 ? 'bad' : f < 0.7 ? 'hurt' : '') + (recent && (this.hitPart === k || this.hitPart === 'blast' || (this.hitPart === 'legs' && k.startsWith('leg'))) ? ' hit' : '');
+      const ar = h.armor?.[k];
+      const cls = (f <= 0 ? 'out' : f < 0.35 ? 'bad' : f < 0.7 ? 'hurt' : '') + (ar?.max ? (ar.dur > 0 ? ' armored' : ' armored worn') : '') + (recent && (this.hitPart === k || this.hitPart === 'blast' || (this.hitPart === 'legs' && k.startsWith('leg'))) ? ' hit' : '');
       if (el.getAttribute('class') !== cls) el.setAttribute('class', cls);
     }
   }
 
+  intrusion(game) {
+    const el = document.getElementById('intrusion'), hop = document.getElementById('btn-hop');
+    const bot = game.bot, i = game.intrusion, hj = bot?.hijackT > 0;
+    const show = !!(bot?.alive && (i || hj));
+    if (el.hidden === show) el.hidden = !show;
+    if (hop.hidden === show) hop.hidden = !show;
+    if (!show) return;
+    const k = document.body.classList.contains('touch') ? '⌁' : '<kbd>J</kbd>';
+    el.innerHTML = hj ? `✖ DRONE HIJACKED ${Math.ceil(bot.hijackT)}s — ${k} FREQUENCY HOP` : `⚠ UNAUTHORIZED UPLINK — ${k} FREQUENCY HOP<i style="width:${Math.max(0, (i.t / i.max) * 100).toFixed(0)}%"></i>`;
+  }
+
   droneChip(game) {
     const el = $('#drone-chip');
-    const k = glyph('common', 'deploy', this.device);
+    const touch = document.body.classList.contains('touch');
+    const k = touch ? '⇄' : glyph('common', 'deploy', this.device);
     let t;
-    const hg = game.hangar, kl = glyph('common', 'launch', this.device);
+    const hg = game.hangar, kl = touch ? '⇪' : glyph('common', 'launch', this.device);
     if (!game.bot || game.bot.deadBattery) t = hg?.ready && !hg.busy ? `${hg.status(game.atBench)} — ${k} goggles on & launch` : (hg ? hg.status(game.atBench) : 'NO DRONE');
     else if (game.controlMode === 'drone') t = `PILOTING — ${k} goggles off`;
     else t = `DRONE ${Math.round((game.bot.energy / game.bot.stats.energy) * 100)}% — ${k} goggles on`;
@@ -239,6 +253,10 @@ export class Hud {
       for (const m of [...(game.loot?.markers(game.human.pos) || []), ...(game.benches?.markers(game.human.pos) || []), ...(game.vehicles?.markers(game.human.pos) || [])]) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
       for (const s of game.strays || []) if (s.alive) marks.push({ p: s.pos.clone().setY(s.pos.y + 0.6), label: `${s.deadBattery ? 'DEAD DRONE' : 'PARKED DRONE'} ${Math.round(s.pos.distanceTo(cam.position))}m`, cls: 'mk op', edge: true });
     }
+    for (const e of game.enemies?.list || []) {
+      if (e.hackedT > 0) marks.push({ p: e.center.setY(e.position.y + 2.4 * (e.T.scale || 1)), label: 'HACKED · ALLY', cls: 'mk team', color: '#6bff9a' });
+      else if (e.beaconT > 0) marks.push({ p: e.center.setY(e.position.y + 2.4 * (e.T.scale || 1)), label: `BEACON ${e.T.name} ${Math.round(e.position.distanceTo(cam.position))}m`, cls: 'mk obj', color: '#ff6b6b', edge: true });
+    }
     for (const m of game.gates?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });
     for (const m of game.mission?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });
     if (drone && game.human?.alive) marks.push({ p: game.human.pos.clone().setY(game.human.pos.y + 2.2), label: `OPERATOR ${Math.round(game.human.pos.distanceTo(bot.pos))}m`, cls: 'mk op', edge: true });
@@ -290,7 +308,8 @@ export class Hud {
       + `<p class="meta">${{ day: 'Day', dusk: 'Dusk', night: 'Night — use heat vision and your flashlight (L)', fog: 'Heavy fog' }[m.cfg.time]}</p>`
       + (m.cfg.mods.length ? `<ul>${m.cfg.mods.map((k) => `<li><b>${m.modInfo[k].name}</b> — ${m.modInfo[k].desc}</li>`).join('')}</ul>` : '');
     el.hidden = false;
+    el.onclick = () => { el.hidden = true; };
     clearTimeout(this.briefT);
-    this.briefT = setTimeout(() => { el.hidden = true; }, 9000);
+    this.briefT = setTimeout(() => { el.hidden = true; }, document.body.classList.contains('touch') ? 6000 : 9000);
   }
 }

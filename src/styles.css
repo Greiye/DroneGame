@@ -349,3 +349,104 @@ body.mode-drone #style-pop, body.mode-drone #parts-hud { translate: var(--hjx, 0
 @keyframes dc-roll { to { background-position: 0 6px, 0 0; } }
 body.touch #dronecam { top: auto; bottom: 120px; right: auto; left: 50%; transform: translateX(-50%); width: 30vw; }
 #btn-transform { top: 280px; right: 10px; }
+
+/* ================= Phone / touch layout (v5) =================
+   Left thumb: move stick + jump, crouch, medkit.  Right thumb: look stick + fire, aim, grenade,
+   reload, interact.  Top-right row: camera / drone buttons.  Top-left: menu, objectives.
+   Centre stays clear for the game; panels are compact. */
+body.touch { --b: 44px; --g: 8px; }
+body.touch .hud-btn { width: var(--b); height: var(--b); font-size: 1.05rem; z-index: 2; background: rgba(10,16,24,.55); }
+body.touch .hud-btn.big { width: 62px; height: 62px; font-size: 1.35rem; }
+body.touch .stick { width: 132px; height: 132px; bottom: 16px; }
+body.touch #stick-l { left: calc(16px + env(safe-area-inset-left)); }
+body.touch #stick-r { right: calc(16px + env(safe-area-inset-right)); }
+body.touch .stick span { display: none; }
+/* top-left */
+body.touch #btn-menu { top: 8px; left: calc(8px + env(safe-area-inset-left)); }
+body.touch #btn-fs { top: 58px; left: calc(8px + env(safe-area-inset-left)); }
+body.touch #objectives { top: 8px; left: calc(60px + env(safe-area-inset-left)); max-width: 30vw; font-size: .66rem; padding: 5px 8px; gap: 1px; }
+body.touch #bodycam-ts { top: 108px; right: auto; left: calc(10px + env(safe-area-inset-left)); text-align: left; font-size: .55rem; opacity: .8; }
+/* top-centre */
+body.touch #h-mode { display: none; }
+body.touch #drone-chip { top: 8px; bottom: auto; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; font-size: .58rem; padding: 3px 9px; }
+body.touch #drone-chip kbd { display: none; }
+body.touch .hud-top { top: 30px; transform: translateX(-50%) scale(.8); transform-origin: top center; }
+body.touch #race-hud { top: 34px; font-size: .62rem; }
+body.touch #dronecam { top: 34px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: 24vw; }
+body.touch #warn { top: 30px; font-size: .7rem; }
+/* top-right row (right to left) */
+body.touch #btn-view { top: 8px; right: calc(8px + env(safe-area-inset-right)); }
+body.touch #btn-deploy { top: 8px; right: calc(60px + env(safe-area-inset-right)); }
+body.touch #btn-launch { top: 8px; right: calc(112px + env(safe-area-inset-right)); }
+body.touch #btn-transform { top: 8px; right: calc(164px + env(safe-area-inset-right)); }
+body.touch #btn-heat { top: 8px; right: calc(216px + env(safe-area-inset-right)); }
+body.touch #btn-boost { top: 8px; right: calc(268px + env(safe-area-inset-right)); }
+body.touch #human-hud { top: 58px; right: calc(8px + env(safe-area-inset-right)); bottom: auto; padding: 3px 9px; }
+body.touch #hh-weapon { font-size: .55rem; }
+body.touch #hh-ammo { font-size: 1.05rem; }
+body.touch #hh-gren, body.touch #hh-parts { font-size: .58rem; }
+body.touch #money { top: 62px; right: calc(130px + env(safe-area-inset-right)); font-size: .72rem; }
+/* left thumb cluster */
+body.touch #btn-jump, body.touch #btn-action { left: calc(158px + env(safe-area-inset-left)); bottom: 18px; }
+body.touch #btn-crouch { left: calc(158px + env(safe-area-inset-left)); bottom: 70px; }
+body.touch #btn-heal { left: calc(210px + env(safe-area-inset-left)); bottom: 18px; }
+/* right thumb cluster */
+body.touch #btn-fire1 { right: calc(156px + env(safe-area-inset-right)); bottom: 16px; }
+body.touch #btn-aim { right: calc(160px + env(safe-area-inset-right)); bottom: 86px; }
+body.touch #btn-fire2 { right: calc(226px + env(safe-area-inset-right)); bottom: 16px; }
+body.touch #btn-reload { right: calc(214px + env(safe-area-inset-right)); bottom: 68px; }
+body.touch #btn-use { right: calc(214px + env(safe-area-inset-right)); bottom: 120px; }
+body.touch.mode-human #btn-aim { width: 48px; height: 48px; }
+/* bottom-centre */
+body.touch #bars { bottom: 8px; top: auto; left: 50%; transform: translateX(-50%); width: 150px; }
+body.touch.mode-human #bars { width: 150px; }
+body.touch #body-hud { bottom: 4px; top: auto; left: calc(50% - 108px); padding: 1px 3px; }
+body.touch #body-hud svg { width: 20px; height: 40px; }
+body.touch #prompt { bottom: 40px; top: auto; font-size: .7rem; padding: 4px 10px; max-width: 52vw; white-space: normal; text-align: center; }
+/* drone extras */
+body.touch #tools-panel { left: calc(10px + env(safe-area-inset-left)); bottom: 158px; font-size: .62rem; }
+body.touch #parts-hud { left: calc(160px + env(safe-area-inset-left)); bottom: 128px; font-size: .6rem; }
+body.touch #pip-frame { top: 108px; left: calc(10px + env(safe-area-inset-left)); bottom: auto; right: auto; width: 22vw; }
+/* mission briefing: compact, above the controls, tap to dismiss */
+body.touch #briefing { top: 56px; width: min(440px, 58vw); padding: 8px 14px; z-index: 20; font-size: .72rem; pointer-events: auto; max-height: 60vh; overflow: auto; }
+body.touch #briefing h2 { font-size: 1.05rem; margin: 2px 0 4px; }
+body.touch #briefing p { margin: 3px 0; }
+body.touch #briefing::after { content: 'tap to close'; display: block; margin-top: 4px; font-size: .55rem; letter-spacing: .2em; color: var(--muted); }
+body.touch #toast { top: 30%; font-size: .75rem; }
+@media (max-height: 380px) {
+  body.touch { --b: 40px; }
+  body.touch .stick { width: 116px; height: 116px; }
+  body.touch #btn-jump, body.touch #btn-action, body.touch #btn-crouch { left: calc(140px + env(safe-area-inset-left)); }
+  body.touch #btn-heal { left: calc(188px + env(safe-area-inset-left)); }
+  body.touch #btn-fire1, body.touch #btn-aim { right: calc(140px + env(safe-area-inset-right)); }
+  body.touch #btn-fire2, body.touch #btn-reload, body.touch #btn-use { right: calc(200px + env(safe-area-inset-right)); }
+}
+body.touch #btn-fire2 { width: var(--b); height: var(--b); font-size: 1.05rem; }
+
+/* ---------- loadout ---------- */
+.lo-body { display: grid; place-items: center; padding: 16px; background: radial-gradient(circle at 50% 40%, #1d2a3a, #0b0f14); }
+.lo-body svg { width: 120px; height: 240px; }
+.lo-body svg > * { fill: rgba(255,255,255,.08); stroke: rgba(255,255,255,.35); stroke-width: .6; transition: fill .2s, stroke-width .2s; }
+#lo-stats { padding: 12px 18px 18px; font-size: .82rem; }
+#lo-stats .heavy { color: var(--bad); }
+#body-hud svg > *.armored { stroke: #9fb4d4; stroke-width: 1.8; }
+#body-hud svg > *.armored.worn { stroke: #6b7280; stroke-dasharray: 2 2; }
+
+/* ---------- hacking ---------- */
+#hack-panel { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); width: min(560px, 92vw); padding: 8px 12px; background: rgba(4,12,8,.88); border: 1px solid #2f8f5b; border-radius: 8px; font: 500 .74rem ui-monospace, Menlo, monospace; color: #8dffb0; pointer-events: auto; z-index: 5; }
+#hack-panel pre { margin: 4px 0; white-space: pre-wrap; line-height: 1.35; font: inherit; }
+#hack-panel .hk-head { display: flex; justify-content: space-between; color: #c6ffd8; letter-spacing: .08em; }
+#hack-panel .hk-bar { height: 5px; background: rgba(141,255,176,.15); border-radius: 3px; overflow: hidden; margin: 4px 0; }
+#hack-panel .hk-bar i { display: block; height: 100%; background: #8dffb0; }
+#hack-panel .hk-bar.bad i { background: linear-gradient(90deg, #ffd166, #ff4d5e); }
+#hack-panel .hk-trace { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; font-size: .62rem; color: #ff9aa5; }
+#hack-panel .hk-choices { display: grid; gap: 4px; margin: 4px 0; }
+#hack-panel .hk-choices button { text-align: left; padding: 6px 8px; font: inherit; color: #e6fff0; background: rgba(141,255,176,.08); border: 1px solid #2f8f5b; border-radius: 6px; }
+#hack-panel .hk-choices button:active { background: rgba(141,255,176,.25); }
+#hack-panel kbd { color: #04140a; background: #8dffb0; border-radius: 3px; padding: 0 4px; margin-right: 4px; }
+#intrusion { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); padding: 6px 14px; color: #fff; background: rgba(140,10,20,.85); border: 1px solid #ff4d5e; border-radius: 6px; font-weight: 700; letter-spacing: .1em; font-size: .8rem; text-align: center; animation: blink .4s steps(2) infinite; }
+#intrusion i { display: block; height: 4px; margin-top: 4px; background: #ffd166; }
+#btn-hop { right: 50%; top: 170px; transform: translateX(50%); border-color: #ff4d5e; color: #ff4d5e; }
+body.touch #hack-panel { bottom: 54px; width: min(430px, 56vw); font-size: .62rem; max-height: 54vh; overflow: auto; }
+body.touch #intrusion { top: 34px; font-size: .62rem; }
+body.touch #btn-hop { top: 66px; }

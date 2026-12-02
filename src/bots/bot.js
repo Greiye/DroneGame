@@ -323,6 +323,9 @@ export class Bot {
     this.powered = this.alive && this.energy > 0 && this.empT <= 0;
     if (!inp) inp = this.holdInput();
     if (this.lost || !this.alive) inp = this.failsafe(inp);
+    // Frequency hop blackout, or an intruder flying it at its own operator.
+    if (this.hopT > 0) { this.hopT -= dt; inp = this.failsafe(inp); }
+    else if (this.hijackT > 0) { this.hijackT -= dt; inp = this.hijackInput(); }
 
     // Water: buoyancy, drag, righting.
     const wl = game.world.waterLevelAt(this.pos.x, this.pos.z);
@@ -355,6 +358,17 @@ export class Bot {
         break;
       }
     }
+  }
+
+  // Hijacked: the intruder steers the drone at its own operator.
+  hijackInput() {
+    const target = this.game.operatorPos().clone().setY(this.game.operatorPos().y + 1.2);
+    const to = target.sub(this.pos);
+    const yaw = Math.atan2(-this.forward.x, -this.forward.z);
+    const local = to.clone().applyAxisAngle(UP, -yaw);
+    const clampF = (v) => Math.max(-1, Math.min(1, v));
+    if (this.air) return { pitch: clampF(-local.z / 8), roll: clampF(local.x / 8), yaw: clampF(-local.x / 6), throttle: clampF(to.y / 3), thrKey: 0, thrStick: 0, stickActive: false, boost: true, hold: true };
+    return { throttle: 1, steer: clampF(local.x / Math.max(2, -local.z)), action: false, boost: true };
   }
 
   holdInput() {

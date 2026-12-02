@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { R, phys, GROUPS, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid } from './humanoid.js';
 import { buildViewModel, ViewModelAnimator } from './viewmodel.js';
+import { loadoutStats } from './loadout.js';
 import { sfx } from '../core/audio.js';
 
 const DEG = Math.PI / 180;
@@ -15,6 +16,7 @@ export const HUMAN_WEAPONS = {
   rifle: { name: 'Rifle', mag: 30, reserve: 210, rate: 10, auto: true, dmg: 22, spread: 1.6, adsSpread: 0.35, recoil: 1.1, reload: 2.2, range: 400 },
   pistol: { name: 'Pistol', mag: 12, reserve: 72, rate: 5, auto: false, dmg: 30, spread: 1.2, adsSpread: 0.5, recoil: 1.6, reload: 1.4, range: 200 },
   // 9 pellets per shell; devastating up close, falls off with range.
+  hack: { name: 'Hack deck', gadget: true, mag: 0, reserve: 0, rate: 1, auto: false, dmg: 0, spread: 0, adsSpread: 0, recoil: 0, reload: 0, range: 55 },
   shotgun: { name: 'Shotgun', mag: 6, reserve: 36, rate: 1.3, auto: false, dmg: 13, pellets: 9, cone: 4.5, spread: 1.0, adsSpread: 0.6, recoil: 5, reload: 2.8, range: 70 },
 };
 const GRENADES = 4;
@@ -35,8 +37,6 @@ const PART_WEIGHTS = [['torso', 0.45], ['head', 0.09], ['armL', 0.1], ['armR', 0
 const randomPart = () => { let r = Math.random(); for (const [k, w] of PART_WEIGHTS) if ((r -= w) <= 0) return k; return 'torso'; };
 
 // Which part a point hits on a standing / crouching body at `feet` facing `yaw`.
-export const WEAPON_ORDER = ['rifle', 'pistol', 'shotgun'];
-const nextWeapon = (w) => WEAPON_ORDER[(WEAPON_ORDER.indexOf(w) + 1) % WEAPON_ORDER.length];
 
 export function partAt(feet, yaw, crouch, point) {
   if (!point) return randomPart();
@@ -84,7 +84,12 @@ export class Human {
     this.grenades = GRENADES;
     this.spareParts = 4;
     this.medkits = 1; this.healT = 0;
-    this.weapon = 'rifle';
+    // Loadout: weapons carried, armor per body part, weight.
+    const L = loadoutStats(game.loadout);
+    this.weapons = L.weapons.length ? L.weapons : ['pistol'];
+    this.armor = L.parts;
+    this.loadKg = L.kg; this.speedK = L.speedK;
+    this.weapon = this.weapons[0];
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.recoilKick = 0; this.ads = 0; this.swapT = 0; this.meleeT = 0;
     this.anim = { phase: 0, move: 0, aim: 1, run: false };
     this.bob = 0;
@@ -116,7 +121,7 @@ export class Human {
     game.scene.add(this.aura);
 
     this.vmGroup = new THREE.Group();
-    this.vms = { rifle: buildViewModel('rifle'), pistol: buildViewModel('pistol'), shotgun: buildViewModel('shotgun') };
+    this.vms = Object.fromEntries(this.weapons.map((w) => [w, buildViewModel(w)]));
     for (const v of Object.values(this.vms)) this.vmGroup.add(v);
     this.blade = machete();
     this.blade.visible = false;
@@ -232,7 +237,7 @@ export class Human {
       this.lean += ((inp.lean || 0) - this.lean) * Math.min(1, 10 * dt);
       const legs = this.legsHurt;
       const sprint = inp.sprint && inp.moveY > 0.3 && this.stance === 'stand' && this.ads < 0.5 && legs === 0;
-      const speed = (swimming ? 2.5 : sprint ? SPRINT_SPEED : this.S.speed) * [1, 0.7, 0.5][legs];
+      const speed = (swimming ? 2.5 : sprint ? SPRINT_SPEED : this.S.speed) * [1, 0.7, 0.5][legs] * this.speedK;
       move.set(inp.moveX, 0, -inp.moveY);
       if (move.lengthSq() > 1) move.normalize();
       move.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(speed * (this.ads > 0.5 ? 0.7 : 1));
@@ -367,8 +372,15 @@ export class Human {
 
   handleWeapons(inp) {
     const g = this.game;
+    // While a hack session is open, 1-3 answer the terminal instead of switching weapons.
+    const deck = g.deck;
+    if (this.weapon === 'hack' && deck?.active && (inp.weapon1 || inp.weapon2 || inp.weapon3)) {
+      deck.choose(inp.weapon1 ? 1 : inp.weapon2 ? 2 : 3);
+      inp = { ...inp, weapon1: false, weapon2: false, weapon3: false };
+    }
     if (inp.swap || inp.weapon1 || inp.weapon2 || inp.weapon3) {
-      const next = inp.weapon1 ? 'rifle' : inp.weapon2 ? 'pistol' : inp.weapon3 ? 'shotgun' : nextWeapon(this.weapon);
+      const W = this.weapons;
+      const next = inp.weapon1 ? W[0] : inp.weapon2 ? W[1] : inp.weapon3 ? W[2] : W[(W.indexOf(this.weapon) + 1) % W.length];
       if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35; this.showWeapon(); }
     }
     if (inp.flashlight) this.flashlight = !this.flashlight;
@@ -389,6 +401,13 @@ export class Human {
       const p = this.eye.addScaledVector(dir, 0.6);
       const v = dir.multiplyScalar(17).add(new THREE.Vector3(0, 3, 0)).add(this.vel);
       g.combat.throwGrenade(p, v, g.selfId);
+    }
+    if (W.gadget) {
+      if (inp.firePressed && deck && !deck.active) {
+        const t = deck.pick(g.camera.position.clone(), this.forward);
+        if (t) deck.start(t); else g.hud.toast('No machine in the deck\'s sights (aim at one within 55 m)', 1200);
+      }
+      return;
     }
     const want = W.auto ? inp.fire : inp.firePressed;
     if (want && this.cool <= 0 && this.reloading <= 0 && this.swapT <= 0 && !this.sprinting) {
@@ -501,6 +520,7 @@ export class Human {
   }
 
   resupply(dt) {
+    for (const a of Object.values(this.armor || {})) a.dur = Math.min(a.max, a.dur + a.max * 0.2 * dt); // spare plates at the crate
     for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 30 * dt);
     for (const [k, W] of Object.entries(HUMAN_WEAPONS)) this.ammo[k].reserve = W.reserve;
     this.grenades = GRENADES;
@@ -515,16 +535,21 @@ export class Human {
     if (this.vehicle) d *= 1 - this.vehicle.K.armor; // the vehicle takes most of it
     let part = opts.part;
     if (!part || !(part in BODY_PARTS || part === 'blast' || part === 'legs')) part = partAt(this.pos, this.yaw, this.crouch, opts.point);
-    let total;
-    if (part === 'blast') {
-      for (const [k, f] of [['torso', 0.4], ['legL', 0.2], ['legR', 0.2], ['armL', 0.1], ['armR', 0.1], ['head', 0.05]]) this.hitPart(k, d * f);
-      total = d;
-    } else if (part === 'legs') {
-      this.hitPart('legL', d * 0.5); this.hitPart('legR', d * 0.5);
-      total = d * 0.5;
-    } else {
-      total = d * BODY_PARTS[part].mult * (part === 'head' && this.crippled('head') ? 1.5 : 1);
-      this.hitPart(part, d);
+    // Spread over parts; armor on each part soaks its share first.
+    const shares = part === 'blast' ? [['torso', 0.4, 1], ['legL', 0.2, 1], ['legR', 0.2, 1], ['armL', 0.1, 1], ['armR', 0.1, 1], ['head', 0.05, 1]]
+      : part === 'legs' ? [['legL', 0.5, 0.5], ['legR', 0.5, 0.5]]
+      : [[part, 1, BODY_PARTS[part].mult * (part === 'head' && this.crippled('head') ? 1.5 : 1)]];
+    let total = 0;
+    for (const [k, f, mult] of shares) {
+      let dd = d * f;
+      const a = this.armor?.[k];
+      if (a && a.dur > 0 && cause !== 'Fell') {
+        const soak = Math.min(a.dur, dd * a.protect);
+        a.dur -= soak; dd -= soak;
+        if (a.dur <= 0) this.game.hud.toast(`${BODY_PARTS[k].name.toUpperCase()} ARMOR BROKEN`, 1400);
+      }
+      this.hitPart(k, dd);
+      total += dd * mult;
     }
     this.hp -= total;
     this.hurtT = 0;

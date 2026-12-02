@@ -10,6 +10,7 @@ const ACTIONS = {
     menu: { keys: ['Escape'], pad: [9] },
     deploy: { keys: ['KeyT', 'Tab'], pad: [8] },
     launch: { keys: ['KeyY'], pad: [] },
+    hop: { keys: ['KeyJ'], pad: [] },
     respawn: { keys: ['Enter'], pad: [] },
   },
   drone: {

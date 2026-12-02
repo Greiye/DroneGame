@@ -21,6 +21,15 @@ Build RC bots from parts, then hunt terminator robots in an offline arena — so
 - **Locomotion**: quad, wing, wheels, boat, tank treads, motorcycle, biped, 4-legged animal, 8-leg spider and centipede (both climb walls), scorpion (stinger), avian wings, hovercraft, rolling ball, snake and pogo hopper. Optionally add a second locomotion and transform between them (X) for 18% less endurance.
 - **Scavenging**: search fallen soldiers, gear piles and mercenary bodies for ammo, grenades, medkits, cash and spare parts. Machine wrecks drop parts, and drone wrecks give more. Medkits are used with H.
 - **Vehicles**: weld wrecked cars and motorcycles back to life with spare parts. One player drives while a passenger, protected by the vehicle, puts the goggles on and flies.
+- **Loadout** (menu → Loadout): choose primary, secondary and gadget, and stack armor layers on head, torso, arms and legs. Each layer soaks a share of hits until its durability runs out. Weight over 8 kg slows you down.
+- **Hacking**, modelled as a simplified pen test with the hack deck gadget:
+  1. Recon: port-scan the machine and fingerprint its services.
+  2. Exploit: pick an exploit that fits a service the scan found.
+  3. Payload: rewrite its IFF so it fights for you, trigger a kill switch, or implant a beacon that tracks it through walls.
+
+  An intrusion-detection trace meter rises while you're connected. If you're traced, you take a feedback shock and nearby machines learn where you are.
+- **Rebel hackers**: one per mercenary squad. They run the same steps on machines and usually turn them.
+- **T-Infiltrator**: a machine that breaks into your drone's control link. Frequency-hop (J) before it finishes, or it hijacks the drone and flies it at you.
 - **Weapons**: rifle (red dot), pistol (iron sights), pump shotgun (bead sight).
 - **Gates**: a fenced base compound around the insertion point with sliding gates that open for operators, drones, mercenaries and survivors. Machines have to bash or blast them down, and the gates repair themselves after 45 s. City alleys and empty lots have chain-link gates that anyone can break. A 10-gate drone race course has a lap timer and keeps your best time per map.
 - **Redesign in the field**: hold the deploy button (T / Tab / View / ⇄) to open the Bot Builder mid-game. If you change the design, the deployed drone is recalled.

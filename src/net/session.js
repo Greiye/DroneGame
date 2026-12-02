@@ -186,6 +186,11 @@ export class Session {
       case 'fx': this.onFx(m.fx); break;
       case 'hitg': case 'gst': g.gates?.onMsg(m, this.isHost); break;
       case 'loot': g.loot?.remove(m.id); break;
+      case 'hackm': if (this.isHost) g.enemies?.applyHack(g.enemies.byId(m.id), m.p, from); break;
+      case 'intr': g.onIntrusion?.(m.h, m.eta); break;
+      case 'intrx': g.endIntrusion?.(m.w); break;
+      case 'hijack': g.onHijack?.(m.h, m.s); break;
+      case 'hop': if (this.isHost) g.enemies?.byId(m.h)?.dropHack(false); break;
       case 'vseat': case 'vfix': case 'vst': g.vehicles?.onMsg(m, from); break;
       default: break;
     }

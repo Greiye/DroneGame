@@ -37,6 +37,7 @@ export const SIGHT = {
   rifle: { y: 0.087, adsZ: -0.25, hip: new THREE.Vector3(0.15, -0.165, -0.3) },
   pistol: { y: 0.0255, adsZ: -0.3, hip: new THREE.Vector3(0.14, -0.15, -0.36) },
   shotgun: { y: 0.034, adsZ: -0.2, hip: new THREE.Vector3(0.15, -0.16, -0.3) },
+  hack: { y: 0.11, adsZ: -0.34, hip: new THREE.Vector3(0.12, -0.2, -0.36) },
 };
 
 function hands(g, grip, support) {
@@ -152,7 +153,27 @@ function buildShotgun() {
   return g;
 }
 
-export function buildViewModel(kind) { return kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : buildPistol(); }
+// Ruggedised hack deck: tablet with a directional antenna; the screen shows a terminal.
+function buildHack() {
+  const g = new THREE.Group();
+  const tab = new THREE.Group(); tab.position.set(0, 0.02, 0); tab.rotation.x = 0.9; g.add(tab); // tilted toward your eyes
+  add(tab, box(0.22, 0.015, 0.15), M.poly(), 0, 0, 0);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 80;
+  const x = c.getContext('2d'); x.fillStyle = '#04120a'; x.fillRect(0, 0, 128, 80); x.fillStyle = '#8dffb0'; x.font = '9px monospace';
+  ['$ nmap -sV', '23/tcp  telnet', '8443    fwupd', '> exploit_', '[#####----]'].forEach((l, i) => x.fillText(l, 6, 14 + i * 13));
+  const tex = new THREE.CanvasTexture(c);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.12), new THREE.MeshBasicMaterial({ map: tex }));
+  scr.rotation.x = -Math.PI / 2; scr.position.y = 0.0085;
+  tab.add(scr);
+  add(g, box(0.012, 0.012, 0.18), M.dark(), 0.06, 0.07, -0.1, 0.5);   // antenna mast
+  add(g, box(0.06, 0.004, 0.06), M.metal(), 0.06, 0.1, -0.18, 0.5);  // panel antenna
+  hands(g, new THREE.Vector3(0.09, -0.05, 0.04), new THREE.Vector3(-0.09, -0.05, 0.04));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0.06, 0.1, -0.2); g.add(muzzle);
+  g.userData.muzzle = muzzle; g.userData.screen = tex;
+  return g;
+}
+
+export function buildViewModel(kind) { return kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : kind === 'hack' ? buildHack() : buildPistol(); }
 
 // Critically damped-ish spring on a scalar.
 class Spring {
@@ -166,6 +187,7 @@ const RECOIL = {
   rifle: { back: 0.9, up: 9, side: 3.5, roll: 5, cam: 1.6 },
   pistol: { back: 1.2, up: 18, side: 4, roll: 3, cam: 2.4 },
   shotgun: { back: 2.2, up: 22, side: 5, roll: 6, cam: 4.5 },
+  hack: { back: 0, up: 0, side: 0, roll: 0, cam: 0 },
 };
 
 export class ViewModelAnimator {
