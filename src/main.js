@@ -488,7 +488,7 @@ function launchDrone(swap = false) {
   } else {
     pos = h.pos.clone().addScaledVector(fwd, 1.6);
     const hit = raycast(pos.clone().setY(pos.y + 2), new THREE.Vector3(0, -1, 0), 6);
-    pos.y = (hit ? hit.point.y : h.pos.y) + (type === 'quad' ? 0.25 : 0.45);
+    pos.y = (hit ? hit.point.y : h.pos.y) + (type === 'quad' || type === 'avian' ? 0.25 : Math.max(0.45, (resolve(kit.design).loco.ride || 0) + 0.15));
   }
   game.bot = new Bot(game, kit.design, { pos, yaw: h.yaw, vel });
   game.bot.energy = kit.energy * game.bot.stats.energy;
@@ -496,7 +496,7 @@ function launchDrone(swap = false) {
   if (kit.motors && kit.motors.length === game.bot.parts.motors.length) { game.bot.parts.motors = kit.motors.slice(); kit.motors.forEach((v, i) => { if (v <= 0) game.bot.partBroken(i); }); }
   game.bot.parts.camera = kit.camera ?? 100;
   game.droneState = 'deployed';
-  game.gimbal = (type === 'quad' && (game.flightMode === 'acro' || game.flightMode === '3d') ? 25 : { quad: 14, wing: 0, wheels: -4, boat: -2 }[type]) * DEG;
+  game.gimbal = (type === 'quad' && (game.flightMode === 'acro' || game.flightMode === '3d') ? 25 : { quad: 14, wing: 0, wheels: -4, boat: -2, avian: 8 }[type] ?? -4) * DEG;
   hud.setupDrone(game.bot);
   game.chase = null;
   if (game.controlMode === 'drone') { setControl('drone'); hud.toast(`Launched ${kit.design.name || 'drone'}`, 1200); }
@@ -565,7 +565,7 @@ function frame(now) {
   const droneCtl = game.controlMode === 'drone' && bot;
   if (simulate) {
     const hin = !droneCtl ? input.human(dt) : { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
-    const axes = droneCtl ? input.axes(bot.type) : null;
+    const axes = droneCtl ? input.axes(bot.air ? (bot.type === 'wing' ? 'wing' : 'quad') : 'ground') : null;
     game.enemies.targets = game.targets();
     if (h) {
       const introOn = !!game.intro;
@@ -987,6 +987,7 @@ function handleActions(dt) {
   if (input.pressed('menu')) { $('#menu').hidden ? openMenu() : resume(); }
   if (game.paused || !$('#mission-end').hidden) { game.deployHold = 0; return; }
   if (input.pressed('redeploy') || input.pressed('launch')) launchDrone(true);
+  if (input.pressed('transform') && game.controlMode === 'drone' && game.bot?.transform()) { hud.setupDrone(game.bot); hud.setMode(game); camera.fov = game.bot.P.camera.fov; camera.updateProjectionMatrix(); }
   // Deploy button: tap = deploy / switch, hold = redesign the drone.
   if (input.held('deploy')) {
     game.deployHold = (game.deployHold || 0) + dt;
@@ -1035,7 +1036,7 @@ function updateCamera(dt) {
       bot.mesh.group.visible = false;
       return;
     }
-    const [dist, height] = chaseCfg[bot.type];
+    const [dist, height] = chaseCfg[bot.type] || [bot.mesh.halfOffsetZ ? 4 : 3, 1.2];
     const fwd = bot.forward; fwd.y = 0;
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
     fwd.normalize();
@@ -1491,6 +1492,7 @@ input.bindButton($('#btn-reload'), 'reload');
 input.bindButton($('#btn-use'), 'interact');
 input.bindButton($('#btn-heal'), 'heal');
 input.bindButton($('#btn-launch'), 'launch');
+input.bindButton($('#btn-transform'), 'transform');
 const latch = (id, key) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); input[key] = !input[key]; $(id).classList.toggle('on', input[key]); });
 latch('#btn-aim', 'aimToggle');
 latch('#btn-crouch', 'crouchToggle');

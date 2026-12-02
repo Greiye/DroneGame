@@ -348,3 +348,4 @@ body.mode-drone #style-pop, body.mode-drone #parts-hud { translate: var(--hjx, 0
 #dronecam.lost::after { content: 'NO SIGNAL'; position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; letter-spacing: .2em; color: #fff; }
 @keyframes dc-roll { to { background-position: 0 6px, 0 0; } }
 body.touch #dronecam { top: auto; bottom: 120px; right: auto; left: 50%; transform: translateX(-50%); width: 30vw; }
+#btn-transform { top: 280px; right: 10px; }

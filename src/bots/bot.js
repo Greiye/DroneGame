@@ -1,7 +1,9 @@
 /* A player-controlled bot: rigid body + locomotion + battery + signal + tools. */
 import * as THREE from 'three';
-import { R, phys, GROUPS, own, removeBody, v3, quat } from '../core/physics.js';
-import { resolve, computeStats, motorPower, RHO_AIR, G } from './parts.js';
+import { R, phys, GROUPS, own, disown, removeBody, v3, quat } from '../core/physics.js';
+import { resolve, computeStats, motorPower, RHO_AIR, G, AIR_TYPES } from './parts.js';
+import { Rider, Avian } from './locos.js';
+import { animateLoco } from './locomeshes.js';
 import { buildBotMesh } from './meshes.js';
 import { createTool } from './tools.js';
 
@@ -234,7 +236,9 @@ class Boat {
   }
 }
 
-const LOCOS = { quad: Quad, wing: Wing, wheels: Wheels, boat: Boat };
+const LOCOS = { quad: Quad, wing: Wing, wheels: Wheels, boat: Boat, avian: Avian };
+const locoClass = (L) => LOCOS[L.type] || (L.ground ? Rider : Quad);
+const PART_NAME = { wheels: 'Wheel', quad: 'Motor', moto: 'Wheel', treads: 'Track', avian: 'Wing', biped: 'Leg', quadruped: 'Leg', spider: 'Leg', scorpion: 'Leg', centipede: 'Leg' };
 
 // ---------- bot ----------
 export class Bot {
@@ -243,8 +247,13 @@ export class Bot {
     this.id = game.selfId;
     this.design = design;
     this.P = resolve(design);
+    this.primaryLoco = this.P.loco.id;
+    this.loco2Id = this.P.loco2?.id || null;
+    this.activeLoco = this.primaryLoco;
     this.stats = computeStats(design);
     this.type = this.P.loco.type;
+    this.air = AIR_TYPES.has(this.type);
+    this.transformT = 0;
     this.mass = this.stats.mass;
     this.hp = this.stats.hp;
     this.energy = this.stats.energy;
@@ -255,7 +264,8 @@ export class Bot {
     this.submerged = 0;
     this.preVel = new THREE.Vector3();
     // Per-part health: motors/wheels/props and the camera, on top of frame HP.
-    this.parts = { motors: Array(this.type === 'quad' || this.type === 'wheels' ? 4 : 1).fill(100), camera: 100 };
+    this.parts = { motors: Array(this.P.loco.parts ?? (this.type === 'quad' || this.type === 'wheels' ? 4 : 1)).fill(100), camera: 100 };
+    if (this.loco2Id) this.parts.joint = 100; // the transform mechanism: one more thing to break
     this.pos = spawn.pos.clone();
     this.q = new THREE.Quaternion().setFromAxisAngle(UP, spawn.yaw);
     this.flash = 0;
@@ -264,14 +274,14 @@ export class Bot {
     game.scene.add(this.mesh.group);
     game.thermal.add(this.mesh.group, 0.55);
     this.createBody(spawn);
-    this.loco = new LOCOS[this.type](this, spawn.yaw);
+    this.loco = new (locoClass(this.P.loco))(this, spawn.yaw);
     this.tools = this.mesh.tools.map((info, i) => createTool(this, info, i === 0 ? 'fire1' : 'fire2'));
     this.hasTargeting = this.tools.some((t) => t.kind === 'target');
     this.syncMesh();
   }
 
   createBody(spawn) {
-    const h = this.mesh.half, s = this.P.frame.scale;
+    const s = this.P.frame.scale;
     const desc = R.RigidBodyDesc.dynamic()
       .setTranslation(spawn.pos.x, spawn.pos.y, spawn.pos.z)
       .setRotation(this.q)
@@ -279,9 +289,14 @@ export class Bot {
       .setLinearDamping(0.05).setAngularDamping(this.type === 'wheels' ? 0.4 : 1.0);
     if (spawn.vel) desc.setLinvel(spawn.vel.x, spawn.vel.y, spawn.vel.z);
     this.body = phys.world.createRigidBody(desc);
+    this.createColliders();
+  }
+
+  createColliders() {
+    const h = this.mesh.half, s = this.P.frame.scale;
     const events = R.ActiveEvents.COLLISION_EVENTS;
     this.collider = own(phys.world.createCollider(
-      R.ColliderDesc.cuboid(h.x, h.y, h.z).setMass(this.mass).setFriction(this.type === 'wing' ? 0.35 : 0.6)
+      R.ColliderDesc.cuboid(h.x, h.y, h.z).setTranslation(0, 0, this.mesh.halfOffsetZ || 0).setMass(this.mass).setFriction(this.type === 'wing' ? 0.35 : 0.6)
         .setRestitution(0.15).setCollisionGroups(GROUPS.bot).setActiveEvents(events), this.body), 'bot', this);
     if (this.mesh.wingHalf) {
       const w = this.mesh.wingHalf;
@@ -343,7 +358,7 @@ export class Bot {
   }
 
   holdInput() {
-    if (this.type === 'quad') return { pitch: 0, roll: 0, yaw: 0, throttle: 0, hold: true, boost: false };
+    if (this.type === 'quad' || this.type === 'avian') return { pitch: 0, roll: 0, yaw: 0, throttle: 0, hold: true, boost: false };
     if (this.type === 'wing') return { pitch: 0, roll: 0.35, yaw: 0, throttle: 0, boost: false };
     return { throttle: 0, steer: 0, action: true, boost: false };
   }
@@ -361,7 +376,7 @@ export class Bot {
   }
 
   failsafe(inp) {
-    if (this.type === 'quad') return { pitch: 0, roll: 0, yaw: 0, throttle: -0.25, thrKey: -0.6, thrStick: 0, stickActive: false, boost: false };
+    if (this.type === 'quad' || this.type === 'avian') return { pitch: 0, roll: 0, yaw: 0, throttle: -0.25, thrKey: -0.6, thrStick: 0, stickActive: false, boost: false };
     if (this.type === 'wing') return { pitch: -0.05, roll: 0.25, yaw: 0, throttle: 0, boost: false };
     return { throttle: 0, steer: 0, action: true, boost: false };
   }
@@ -375,13 +390,17 @@ export class Bot {
       if (m[i] === 0) this.partBroken(i);
     }
     if (Math.random() < 0.25) this.parts.camera = Math.max(0, this.parts.camera - amount * 0.7);
+    if (this.parts.joint > 0 && Math.random() < 0.2) {
+      this.parts.joint = Math.max(0, this.parts.joint - amount * (1 - this.stats.armor));
+      if (this.parts.joint === 0) this.game.hud?.toast('Transform joint broken — stuck in this form until welded', 1800);
+    }
     this.flash = Math.min(1, this.flash + amount / 40);
     if (this.hp <= 0) this.destroy(cause === 'impact' ? 'Crashed' : cause || 'Destroyed');
   }
 
   get motorEff() { const m = this.parts.motors; return m.filter((v) => v > 0).length / m.length; }
   partBroken(i) {
-    const name = this.type === 'wheels' ? 'Wheel' : this.type === 'quad' ? 'Motor' : 'Prop';
+    const name = PART_NAME[this.type] || 'Prop';
     this.game.hud?.toast(`${name} ${this.parts.motors.length > 1 ? i + 1 : ''} destroyed!`, 1200);
     if (this.mesh.props[i]) this.mesh.props[i].visible = false;
     if (this.type === 'wheels' && this.mesh.wheels[i]) this.mesh.wheels[i].scale.setScalar(0.6);
@@ -416,8 +435,45 @@ export class Bot {
     const spin = (this.alive && this.powered ? 25 + 60 * lvl : 0) * dt;
     for (const p of this.mesh.props) p.rotation[this.mesh.spinAxis] += spin;
     if (this.loco.visual) this.loco.visual();
+    if (this.mesh.legs) animateLoco(this.mesh, { dt, speed: this.loco.speed ?? this.preVel.length(), signedSpeed: this.loco.signed ?? 0, turn: this.loco.turn ?? 0, level: this.loco.level ?? 0, air: this.air || !this.loco.grounded, sting: this.loco.sting || 0, compress: this.loco.compress || 0 });
+    this.transformT = Math.max(0, this.transformT - dt);
     for (const tool of this.tools) tool.visual && tool.visual(dt);
     this.flash = Math.max(0, this.flash - dt * 2);
+  }
+
+  // Switch between the two locomotion forms. Costs a little battery; needs the joint intact.
+  transform() {
+    if (!this.loco2Id || !this.alive || this.deadBattery || this.transformT > 0) return false;
+    if (this.parts.joint <= 0) { this.game.hud?.toast('Transform joint broken — weld it to transform again', 1500); return false; }
+    const next = this.activeLoco === this.primaryLoco ? this.loco2Id : this.primaryLoco;
+    const yaw = Math.atan2(-this.forward.x, -this.forward.z);
+    if (this.loco.dispose) this.loco.dispose();
+    this.body.setGravityScale(1, true);
+    // New body shape and model.
+    const old = this.mesh;
+    this.game.thermal.remove(old.group); this.game.scene.remove(old.group);
+    while (this.body.numColliders() > 0) { const c = this.body.collider(0); disown(c); phys.world.removeCollider(c, false); }
+    this.activeLoco = next;
+    this.P = resolve(this.design, { loco: next });
+    this.type = this.P.loco.type;
+    this.air = AIR_TYPES.has(this.type);
+    const energy = this.energy;
+    this.stats = computeStats(this.design, next);
+    this.energy = Math.max(0, energy - this.stats.energy * 0.03);
+    this.mesh = buildBotMesh(this.design, { loco: next });
+    this.game.scene.add(this.mesh.group);
+    this.game.thermal.add(this.mesh.group, 0.55);
+    this.createColliders();
+    const avg = this.parts.motors.reduce((a, v) => a + v, 0) / this.parts.motors.length;
+    this.parts.motors = Array(this.P.loco.parts ?? (this.type === 'quad' || this.type === 'wheels' ? 4 : 1)).fill(avg);
+    this.tools.forEach((t, i) => { if (this.mesh.tools[i]) t.info = this.mesh.tools[i]; });
+    this.loco = new (locoClass(this.P.loco))(this, yaw);
+    this.body.setAngularDamping(this.type === 'wheels' ? 0.4 : 1.0);
+    if (!this.air) { const t = this.body.translation(); this.body.setTranslation({ x: t.x, y: t.y + 0.2, z: t.z }, true); }
+    this.transformT = 0.8;
+    this.game.combat?.sparks(this.pos.clone(), UP.clone(), 16);
+    this.game.hud?.toast(`Transformed: ${this.P.loco.name}`, 1100);
+    return true;
   }
 
   dispose() {

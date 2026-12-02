@@ -23,6 +23,7 @@ const ACTIONS = {
     tiltUp: { keys: ['BracketRight', 'PageUp'], pad: [12] },
     tiltDown: { keys: ['BracketLeft', 'PageDown'], pad: [13] },
     mode: { keys: ['KeyM'], pad: [15] },
+    transform: { keys: ['KeyX'], pad: [11] },
   },
   human: {
     fire: { keys: [], mouse: [0], pad: [7] },

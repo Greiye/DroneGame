@@ -19,7 +19,7 @@ export class Hud {
     const box = $('#readouts');
     box.innerHTML = '';
     const names = ['SPD', 'ALT', 'BAT', 'SIG'];
-    if (bot.type === 'wing' || bot.type === 'quad') names.splice(2, 0, 'THR');
+    if (bot.air) names.splice(2, 0, 'THR');
     this.readouts = names.map(() => {
       const d = document.createElement('div');
       d.className = 'readout';
@@ -36,7 +36,7 @@ export class Hud {
       tp.appendChild(d);
       return d.querySelector('b');
     });
-    const air = bot.type === 'quad' || bot.type === 'wing';
+    const air = bot.air;
     this.droneSticks = air ? ['THROTTLE / YAW', 'PITCH / ROLL'] : ['STEER', 'GAS / BRAKE'];
     this.droneAir = air;
   }
@@ -56,6 +56,7 @@ export class Hud {
     $('#btn-jump').hidden = !!drone;
     for (const id of ['#btn-aim', '#btn-reload', '#btn-crouch', '#btn-use', '#btn-heal']) $(id).hidden = !!drone;
     for (const id of ['#btn-heat', '#btn-boost']) $(id).hidden = !drone;
+    $('#btn-transform').hidden = !(drone && game.bot.loco2Id);
     $('#btn-fire1').textContent = drone ? '①' : '✛';
     $('#btn-fire2').textContent = drone ? '②' : '●';
   }
@@ -80,7 +81,7 @@ export class Hud {
   droneReadouts(game, bot) {
     const sp = Math.round(Math.hypot(bot.preVel.x, bot.preVel.y, bot.preVel.z) * 3.6);
     const vals = [['SPD', sp, 'km/h'], ['ALT', game.agl === null ? '—' : Math.max(0, Math.round(game.agl)), 'm']];
-    if (bot.type === 'wing' || bot.type === 'quad') vals.push(['THR', Math.round(Math.abs(bot.loco.thr || 0) * 100), '%']);
+    if (bot.air) vals.push(['THR', Math.round(Math.abs(bot.loco.thr ?? bot.loco.level ?? 0) * 100), '%']);
     const bat = Math.round((bot.energy / bot.stats.energy) * 100);
     vals.push(['BAT', bat, bot.charging ? '⚡' : '%']);
     vals.push(['SIG', Math.max(0, Math.round((1 - bot.signalRatio) * 100)), '%']);
@@ -162,7 +163,7 @@ export class Hud {
     el.hidden = !show;
     if (game.human) $('#hh-parts').textContent = `Spare parts: ${game.human.spareParts} · ✚ ${game.human.medkits || 0}`;
     if (!show) return;
-    const name = bot.type === 'wheels' ? 'W' : bot.type === 'quad' ? 'M' : 'P';
+    const name = { wheels: 'W', moto: 'W', quad: 'M', treads: 'T', avian: 'WG' }[bot.type] || (bot.mesh.legs?.length ? 'L' : 'P');
     const cls = (v) => (v <= 0 ? 'bad' : v < 50 ? 'warn' : '');
     const html = `<span class="${cls((bot.hp / bot.maxHp) * 100)}">FRAME ${Math.max(0, Math.round((bot.hp / bot.maxHp) * 100))}%</span>`
       + bot.parts.motors.map((v, i) => `<span class="${cls(v)}">${name}${bot.parts.motors.length > 1 ? i + 1 : ''} ${v <= 0 ? '✗' : Math.round(v) + '%'}</span>`).join('')

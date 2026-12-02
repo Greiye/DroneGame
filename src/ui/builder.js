@@ -87,11 +87,13 @@ export class Builder {
       sec.innerHTML = `<h3>${slot.name}${slot.multi ? ` <small>pick up to ${slot.multi}</small>` : ''}</h3>`;
       const cards = document.createElement('div');
       cards.className = 'cards';
-      for (const p of PARTS[slot.id]) {
+      const list = slot.id === 'locomotion2' ? [{ id: '', name: 'None', desc: 'Single form.', mass: 0 }, ...PARTS.locomotion] : PARTS[slot.id];
+      for (const p of list) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'card';
         b.dataset.id = p.id;
+        b.dataset.slot = slot.id;
         b.innerHTML = `<b>${p.name}</b><span>${p.desc}</span><em>${partStat(p)}</em>`;
         b.addEventListener('click', () => this.pick(slot, p.id));
         cards.appendChild(b);
@@ -111,7 +113,8 @@ export class Builder {
       if (i >= 0) list.splice(i, 1);
       else { list.push(id); while (list.length > slot.multi) list.shift(); }
       parts.tools = list;
-    } else parts[slot.id] = id;
+    } else if (slot.optional && !id) delete parts[slot.id];
+    else parts[slot.id] = id;
     this.syncCards();
     this.refresh();
   }
@@ -119,8 +122,8 @@ export class Builder {
   syncCards() {
     const p = this.design.parts;
     document.querySelectorAll('#b-slots .card').forEach((c) => {
-      const id = c.dataset.id;
-      const on = Object.values(p).some((v) => (Array.isArray(v) ? v.includes(id) : v === id));
+      const id = c.dataset.id, v = p[c.dataset.slot];
+      const on = Array.isArray(v) ? v.includes(id) : (v || '') === id;
       c.setAttribute('aria-pressed', String(on));
     });
   }
@@ -142,7 +145,7 @@ export class Builder {
     const type = part(this.design.parts.locomotion)?.type;
     const rows = [
       ['Weight', s.mass, 5, `${s.mass.toFixed(2)} kg`],
-      type === 'quad' || type === 'wing' ? ['Thrust / weight', s.twr, 4, `${s.twr.toFixed(2)}×`] : ['Acceleration', s.accel || s.topSpeed / 4, 20, s.accel ? `${s.accel.toFixed(1)} m/s²` : '—'],
+      s.twr !== undefined ? ['Thrust / weight', s.twr, 4, `${s.twr.toFixed(2)}×`] : ['Acceleration', s.accel || s.topSpeed / 4, 20, s.accel ? `${s.accel.toFixed(1)} m/s²` : '—'],
       ['Top speed', s.topSpeed, 50, `${Math.round(s.topSpeed * 3.6)} km/h`],
       ['Endurance', s.endurance, 14, `${s.endurance.toFixed(1)} min`],
       ['Handling', s.handling, 1.6, `${Math.round(s.handling * 100)}%`],

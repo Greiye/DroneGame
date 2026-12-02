@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { R, phys, GROUPS, own, removeBody } from '../core/physics.js';
 import { buildBotMesh } from '../bots/meshes.js';
+import { animateLoco } from '../bots/locomeshes.js';
 import { RemoteHuman } from '../game/human.js';
 
 class RemoteBot {
@@ -10,10 +11,11 @@ class RemoteBot {
     this.position = new THREE.Vector3(0, -1000, 0);
     this.build(design);
   }
-  build(design) {
+  build(design, loco) {
     if (this.mesh) this.dispose();
     this.design = design;
-    this.mesh = buildBotMesh(design, { color: '#38bdf8' });
+    this.lc = loco || null;
+    this.mesh = buildBotMesh(design, { color: '#38bdf8', loco: this.lc });
     this.game.scene.add(this.mesh.group);
     this.game.thermal.add(this.mesh.group, 0.55);
     const h = this.mesh.half;
@@ -21,6 +23,7 @@ class RemoteBot {
     own(phys.world.createCollider(R.ColliderDesc.cuboid(h.x, h.y, h.z).setCollisionGroups(GROUPS.remote), this.body), 'remote', this);
   }
   push(m) {
+    if (m.lc && m.lc !== this.lc && this.design) this.build(this.design, m.lc); // they transformed
     this.buffer.push({ t: performance.now(), p: new THREE.Vector3(...m.p), q: new THREE.Quaternion(...m.q), alive: m.a, lvl: m.l || 0 });
     if (this.buffer.length > 12) this.buffer.shift();
   }
@@ -35,7 +38,9 @@ class RemoteBot {
     }
     const last = buf[buf.length - 1];
     this.alive = last.alive;
+    const sp = this.position.distanceTo(p) / Math.max(dt, 1e-3);
     this.position.copy(p);
+    if (this.mesh.legs) animateLoco(this.mesh, { dt, speed: Math.min(sp, 30), signedSpeed: sp, turn: 0, level: last.lvl, air: false });
     this.mesh.group.visible = this.alive;
     this.mesh.group.position.copy(p);
     this.mesh.group.quaternion.copy(q);
@@ -84,7 +89,7 @@ export class Session {
       const msg = { t: 's', h: h ? [r3(h.pos.x), r3(h.pos.y), r3(h.pos.z), Math.round(h.yaw * 100) / 100, h.alive ? 1 : 0, g.controlMode === 'drone' ? 1 : 0, ['stand', 'crouch', 'prone'].indexOf(h.stance), b ? 1 : 0, Math.round(h.lean * 10) / 10] : null };
       if (b) {
         const t = b.body.translation(), q = b.body.rotation();
-        msg.b = { p: [r3(t.x), r3(t.y), r3(t.z)], q: [+q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)], a: b.alive, l: +(b.loco.level || 0).toFixed(2) };
+        msg.b = { p: [r3(t.x), r3(t.y), r3(t.z)], q: [+q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)], a: b.alive, l: +(b.loco.level || 0).toFixed(2), lc: b.activeLoco };
       }
       this.send(msg);
     }

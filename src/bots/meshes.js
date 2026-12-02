@@ -1,6 +1,7 @@
 /* Procedural low-poly bot models assembled from the chosen parts. Forward is -Z, up is +Y. */
 import * as THREE from 'three';
 import { resolve } from './parts.js';
+import { buildLocoMesh } from './locomeshes.js';
 
 const matCache = new Map();
 const mat = (color, opts = {}) => {
@@ -13,7 +14,7 @@ const cyl = (rt, rb, h, color, seg = 12, opts) => { const m = new THREE.Mesh(new
 const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
 
 export function buildBotMesh(design, opts = {}) {
-  const P = resolve(design);
+  const P = resolve(design, { loco: opts.loco });
   const s = P.frame.scale;
   const heavy = P.frame.id === 'frame-heavy';
   const frameCol = heavy ? '#5d6452' : '#23272e';
@@ -103,7 +104,12 @@ export function buildBotMesh(design, opts = {}) {
     half = new THREE.Vector3(0.1, 0.09, 0.6);
     out.wingHalf = new THREE.Vector3(0.95, 0.02, 0.16);
     top = 0.09; front = -0.66; bottom = -0.09;
+  } else {
+    const r = buildLocoMesh(t, { body, out, heavy, frameCol, accent });
+    half = r.half; top = r.top; front = r.front; bottom = r.bottom;
   }
+  // Transformers carry the folded second locomotion as a visible pod.
+  if (P.loco2) body.add(at(box(0.16, 0.05, 0.12, '#7c3aed', { emissive: '#6d28d9', emissiveIntensity: 0.6 }), 0, top + 0.02, -0.06));
 
   // ---------- battery ----------
   const big = P.battery.capacity >= 20;
@@ -222,6 +228,8 @@ export function buildBotMesh(design, opts = {}) {
 
   out.half = half.multiplyScalar(s);
   out.bottom = bottom * s;
+  if (out.ride) out.ride *= s;
+  if (out.halfOffsetZ) out.halfOffsetZ *= s;
   if (out.wingHalf) out.wingHalf.multiplyScalar(s);
   root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return out;

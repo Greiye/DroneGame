@@ -10,6 +10,7 @@ export const SLOTS = [
   { id: 'frame', name: 'Frame' },
   { id: 'battery', name: 'Battery' },
   { id: 'locomotion', name: 'Locomotion' },
+  { id: 'locomotion2', name: 'Transform into (optional)', optional: true },
   { id: 'camera', name: 'Camera' },
   { id: 'tools', name: 'Tools', multi: 2 },
 ];
@@ -32,6 +33,19 @@ export const PARTS = {
     { id: 'loco-wheels', name: '4 Wheels', type: 'wheels', mass: 0.6, engine: 40, topSpeed: 30, cda: 0.1, desc: 'All-wheel drive. Works on land and underwater.' },
     { id: 'loco-boat', name: 'Boat Propeller', type: 'boat', mass: 0.4, thrust: 24, float: 3.6, desc: 'Hull + prop. Needs water.' },
     { id: 'loco-wing', name: 'Fixed Wing + Propeller', type: 'wing', mass: 0.45, thrust: 34, wingArea: 0.5, float: 0.6, desc: 'Fast and efficient. Must keep airspeed.' },
+    // Surface movers (one shared ride-height controller, see locos.js). speed m/s, turn rad/s, power W.
+    { id: 'loco-treads', name: 'Tank Treads', type: 'treads', ground: true, mass: 0.95, speed: 7, turn: 2.2, accel: 8, ride: 0.17, stiff: 90, power: 28, parts: 2, desc: 'Slow, sure-footed, turns on the spot. Shrugs off rough ground.' },
+    { id: 'loco-moto', name: 'Motorcycle', type: 'moto', ground: true, mass: 0.5, speed: 28, turn: 2.4, speedTurn: true, accel: 14, grip: 0.7, ride: 0.24, power: 30, parts: 2, desc: 'Two wheels, leans into corners. Very fast on streets.' },
+    { id: 'loco-biped', name: 'Bipedal Legs', type: 'biped', ground: true, mass: 0.75, speed: 4.5, turn: 2.6, accel: 9, ride: 0.55, jump: 4.5, power: 22, parts: 2, desc: 'Walks, steps over clutter, jumps (action).' },
+    { id: 'loco-quadruped', name: '4-Legged Animal', type: 'quadruped', ground: true, mass: 0.8, speed: 10, turn: 2.8, accel: 12, ride: 0.42, jump: 5.5, power: 26, parts: 4, desc: 'Gallops and leaps (action). Agile over rough terrain.' },
+    { id: 'loco-spider', name: '8-Leg Spider', type: 'spider', ground: true, wall: true, mass: 0.7, speed: 4.5, turn: 3.2, accel: 10, ride: 0.2, power: 24, parts: 8, desc: 'Crawls up walls and across ceilings: walk into a wall to climb it.' },
+    { id: 'loco-scorpion', name: 'Scorpion', type: 'scorpion', ground: true, mass: 0.85, speed: 5, turn: 3, accel: 10, ride: 0.2, sting: 70, power: 24, parts: 8, desc: 'Eight legs and a stinger: action stabs whatever is in front.' },
+    { id: 'loco-centipede', name: 'Centipede', type: 'centipede', ground: true, wall: true, mass: 0.75, speed: 5.5, turn: 2.6, accel: 9, ride: 0.11, power: 22, parts: 8, desc: 'Long, low and creepy. Climbs walls, slips under gaps.' },
+    { id: 'loco-avian', name: 'Avian Wings', type: 'avian', air: true, mass: 0.4, thrust: 30, wingArea: 0.45, float: 0.5, parts: 2, desc: 'Flapping wings: quiet, glides, weaker than props.' },
+    { id: 'loco-hover', name: 'Hovercraft Skirt', type: 'hover', ground: true, hover: true, mass: 0.6, speed: 18, turn: 2, accel: 8, grip: 0.12, ride: 0.32, stiff: 40, power: 34, float: 3, parts: 1, desc: 'Floats on an air cushion over land and water. Drifts like ice.' },
+    { id: 'loco-ball', name: 'Rolling Ball', type: 'ball', ground: true, mass: 0.55, speed: 12, turn: 3.4, accel: 10, grip: 0.8, ride: 0.26, reverse: 0.8, power: 16, parts: 1, desc: 'A drive pod inside a rolling shell. Efficient and hard to tip over.' },
+    { id: 'loco-snake', name: 'Snake', type: 'snake', ground: true, swim: true, mass: 0.6, speed: 4.5, turn: 2.8, accel: 7, ride: 0.06, reverse: 0.3, power: 14, float: 1, parts: 1, desc: 'Slithers through grass and swims. Tiny profile, very quiet.' },
+    { id: 'loco-hopper', name: 'Pogo Hopper', type: 'hopper', ground: true, mass: 0.5, speed: 7, turn: 3, accel: 6, ride: 0.42, hop: 4.2, jump: 7, power: 18, parts: 1, desc: 'Bounds along in hops; action is a big leap onto rooftops.' },
   ],
   camera: [
     { id: 'cam-analog', name: 'Analog FPV', mass: 0.02, analog: true, thermal: false, fov: 100, desc: 'Low latency, static at range.' },
@@ -64,16 +78,24 @@ export const PRESETS = [
   { id: 'preset-subtruck', name: 'Sub Truck', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-heavy', battery: 'bat-20', locomotion: 'loco-wheels', camera: 'cam-digital-th', tools: ['tool-revolver'] } },
   { id: 'preset-drift', name: 'Saw Buggy', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-wheels', camera: 'cam-analog', tools: ['tool-chainsaw'] } },
   { id: 'preset-boat', name: 'Patrol Boat', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-boat', camera: 'cam-digital', tools: ['tool-pistol'] } },
+  { id: 'preset-spider', name: 'Wall Spider', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-spider', camera: 'cam-analog-th', tools: ['tool-target', 'tool-c4'] } },
+  { id: 'preset-scorpion', name: 'Scorpion', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-heavy', battery: 'bat-20', locomotion: 'loco-scorpion', camera: 'cam-digital-th', tools: ['tool-pistol'] } },
+  { id: 'preset-moto', name: 'Moto Raider', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-moto', camera: 'cam-analog', tools: ['tool-pistol'] } },
+  { id: 'preset-tank', name: 'Mini Tank', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-heavy', battery: 'bat-20', locomotion: 'loco-treads', camera: 'cam-digital', tools: ['tool-rocket'] } },
+  { id: 'preset-transformer', name: 'Quad ⇄ Spider', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', locomotion2: 'loco-spider', camera: 'cam-analog-th', tools: ['tool-target'] } },
   { id: 'preset-kamikaze', name: 'Kamikaze Wing', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-wing', camera: 'cam-analog-th', tools: ['tool-c4'] } },
 ];
 
-export function resolve(design) {
+export function resolve(design, opts = {}) {
   const p = design.parts;
+  const loco2 = p.locomotion2 && p.locomotion2 !== p.locomotion ? part(p.locomotion2) : null;
   return {
+    loco2,
+    locoActive: opts.loco ? part(opts.loco) : null,
     controller: part(p.controller) || PARTS.controller[0],
     frame: part(p.frame) || PARTS.frame[0],
     battery: part(p.battery) || PARTS.battery[0],
-    loco: part(p.locomotion) || PARTS.locomotion[0],
+    get loco() { return this.locoActive || part(p.locomotion) || PARTS.locomotion[0]; },
     camera: part(p.camera) || PARTS.camera[0],
     tools: (p.tools || []).map(part).filter(Boolean).slice(0, 2),
   };
@@ -82,9 +104,14 @@ export function resolve(design) {
 export const motorPower = (thrustN) => 0.55 * Math.pow(Math.abs(thrustN), 1.5) + 2;
 export const hoverPower = (weightN) => motorPower(weightN);
 
-export function computeStats(design) {
-  const r = resolve(design);
-  const all = [r.controller, r.frame, r.battery, r.loco, r.camera, ...r.tools];
+export const AIR_TYPES = new Set(['quad', 'wing', 'avian']);
+export const TRANSFORM_MASS = 0.15;
+export const TRANSFORM_ENDURANCE = 0.82; // extra joints and actuators: more weight, more breakpoints
+
+export function computeStats(design, activeLoco) {
+  const r = resolve(design, { loco: activeLoco });
+  const all = [r.controller, r.frame, r.battery, part(design.parts.locomotion) || PARTS.locomotion[0], r.camera, ...r.tools];
+  if (r.loco2) all.push(r.loco2, { mass: TRANSFORM_MASS });
   const toolCams = (design.parts.toolCams || []).filter((id) => r.tools.some((t) => t.id === id));
   const mass = all.reduce((s, x) => s + x.mass, 0) + toolCams.length * TOOL_CAM_MASS;
   const W = mass * G;
@@ -119,8 +146,26 @@ export function computeStats(design) {
     out.topSpeed = Math.sqrt(r.loco.thrust / (0.5 * RHO_AIR * r.loco.wingArea * 0.035));
     out.endurance = energy / (r.loco.thrust * 0.6 * 3 + 3) / 60;
     if (out.stallSpeed > 13) out.warnings.push('High stall speed — hard to keep airborne.');
+  } else if (t === 'avian') {
+    out.twr = r.loco.thrust / W;
+    out.topSpeed = 18 * Math.min(1.2, out.twr / 2);
+    out.endurance = energy / (0.5 * Math.pow(W, 1.45) + 3) / 60;
+    if (out.twr < 1.1) out.warnings.push('Wings too weak for this weight.');
+  } else if (r.loco.ground) {
+    out.speedK = Math.min(1.15, 1.5 / Math.sqrt(Math.max(0.5, mass)));
+    out.topSpeed = r.loco.speed * out.speedK;
+    out.accel = r.loco.accel;
+    out.endurance = energy / ((r.loco.power || 20) * 0.6 + 3) / 60;
+    if (r.loco.wall) out.notes = 'Climbs walls.';
   }
-  if (r.tools.some((x) => x.kind === 'bomb') && t !== 'quad' && t !== 'wing') out.warnings.push('Bombs work best from the air.');
+  out.speedK ??= 1;
+  if (r.loco2) {
+    out.endurance *= TRANSFORM_ENDURANCE;
+    out.energy *= TRANSFORM_ENDURANCE;
+    out.transform = r.loco2.name;
+    out.notes = (out.notes ? out.notes + ' ' : '') + `Transforms into ${r.loco2.name} (−${Math.round((1 - TRANSFORM_ENDURANCE) * 100)}% endurance).`;
+  }
+  if (r.tools.some((x) => x.kind === 'bomb') && !AIR_TYPES.has(t)) out.warnings.push('Bombs work best from the air.');
   if (r.tools.length === 0) out.warnings.push('No tools: you can still ram enemies.');
   if (!r.tools.some((x) => x.kind === 'target')) out.notes = (out.notes ? out.notes + ' ' : '') + 'No Target Identifier: enemies are not marked.';
   return out;
