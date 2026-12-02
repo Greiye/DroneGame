@@ -32,7 +32,15 @@
     <div id="drone-chip"></div>
     <div id="warn" hidden>⚠ INCOMING FIRE</div>
     <div id="briefing" hidden></div>
-    <div id="human-hud"><div id="hh-weapon"></div><div id="hh-ammo"></div><div id="hh-gren"></div></div>
+    <div id="human-hud"><div id="hh-weapon"></div><div id="hh-ammo"></div><div id="hh-gren"></div><div id="hh-parts"></div></div>
+    <div id="money"></div>
+    <div id="prompt" hidden></div>
+    <div id="parts-hud" hidden></div>
+    <div id="style-pop" hidden></div>
+    <div id="race-hud" hidden></div>
+    <div id="detect" hidden><i></i></div>
+    <div id="op-hit" hidden>⚠ OPERATOR UNDER FIRE</div>
+    <div id="bodycam-ts" hidden></div>
     <div id="bars"><div class="bar"><i id="bar-hp"></i><b>HP</b></div><div class="bar"><i id="bar-bat"></i><b>BAT</b></div></div>
     <div id="body-hud" aria-label="Body condition">
       <svg viewBox="0 0 40 80" width="34" height="68" aria-hidden="true">
@@ -61,11 +69,24 @@
     <div class="stick touch-only" id="stick-r"><div class="knob"></div><span></span></div>
   </div>
 
+  <div id="goggles" hidden><div class="lens l"></div><div class="lens r"></div></div>
+
+  <div id="scoreboard" class="overlay" hidden>
+    <div class="panel score">
+      <h2 id="sb-title">SQUAD WIPED</h2>
+      <p id="sb-sub" class="hint"></p>
+      <table id="sb-table"></table>
+      <div id="sb-awards"></div>
+      <div class="actions"><button id="btn-sb-close" class="primary">Continue</button></div>
+    </div>
+  </div>
+
   <div id="mission-end" class="overlay" hidden>
     <div class="panel end">
       <h2 id="me-title">MISSION COMPLETE</h2>
       <p id="me-text"></p>
       <div id="me-stats"></div>
+      <div id="me-awards"></div>
       <div class="actions">
         <button id="btn-next" class="primary">Next mission</button>
         <button id="btn-end-menu" class="ghost">Menu</button>
@@ -120,6 +141,30 @@
           <ul id="results"></ul>
           <div id="presets"></div>
         </div>
+      </section>
+
+      <section>
+        <label>Game mode</label>
+        <div class="seg" id="mode-seg">
+          <button type="button" data-mode="skirmish" aria-pressed="true">Skirmish</button>
+          <button type="button" data-mode="campaign" aria-pressed="false">Campaign</button>
+        </div>
+        <p class="hint" id="mode-hint">Skirmish: one mission per map; any gate leads to a fresh map.</p>
+      </section>
+
+      <section>
+        <label>Map</label>
+        <div class="row">
+          <select id="city-size">
+            <option value="small">Small city</option>
+            <option value="medium" selected>Medium city</option>
+            <option value="large">Large city</option>
+            <option value="huge">Huge city</option>
+          </select>
+        </div>
+        <label for="veg">Overgrowth: <span id="veg-label">60%</span></label>
+        <input id="veg" type="range" min="0" max="100" step="5" value="60">
+        <label class="check"><input type="checkbox" id="opt-night"> Night Run (every mission at night — fires burn, eyes glow)</label>
       </section>
 
       <section>
@@ -199,6 +244,13 @@
         <label class="check"><input type="checkbox" id="opt-static" checked> Analog radio static (FPV feed effect)</label>
         <label class="check"><input type="checkbox" id="opt-blackhot"> Thermal: black-hot (default white-hot)</label>
         <label class="check"><input type="checkbox" id="opt-shadows" checked> Shadows</label>
+        <label class="check"><input type="checkbox" id="opt-fog" checked> Fog</label>
+        <label for="opt-fogd">Fog thickness: <span id="fogd-label">100%</span></label>
+        <input id="opt-fogd" type="range" min="20" max="400" step="10" value="100">
+        <label class="check"><input type="checkbox" id="opt-bodycam"> Bodycam filter (operator view)</label>
+        <label class="check"><input type="checkbox" id="opt-dof"> Distance blur</label>
+        <label for="opt-crouch">Crouch</label>
+        <div class="row"><select id="opt-crouch"><option value="hold">Hold to crouch</option><option value="toggle">Toggle crouch</option></select></div>
         <label for="opt-sens">Look sensitivity</label>
         <input id="opt-sens" type="range" min="0.3" max="3" step="0.1" value="1">
         <label class="check"><input type="checkbox" id="opt-invert"> Invert look Y</label>
@@ -220,11 +272,16 @@
           <tr><th colspan="2">Operator (on foot)</th></tr>
           <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + mouse</td><td>Move / look (click the game to capture the mouse)</td></tr>
           <tr><td>Left / right click</td><td>Fire / aim down sights</td></tr>
-          <tr><td><kbd>1</kbd> <kbd>2</kbd> / <kbd>Q</kbd> / wheel</td><td>Rifle / pistol / swap</td></tr>
-          <tr><td><kbd>G</kbd> · <kbd>R</kbd></td><td>Throw grenade · reload</td></tr>
-          <tr><td><kbd>Space</kbd> · <kbd>C</kbd> · <kbd>Shift</kbd></td><td>Jump · crouch · sprint</td></tr>
-          <tr><td><kbd>L</kbd> · <kbd>V</kbd></td><td>Flashlight · third person</td></tr>
-          <tr><td><kbd>T</kbd> / <kbd>Tab</kbd></td><td>Tap: deploy drone / switch between operator and drone · Hold: redesign the drone</td></tr>
+          <tr><td><kbd>1</kbd> <kbd>2</kbd> / <kbd>X</kbd> / wheel</td><td>Rifle / pistol / swap</td></tr>
+          <tr><td><kbd>V</kbd> · <kbd>G</kbd> · <kbd>R</kbd></td><td>Machete (cuts foliage) · grenade · reload</td></tr>
+          <tr><td><kbd>Space</kbd></td><td>Jump · vault/mantle onto ledges</td></tr>
+          <tr><td><kbd>C</kbd> · <kbd>Z</kbd></td><td>Crouch (hold or toggle in Settings) · prone</td></tr>
+          <tr><td><kbd>Shift</kbd> + <kbd>C</kbd></td><td>Sprint, then crouch to slide</td></tr>
+          <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>Lean / peek around corners</td></tr>
+          <tr><td><kbd>F</kbd></td><td>Interact: payphone · hold near your drone to weld/repair</td></tr>
+          <tr><td><kbd>W</kbd> at a ladder</td><td>Climb</td></tr>
+          <tr><td><kbd>L</kbd> · <kbd>B</kbd></td><td>Flashlight · third person</td></tr>
+          <tr><td><kbd>T</kbd> / <kbd>Tab</kbd></td><td>Tap: goggles on, deploy / pilot the drone · goggles off · Hold: redesign the drone</td></tr>
           <tr><th colspan="2">Drone</th></tr>
           <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Pitch &amp; roll (air) · gas &amp; steer (ground/water)</td></tr>
           <tr><td><kbd>Q</kbd><kbd>E</kbd> / <kbd>←</kbd><kbd>→</kbd></td><td>Yaw</td></tr>
@@ -234,7 +291,7 @@
           <tr><td><kbd>M</kbd></td><td>Flight mode: Beginner / Level / Acro / 3D</td></tr>
           <tr><td><kbd>[</kbd> <kbd>]</kbd> / wheel · <kbd>Shift</kbd></td><td>Camera tilt · boost</td></tr>
           <tr><th colspan="2">Gamepad (Xbox layout)</th></tr>
-          <tr><td>Operator</td><td>Left stick move, right stick look, RT fire, LT aim, RB grenade, X reload, Y swap, A jump, B crouch, L3 sprint, D-pad ▲ light</td></tr>
+          <tr><td>Operator</td><td>Left stick move, right stick look, RT fire, LT aim, RB grenade, LB machete, X reload, Y swap, A jump/vault, B crouch (hold: prone), L3 sprint, R3 third person, D-pad ◀▶ lean, ▲ light, ▼ interact/weld</td></tr>
           <tr><td>Drone (air)</td><td>Mode 2: left stick throttle/yaw, right stick pitch/roll; RB/LB tools, X heat, Y camera, L3 boost, D-pad ▶ flight mode</td></tr>
           <tr><td>Drone (ground)</td><td>Left stick steer, RT gas, LT brake, A handbrake</td></tr>
           <tr><td>Both</td><td>View button: tap deploy/switch, hold redesign · Start menu</td></tr>

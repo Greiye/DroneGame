@@ -182,6 +182,20 @@ export function buildBotMesh(design, opts = {}) {
       info.bar = bar;
       g.position.set(sx * 0.5, bottom - 0.02, front + 0.02);
       info.tip = new THREE.Vector3(sx * 0.5, bottom - 0.02, front - 0.4).multiplyScalar(s);
+    } else if (tool.kind === 'rocket') {
+      for (let k = 0; k < 4; k++) { const tube = cyl(0.03, 0.03, 0.34, '#4a4f3a', 10); tube.rotation.x = Math.PI / 2; tube.position.set((k % 2 - 0.5) * 0.065, (Math.floor(k / 2) - 0.5) * 0.065, -0.08); g.add(tube); }
+      g.add(at(box(0.15, 0.15, 0.06, '#2b2e24'), 0, 0, 0.1));
+      info.muzzle = new THREE.Object3D(); info.muzzle.position.set(0, 0, -0.28); g.add(info.muzzle);
+      g.position.set(sx, bottom - 0.05, front + 0.12);
+    } else if (tool.kind === 'emp') {
+      g.add(cyl(0.07, 0.09, 0.08, '#2a2d33', 14));
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.015, 6, 20), mat('#7dd3fc', { emissive: '#38bdf8', emissiveIntensity: 2 }));
+      coil.rotation.x = Math.PI / 2; coil.position.y = 0.05; g.add(coil);
+      g.position.set(sx * 0.4, top + 0.05, 0.12);
+    } else if (tool.kind === 'lasso') {
+      const spool = cyl(0.05, 0.05, 0.06, '#d8c38a', 14); spool.rotation.z = Math.PI / 2; g.add(spool);
+      g.add(at(box(0.02, 0.06, 0.02, '#555'), 0, -0.05, -0.03));
+      g.position.set(sx * 0.7, bottom - 0.04, 0.02);
     } else if (tool.kind === 'c4') {
       g.add(box(0.2, 0.07, 0.12, '#c8b27a'));
       g.add(at(box(0.21, 0.02, 0.02, '#ef4444'), 0, 0, 0.03));
@@ -190,6 +204,17 @@ export function buildBotMesh(design, opts = {}) {
       info.led.position.set(0.06, 0.045, 0);
       g.add(info.led);
       g.position.set(sx * 0.3, top + 0.06, -0.08);
+    }
+    // Optional FPV camera attachment on the tool.
+    if ((design.parts.toolCams || []).includes(tool.id)) {
+      const cam = box(0.035, 0.03, 0.04, '#0d0f12');
+      cam.position.set(0.04, 0.05, -0.05);
+      const lens = cyl(0.01, 0.01, 0.02, '#38bdf8', 8, { emissive: '#0ea5e9', emissiveIntensity: 1 }); lens.rotation.x = Math.PI / 2; lens.position.set(0.04, 0.05, -0.08);
+      g.add(cam, lens);
+      info.cam = new THREE.Object3D();
+      info.cam.position.set(0.04, 0.05, -0.1);
+      if (tool.kind === 'bomb') info.cam.rotation.x = -Math.PI / 2;
+      g.add(info.cam);
     }
     body.add(g);
     out.tools.push(info);

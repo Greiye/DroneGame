@@ -1,13 +1,14 @@
 /* The human operator: first-person shooter with rifle, pistol and grenades. Deploys drones and
    projects a repair aura that recharges, repairs and rearms friendly drones. */
 import * as THREE from 'three';
-import { R, phys, GROUPS, own, removeBody } from '../core/physics.js';
+import { R, phys, GROUPS, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid } from './humanoid.js';
 import { buildViewModel, ViewModelAnimator } from './viewmodel.js';
 import { sfx } from '../core/audio.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const mix = (a, b, t) => a + (b - a) * t;
 export const AURA_RADIUS = 5;
 
 export const HUMAN_WEAPONS = {
@@ -43,6 +44,23 @@ export function partAt(feet, yaw, crouch, point) {
   return 'torso';
 }
 
+const STANCE = {
+  stand: { center: 0.9, half: 0.55, eye: 1.62, speed: 5.6 },
+  crouch: { center: 0.62, half: 0.28, eye: 1.08, speed: 3.0 },
+  prone: { center: 0.32, half: 0.02, eye: 0.42, speed: 1.3 },
+};
+const SLIDE = 13.5; // faster than a sprint (SPRINT_SPEED)
+
+function machete() {
+  const g = new THREE.Group();
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.06, 0.42), new THREE.MeshStandardMaterial({ color: '#b9bec4', metalness: 0.9, roughness: 0.25 }));
+  blade.position.z = -0.26;
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.13), new THREE.MeshStandardMaterial({ color: '#2a1d14', roughness: 0.8 }));
+  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.08), new THREE.MeshStandardMaterial({ color: '#c99a7a' }));
+  g.add(blade, handle, hand);
+  return g;
+}
+
 export class Human {
   constructor(game, pos, yaw) {
     this.game = game;
@@ -53,12 +71,15 @@ export class Human {
     this.vel = new THREE.Vector3();
     this.yaw = yaw; this.pitch = 0;
     this.vy = 0; this.grounded = false;
-    this.crouch = false;
-    this.hurtT = 99; this.flash = 0;
+    this.stance = 'stand';
+    this.lean = 0;
+    this.slideT = 0; this.mantle = null; this.climbing = null;
+    this.hurtT = 99; this.flash = 0; this.noiseT = 0;
     this.ammo = Object.fromEntries(Object.entries(HUMAN_WEAPONS).map(([k, w]) => [k, { mag: w.mag, reserve: w.reserve }]));
     this.grenades = GRENADES;
+    this.spareParts = 4;
     this.weapon = 'rifle';
-    this.cool = 0; this.reloading = 0; this.bloom = 0; this.recoilKick = 0; this.ads = 0; this.swapT = 0;
+    this.cool = 0; this.reloading = 0; this.bloom = 0; this.recoilKick = 0; this.ads = 0; this.swapT = 0; this.meleeT = 0;
     this.anim = { phase: 0, move: 0, aim: 1, run: false };
     this.bob = 0;
     this.parts = Object.fromEntries(Object.keys(BODY_PARTS).map((k) => [k, BODY_PARTS[k].max]));
@@ -76,10 +97,9 @@ export class Human {
     this.ctl = phys.world.createCharacterController(0.05);
     this.ctl.enableAutostep(0.5, 0.2, false);
     this.ctl.enableSnapToGround(0.5);
-    this.ctl.setMaxSlopeClimbAngle(50 * DEG);
+    this.ctl.setMaxSlopeClimbAngle(52 * DEG);
     this.ctl.setApplyImpulsesToDynamicBodies(true);
 
-    // Repair aura ring.
     const ring = new THREE.Mesh(new THREE.RingGeometry(AURA_RADIUS - 0.15, AURA_RADIUS, 48), new THREE.MeshBasicMaterial({ color: '#00e5ff', transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2;
     const disc = new THREE.Mesh(new THREE.CircleGeometry(AURA_RADIUS, 48), new THREE.MeshBasicMaterial({ color: '#00e5ff', transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
@@ -89,10 +109,12 @@ export class Human {
     this.aura.traverse((o) => { o.userData.noHeat = true; });
     game.scene.add(this.aura);
 
-    // First-person view model + flashlight live on the camera.
     this.vmGroup = new THREE.Group();
     this.vms = { rifle: buildViewModel('rifle'), pistol: buildViewModel('pistol') };
     for (const v of Object.values(this.vms)) this.vmGroup.add(v);
+    this.blade = machete();
+    this.blade.visible = false;
+    this.vmGroup.add(this.blade);
     game.camera.add(this.vmGroup);
     this.light = new THREE.SpotLight('#fff6e0', 0, 60, 0.45, 0.5, 1.2);
     this.light.position.set(0.12, -0.08, -1.1);
@@ -109,25 +131,80 @@ export class Human {
   get legsHurt() { return (this.crippled('legL') ? 1 : 0) + (this.crippled('legR') ? 1 : 0); }
   get armsHurt() { return (this.crippled('armL') ? 1 : 0) + (this.crippled('armR') ? 1 : 0); }
 
-  get center() { return this.pos.clone().setY(this.pos.y + (this.crouch ? 0.7 : 0.95)); }
-  get eye() { return this.pos.clone().setY(this.pos.y + (this.crouch ? 1.1 : 1.62)); }
+  get S() { return STANCE[this.stance]; }
+  get crouch() { return this.stance !== 'stand'; }
+  get center() { return this.pos.clone().setY(this.pos.y + this.S.center); }
+  get eye() {
+    const e = this.pos.clone().setY(this.pos.y + this.S.eye);
+    if (this.lean) e.add(new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(this.lean * 0.5)).setY(e.y - Math.abs(this.lean) * 0.08);
+    return e;
+  }
   get forward() { return new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ')); }
+  get flatForward() { return new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
+
+  // How easy this operator is to spot (machines multiply this into their detection rate).
+  visibility() {
+    const sp = Math.hypot(this.vel.x, this.vel.z);
+    let v = { stand: 1, crouch: 0.55, prone: 0.25 }[this.stance];
+    v *= sp < 0.3 ? 0.6 : sp > 7 ? 1.4 : 1;
+    if (this.noiseT > 0) v *= 2.2; // gunfire gives you away
+    const cov = this.game.world.coverAt?.(this.pos) || { bush: 0, grass: 0 };
+    v *= 1 - cov.bush;
+    if (this.stance !== 'stand') v *= 1 - cov.grass;
+    if (this.flashlight) v *= 1.6;
+    return v;
+  }
 
   showWeapon() {
-    for (const [k, v] of Object.entries(this.vms)) v.visible = k === this.weapon;
+    for (const [k, v] of Object.entries(this.vms)) v.visible = k === this.weapon && this.meleeT <= 0;
+  }
+
+  setStance(s) {
+    if (s === this.stance) return;
+    // Need head room to stand up.
+    if (STANCE[s].center > this.S.center) {
+      const hit = raycast(this.pos.clone().setY(this.pos.y + 0.3), new THREE.Vector3(0, 1, 0), STANCE[s].eye + 0.2, { excludeBody: this.body });
+      if (hit) return;
+    }
+    const t = this.body.translation();
+    this.collider.setHalfHeight(STANCE[s].half);
+    this.body.setTranslation({ x: t.x, y: this.pos.y + STANCE[s].center + 0.02, z: t.z }, true);
+    this.stance = s;
+  }
+
+  // Look for a ledge 0.4–2.3 m above the feet just ahead: vault/mantle onto it.
+  tryMantle() {
+    const fwd = this.flatForward;
+    const chest = this.pos.clone().setY(this.pos.y + 1.0);
+    const hit = raycast(chest, fwd, 1.3, { excludeBody: this.body }) || raycast(this.pos.clone().setY(this.pos.y + 0.5), fwd, 1.3, { excludeBody: this.body });
+    if (!hit) return false;
+    const over = hit.point.clone().addScaledVector(fwd, 0.45).setY(this.pos.y + 2.6);
+    const down = raycast(over, new THREE.Vector3(0, -1, 0), 2.4, { excludeBody: this.body });
+    if (!down) return false;
+    const h = down.point.y - this.pos.y;
+    if (h < 0.4 || h > 2.3) return false;
+    this.mantle = { from: this.pos.clone(), to: down.point.clone(), t: 0, dur: h > 1.3 ? 0.45 : 0.3 };
+    return true;
+  }
+
+  nearLadder() {
+    for (const l of this.game.world.ladders || []) {
+      if (Math.hypot(this.pos.x - l.base.x, this.pos.z - l.base.z) < 0.9 && this.pos.y > l.base.y - 0.3 && this.pos.y < l.top + 0.2) return l;
+    }
+    return null;
   }
 
   // inp: human axes; active = player is controlling the human (not the drone).
   update(dt, inp, active, firstPerson) {
     const g = this.game;
-    this.hurtT += dt;
+    this.hurtT += dt; this.noiseT = Math.max(0, this.noiseT - dt);
     this.flash = Math.max(0, this.flash - dt * 2);
     if (this.alive && this.hurtT > 6) {
       this.hp = Math.min(this.maxHp, this.hp + 6 * dt);
       // Wounded parts heal slowly; crippled ones (0) need the ammo crate's med kit.
       for (const k in this.parts) if (this.parts[k] > 0) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 3 * dt);
     }
-    if (!this.alive) { this.vmGroup.visible = false; return; }
+    if (!this.alive) { this.vmGroup.visible = false; this.model.root.rotation.x = -Math.PI / 2; this.model.root.visible = true; return; }
 
     let move = new THREE.Vector3();
     const wl = g.world.waterLevelAt(this.pos.x, this.pos.z);
@@ -138,45 +215,87 @@ export class Human {
       const zoom = 1 + (Math.tan(22.5 * DEG) / Math.tan(37.5 * DEG) - 1) * this.ads;
       this.yaw -= inp.lookX * zoom;
       this.pitch = clamp(this.pitch - inp.lookY * zoom, -85 * DEG, 85 * DEG);
-      this.crouch = inp.crouch && !swimming;
+      // Stance: crouch hold/toggle, prone toggle, slide from a sprint.
+      const toggle = g.crouchMode === 'toggle';
+      if (inp.prone) this.setStance(this.stance === 'prone' ? 'stand' : 'prone');
+      if (inp.crouchPressed && this.sprinting && this.grounded) { this.slideT = 0.9; this.setStance('crouch'); this.vel.setLength(Math.max(this.vel.length(), SLIDE)); }
+      else if (toggle && inp.crouchPressed) this.setStance(this.stance === 'crouch' ? 'stand' : 'crouch');
+      else if (!toggle && this.stance !== 'prone' && this.slideT <= 0) this.setStance(inp.crouch ? 'crouch' : 'stand');
+      if (swimming && this.stance !== 'stand') this.setStance('stand');
+      this.lean += ((inp.lean || 0) - this.lean) * Math.min(1, 10 * dt);
       const legs = this.legsHurt;
-      const sprint = inp.sprint && inp.moveY > 0.3 && !this.crouch && this.ads < 0.5 && legs === 0;
-      const speed = (swimming ? 2.2 : this.crouch ? 2.2 : sprint ? SPRINT_SPEED : 4.6) * [1, 0.7, 0.5][legs];
+      const sprint = inp.sprint && inp.moveY > 0.3 && this.stance === 'stand' && this.ads < 0.5 && legs === 0;
+      const speed = (swimming ? 2.5 : sprint ? SPRINT_SPEED : this.S.speed) * [1, 0.7, 0.5][legs];
       move.set(inp.moveX, 0, -inp.moveY);
       if (move.lengthSq() > 1) move.normalize();
-      move.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(speed);
+      move.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(speed * (this.ads > 0.5 ? 0.7 : 1));
       this.sprinting = sprint && move.lengthSq() > 1;
-      if (inp.jump && (this.grounded || swimming) && this.legsHurt < 2) { this.vy = swimming ? 3 : 5.2; this.grounded = false; }
+      if (inp.jump && !this.mantle && this.legsHurt < 2) {
+        if (this.stance !== 'stand') this.setStance('stand');
+        else if (!this.tryMantle() && (this.grounded || swimming)) { this.vy = swimming ? 3 : 5.6; this.grounded = false; }
+      }
+    } else this.lean *= 0.8;
+
+    const ladder = active && !this.mantle ? this.nearLadder() : null;
+    if (this.mantle) {
+      const m = this.mantle;
+      m.t += dt / m.dur;
+      const k = Math.min(1, m.t);
+      const p = m.from.clone().lerp(m.to, k); p.y = mix(m.from.y, m.to.y, Math.min(1, k * 1.6)) + Math.sin(k * Math.PI) * 0.15;
+      this.body.setNextKinematicTranslation({ x: p.x, y: p.y + this.S.center, z: p.z });
+      this.pos.copy(p);
+      this.vy = 0; this.vel.set(0, 0, 0);
+      if (k >= 1) this.mantle = null;
+    } else if (ladder && (inp.moveY !== 0 || this.climbing)) {
+      // Climb: forward/back moves up/down the ladder.
+      this.climbing = ladder;
+      this.setStance('stand');
+      const y = clamp(this.pos.y + inp.moveY * 3.2 * dt, ladder.base.y, ladder.top + 0.05);
+      const p = new THREE.Vector3(ladder.base.x, y, ladder.base.z);
+      if (y >= ladder.top) { p.copy(ladder.roof); this.climbing = null; }
+      if (inp.moveY < 0 && y <= ladder.base.y + 0.01) this.climbing = null;
+      this.body.setNextKinematicTranslation({ x: p.x, y: p.y + this.S.center, z: p.z });
+      this.pos.copy(p);
+      this.vy = 0; this.vel.set(0, 0, 0);
+    } else {
+      this.climbing = null;
+      if (this.slideT > 0) {
+        this.slideT -= dt;
+        const sp = this.vel.length();
+        if (sp > 0.1) this.vel.setLength(Math.max(0, sp - 9 * dt));
+        if (this.slideT <= 0 || sp < 3) this.slideT = 0;
+      } else {
+        this.vel.x += (move.x - this.vel.x) * Math.min(1, (this.grounded ? 12 : 3) * dt);
+        this.vel.z += (move.z - this.vel.z) * Math.min(1, (this.grounded ? 12 : 3) * dt);
+      }
+      this.vy -= 9.81 * dt * (swimming ? 0.2 : 1);
+      if (swimming) { this.vy += (wl - 1.4 - this.pos.y) * 3 * dt; this.vy *= 0.9; }
+      const desired = { x: this.vel.x * dt, y: this.vy * dt, z: this.vel.z * dt };
+      this.ctl.computeColliderMovement(this.collider, desired, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, (c) => {
+        const o = g.ownerOf(c); return !o || (o.type !== 'bot' && o.type !== 'grenade' && o.type !== 'bomb');
+      });
+      const mv = this.ctl.computedMovement();
+      const wasGrounded = this.grounded, impact = -this.vy;
+      this.grounded = this.ctl.computedGrounded();
+      if (this.grounded && !wasGrounded && !swimming && impact > 3) {
+        this.vma.land(impact);
+        this.hurt.vx -= Math.min(0.8, impact * 0.04);
+        if (impact > 10) this.damage((impact - 10) * 7, 'Fell', { part: 'legs' });
+      }
+      if (this.grounded && this.vy < 0) this.vy = 0;
+      const t = this.body.translation();
+      const next = { x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z };
+      this.body.setNextKinematicTranslation(next);
+      this.pos.set(next.x, next.y - this.S.center, next.z);
+      this.moved = Math.hypot(mv.x, mv.z) / Math.max(dt, 1e-3);
     }
-    // Horizontal acceleration feels better than instant velocity.
-    this.vel.x += (move.x - this.vel.x) * Math.min(1, (this.grounded ? 12 : 3) * dt);
-    this.vel.z += (move.z - this.vel.z) * Math.min(1, (this.grounded ? 12 : 3) * dt);
-    this.vy -= 9.81 * dt * (swimming ? 0.2 : 1);
-    if (swimming) { this.vy += (wl - 1.4 - this.pos.y) * 3 * dt; this.vy *= 0.9; }
-    const desired = { x: this.vel.x * dt, y: this.vy * dt, z: this.vel.z * dt };
-    this.ctl.computeColliderMovement(this.collider, desired, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, (c) => {
-      const o = g.ownerOf(c); return !o || (o.type !== 'bot' && o.type !== 'grenade' && o.type !== 'bomb');
-    });
-    const mv = this.ctl.computedMovement();
-    const wasGrounded = this.grounded, impact = -this.vy;
-    this.grounded = this.ctl.computedGrounded();
-    if (this.grounded && !wasGrounded && !swimming && impact > 3) {
-      this.vma.land(impact);
-      this.hurt.vx -= Math.min(0.8, impact * 0.04);
-      if (impact > 10) this.damage((impact - 10) * 7, 'Fell', { part: 'legs' });
-    }
-    if (this.grounded && this.vy < 0) this.vy = 0;
-    const t = this.body.translation();
-    const next = { x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z };
-    this.body.setNextKinematicTranslation(next);
-    this.pos.set(next.x, next.y - 0.9, next.z);
     if (this.pos.y < -40) this.damage(999, 'Fell');
 
     // Weapons.
     this.cool -= dt; this.swapT -= dt;
     this.bloom = Math.max(0, this.bloom - dt * 4);
     this.recoilKick = Math.max(0, this.recoilKick - dt * 10);
-    this.ads += ((active && inp.aim && !this.sprinting && this.reloading <= 0 ? 1 : 0) - this.ads) * Math.min(1, 14 * dt);
+    this.ads += ((active && inp.aim && !this.sprinting && this.slideT <= 0 && this.reloading <= 0 ? 1 : 0) - this.ads) * Math.min(1, 14 * dt);
     if (this.reloading > 0) {
       this.reloading -= dt;
       if (this.reloading > 0 && this.reloadMax) this.reloadP = 1 - this.reloading / this.reloadMax; else this.reloadP = -1;
@@ -186,19 +305,26 @@ export class Human {
         a.mag += take; a.reserve -= take;
       }
     }
-    if (active) this.handleWeapons(inp);
+    if (this.meleeT > 0) {
+      const before = this.meleeT;
+      this.meleeT -= dt;
+      if (before > 0.32 && this.meleeT <= 0.32) this.meleeHit();
+      if (this.meleeT <= 0) this.showWeapon();
+    }
+    if (active && !this.climbing && !this.mantle) this.handleWeapons(inp);
 
-    // Body model (visible to others / when piloting the drone).
-    const sp = Math.hypot(mv.x, mv.z) / Math.max(dt, 1e-3);
+    // Body model.
+    const sp = this.moved || 0;
     this.anim.move = Math.min(1, sp / 2);
-    this.anim.run = sp > 5;
-    this.anim.phase += dt * Math.min(sp, 7) * (this.anim.run ? 2.2 : 3.2);
-    this.anim.pilot = g.controlMode === 'drone';
-    this.anim.crouch = this.crouch;
+    this.anim.run = sp > 6;
+    this.anim.phase += dt * Math.min(sp, 8) * (this.anim.run ? 2.0 : 3.2);
+    this.anim.pilot = g.controlMode === 'drone' && g.gogglesOn;
+    this.anim.crouch = this.stance === 'crouch';
     this.anim.aim = 1;
     const m = this.model;
     m.root.position.copy(this.pos);
-    m.root.rotation.y = this.yaw;
+    m.root.rotation.set(this.stance === 'prone' ? -1.45 : 0, this.yaw, this.lean * -0.25, 'YXZ');
+    if (this.stance === 'prone') m.root.position.y += 0.2;
     poseHumanoid(m, this.anim);
     m.root.visible = !firstPerson;
     this.aura.position.set(this.pos.x, this.pos.y + 0.05, this.pos.z);
@@ -223,6 +349,11 @@ export class Human {
     const H = this.hurt;
     for (const ax of ['x', 'y', 'z']) { const v = 'v' + ax; H[v] += (-70 * H[ax] - 11 * H[v]) * dt; H[ax] += H[v] * dt; }
     this.wobble += dt;
+    if (this.meleeT > 0) {
+      const k = 1 - this.meleeT / 0.5;
+      this.blade.position.set(0.18 - k * 0.3, -0.1 + Math.sin(k * Math.PI) * 0.08, -0.3);
+      this.blade.rotation.set(-0.3 + k * 0.6, 0.9 - k * 1.8, -0.4);
+    }
     this.light.intensity = this.flashlight ? 40 : 0;
   }
 
@@ -233,6 +364,14 @@ export class Human {
       if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35; this.showWeapon(); }
     }
     if (inp.flashlight) this.flashlight = !this.flashlight;
+    if (inp.melee && this.meleeT <= 0) {
+      this.meleeT = 0.5;
+      for (const v of Object.values(this.vms)) v.visible = false;
+      this.blade.visible = true;
+      sfx.hit();
+    }
+    if (this.meleeT > 0) return;
+    this.blade.visible = false;
     const W = HUMAN_WEAPONS[this.weapon], a = this.ammo[this.weapon];
     if (inp.reload && this.reloading <= 0 && a.mag < W.mag && a.reserve > 0) this.startReload(W);
     if (inp.grenade && this.grenades > 0 && this.cool <= 0) {
@@ -248,7 +387,9 @@ export class Human {
       if (a.mag <= 0) { if (a.reserve > 0) this.startReload(W); else sfx.beep(); return; }
       a.mag--;
       this.cool = 1 / W.rate;
-      const spread = ((this.ads > 0.5 ? W.adsSpread : W.spread) + this.bloom + (this.vel.length() > 1 ? 0.8 : 0)) * [1, 1.8, 2.5][this.armsHurt] + (this.crippled('head') ? 0.6 : 0);
+      this.noiseT = 2;
+      const stanceK = { stand: 1, crouch: 0.75, prone: 0.5 }[this.stance];
+      const spread = ((this.ads > 0.5 ? W.adsSpread : W.spread) + this.bloom + (this.vel.length() > 1 ? 0.8 : 0)) * stanceK * [1, 1.8, 2.5][this.armsHurt] + (this.crippled('head') ? 0.6 : 0);
       const dir = this.forward;
       const k = Math.tan(spread * DEG);
       dir.add(new THREE.Vector3((Math.random() - 0.5) * k * 2, (Math.random() - 0.5) * k * 2, (Math.random() - 0.5) * k * 2)).normalize();
@@ -258,7 +399,7 @@ export class Human {
       const muzzle = this.vms[this.weapon].userData.muzzle.getWorldPosition(new THREE.Vector3());
       g.combat.muzzleFlash(muzzle, this.weapon === 'rifle');
       sfx.shot(this.weapon === 'pistol');
-      const kick = [1, 1.35, 1.7][this.armsHurt];
+      const kick = [1, 1.35, 1.7][this.armsHurt] * stanceK;
       this.pitch += W.recoil * DEG * (this.ads > 0.5 ? 0.5 : 0.8) * kick;
       this.yaw += (Math.random() - 0.5) * W.recoil * 0.6 * DEG * kick;
       this.vma.fire(this.weapon, kick * (this.ads > 0.5 ? 0.6 : 1));
@@ -271,10 +412,25 @@ export class Human {
 
   startReload(W) { this.reloadMax = W.reload * (1 + 0.3 * this.armsHurt); this.reloading = this.reloadMax; this.reloadP = 0; }
 
+  // Machete: hits machines/mercenaries in front and clears foliage.
+  meleeHit() {
+    const g = this.game;
+    const fwd = this.flatForward, eye = this.eye;
+    const tip = this.pos.clone().setY(this.pos.y + 1).addScaledVector(fwd, 1.4);
+    const cut = g.world.cut?.(tip, 1.6) || 0;
+    if (cut) { g.net?.send({ t: 'cut', p: tip.toArray().map((v) => +v.toFixed(2)), r: 1.6 }); g.combat.leaves?.(tip); }
+    for (const e of g.enemies?.list || []) {
+      const to = e.center.sub(eye);
+      if (to.length() < 2.6 + (e.T.scale || 1) * 0.3 && fwd.angleTo(to.setY(0).normalize()) < 0.8) { g.hitEnemy(e, 70, fwd.clone().multiplyScalar(4), e.center); sfx.hit(); }
+    }
+    g.mercs?.meleeFrom(this, eye, fwd);
+  }
+
   resupply(dt) {
     for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 30 * dt);
     for (const [k, W] of Object.entries(HUMAN_WEAPONS)) this.ammo[k].reserve = W.reserve;
     this.grenades = GRENADES;
+    this.spareParts = Math.max(this.spareParts, 4);
     this.hp = Math.min(this.maxHp, this.hp + 25 * dt);
   }
 
@@ -307,6 +463,8 @@ export class Human {
     this.hurt.vy += (Math.random() - 0.5) * 0.8 * j;
     this.hurt.vz += -side * 1.4 * j;
     this.game.input.rumble(Math.min(1, total / 30), 120);
+    this.game.stats.damageTaken = (this.game.stats.damageTaken || 0) + total;
+    if (this.game.controlMode === 'drone') this.game.onOperatorHit?.(total);
     if (this.hp <= 0) { this.hp = 0; this.alive = false; this.game.onHumanDown(this, cause); }
   }
 
@@ -323,7 +481,7 @@ export class Human {
     const wobP = Math.sin(t * 0.9) * 0.02 * daze, wobR = Math.sin(t * 1.3) * 0.035 * daze, wobY = Math.sin(t * 0.7) * 0.012 * daze;
     camera.position.copy(this.eye);
     camera.position.y += this.camBob || 0;
-    camera.quaternion.setFromEuler(new THREE.Euler(this.pitch + px + H.x + wobP, this.yaw + py + H.y + wobY, H.z + wobR + (this.camRoll || 0), 'YXZ'));
+    camera.quaternion.setFromEuler(new THREE.Euler(this.pitch + px + H.x + wobP, this.yaw + py + H.y + wobY, H.z + wobR + (this.camRoll || 0) - this.lean * 0.2, 'YXZ'));
   }
 
   dispose() {
@@ -355,7 +513,7 @@ export class RemoteHuman {
   }
   get center() { return this.position.clone().setY(this.position.y + 0.95); }
   push(h) {
-    this.buffer.push({ t: performance.now(), p: new THREE.Vector3(h[0], h[1], h[2]), yaw: h[3], alive: !!h[4], pilot: !!h[5], crouch: !!h[6], hasBot: !!h[7] });
+    this.buffer.push({ t: performance.now(), p: new THREE.Vector3(h[0], h[1], h[2]), yaw: h[3], alive: !!h[4], pilot: !!h[5], stance: h[6] || 0, hasBot: !!h[7], lean: h[8] || 0 });
     if (this.buffer.length > 12) this.buffer.shift();
   }
   update(dt) {
@@ -374,23 +532,23 @@ export class RemoteHuman {
     this.position.copy(p);
     this.alive = last.alive;
     this.hasBot = last.hasBot;
-    Object.assign(this.anim, { move: Math.min(1, sp / 2), run: sp > 5, pilot: last.pilot, crouch: last.crouch });
+    Object.assign(this.anim, { move: Math.min(1, sp / 2), run: sp > 6, pilot: last.pilot, crouch: last.stance === 1 });
+    this.stance = ['stand', 'crouch', 'prone'][last.stance] || 'stand';
     this.anim.phase += dt * Math.min(sp, 7) * 3;
     this.yaw = yaw; this.crouch = !!last.crouch;
     const m = this.model;
     m.root.visible = this.alive;
     m.root.position.copy(p);
-    m.root.rotation.y = yaw;
-    if (!this.alive) m.root.rotation.z = Math.PI / 2;
-    else m.root.rotation.z = 0;
+    m.root.rotation.set(!this.alive || this.stance === 'prone' ? -1.45 : 0, yaw, -(last.lean || 0) * 0.25, 'YXZ');
+    if (this.stance === 'prone') m.root.position.y += 0.2;
     poseHumanoid(m, this.anim);
     this.body.setNextKinematicTranslation(this.alive ? { x: p.x, y: p.y + 0.9, z: p.z } : { x: 0, y: -1000, z: 0 });
     this.aura.position.set(p.x, p.y + 0.05, p.z);
     this.aura.visible = this.alive && this.hasBot;
   }
-  dispose() {
+  dispose(physicsGone = false) {
     this.game.thermal.remove(this.model.root);
     this.game.scene.remove(this.model.root, this.aura);
-    removeBody(this.body);
+    if (!physicsGone) removeBody(this.body);
   }
 }

@@ -58,7 +58,9 @@ class Quad {
     const propEff = clamp(1 - vAxial / (L.propSpeed || 75), 0.25, 1.15);
     const sag = 0.82 + 0.18 * (bot.energy / bot.stats.energy);
     const ge = bot.agl != null && bot.agl < 0.6 ? 1 + 0.15 * (1 - bot.agl / 0.6) : 1;
-    const maxT = L.thrust * (1 - 0.65 * bot.submerged) * propEff * sag * ge;
+    const eff = bot.motorEff;
+    const maxT = L.thrust * (1 - 0.65 * bot.submerged) * propEff * sag * ge * eff;
+    if (eff === 0) { this.thrust = 0; return 0; }
     let Tcmd;
 
     if (mode === 'beginner') {
@@ -96,6 +98,13 @@ class Quad {
     // Motor response lag (~30 ms), thrust along the body's up axis.
     Tcmd = clamp(Tcmd, mode === '3d' ? -maxT : 0, maxT);
     this.thrust += (Tcmd - this.thrust) * Math.min(1, dt / 0.03);
+    // A dead motor leaves its corner without lift: the quad wants to tip toward it.
+    bot.parts.motors.forEach((hp, i) => {
+      if (hp > 0) return;
+      const r = new THREE.Vector3(i === 0 || i === 3 ? 0.42 : -0.42, 0, i < 2 ? -0.42 : 0.42).multiplyScalar(bot.P.frame.scale).applyQuaternion(q);
+      const missing = up.clone().multiplyScalar(-this.thrust / 4 * dt * 0.35);
+      b.applyTorqueImpulse(r.cross(missing), true);
+    });
     b.applyImpulse(up.multiplyScalar(this.thrust * dt), true);
     return motorPower(this.thrust);
   }
@@ -119,7 +128,7 @@ class Wing {
     if (vf > 0.5) F.addScaledVector(up.clone().multiplyScalar(vf).sub(fwd.clone().multiplyScalar(vu)).normalize(), qd * S * CL);
     if (sp > 0.1) F.addScaledVector(v.clone().normalize(), -0.5 * RHO_AIR * S * (0.035 + 0.06 * CL * CL) * sp * sp);
     F.addScaledVector(right, -vr * Math.abs(vr) * 0.5 * RHO_AIR * 0.15);
-    const thrust = bot.powered ? this.thr * L.thrust * (inp.boost ? 1.35 : 1) : 0;
+    const thrust = bot.powered ? this.thr * L.thrust * (inp.boost ? 1.35 : 1) * Math.max(0, bot.parts.motors[0] / 100) : 0;
     F.addScaledVector(fwd, thrust);
     b.applyImpulse(F.multiplyScalar(dt), true);
 
@@ -166,10 +175,11 @@ class Wheels {
     } else brake = 0.3;
     const steer = (inp.steer * 0.55) / (1 + Math.abs(fs) / 12);
     for (let i = 0; i < veh.numWheels(); i++) {
-      veh.setWheelEngineForce(i, -engine / 4);
+      const dead = bot.parts.motors[i] <= 0;
+      veh.setWheelEngineForce(i, dead ? 0 : -engine / 4);
       const hand = inp.action && i >= 2;
-      veh.setWheelBrake(i, brake * 0.6 + (hand ? 1.2 : 0));
-      veh.setWheelFrictionSlip(i, hand ? 0.6 : 2.2);
+      veh.setWheelBrake(i, brake * 0.6 + (hand ? 1.2 : 0) + (dead ? 0.8 : 0));
+      veh.setWheelFrictionSlip(i, dead ? 0.15 : hand ? 0.6 : 2.2);
       if (i < 2) veh.setWheelSteering(i, -steer);
     }
     veh.updateVehicle(dt);
@@ -208,7 +218,7 @@ class Boat {
     let power = 2;
     this.level = 0;
     if (prop.y < wl + 0.05 && bot.powered) {
-      const T = inp.throttle * (inp.throttle > 0 ? 1 : 0.5) * L.thrust * (inp.boost ? 1.4 : 1);
+      const T = inp.throttle * (inp.throttle > 0 ? 1 : 0.5) * L.thrust * (inp.boost ? 1.4 : 1) * Math.max(0, bot.parts.motors[0] / 100);
       b.applyImpulseAtPoint(fwd.clone().multiplyScalar(T * dt), prop, true);
       power += Math.abs(T) * 2.5;
       this.level = Math.abs(inp.throttle);
@@ -244,6 +254,8 @@ export class Bot {
     this.signalRatio = 0;
     this.submerged = 0;
     this.preVel = new THREE.Vector3();
+    // Per-part health: motors/wheels/props and the camera, on top of frame HP.
+    this.parts = { motors: Array(this.type === 'quad' || this.type === 'wheels' ? 4 : 1).fill(100), camera: 100 };
     this.pos = spawn.pos.clone();
     this.q = new THREE.Quaternion().setFromAxisAngle(UP, spawn.yaw);
     this.flash = 0;
@@ -322,7 +334,6 @@ export class Bot {
       if (this.pos.distanceTo(p.pos) < p.r && sp < 4) {
         this.charging = true;
         this.energy = Math.min(this.stats.energy, this.energy + this.stats.energy * 0.15 * dt);
-        this.hp = Math.min(this.maxHp, this.hp + 15 * dt);
         this.tools.forEach((t) => t.refill && t.refill());
         break;
       }
@@ -356,8 +367,26 @@ export class Bot {
   damage(amount, cause) {
     if (!this.alive || amount <= 0) return;
     this.hp -= amount;
+    const m = this.parts.motors, i = Math.floor(Math.random() * m.length);
+    if (m[i] > 0) {
+      m[i] = Math.max(0, m[i] - amount * (0.9 - this.stats.armor));
+      if (m[i] === 0) this.partBroken(i);
+    }
+    if (Math.random() < 0.25) this.parts.camera = Math.max(0, this.parts.camera - amount * 0.7);
     this.flash = Math.min(1, this.flash + amount / 40);
     if (this.hp <= 0) this.destroy(cause === 'impact' ? 'Crashed' : cause || 'Destroyed');
+  }
+
+  get motorEff() { const m = this.parts.motors; return m.filter((v) => v > 0).length / m.length; }
+  partBroken(i) {
+    const name = this.type === 'wheels' ? 'Wheel' : this.type === 'quad' ? 'Motor' : 'Prop';
+    this.game.hud?.toast(`${name} ${this.parts.motors.length > 1 ? i + 1 : ''} destroyed!`, 1200);
+    if (this.mesh.props[i]) this.mesh.props[i].visible = false;
+    if (this.type === 'wheels' && this.mesh.wheels[i]) this.mesh.wheels[i].scale.setScalar(0.6);
+  }
+  partFixed(i) {
+    if (this.mesh.props[i]) this.mesh.props[i].visible = true;
+    if (this.mesh.wheels[i]) this.mesh.wheels[i].scale.setScalar(1);
   }
 
   destroy(reason) {

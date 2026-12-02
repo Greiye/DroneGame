@@ -3,6 +3,7 @@
 export const RHO_AIR = 1.225;
 export const G = 9.81;
 export const JOULES_PER_MAH = 2000; // game-scaled battery energy
+export const TOOL_CAM_MASS = 0.06;  // optional FPV camera attachment per tool
 
 export const SLOTS = [
   { id: 'controller', name: 'Controller' },
@@ -44,6 +45,9 @@ export const PARTS = {
     { id: 'tool-pistol', name: 'Gun, Pistol', mass: 0.6, kind: 'gun', damage: 25, rate: 4, ammo: 15, reload: 1.5, recoil: 0.5, spread: 0.012, desc: 'Quick semi-auto, 15 rounds.' },
     { id: 'tool-revolver', name: 'Gun, Revolver', mass: 0.9, kind: 'gun', damage: 80, rate: 1.1, ammo: 6, reload: 2.5, recoil: 2.2, spread: 0.004, desc: 'Big hits, big recoil, 6 rounds.' },
     { id: 'tool-chainsaw', name: 'Chainsaw', mass: 1.0, kind: 'saw', dps: 140, desc: 'Hold to rev. Shreds on contact.' },
+    { id: 'tool-rocket', name: 'Rocket Pod', mass: 0.8, kind: 'rocket', ammo: 4, damage: 220, radius: 6, recoil: 9, desc: '4 rockets. Huge blast — and the kick sends your drone reeling.' },
+    { id: 'tool-emp', name: 'EMP Emitter', mass: 0.55, kind: 'emp', radius: 13, stun: 5, cooldown: 12, drain: 0.12, desc: 'Pulse stuns machines for 5 s and fries kamikaze drones. Costs 12% battery.' },
+    { id: 'tool-lasso', name: 'Tether Lasso', mass: 0.35, kind: 'lasso', range: 30, desc: 'Rope a machine, drag it around, lift and drop it. Press again to release.' },
     { id: 'tool-c4', name: 'Adhered C4 Proximity Charge', mass: 0.5, kind: 'c4', radius: 9, damage: 400, trigger: 2.8, desc: 'Detonates near enemies. One use.' },
   ],
 };
@@ -81,14 +85,15 @@ export const hoverPower = (weightN) => motorPower(weightN);
 export function computeStats(design) {
   const r = resolve(design);
   const all = [r.controller, r.frame, r.battery, r.loco, r.camera, ...r.tools];
-  const mass = all.reduce((s, x) => s + x.mass, 0);
+  const toolCams = (design.parts.toolCams || []).filter((id) => r.tools.some((t) => t.id === id));
+  const mass = all.reduce((s, x) => s + x.mass, 0) + toolCams.length * TOOL_CAM_MASS;
   const W = mass * G;
   const energy = r.battery.capacity * JOULES_PER_MAH;
   const handling = Math.max(0.3, Math.min(1.6, (1.7 - mass / 3.2) * r.frame.handling));
   const floatMass = r.frame.float + (r.loco.float || 0);
   const out = {
     mass, handling, hp: r.frame.hp, armor: r.frame.armor, ram: mass * r.frame.ram,
-    range: r.controller.range, energy, floats: floatMass >= mass, warnings: [],
+    range: r.controller.range, energy, floats: floatMass >= mass, warnings: [], toolCams,
   };
   const t = r.loco.type;
   if (t === 'quad') {
