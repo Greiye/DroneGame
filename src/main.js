@@ -74,14 +74,18 @@ function applySize() {
 addEventListener('resize', applySize);
 // Dynamic resolution: drop the render scale when the frame rate sags (e.g. zoomed in on a busy
 // city block while aiming down sights) and restore it when there is headroom again.
-const dynRes = { t: 0, pr: BASE_PR };
+const dynRes = { t: 0, pr: BASE_PR, low: 0, high: 0, cool: 0 };
 function updateDynamicResolution(dt) {
-  if ((dynRes.t += dt) < 1.5) return;
-  dynRes.t = 0;
+  // Resizing reallocates the render targets (a stall of its own), so only change after the frame
+  // rate has stayed low (or high) for a while, and never twice within a few seconds.
+  dynRes.low = fpsAvg < 45 ? dynRes.low + dt : 0;
+  dynRes.high = fpsAvg > 58 ? dynRes.high + dt : 0;
+  if ((dynRes.cool -= dt) > 0) return;
   let pr = dynRes.pr;
-  if (fpsAvg < 50) pr = Math.max(BASE_PR * 0.55, pr - 0.15);
-  else if (fpsAvg > 59 && pr < BASE_PR) pr = Math.min(BASE_PR, pr + 0.05);
+  if (dynRes.low > 3) pr = Math.max(BASE_PR * 0.55, pr - 0.2);
+  else if (dynRes.high > 10 && pr < BASE_PR) pr = Math.min(BASE_PR, pr + 0.1);
   if (Math.abs(pr - dynRes.pr) < 0.01) return;
+  dynRes.cool = 6; dynRes.low = 0; dynRes.high = 0;
   dynRes.pr = pr;
   renderer.setPixelRatio(pr);
   applySize();
@@ -776,7 +780,8 @@ function callSupply(at, remote = false) {
   const crate = new THREE.Mesh(new THREE.BoxGeometry(1, 0.8, 1), new THREE.MeshStandardMaterial({ color: '#4d5a3a', emissive: '#ffb020', emissiveIntensity: 0.15 }));
   const chute = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#d9d2c0', side: THREE.DoubleSide }));
   chute.position.y = 3.2;
-  const flare = new THREE.PointLight('#ff4d5e', 4, 16);
+  const flare = new THREE.Sprite(new THREE.SpriteMaterial({ color: '#ff4d5e', map: game.combat.flashTex, blending: THREE.AdditiveBlending, depthWrite: false }));
+  flare.scale.setScalar(1.6); flare.userData.noHeat = true;
   g.add(crate, chute, flare);
   g.position.copy(pos).setY(pos.y + 70);
   scene.add(g);

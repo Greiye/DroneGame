@@ -15,9 +15,102 @@ function radialTexture(inner, outer) {
   return t;
 }
 
+// Line segments that fade out (additive, so fading the colour to black hides them).
+class SegmentPool {
+  constructor(scene, n) {
+    this.n = n; this.i = 0; this.scene = scene;
+    this.pos = new Float32Array(n * 6); this.col = new Float32Array(n * 6);
+    this.life = new Float32Array(n); this.max = new Float32Array(n); this.rgb = new Float32Array(n * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
+    this.obj = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+    this.obj.frustumCulled = false; this.obj.userData.noHeat = true;
+    scene.add(this.obj);
+    this.active = 0;
+    this._c = new THREE.Color();
+  }
+  add(a, b, color, life) {
+    const k = this.i++ % this.n, o = k * 6;
+    this.pos[o] = a.x; this.pos[o + 1] = a.y; this.pos[o + 2] = a.z; this.pos[o + 3] = b.x; this.pos[o + 4] = b.y; this.pos[o + 5] = b.z;
+    this._c.set(color);
+    this.rgb[k * 3] = this._c.r; this.rgb[k * 3 + 1] = this._c.g; this.rgb[k * 3 + 2] = this._c.b;
+    this.life[k] = this.max[k] = life;
+    this.obj.geometry.attributes.position.needsUpdate = true;
+    this.active = Math.max(this.active, 1);
+  }
+  update(dt) {
+    if (!this.active) return;
+    let any = 0;
+    for (let k = 0; k < this.n; k++) {
+      if (this.life[k] <= 0) continue;
+      this.life[k] -= dt;
+      const f = Math.max(0, this.life[k] / this.max[k]) * 0.9, o = k * 6;
+      for (let v = 0; v < 2; v++) { this.col[o + v * 3] = this.rgb[k * 3] * f; this.col[o + v * 3 + 1] = this.rgb[k * 3 + 1] * f; this.col[o + v * 3 + 2] = this.rgb[k * 3 + 2] * f; }
+      any = 1;
+    }
+    this.obj.geometry.attributes.color.needsUpdate = true;
+    this.active = any;
+  }
+  dispose() { this.scene.remove(this.obj); this.obj.geometry.dispose(); this.obj.material.dispose(); }
+}
+
+// Spark particles thrown off impacts, falling under gravity.
+class SparkPool {
+  constructor(scene, n) {
+    this.n = n; this.i = 0; this.scene = scene;
+    this.pos = new Float32Array(n * 3).fill(-9999); this.col = new Float32Array(n * 3);
+    this.vel = new Float32Array(n * 3); this.life = new Float32Array(n);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
+    this.obj = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.12, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+    this.obj.frustumCulled = false; this.obj.userData.noHeat = true;
+    scene.add(this.obj);
+    this.active = 0;
+  }
+  burst(p, nrm, count) {
+    for (let j = 0; j < count; j++) {
+      const k = this.i++ % this.n, o = k * 3;
+      this.pos[o] = p.x; this.pos[o + 1] = p.y; this.pos[o + 2] = p.z;
+      const s = 2 + Math.random() * 3;
+      this.vel[o] = nrm.x * s + (Math.random() - 0.5) * 4; this.vel[o + 1] = nrm.y * s + Math.random() * 3; this.vel[o + 2] = nrm.z * s + (Math.random() - 0.5) * 4;
+      this.life[k] = 0.4;
+    }
+    this.active = 1;
+  }
+  update(dt) {
+    if (!this.active) return;
+    let any = 0;
+    for (let k = 0; k < this.n; k++) {
+      if (this.life[k] <= 0) continue;
+      this.life[k] -= dt;
+      const o = k * 3;
+      this.vel[o + 1] -= 9.8 * dt;
+      this.pos[o] += this.vel[o] * dt; this.pos[o + 1] += this.vel[o + 1] * dt; this.pos[o + 2] += this.vel[o + 2] * dt;
+      const f = Math.max(0, this.life[k] / 0.4);
+      this.col[o] = 1 * f; this.col[o + 1] = 0.82 * f; this.col[o + 2] = 0.48 * f;
+      if (this.life[k] <= 0) this.pos[o + 1] = -9999;
+      any = 1;
+    }
+    this.obj.geometry.attributes.position.needsUpdate = true;
+    this.obj.geometry.attributes.color.needsUpdate = true;
+    this.active = any;
+  }
+  dispose() { this.scene.remove(this.obj); this.obj.geometry.dispose(); this.obj.material.dispose(); }
+}
+
 export class Combat {
   constructor(game) {
     this.game = game;
+    // Flash lights are pooled and never leave the scene. Adding or removing a light changes the
+    // light count, which makes three.js recompile every lit material: a visible hitch per shot.
+    this.lights = Array.from({ length: 4 }, () => {
+      const l = new THREE.PointLight('#ffb347', 0, 6, 2);
+      l.castShadow = false;
+      game.scene.add(l);
+      return { l, life: 0, max: 1, base: 0 };
+    });
     this.fx = [];
     this.bombs = [];
     this.grenades = [];
@@ -27,6 +120,16 @@ export class Combat {
     this.flashTex = radialTexture('rgba(255,240,200,1)', 'rgba(255,120,20,0)');
     this.smokeTex = radialTexture('rgba(90,90,90,0.8)', 'rgba(60,60,60,0)');
     this.sparkMat = new THREE.PointsMaterial({ color: '#ffd27a', size: 0.12, transparent: true, depthWrite: false });
+    // Pooled per-shot effects: one draw call each, no allocation per bullet.
+    this.tracers = new SegmentPool(game.scene, 96);
+    this.sparkPool = new SparkPool(game.scene, 384);
+    this.flashes = Array.from({ length: 8 }, () => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+      s.visible = false; s.userData.noHeat = true;
+      game.scene.add(s);
+      return { s, life: 0 };
+    });
+    this.flashI = 0;
   }
   get scene() { return this.game.scene; }
 
@@ -215,44 +318,33 @@ export class Combat {
   }
 
   // ---------- effects ----------
-  tracer(a, b) {
-    const g = new THREE.BufferGeometry().setFromPoints([a, b]);
-    const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.9 }));
-    this.scene.add(line);
-    this.fx.push({ obj: line, life: 0.08, max: 0.08, kind: 'fade' });
-  }
-  sparks(p, n, count) {
-    const pts = [], vel = [];
-    for (let i = 0; i < count; i++) {
-      pts.push(p.clone());
-      vel.push(n.clone().multiplyScalar(2 + Math.random() * 3).add(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4)));
-    }
-    const g = new THREE.BufferGeometry().setFromPoints(pts);
-    const obj = new THREE.Points(g, this.sparkMat);
-    this.scene.add(obj);
-    this.fx.push({ obj, life: 0.4, max: 0.4, kind: 'sparks', vel });
+  tracer(a, b, color = 0xffe08a, life = 0.08) { this.tracers.add(a, b, color, life); }
+  sparks(p, n, count) { this.sparkPool.burst(p, n, count); }
+  // Borrow the pooled light that is closest to finishing (or the dimmest).
+  flashLight(pos, color, intensity, distance, life) {
+    let best = this.lights[0];
+    for (const s of this.lights) if (s.life <= 0 || s.base * (s.life / s.max) < best.base * (best.life / best.max)) { best = s; if (s.life <= 0) break; }
+    if (best.life > 0 && best.base * (best.life / best.max) > intensity) return; // a bigger flash is using it
+    best.l.position.copy(pos); best.l.color.set(color); best.l.distance = distance;
+    best.l.intensity = intensity; best.base = intensity; best.life = best.max = life;
   }
   muzzleFlash(p, big) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false }));
-    s.position.copy(p); s.scale.setScalar(big ? 0.6 : 0.35);
-    const light = new THREE.PointLight('#ffb347', big ? 8 : 4, 6);
-    light.position.copy(p);
-    this.scene.add(s, light);
-    this.fx.push({ obj: s, life: 0.05, max: 0.05, kind: 'fade' }, { obj: light, life: 0.06, max: 0.06, kind: 'light', base: light.intensity });
+    const f = this.flashes[this.flashI++ % this.flashes.length];
+    f.s.position.copy(p); f.s.scale.setScalar(big ? 0.6 : 0.35);
+    f.s.visible = true; f.s.material.opacity = 1; f.life = 0.05;
+    this.flashLight(p, '#ffb347', big ? 8 : 4, 6, 0.06);
   }
   explosionFx(pos, radius) {
     const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false }));
     flash.position.copy(pos);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: '#ff8c2a', transparent: true }));
     ball.position.copy(pos);
-    const light = new THREE.PointLight('#ff9d4d', 60, radius * 6);
-    light.position.copy(pos);
-    this.scene.add(flash, ball, light);
+    this.scene.add(flash, ball);
     this.game.thermal.add(ball, 1);
+    this.flashLight(pos, '#ff9d4d', 60, radius * 6, 0.5);
     this.fx.push(
       { obj: flash, life: 0.35, max: 0.35, kind: 'grow', size: radius * 3 },
       { obj: ball, life: 0.6, max: 0.6, kind: 'ball', size: radius * 0.8 },
-      { obj: light, life: 0.5, max: 0.5, kind: 'light', base: 60 },
     );
     for (let i = 0; i < 10; i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, transparent: true, depthWrite: false }));
@@ -285,10 +377,9 @@ export class Combat {
   empFx(pos, radius) {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: '#7dd3fc', wireframe: true, transparent: true }));
     ball.position.copy(pos);
-    const light = new THREE.PointLight('#7dd3fc', 30, radius * 4);
-    light.position.copy(pos);
-    this.scene.add(ball, light);
-    this.fx.push({ obj: ball, life: 0.6, max: 0.6, kind: 'ball', size: radius }, { obj: light, life: 0.4, max: 0.4, kind: 'light', base: 30 });
+    this.scene.add(ball);
+    this.flashLight(pos, '#7dd3fc', 30, radius * 4, 0.4);
+    this.fx.push({ obj: ball, life: 0.6, max: 0.6, kind: 'ball', size: radius });
     sfx.beep();
   }
   puff(pos) {
@@ -299,6 +390,19 @@ export class Combat {
   }
 
   update(dt) {
+    this.tracers.update(dt);
+    this.sparkPool.update(dt);
+    for (const f of this.flashes) {
+      if (f.life <= 0) continue;
+      f.life -= dt;
+      f.s.material.opacity = Math.max(0, f.life / 0.05);
+      if (f.life <= 0) f.s.visible = false;
+    }
+    for (const s of this.lights) {
+      if (s.life <= 0) continue;
+      s.life -= dt;
+      s.l.intensity = s.life > 0 ? s.base * (s.life / s.max) : 0;
+    }
     for (let i = this.rockets.length - 1; i >= 0; i--) {
       const r = this.rockets[i];
       r.life -= dt;
@@ -382,6 +486,9 @@ export class Combat {
   }
 
   clear() {
+    for (const s of this.lights) this.scene.remove(s.l);
+    this.tracers.dispose(); this.sparkPool.dispose();
+    for (const f of this.flashes) { this.scene.remove(f.s); f.s.material.dispose(); }
     for (const f of this.fx) this.scene.remove(f.obj);
     for (const b of [...this.bombs, ...this.grenades]) { this.scene.remove(b.mesh); removeBody(b.body); }
     this.grenades = [];

@@ -47,7 +47,7 @@ export class EnemyFire {
       c.fx.push({ obj: line, life: 0.35, max: 0.35, kind: 'fade' });
       sfx.shot(true);
     } else {
-      c.tracer(a, b);
+      c.tracer(a, b, 0xff9a5a, 0.07);
       if (Math.random() < 0.3) sfx.shot(false);
     }
     c.sparks(b, new THREE.Vector3(0, 1, 0), 3);
