@@ -6,6 +6,7 @@ import { R, phys, GROUPS, own, removeBody, raycast } from '../core/physics.js';
 import { poseHumanoid } from '../game/humanoid.js';
 import { sel, seq, cond, act, RUNNING, SUCCESS } from './bt.js';
 import { COVER_GROUPS } from './cover.js';
+import { navSteer } from './nav.js';
 
 const DEG = Math.PI / 180;
 const TREE = sel('root', [
@@ -88,6 +89,7 @@ export class Survivor {
     const dt = this.dt;
     this.crouch = crouch;
     const vel = new THREE.Vector3();
+    if (goal) goal = navSteer(this.game.nav, this, goal, dt);
     if (goal) {
       const dir = goal.clone().sub(this.pos); dir.y = 0;
       if (dir.lengthSq() > 0.25) vel.copy(dir.normalize().multiplyScalar(speed));

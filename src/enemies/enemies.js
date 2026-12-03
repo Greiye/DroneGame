@@ -6,6 +6,7 @@ import { buildHumanoid, buildWeapon, poseHumanoid, HEAT } from '../game/humanoid
 import { EnemyFire } from './fire.js';
 import { sel, seq, cond, act, SUCCESS, FAILURE, RUNNING } from '../ai/bt.js';
 import { Blackboard } from '../ai/blackboard.js';
+import { navSteer } from '../ai/nav.js';
 
 const DEG = Math.PI / 180;
 const LOS_GROUPS = groups(0xffff, GROUP.STATIC);
@@ -33,6 +34,9 @@ export const ENEMY_WEAPONS = {
   melee: { name: 'Melee strikes', range: 1.9, gap: 0, burst: 1, pause: 1.0, dmg: 22, proj: 'melee' },
   kamikaze: { name: 'Kamikaze drones', range: 2.4, gap: 0, burst: 1, pause: 1, dmg: 95, splash: 5, proj: 'kamikaze', always: true },
 };
+
+// Rounds per weapon before a machine has to go back to the factory to rearm.
+const AMMO = { bolt: 60, hitscan: 220, rocket: 6, rail: 10, emp: 4 };
 
 export const DIFFICULTY = {
   recruit: { name: 'Recruit', spread: 6, dmg: 0.6, react: 0.9, lead: 0.3 },
@@ -169,6 +173,7 @@ let nextId = 1;
 function buildTree() {
   const hasTarget = (x) => !!x.target?.alive;
   return sel('root', [
+    seq('Rearm', [cond((x) => x.needAmmo), act('Rearming', (x) => x.rearm())]),
     seq('Combat', [cond(hasTarget), sel('fight', [
       seq('Fall back', [cond((x) => x.usesCover && (x.retreat || (!x.repaired && x.hp < x.maxHp * 0.35))), act('Falling back', (x) => x.fallBack())]),
       seq('Flank', [cond((x) => x.flankTo || (x.usesCover && x.flankCd <= 0 && x.cover?.reached && x.seenT > 4
@@ -211,7 +216,7 @@ class Enemy {
     this.suppressT = 0; this.hurtT = 99; this.repaired = false; this.repairT = 0; this.crouch = false;
     this.heard = null; this.heardT = 99; this.flankCd = 4 + Math.random() * 6; this.action = 'Idle';
     this.bt = this.T.kind !== 'flyer' && !this.proxy ? buildTree(this) : null;
-    this.weapons = (opts.weapons || mgr.pickWeapons(this.T)).map((w) => ({ id: w, W: ENEMY_WEAPONS[w], left: ENEMY_WEAPONS[w].burst, cd: Math.random() * 2, charge: 0 }));
+    this.weapons = (opts.weapons || mgr.pickWeapons(this.T)).map((w) => ({ id: w, W: ENEMY_WEAPONS[w], left: ENEMY_WEAPONS[w].burst, cd: Math.random() * 2, charge: 0, ammo: AMMO[ENEMY_WEAPONS[w].proj] ?? Infinity }));
     const gunModel = this.weapons.find((w) => ['plasma', 'minigun', 'rocket', 'railgun'].includes(w.id));
     const guns = ['plasma', 'minigun', 'rocket', 'railgun'];
     this.weaponModel = this.T.kind === 'humanoid' ? (gunModel?.id || (this.proxy ? this.T.weapons.find((w) => guns.includes(w)) : null)) : null;
@@ -317,6 +322,7 @@ class Enemy {
     this.dt = dt;
     const o = this.out = { goal: null, run: false, face: null, crouch: false, shoot: false };
     if (this.bt) this.bt.tick(this);
+    else if (this.needAmmo) this.rearm();
     else if (this.target?.alive) this.engageOpen();
     else this.patrol();
     if (this.T.hacker) this.hackDrones(dt);
@@ -364,6 +370,19 @@ class Enemy {
       this.searchPts.push(p); this.searchI = this.searchPts.length - 1;
     }
     o.goal = p; o.run = this.seenT < 6;
+    return RUNNING;
+  }
+
+  // Out of ammo: break off and go back to the factory to rearm.
+  rearm() {
+    const o = this.out, f = this.mgr.game.warfront?.factoryDoor;
+    if (!f) { for (const w of this.weapons) w.ammo = AMMO[w.W.proj] ?? Infinity; this.needAmmo = false; return SUCCESS; }
+    if (this.flat(this.position, f) > 10) { o.goal = f; o.run = true; this.rearmT = 0; return RUNNING; }
+    if ((this.rearmT = (this.rearmT || 0) + this.dt) > 3) {
+      for (const w of this.weapons) w.ammo = AMMO[w.W.proj] ?? Infinity;
+      this.needAmmo = false; this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.5);
+      return SUCCESS;
+    }
     return RUNNING;
   }
 
@@ -617,7 +636,7 @@ class Enemy {
       const W = w.W;
       w.cd -= dt;
       if (d > W.range * (W.proj === 'melee' || W.proj === 'kamikaze' ? 1 : 1.05) || !facing) { w.charge = 0; continue; }
-      if (w.cd > 0) continue;
+      if (w.cd > 0 || w.ammo <= 0) continue;
       if (W.proj === 'rail' && w.charge < W.charge) {
         w.charge += dt;
         mgr.laser(this, t.pos);
@@ -626,6 +645,7 @@ class Enemy {
       this.fire(w, t, d, diff);
       w.charge = 0;
       w.left--;
+      if (--w.ammo <= 0 && this.weapons.every((x) => x.ammo <= 0 || x.W.proj === 'melee' || x.W.proj === 'kamikaze')) this.needAmmo = true;
       if (w.left <= 0) { w.left = W.burst; w.cd = W.pause * (0.8 + Math.random() * 0.4); } else w.cd = W.gap;
       if (!this.alive) return;
       break; // one weapon per tick
@@ -646,6 +666,8 @@ class Enemy {
     const dir = aim.sub(muzzle).normalize();
     const spread = (W.spread || 0) + diff.spread;
     dir.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(Math.tan(spread * DEG) * 2)).normalize();
+    // Against human NPCs machines hit at most ~75% of the time: a miss goes wide.
+    if (t.kind === 'merc' && Math.random() > 0.75) dir.add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.3, Math.random() - 0.5).multiplyScalar(0.25)).normalize();
     const dmg = (W.dmg || 0) * diff.dmg;
     switch (W.proj) {
       case 'bolt': fire.spawn('bolt', muzzle, dir.multiplyScalar(W.speed), { dmg }); break;
@@ -678,7 +700,9 @@ class Enemy {
     let vel = new THREE.Vector3();
     const speed = this.crouch ? this.T.walk * 0.5 : run ? this.T.run : this.T.walk;
     if (goal) {
-      const dir = goal.clone().sub(this.position); dir.y = 0;
+      // Route around buildings and fences instead of walking straight into them.
+      const step = navSteer(this.mgr.game.nav, this, goal, dt);
+      const dir = step.clone().sub(this.position); dir.y = 0;
       if (dir.lengthSq() > 0.25) vel = dir.normalize().multiplyScalar(speed);
     }
     const lookAt = face || (vel.lengthSq() > 0.01 ? this.position.clone().add(vel) : null);
@@ -930,7 +954,11 @@ export class Enemies {
       e.acc = 0;
     }
     if (this.isHost && this.list.length < this.targetCount) {
-      if ((this.respawnT -= dt) <= 0) { this.spawnRandom(); this.respawnT = 2.5; }
+      if ((this.respawnT -= dt) <= 0) {
+        const f = this.game.warfront?.factoryDoor;
+        this.spawnRandom(this.pickType(), f ? { near: f, rMin: 4, rMax: 30 } : {});
+        this.respawnT = 2.5;
+      }
     }
     this.fire.update(dt);
   }

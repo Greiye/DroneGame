@@ -258,6 +258,7 @@ export class Hud {
       if (e.hackedT > 0) marks.push({ p: e.center.setY(e.position.y + 2.4 * (e.T.scale || 1)), label: 'HACKED · ALLY', cls: 'mk team', color: '#6bff9a' });
       else if (e.beaconT > 0) marks.push({ p: e.center.setY(e.position.y + 2.4 * (e.T.scale || 1)), label: `BEACON ${e.T.name} ${Math.round(e.position.distanceTo(cam.position))}m`, cls: 'mk obj', color: '#ff6b6b', edge: true });
     }
+    if (!drone && game.human) for (const m of game.warfront?.markers(game.human.pos) || []) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
     for (const m of game.gates?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });
     for (const m of game.mission?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });
     if (drone && game.human?.alive) marks.push({ p: game.human.pos.clone().setY(game.human.pos.y + 2.2), label: `OPERATOR ${Math.round(game.human.pos.distanceTo(bot.pos))}m`, cls: 'mk op', edge: true });

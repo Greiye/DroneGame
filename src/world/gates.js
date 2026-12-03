@@ -38,6 +38,7 @@ export class Gates {
     world.root.add(this.root);
     this.colliders = [];
     this.gates = [];
+    this.fenceSegs = []; // for the nav grid
     this.chain = chainTexture();
     this.mats = {
       post: new THREE.MeshStandardMaterial({ color: '#4a4f55', metalness: 0.7, roughness: 0.45 }),
@@ -68,6 +69,7 @@ export class Gates {
   fence(a, b, h = 2.4) {
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     if (len < 0.3) return;
+    this.fenceSegs.push({ a: a.clone(), b: b.clone() });
     const mid = new THREE.Vector3((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
     const yaw = Math.atan2(b.z - a.z, b.x - a.x);
     const gy = Math.min(this.ground(a.x, a.z), this.ground(b.x, b.z), this.ground(mid.x, mid.z));

@@ -5,10 +5,14 @@ import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../cor
 import { buildHumanoid, buildWeapon, poseHumanoid, HMATS } from './humanoid.js';
 import { sfx } from '../core/audio.js';
 import { npcHackPlan } from './hacking.js';
+import { navSteer } from '../ai/nav.js';
 
 const DEG = Math.PI / 180;
 const LOS = groups(0xffff, GROUP.STATIC);
 export const MERC_BOUNTY = 60;
+export const MERC_AMMO = 90;   // rounds carried; resupply at camp
+const MAX_HIT = 0.75;          // NPC-vs-machine fights: never better than 75% accuracy
+const RESPAWN_S = 20;
 const vestMat = new THREE.MeshStandardMaterial({ color: '#7a2f22', roughness: 0.85 });
 const fabricMat = new THREE.MeshStandardMaterial({ color: '#6b5a44', roughness: 0.9 });
 const hackerVest = new THREE.MeshStandardMaterial({ color: '#2f5f4a', roughness: 0.85 });
@@ -30,6 +34,7 @@ class Merc {
     this.mgr = mgr; this.id = id ?? nextId++; this.squad = squad; this.proxy = !!proxy; this.role = role;
     this.pos = pos.clone(); this.vel = new THREE.Vector3(); this.yaw = Math.random() * 6; this.vy = 0;
     this.hp = 80; this.alive = true; this.cd = Math.random(); this.burst = 4; this.thinkT = Math.random() * 0.4;
+    this.ammo = MERC_AMMO; this.cover = null; this.coverT = 0; this.peekT = 0; this.peek = true;
     this.target = null; this.hostile = new Set(); this.buffer = [];
     this.anim = { phase: Math.random() * 6, move: 0, aim: 0, run: false };
     this.model = buildHumanoid('soldier');
@@ -45,7 +50,7 @@ class Merc {
 
   perceive() {
     const g = this.mgr.game, eye = this.eye;
-    let best = null, bd = 140;
+    let best = null, bd = 100;
     for (const e of g.enemies?.list || []) {
       if (e.hackedT > 0) continue;
       const d = e.center.distanceTo(eye);
@@ -56,6 +61,8 @@ class Merc {
       const d = t.pos.distanceTo(eye);
       if (d < Math.min(bd, 110) && this.see(eye, t.pos, d)) { bd = d; best = { kind: 'player', ref: t, pos: t.pos }; }
     }
+    // A beat to react when a new machine shows up.
+    if (best && best.ref !== this.target?.ref) this.cd = Math.max(this.cd, 0.6 + Math.random() * 0.5);
     this.target = best;
   }
   see(a, b, d) { const h = raycast(a, b.clone().sub(a).normalize(), d, { groups: LOS }); return !h || h.distance > d - 1; }
@@ -63,22 +70,43 @@ class Merc {
   update(dt) {
     if (this.proxy) return this.interpolate(dt);
     const g = this.mgr.game;
+    this.firedT = Math.max(0, (this.firedT || 0) - dt);
     if ((this.thinkT -= dt) <= 0) { this.thinkT = 0.4; this.perceive(); }
     let goal = this.squad.goal, run = false, face = null;
     const t = this.target;
     this.anim.aim = 0;
     if (this.role === 'hacker') return this.hackerTick(dt, goal);
-    if (t) {
+    let crouch = false;
+    const sq = this.squad;
+    // Hurt or out of ammo: fall back to camp (the squad decides when to go as a group).
+    if (sq.state === 'resupply' || this.hp < 30) { goal = sq.camp || goal; this.cover = null; run = true; }
+    else if (t) {
       const tp = t.kind === 'enemy' ? t.ref.center : t.ref.pos;
       if (t.kind === 'enemy' && !t.ref.alive) this.target = null;
       else {
         face = tp; this.anim.aim = 1;
         const d = tp.distanceTo(this.pos);
-        goal = d > 55 ? tp : null;
+        // Fight from cover: find a spot that hides us from the target, then hide / peek in turns.
+        if ((this.coverT -= dt) <= 0) {
+          this.coverT = 4 + Math.random() * 2;
+          const c = g.cover?.find(this.pos, tp, { ideal: 30, minD: 10, maxD: 110, searchR: 20, rays: 3 });
+          this.cover = c || null;
+        }
+        goal = this.cover ? this.cover.pos : d > 55 ? tp : null;
+        const atCover = this.cover && Math.hypot(this.cover.pos.x - this.pos.x, this.cover.pos.z - this.pos.z) < 1.2;
+        if (atCover) {
+          if ((this.peekT -= dt) <= 0) { this.peek = !this.peek; this.peekT = this.peek ? 1.6 + Math.random() : 1 + Math.random(); }
+          crouch = !this.peek;
+          if (this.peek && this.cover.peek) goal = new THREE.Vector3(this.cover.peek.x, this.pos.y, this.cover.peek.y);
+        }
         this.cd -= dt;
-        if (this.cd <= 0) {
+        if (this.cd <= 0 && this.ammo > 0 && (!atCover || this.peek)) {
           this.burst--; this.cd = this.burst > 0 ? 0.13 : 1.1 + Math.random(); if (this.burst <= 0) this.burst = 4;
-          const dir = tp.clone().sub(this.eye).normalize().add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(0.06)).normalize();
+          this.ammo--; this.firedT = 1;
+          // Hit chance against machines is capped at 75% and falls off with range; a miss goes wide.
+          const hitP = t.kind === 'enemy' ? Math.min(MAX_HIT, 0.9 - d / 260) : 0.7;
+          const wide = Math.random() > hitP ? 0.14 : 0.03;
+          const dir = tp.clone().sub(this.eye).normalize().add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(wide)).normalize();
           const hit = raycast(this.eye, dir, 200, { excludeBody: this.body });
           const end = hit ? hit.point : this.eye.addScaledVector(dir, 200);
           g.combat.tracer(this.eye, end);
@@ -91,12 +119,12 @@ class Merc {
         }
       }
     }
-    // Move (formation around the squad goal).
+    // Move (formation around the squad goal; exact spot when heading to cover).
     let vel = new THREE.Vector3();
     if (goal) {
-      const off = new THREE.Vector3(Math.cos(this.id * 2.1) * 3, 0, Math.sin(this.id * 2.1) * 3);
-      const to = goal.clone().add(off).sub(this.pos); to.y = 0;
-      if (to.length() > 1.5) { run = to.length() > 25; vel = to.normalize().multiplyScalar(run ? 5 : 2.6); }
+      const off = this.cover && goal !== sq.goal ? new THREE.Vector3() : new THREE.Vector3(Math.cos(this.id * 2.1) * 3, 0, Math.sin(this.id * 2.1) * 3);
+      const to = navSteer(this.mgr.game.nav, this, goal.clone().add(off), dt).clone().sub(this.pos); to.y = 0;
+      if (to.length() > (this.cover ? 0.6 : 1.5)) { run = run || to.length() > 25; vel = to.normalize().multiplyScalar(run ? 5 : crouch ? 1.4 : 2.6); }
     }
     const look = face || (vel.lengthSq() > 0.1 ? this.pos.clone().add(vel) : null);
     if (look) {
@@ -114,6 +142,7 @@ class Merc {
     this.body.setNextKinematicTranslation(next);
     this.pos.set(next.x, next.y - 0.9, next.z);
     this.vel.set(mv.x / dt, 0, mv.z / dt);
+    this.anim.crouch = crouch;
     this.animate(dt, Math.hypot(mv.x, mv.z) / dt, run);
   }
 
@@ -150,7 +179,7 @@ class Merc {
     let vel = new THREE.Vector3(), run = false;
     if (goal) {
       const off = new THREE.Vector3(Math.cos(this.id * 2.1) * 4, 0, Math.sin(this.id * 2.1) * 4);
-      const to = goal.clone().add(off).sub(this.pos); to.y = 0;
+      const to = navSteer(this.mgr.game.nav, this, goal.clone().add(off), dt).clone().sub(this.pos); to.y = 0;
       if (to.length() > 1.5) { run = to.length() > 25; vel = to.normalize().multiplyScalar(run ? 5 : 2.6); }
     }
     const look = face || (vel.lengthSq() > 0.1 ? this.pos.clone().add(vel) : null);
@@ -216,17 +245,54 @@ export class Mercs {
       const gate = w.gates[(s + 1) % w.gates.length];
       const base = gate.pos.clone().addScaledVector(gate.inward, 25);
       base.y = w.groundAt(base.x, base.z);
-      const squad = { id: s, goal: base.clone(), retarget: 0 };
+      const squad = { id: s, goal: base.clone(), retarget: 0, camp: base.clone(), state: 'hunt', respawn: [], campT: 0 };
+      this.game.warfront?.addCamp(base, w);
       this.squads.push(squad);
       for (let i = 0; i < 4; i++) this.list.push(new Merc(this, base.clone().add(new THREE.Vector3(i * 1.5, 0.3, 0)), squad, undefined, false, i === 3 ? 'hacker' : 'rifle'));
     }
   }
 
-  // Squads head for mission objectives, otherwise roam.
+  // Squads go looking for machines (nearest first), sometimes chase mission objectives, else roam.
   pickGoal(sq) {
+    const lead = this.list.find((m) => m.squad === sq && m.alive);
+    const from = lead?.pos || sq.camp;
+    let best = null, bd = 450;
+    for (const e of this.game.enemies?.list || []) {
+      if (!e.alive || e.hackedT > 0 || e.T.boss) continue;
+      const d = e.position.distanceTo(from);
+      if (d < bd) { bd = d; best = e; }
+    }
     const pts = this.game.mission?.mercGoals?.() || [];
-    if (pts.length && Math.random() < 0.8) sq.goal = pts[Math.floor(Math.random() * pts.length)].clone();
+    if (best && Math.random() < 0.75) sq.goal = best.position.clone();
+    else if (pts.length && Math.random() < 0.6) sq.goal = pts[Math.floor(Math.random() * pts.length)].clone();
     else sq.goal = this.game.world.randomGroundPoint();
+  }
+
+  squadTick(sq, dt) {
+    const members = this.list.filter((m) => m.squad === sq && m.alive);
+    const shooters = members.filter((m) => m.role !== 'hacker');
+    const ammo = shooters.reduce((a, m) => a + m.ammo, 0) / Math.max(1, shooters.length);
+    // Regroup at camp when ammo runs low or the squad is down to one or two.
+    if (sq.state === 'hunt' && (ammo < MERC_AMMO * 0.25 || members.length < 2)) { sq.state = 'resupply'; sq.goal = sq.camp.clone(); }
+    if (sq.state === 'resupply') {
+      const home = members.length ? members.every((m) => m.pos.distanceTo(sq.camp) < 12) : true;
+      if (home && (sq.campT += dt) > 4) {
+        // Resupplied, patched up, reinforced: everyone who died comes back now.
+        for (const m of members) { m.ammo = MERC_AMMO; m.hp = 80; }
+        for (const role of sq.respawn.splice(0)) this.spawnAt(sq, role.role);
+        sq.state = 'hunt'; sq.campT = 0; sq.retarget = 0;
+      }
+    }
+    // Dead squadmates also trickle back on a timer (lives never run out).
+    for (const r of sq.respawn) r.t -= dt;
+    const due = sq.respawn.filter((r) => r.t <= 0);
+    if (due.length) { sq.respawn = sq.respawn.filter((r) => r.t > 0); for (const r of due) this.spawnAt(sq, r.role); }
+  }
+
+  spawnAt(sq, role) {
+    if (this.game.enemyCfg?.npc?.on === false) return;
+    const p = sq.camp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0.3, (Math.random() - 0.5) * 6));
+    this.list.push(new Merc(this, p, sq, undefined, false, role));
   }
 
   update(dt) {
@@ -235,8 +301,9 @@ export class Mercs {
         sq.retarget -= dt;
         const members = this.list.filter((m) => m.squad === sq && m.alive);
         const lead = members[0];
-        if (!lead) continue;
-        if (sq.retarget <= 0 || lead.pos.distanceTo(sq.goal) < 6) { sq.retarget = 40 + Math.random() * 30; this.pickGoal(sq); }
+        if (!lead) { this.squadTick(sq, dt); continue; }
+        this.squadTick(sq, dt);
+        if (sq.state === 'hunt' && (sq.retarget <= 0 || lead.pos.distanceTo(sq.goal) < 6)) { sq.retarget = 15 + Math.random() * 15; this.pickGoal(sq); }
       }
       this.snapT -= dt;
       if (this.snapT <= 0 && this.game.net) {
@@ -262,6 +329,7 @@ export class Mercs {
     this.game.combat.spawnDebris(meshes, m.center, 3, 0.9);
     m.remove();
     this.list = this.list.filter((x) => x !== m);
+    if (this.isHost && m.squad?.respawn) m.squad.respawn.push({ role: m.role, t: RESPAWN_S });
     if (this.isHost) {
       this.game.net?.send({ t: 'mkill', id: m.id, by: byId });
       if (byId && byId !== 'merc' && byId !== 'machine') this.game.payBounty(byId, MERC_BOUNTY);

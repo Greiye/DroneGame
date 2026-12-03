@@ -19,9 +19,11 @@ import { createTransport, randomRoomCode } from './net/transport.js';
 import { Session } from './net/session.js';
 import { Builder, loadDesigns } from './ui/builder.js';
 import { CoverMap } from './ai/cover.js';
+import { NavGrid } from './ai/nav.js';
 import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
 import { Loot } from './game/loot.js';
+import { Warfront } from './game/warfront.js';
 import { HackDeck } from './game/hacking.js';
 import { Vehicles } from './game/vehicles.js';
 import { Hud } from './ui/hud.js';
@@ -173,7 +175,7 @@ const game = {
     }
     for (const [id, rh] of game.net?.humans || []) if (rh.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: rh.center, vel: rh.vel, vis: rh.stance === 'prone' ? 0.3 : rh.stance === 'crouch' ? 0.6 : 0.9 });
     for (const [id, r] of game.net?.remotes || []) if (r.alive) T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3(), vis: 0.8 });
-    if (!game.net || game.net.isHost) for (const m of game.mercs?.list || []) if (m.alive) T.push({ id: m.id, kind: 'merc', local: true, alive: true, pos: m.center, vel: m.vel, vis: 1, ref: m });
+    if (!game.net || game.net.isHost) for (const m of game.mercs?.list || []) if (m.alive) T.push({ id: m.id, kind: 'merc', local: true, alive: true, pos: m.center, vel: m.vel, vis: m.anim.crouch ? 0.8 : 1.3, noise: m.firedT > 0, ref: m });
     return T;
   },
 
@@ -274,6 +276,7 @@ const game = {
   damageOwner(o, d, cause, opts = {}) {
     if (o.type === 'gate') { game.gates?.damage(o.ref, d, false); return; }
     if (o.type === 'vehicle') { game.vehicles?.damage(o.ref, d); return; }
+    if (o.type === 'merc') { if (!game.net || game.net.isHost) game.mercs?.damage(o.ref, d, 'machine'); return; }
     if (o.type === 'human') game.human?.damage(d, cause, opts);
     else if (o.type === 'bot') game.bot?.damage(d * (1 - game.bot.stats.armor), cause);
     else if (o.type === 'rhuman') game.net?.t.sendTo(o.ref.id, { t: 'edmg', w: 'h', d, c: cause, p: partAt(o.ref.position, o.ref.yaw || 0, o.ref.crouch, opts.point) });
@@ -594,6 +597,7 @@ function frame(now) {
     const hin = !droneCtl ? input.human(dt) : { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
     const axes = droneCtl ? input.axes(bot.air ? (bot.type === 'wing' ? 'wing' : 'quad') : 'ground') : null;
     game.enemies.targets = game.targets();
+    if (game.nav) game.nav.budget = 5; // A* searches allowed this frame
     if (h) {
       const introOn = !!game.intro;
       h.update(dt, introOn ? { moveX: 0, moveY: 0, lookX: 0, lookY: 0 } : hin, !droneCtl && !game.paused && !introOn, !droneCtl && !game.thirdPerson && !introOn);
@@ -947,6 +951,8 @@ function buildZone(cfg) {
   game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry });
   game.cover = new CoverMap(game.world);
   game.gates = new Gates(game, game.world);
+  game.nav = new NavGrid(game.world, game.gates);
+  game.warfront = new Warfront(game, game.world);
   game.loot = new Loot(game, game.world);
   game.vehicles = new Vehicles(game, game.world);
   game.benches = new Workbenches(game, game.world, game.gates.base);
@@ -967,7 +973,8 @@ function buildZone(cfg) {
   game.enemies.targets = game.targets();
   if (isAuthority) {
     game.enemies.populate(game.enemyCfg.count);
-    game.mercs.spawnSquads(game.world.bounds > 400 ? 3 : 2);
+    const npc = game.enemyCfg.npc || { on: true, squads: 2 };
+    if (npc.on) game.mercs.spawnSquads(npc.squads);
   }
   game.droneState = 'ready';
 }
@@ -1000,7 +1007,8 @@ function teardownZone() {
   game.combat?.clear(); game.combat = null;
   for (const d of game.drops) scene.remove(d.g);
   game.drops = [];
-  game.gates?.dispose(); game.gates = null;
+  game.gates?.dispose(); game.gates = null; game.nav = null;
+  game.warfront?.dispose(); game.warfront = null;
   game.loot?.dispose(); game.loot = null;
   game.vehicles?.dispose(); game.vehicles = null;
   game.benches?.dispose(); game.benches = null;
@@ -1456,7 +1464,7 @@ function enemyConfig() {
   document.querySelectorAll('#enemy-types input').forEach((c) => { types[c.dataset.k] = c.checked; });
   document.querySelectorAll('#enemy-weapons input').forEach((c) => { weapons[c.dataset.k] = c.checked; });
   const count = +$('#enemy-count').value;
-  return { count, maxCount: Math.max(100, count), behavior: $('#enemy-behavior').value, difficulty: $('#enemy-difficulty').value, types, weapons };
+  return { count, maxCount: Math.max(100, count), behavior: $('#enemy-behavior').value, difficulty: $('#enemy-difficulty').value, types, weapons, npc: { on: $('#npc-on').checked, squads: +$('#npc-squads').value } };
 }
 
 function buildEnemyChecks() {
@@ -1470,6 +1478,8 @@ function buildEnemyChecks() {
   $('#enemy-count').max = saved.unlock ? 250 : 100;
   $('#enemy-count').value = saved.count ?? 40;
   $('#enemy-behavior').value = saved.behavior || 'patrol';
+  $('#npc-on').checked = saved.npc?.on ?? true;
+  $('#npc-squads').value = saved.npc?.squads ?? 2;
   $('#enemy-difficulty').value = saved.difficulty || 'veteran';
   syncCountLabel();
 }
@@ -1582,7 +1592,7 @@ $('#enemy-unlock').addEventListener('change', (e) => {
 });
 $('#enemy-count').addEventListener('input', syncCountLabel);
 $('#net-kind').addEventListener('change', () => { $('#ws-url').hidden = $('#net-kind').value !== 'websocket'; readMenu(); });
-['#ws-url', '#pilot', '#flight-mode', '#opt-fs', '#opt-static', '#opt-blackhot', '#opt-shadows', '#opt-sens', '#opt-invert', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
+['#npc-on', '#npc-squads', '#ws-url', '#pilot', '#flight-mode', '#opt-fs', '#opt-static', '#opt-blackhot', '#opt-shadows', '#opt-sens', '#opt-invert', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
   .forEach((s) => $(s).addEventListener('change', readMenu));
 document.querySelector('#enemy-types').addEventListener('change', readMenu);
 document.querySelector('#enemy-weapons').addEventListener('change', readMenu);
