@@ -168,6 +168,7 @@ export async function createGoogleWorld(ctx, { key, lat, lng, seed = 1 }) {
 
   function scan(homeY) {
     const y0 = homeY + 800;
+    phys.world.step();
     for (let k = 0; k < N; k++) top[k] = physTop(cellX(k), cellZ(k), y0);
     // Seed: the lowest-ish cells near the origin; keep the biggest connected street area.
     const cand = [];
@@ -257,6 +258,7 @@ export async function createGoogleWorld(ctx, { key, lat, lng, seed = 1 }) {
         tiles.update();
         focus.set(0, g ?? 0, 0);
         for (const t of pending) if (buildColliders(t)) pending.delete(t);
+        phys.world.step(); // refresh scene queries for the new colliders
         g = tileGroundAt(0, 0) ?? g;
         const hit = g !== null && phys.world.castRay(new R.Ray({ x: 0, y: g + 200, z: 0 }, { x: 0, y: -1, z: 0 }), 400, true);
         onProgress?.(Math.min(0.9, (performance.now() - t0) / 20000));
@@ -267,6 +269,7 @@ export async function createGoogleWorld(ctx, { key, lat, lng, seed = 1 }) {
       onProgress?.(0.95);
       await new Promise((r) => setTimeout(r, 0));
       scan(g);
+      if (streetCells.length < 200) throw new Error('Could not find walkable streets here — try another spot (open plazas and downtown streets work best).');
       // Home: the street cell nearest the origin.
       let hk = -1, hd = Infinity;
       for (const k of streetCells) { const d = Math.hypot(cellX(k), cellZ(k)); if (d < hd) { hd = d; hk = k; } }

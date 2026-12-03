@@ -966,7 +966,7 @@ export class Enemies {
 
   populate(count) {
     this.targetCount = count;
-    while (this.list.length < count) this.spawnRandom();
+    for (let i = 0; this.list.length < count && i < count * 4; i++) this.spawnRandom();
   }
 
   spawn(type, pos, opts = {}) {
