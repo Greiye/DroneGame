@@ -190,6 +190,7 @@ export class Session {
       case 'intr': g.onIntrusion?.(m.h, m.eta); break;
       case 'intrx': g.endIntrusion?.(m.w); break;
       case 'hijack': g.onHijack?.(m.h, m.s); break;
+      case 'traced': g.hud.toast('⚠ Your drone signal was traced — machines are moving on your position', 3000); break;
       case 'hop': if (this.isHost) g.enemies?.byId(m.h)?.dropHack(false); break;
       case 'vseat': case 'vfix': case 'vst': g.vehicles?.onMsg(m, from); break;
       default: break;

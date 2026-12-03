@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { HUMAN_WEAPONS, BODY_PARTS } from '../game/human.js';
 import { glyph } from '../core/input.js';
+import { ALERT_NAMES } from '../ai/alert.js';
 
 const $ = (s) => document.querySelector(s);
 const DEG = Math.PI / 180;
@@ -77,6 +78,13 @@ export class Hud {
     }
     this.markers(game);
     this.intrusion(game);
+    if (this.frame % 10 === 0) {
+      const el = document.getElementById('alert-chip');
+      const lvl = game.alert && game.human ? Math.floor(game.alert.level(game.human.pos)) : 0;
+      if (el.hidden !== (lvl === 0)) el.hidden = lvl === 0;
+      const txt = `AREA: ${ALERT_NAMES[lvl]}`;
+      if (lvl && el.textContent !== txt) { el.textContent = txt; el.className = `l${lvl}`; }
+    }
   }
 
   droneReadouts(game, bot) {

@@ -20,6 +20,7 @@ import { Session } from './net/session.js';
 import { Builder, loadDesigns } from './ui/builder.js';
 import { CoverMap } from './ai/cover.js';
 import { NavGrid } from './ai/nav.js';
+import { AlertMap, ALERT_NAMES } from './ai/alert.js';
 import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
 import { Loot } from './game/loot.js';
@@ -168,12 +169,14 @@ const game = {
     const T = [];
     const h = game.human, b = game.bot;
     // vis: how conspicuous the target is (stance, motion, cover); noise: recent gunfire; lit: own light source.
-    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility(), noise: h.noiseT > 0, lit: !!h.flashlight });
+    // noiseR: how far your movement can be heard (sprinting is loud, prone is silent; drones whine).
+    const stepNoise = (sp, stance, sprint) => (sprint ? 24 : sp < 0.5 ? 0 : stance === 'prone' ? 1.5 : stance === 'crouch' ? 5 : 10);
+    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility(), noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : stepNoise(h.moved || 0, h.stance, h.sprinting) });
     if (b?.alive) {
       const sp = b.preVel.length(), lvl = b.loco.level || 0;
-      T.push({ id: game.selfId, kind: 'bot', local: true, alive: true, pos: b.pos.clone(), vel: b.preVel, vis: Math.min(1.4, 0.35 + lvl * 0.6 + sp / 40), noise: b.tools.some((t) => t.cool > 0 && t.kind === 'gun') });
+      T.push({ id: game.selfId, kind: 'bot', local: true, alive: true, pos: b.pos.clone(), vel: b.preVel, vis: Math.min(1.4, 0.35 + lvl * 0.6 + sp / 40), noise: b.tools.some((t) => t.cool > 0 && t.kind === 'gun'), noiseR: b.powered ? (b.air ? 10 + lvl * 35 : 3 + lvl * 12) : 0 });
     }
-    for (const [id, rh] of game.net?.humans || []) if (rh.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: rh.center, vel: rh.vel, vis: rh.stance === 'prone' ? 0.3 : rh.stance === 'crouch' ? 0.6 : 0.9 });
+    for (const [id, rh] of game.net?.humans || []) if (rh.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: rh.center, vel: rh.vel, vis: rh.stance === 'prone' ? 0.3 : rh.stance === 'crouch' ? 0.6 : 0.9, noiseR: stepNoise(rh.vel.length(), rh.stance, rh.vel.length() > 7) });
     for (const [id, r] of game.net?.remotes || []) if (r.alive) T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3(), vis: 0.8 });
     if (!game.net || game.net.isHost) for (const m of game.mercs?.list || []) if (m.alive) T.push({ id: m.id, kind: 'merc', local: true, alive: true, pos: m.center, vel: m.vel, vis: m.anim.crouch ? 0.8 : 1.3, noise: m.firedT > 0, ref: m });
     return T;
@@ -242,6 +245,27 @@ const game = {
   },
   // Diegetic cue while you wear the goggles: you feel the hit. The headset jolts the feed, the
   // goggles slip and daylight leaks in at the edge, and you hear the impact through your body.
+  // Rare: a machine traced a drone's control link back to its operator. Squadmates nearby head there.
+  traceLink(ownerId, e) {
+    const op = ownerId === game.selfId ? game.human?.pos : game.net?.humans.get(ownerId)?.position;
+    if (!op || !game.enemies) return;
+    const guess = op.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
+    for (const m of game.enemies.list) if (m.alive && !m.target && m.position.distanceTo(e.position) < 120) { m.heard = guess.clone(); m.heardT = 0; }
+    game.alert?.raise(guess, 0.8);
+    if (ownerId === game.selfId) hud.toast('⚠ Your drone signal was traced — machines are moving on your position', 3000);
+    else game.net?.t.sendTo(ownerId, { t: 'traced' });
+  },
+  // Rare, gentle: lean the machine mix against how you've been winning lately.
+  adaptSpawns() {
+    const log = (game.killLog || []).splice(0);
+    const cfg = game.enemies?.cfg;
+    if (!cfg || log.length < 8) return;
+    const drone = log.filter((k) => k.drone).length / log.length, far = log.filter((k) => k.far).length / log.length;
+    cfg.typeBoost = {};
+    if (drone > 0.6) Object.assign(cfg.typeBoost, { hk: 1.5, swarmer: 1.3, infiltrator: 1.3 });
+    if (far > 0.5) Object.assign(cfg.typeBoost, { runner: 1.4, crawler: 1.2 });
+  },
+
   // ---- hacking ----
   applyHack(e, payload) { game.enemies?.applyHack(e, payload, game.selfId); },
   // Host -> drone owner: a T-Infiltrator is breaking into your drone's control link.
@@ -316,6 +340,7 @@ const game = {
 
   onEnemyKilled(e, by) {
     game.mission?.onEnemyKilled(e, by);
+    if (by === game.selfId) game.killLog?.push({ drone: game.controlMode === 'drone', far: game.human ? game.human.pos.distanceTo(e.position) > 80 : false });
     if (!by || by === 'merc' || by === 'hack') return;
     const name = by === game.selfId ? game.pilotName : game.net?.remotes.get(by)?.name || 'Pilot';
     game.addKill(by, name);
@@ -634,6 +659,7 @@ function frame(now) {
     game.combat.update(dt);
     game.world.update(dt, game.getFocus());
     game.gates?.update(dt);
+    game.alert?.update(dt);
     // Tell the player when the machines have lost their trail.
     if ((game.huntT = (game.huntT || 0) - dt) <= 0 && game.enemies) {
       game.huntT = 0.5;
@@ -953,6 +979,8 @@ function buildZone(cfg) {
   game.gates = new Gates(game, game.world);
   game.nav = new NavGrid(game.world, game.gates);
   game.warfront = new Warfront(game, game.world);
+  game.alert = new AlertMap(game);
+  game.killLog = [];
   game.loot = new Loot(game, game.world);
   game.vehicles = new Vehicles(game, game.world);
   game.benches = new Workbenches(game, game.world, game.gates.base);

@@ -174,10 +174,12 @@ function buildTree() {
   const hasTarget = (x) => !!x.target?.alive;
   return sel('root', [
     seq('Rearm', [cond((x) => x.needAmmo), act('Rearming', (x) => x.rearm())]),
+    seq('Regroup', [cond((x) => x.moraleT > 0), act('Regrouping', (x) => x.regroup())]),
     seq('Combat', [cond(hasTarget), sel('fight', [
       seq('Fall back', [cond((x) => x.usesCover && (x.retreat || (!x.repaired && x.hp < x.maxHp * 0.35))), act('Falling back', (x) => x.fallBack())]),
       seq('Flank', [cond((x) => x.flankTo || (x.usesCover && x.flankCd <= 0 && x.cover?.reached && x.seenT > 4
-        && (x.mgr.bb.get('flank:' + x.targetKey) ?? x.id) === x.id && x.mgr.engagedOn(x.targetKey) >= 2)), act('Flanking', (x) => x.flank())]),
+        && (!x.squad || x.role === 'flanker') && (x.mgr.bb.get('flank:' + x.targetKey) ?? x.id) === x.id && x.mgr.engagedOn(x.targetKey) >= 2)), act('Flanking', (x) => x.flank())]),
+      seq('Flush', [cond((x) => x.canFlush()), act('Throwing grenade', (x) => x.flush())]),
       seq('Search', [cond((x) => !x.visible && x.seenT > 3 && !x.retreat), act('Searching', (x) => x.search())]),
       seq('Take cover', [cond((x) => x.usesCover && !x.cover?.reached && x.coverRetryT <= 0), act('Moving to cover', (x) => x.takeCover())]),
       seq('Cover fight', [cond((x) => !!x.cover?.reached), act('In cover', (x) => x.coverFight())]),
@@ -260,20 +262,26 @@ class Enemy {
     const night = world.time === 'night' ? 0.5 : world.time === 'dusk' ? 0.8 : 1;
     const fogD = world.fogDensity || 0;
     let best = null, bestScore = Infinity, bestVisible = false;
+    const alert = mgr.game.alert?.level(this.position) || 0;
     for (const t of targets) {
       const key = t.kind + t.id;
       const d = t.pos.distanceTo(eye);
-      const range = this.T.detect * 1.3;
+      const range = this.T.detect * 1.3 * (1 + alert * 0.1);
       let aw = this.aw[key] || 0;
       if (beh === 'swarm' || (this.aggroT > 0 && d < this.T.detect * 2 && aw < 1 && this.aggroKey === key)) aw = Math.max(aw, 1);
       const see = d < range && this.canSee(eye, t.pos, d);
       if (see) {
         const fog = Math.exp(-fogD * d * 1.4);
         const light = t.lit ? 1 : night;
-        const rate = 2.2 * (t.vis ?? 1) * light * fog * Math.max(0, 1 - d / range) ** 1.2;
+        const rate = 2.2 * (t.vis ?? 1) * light * fog * Math.max(0, 1 - d / range) ** 1.2 * (1 + alert * 0.25);
         aw += rate * dtp;
       } else aw -= (this.targetKey === key && this.seenT < this.memory * 0.6 ? 0.08 : 0.3) * dtp; // stays keyed up while searching
       if (t.noise && d < 90) aw += 0.6 * dtp * (1 - d / 90); // heard gunfire
+      // Hearing: footsteps, sprinting, landings, drone motors. Turns them toward the sound.
+      if (!see && t.noiseR && d < t.noiseR) {
+        aw += 0.5 * dtp * (1 - d / t.noiseR);
+        if (!this.target) { const err = d * 0.18; this.heard = t.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * err, 0, (Math.random() - 0.5) * err)); this.heardT = 0; this.heardAir = t.kind === 'bot' && t.pos.y - this.position.y > 3; }
+      }
       aw = Math.max(0, Math.min(1.5, aw));
       this.aw[key] = aw;
       // A target stays a candidate once noticed, or while we're still searching for it.
@@ -288,10 +296,11 @@ class Enemy {
       this.target = best;
       this.visible = bestVisible;
       if (bestVisible && !this.wasVisible) mgr.alert(this, best.pos, 45);
-      if (bestVisible) { mgr.bb.put('seen:' + key, { pos: best.pos.clone(), vel: (best.vel || new THREE.Vector3()).clone(), from: this.position.clone() }, 3); this.lastVel = (best.vel || new THREE.Vector3()).clone(); }
+      if (bestVisible) { mgr.bb.put('seen:' + key, { pos: best.pos.clone(), vel: (best.vel || new THREE.Vector3()).clone(), from: this.position.clone(), squad: this.squad }, 3); this.lastVel = (best.vel || new THREE.Vector3()).clone(); }
+      if (bestVisible && !this.wasVisible) mgr.game.alert?.raise(this.position, best.kind === 'merc' ? 0.05 : 0.2); // players worry them more than rebels
       // Squadmates only hear about a sighting over short-range radio.
       const shared = !bestVisible && mgr.bb.get('seen:' + key);
-      const near = shared && shared.from.distanceToSquared(this.position) < SHARE_RANGE * SHARE_RANGE;
+      const near = shared && (shared.from.distanceToSquared(this.position) < SHARE_RANGE * SHARE_RANGE || (this.squad && shared.squad === this.squad)); // squad radio has longer reach
       if (bestVisible || beh === 'swarm') { this.lastSeen = best.pos.clone(); this.seenT = 0; this.searchPts = null; }
       else if (near) { this.lastSeen = shared.pos.clone(); this.lastVel = shared.vel; this.seenT = Math.min(this.seenT, 1.5); this.searchPts = null; }
       // Otherwise: no peeking at where the player really is. They search from the last sighting.
@@ -326,6 +335,16 @@ class Enemy {
     else if (this.target?.alive) this.engageOpen();
     else this.patrol();
     if (this.T.hacker) this.hackDrones(dt);
+    // Support gunners keep the target's head down: fire at the last sighting when they can't see it.
+    if (this.role === 'support' && this.target && !this.visible && this.lastSeen && this.seenT < 5 && !this.needAmmo && this.moraleT <= 0) {
+      o.face = this.lastSeen; this.anim.aim = 1;
+      this.engage({ pos: this.lastSeen.clone().add(new THREE.Vector3(0, 0.6, 0)), vel: new THREE.Vector3(), kind: 'point', alive: true }, this.lastSeen.distanceTo(this.position), dt);
+    }
+    // Counter-drone: a machine that keeps fighting a drone may (rarely) trace its control link.
+    if (this.target?.kind === 'bot' && this.visible) {
+      this.droneT = (this.droneT || 0) + dt;
+      if (this.droneT > 6 && !this.traceRolled) { this.traceRolled = true; if (Math.random() < 0.08) mgr.game.traceLink?.(this.target.id, this); }
+    } else if (!this.target) { this.droneT = 0; this.traceRolled = false; }
     const t = this.target;
     if (o.shoot && t?.alive && this.visible && !this.hj) { this.anim.aim = 1; this.engage(t, t.pos.distanceTo(this.position), dt); }
     return o;
@@ -371,6 +390,40 @@ class Enemy {
     }
     o.goal = p; o.run = this.seenT < 6;
     return RUNNING;
+  }
+
+  // Morale broke (squad took heavy losses): pull back toward the factory, then come back.
+  regroup() {
+    const o = this.out, f = this.mgr.game.warfront?.factoryDoor;
+    this.moraleT -= this.dt;
+    if (this.cover || this.retreat) this.releaseCover();
+    if (f && this.flat(this.position, f) > 15) { o.goal = f; o.run = true; }
+    if (this.target && this.visible && this.target.pos.distanceTo(this.position) < 12) { o.face = this.target.pos; o.shoot = true; } // still shoots if cornered
+    return RUNNING;
+  }
+
+  // A target hiding behind cover near us gets a grenade lobbed at its last position.
+  canFlush() {
+    if (this.visible || !this.lastSeen || this.seenT < 3 || this.seenT > 12 || this.T.kind !== 'humanoid') return false;
+    if ((this.flushCd || 0) > this.mgr.time || this.type === 'runner') return false;
+    const d = this.flat(this.position, this.lastSeen);
+    if (d < 8 || d > 35) return false;
+    const key = 'flush:' + (this.squad?.id ?? this.id);
+    if (this.mgr.bb.get(key)) return false;
+    return true;
+  }
+  flush() {
+    const mgr = this.mgr;
+    mgr.bb.put('flush:' + (this.squad?.id ?? this.id), 1, 14);
+    this.flushCd = mgr.time + 20;
+    const from = this.eye.addScaledVector(this.forward, 0.4);
+    const to = this.lastSeen.clone();
+    const T = Math.max(0.8, from.distanceTo(to) / 14);
+    const vel = to.clone().sub(from).divideScalar(T); vel.y = (to.y - from.y + 0.5 * 9.81 * T * T) / T;
+    mgr.fire.spawn('frag', from, vel, { splash: 6, dmg: 70, fuse: T + 0.6 });
+    this.anim.swing = 1.2;
+    this.out.face = to;
+    return SUCCESS;
   }
 
   // Out of ammo: break off and go back to the factory to rearm.
@@ -596,6 +649,7 @@ class Enemy {
   investigate() {
     const o = this.out;
     o.goal = this.heard; o.run = this.heardT < 4;
+    if (this.heardAir) o.face = this.heard.clone().setY(this.heard.y + 8); // look up toward drone motors
     if (this.flat(this.position, this.heard) < 3) { this.heard = null; return SUCCESS; }
     return RUNNING;
   }
@@ -605,6 +659,14 @@ class Enemy {
     this.repaired = this.hp > this.maxHp * 0.6 ? false : this.repaired;
     const mgr = this.mgr;
     if (mgr.objective && (this.behavior === 'objective' || mgr.cfg.behavior === 'swarm')) this.out.goal = mgr.objective;
+    else if (this.squad && this.squad.leader !== this && this.squad.leader?.alive) {
+      // Formation: hold a slot behind and to the side of the leader.
+      const L = this.squad.leader, slot = this.squad.members.indexOf(this);
+      const side = slot % 2 ? 1 : -1, back = 3 + Math.floor(slot / 2) * 3;
+      const off = new THREE.Vector3(side * 3, 0, back).applyAxisAngle(new THREE.Vector3(0, 1, 0), L.yaw);
+      this.out.goal = L.position.clone().add(off);
+      this.out.run = this.flat(this.position, this.out.goal) > 12;
+    }
     else this.out.goal = this.wanderGoal(this.dt);
     return RUNNING;
   }
@@ -637,6 +699,7 @@ class Enemy {
       w.cd -= dt;
       if (d > W.range * (W.proj === 'melee' || W.proj === 'kamikaze' ? 1 : 1.05) || !facing) { w.charge = 0; continue; }
       if (w.cd > 0 || w.ammo <= 0) continue;
+      if (t.kind === 'point' && (W.proj === 'melee' || W.proj === 'kamikaze' || W.proj === 'emp')) continue; // suppressing fire: guns only
       if (W.proj === 'rail' && w.charge < W.charge) {
         w.charge += dt;
         mgr.laser(this, t.pos);
@@ -936,7 +999,26 @@ export class Enemies {
     for (let i = 0; i < n; i++) this.spawnRandom(this.pickType(), { near, rMin: 90, rMax: 170, behavior });
   }
 
+  // Group nearby machines into squads of up to four: leader, flanker, support, overwatch (snipers).
+  formSquads() {
+    this.squads = (this.squads || []).filter((s) => { s.members = s.members.filter((m) => m.alive && m.hackedT <= 0); return s.members.length > 1; });
+    for (const s of this.squads) if (!s.leader?.alive || !s.members.includes(s.leader)) s.leader = s.members[0];
+    const free = this.list.filter((e) => e.alive && !e.proxy && !e.squad?.members?.includes(e) && e.T.kind !== 'flyer' && !e.T.boss && !(e.hackedT > 0));
+    for (const e of free) e.squad = null;
+    for (const e of free) {
+      if (e.squad) continue;
+      const mates = free.filter((o) => o !== e && !o.squad && o.position.distanceTo(e.position) < 30).slice(0, 3);
+      if (!mates.length) continue;
+      const s = { id: ++this.squadSeq, members: [e, ...mates], leader: e, start: mates.length + 1, losses: [] };
+      this.squads.push(s);
+      s.members.forEach((m, i) => { m.squad = s; m.role = i === 0 ? 'leader' : m.type === 'sniper' ? 'overwatch' : m.type === 'heavy' ? 'support' : i % 2 ? 'flanker' : 'support'; });
+    }
+  }
+
   update(dt, camPos) {
+    this.time = (this.time || 0) + dt;
+    if (this.isHost && (this.squadT = (this.squadT || 0) - dt) <= 0) { this.squadT = 2; this.squadSeq ||= 0; this.formSquads(); }
+    if (this.isHost && (this.adaptT = (this.adaptT ?? 120) - dt) <= 0) { this.adaptT = 120; this.game.adaptSpawns?.(); }
     for (const e of this.list) if (e.hackedT > 0 && e.alive) this.targets.push({ id: 'e' + e.id, kind: 'enemy', local: true, alive: true, pos: e.center, vel: e.vel, ref: e });
     const near = (e) => this.targets.some((t) => t.pos.distanceToSquared(e.position) < 300 * 300);
     this.tick = (this.tick || 0) + 1;
@@ -1003,7 +1085,7 @@ export class Enemies {
   }
 
   // Loud noise (gunfire, explosions).
-  noise(pos, radius) { if (this.isHost) this.alert(pos, pos, radius); }
+  noise(pos, radius) { if (this.isHost) this.alert(pos, pos, radius); this.game.alert?.raise(pos, radius > 80 ? 0.25 : 0.04); }
 
   // Hack payloads (host). Clients ask the host.
   applyHack(e, payload, by) {
@@ -1037,7 +1119,14 @@ export class Enemies {
     if (!e.alive) return;
     e.alive = false;
     e.releaseCover?.();
-    if (!silent || explode) this.game.loot?.machineDown(e);
+    if (!silent || explode) { this.game.loot?.machineDown(e); this.game.alert?.raise(e.position, e.target?.kind === 'merc' ? 0.12 : 0.35); }
+    // Morale: a squad that loses half its members inside 30 s breaks and pulls back.
+    const sq = e.squad;
+    if (sq && this.isHost && !silent) {
+      sq.losses.push(this.time || 0);
+      sq.losses = sq.losses.filter((t) => (this.time || 0) - t < 30);
+      if (sq.losses.length >= Math.ceil(sq.start / 2)) for (const m of sq.members) if (m.alive && m !== e) { m.moraleT = 12; m.target = null; }
+    }
     const idx = this.list.indexOf(e);
     if (idx >= 0) this.list.splice(idx, 1);
     if (!silent || explode) {

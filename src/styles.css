@@ -450,3 +450,9 @@ body.touch #btn-fire2 { width: var(--b); height: var(--b); font-size: 1.05rem; }
 body.touch #hack-panel { bottom: 54px; width: min(430px, 56vw); font-size: .62rem; max-height: 54vh; overflow: auto; }
 body.touch #intrusion { top: 34px; font-size: .62rem; }
 body.touch #btn-hop { top: 66px; }
+
+#alert-chip { position: absolute; left: 64px; top: 70px; padding: 2px 8px; font-size: .62rem; font-weight: 700; letter-spacing: .14em; border-radius: 4px; background: var(--glass); border: 1px solid var(--line); }
+#alert-chip.l1 { color: #ffd166; border-color: #ffd166; }
+#alert-chip.l2 { color: #ff9a3d; border-color: #ff9a3d; }
+#alert-chip.l3 { color: #fff; background: rgba(200,20,30,.85); border-color: #ff4d5e; animation: blink .8s steps(2) infinite; }
+body.touch #alert-chip { left: calc(60px + env(safe-area-inset-left)); top: 62px; font-size: .55rem; }
