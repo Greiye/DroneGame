@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Sky Drone</title>
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="description" content="Build RC bots from parts and fight terminator robots in real cities or an offline arena. Multiplayer.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%9C%A3%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+  <script type="module" crossorigin src="./assets/index-B73UQA2I.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-UYRlXOs9.css">
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <!-- ===================== HUD ===================== -->
+  <div id="g-attrib" hidden></div>
+  <div id="hud" hidden>
+    <div class="hud-top" id="readouts"></div>
+    <div id="h-mode" class="chip"></div>
+    <div id="targets"></div>
+    <div class="reticle" id="reticle"></div>
+    <div id="toast" hidden></div>
+    <div id="signal-lost" hidden>SIGNAL LOST<small>Fly back toward home</small></div>
+    <div id="tools-panel"></div>
+    <div id="score"></div>
+    <div id="pip-frame" hidden><span>UNDERCARRIAGE</span></div>
+    <div id="dronecam" hidden><span>DRONE CAM</span><i></i></div>
+    <div id="objectives" hidden></div>
+    <div id="drone-chip"></div>
+    <div id="warn" hidden>⚠ INCOMING FIRE</div>
+    <div id="briefing" hidden></div>
+    <div id="human-hud"><div id="hh-weapon"></div><div id="hh-ammo"></div><div id="hh-gren"></div><div id="hh-parts"></div></div>
+    <div id="money"></div>
+    <div id="prompt" hidden></div>
+    <div id="parts-hud" hidden></div>
+    <div id="style-pop" hidden></div>
+    <div id="race-hud" hidden></div>
+    <div id="alert-chip" hidden></div>
+    <div id="npc-tags"></div>
+    <div id="fps-chip" hidden></div>
+    <div id="tvision" hidden><pre class="tv-col"></pre><div class="tv-boxes"></div></div>
+    <div id="detect" hidden><i></i></div>
+    <div id="goggle-slip" hidden></div>
+    <div id="bodycam-ts" hidden></div>
+    <div id="bars"><div class="bar"><i id="bar-hp"></i><b>HP</b></div><div class="bar"><i id="bar-bat"></i><b>BAT</b></div></div>
+    <div id="body-hud" aria-label="Body condition">
+      <svg viewBox="0 0 40 80" width="34" height="68" aria-hidden="true">
+        <circle id="bp-head" cx="20" cy="8" r="6.5"/>
+        <rect id="bp-torso" x="13" y="16" width="14" height="27" rx="3"/>
+        <rect id="bp-armL" x="4.5" y="17" width="7" height="25" rx="3"/>
+        <rect id="bp-armR" x="28.5" y="17" width="7" height="25" rx="3"/>
+        <rect id="bp-legL" x="13" y="45" width="6.5" height="32" rx="3"/>
+        <rect id="bp-legR" x="20.5" y="45" width="6.5" height="32" rx="3"/>
+      </svg>
+    </div>
+    <button id="btn-menu" class="hud-btn" title="Menu (Esc)">☰</button>
+    <button id="btn-fs" class="hud-btn" title="Full screen">⛶</button>
+    <button id="btn-aim" class="hud-btn touch-only big" title="Aim down sights">◎</button>
+    <button id="btn-reload" class="hud-btn touch-only" title="Reload">↻</button>
+    <button id="btn-crouch" class="hud-btn touch-only" title="Crouch">⤓</button>
+    <button id="btn-use" class="hud-btn touch-only" title="Interact: tap / hold">✋</button>
+    <button id="btn-heal" class="hud-btn touch-only" title="Use medkit (H)">✚</button>
+    <button id="btn-launch" class="hud-btn touch-only" title="Launch / switch drone (Y)">⇪</button>
+    <button id="btn-transform" class="hud-btn touch-only" title="Transform (X)">⟲</button>
+    <button id="btn-hop" class="hud-btn" title="Frequency hop (J)" hidden>⌁</button>
+    <div id="intrusion" hidden></div>
+    <div id="hack-panel" hidden></div>
+    <button id="btn-view" class="hud-btn touch-only" title="Camera (V)">◉</button>
+    <button id="btn-heat" class="hud-btn touch-only" title="Heat vision (H)">♨</button>
+    <button id="btn-boost" class="hud-btn touch-only" title="Boost">⚡</button>
+    <button id="btn-fire1" class="hud-btn touch-only big" title="Tool 1">①</button>
+    <button id="btn-fire2" class="hud-btn touch-only big" title="Tool 2">②</button>
+    <button id="btn-action" class="hud-btn touch-only" title="Handbrake">⏚</button>
+    <button id="btn-jump" class="hud-btn touch-only" title="Jump">⤒</button>
+    <button id="btn-deploy" class="hud-btn touch-only" title="Deploy / switch (T)">⇄</button>
+    <div class="stick touch-only" id="stick-l"><div class="knob"></div><span></span></div>
+    <div class="stick touch-only" id="stick-r"><div class="knob"></div><span></span></div>
+  </div>
+
+  <div id="goggles" hidden><div class="lens l"></div><div class="lens r"></div></div>
+
+  <div id="scoreboard" class="overlay" hidden>
+    <div class="panel score">
+      <h2 id="sb-title">SQUAD WIPED</h2>
+      <p id="sb-sub" class="hint"></p>
+      <table id="sb-table"></table>
+      <div id="sb-awards"></div>
+      <div class="actions"><button id="btn-sb-close" class="primary">Continue</button></div>
+    </div>
+  </div>
+
+  <div id="mission-end" class="overlay" hidden>
+    <div class="panel end">
+      <h2 id="me-title">MISSION COMPLETE</h2>
+      <p id="me-text"></p>
+      <div id="me-stats"></div>
+      <div id="me-awards"></div>
+      <div class="actions">
+        <button id="btn-next" class="primary">Next mission</button>
+        <button id="btn-end-menu" class="ghost">Menu</button>
+      </div>
+      <p id="me-wait" class="hint" hidden>Waiting for the host to start the next mission…</p>
+    </div>
+  </div>
+
+  <div id="dead" hidden>
+    <div class="dead-box">
+      <h2 id="dead-title">DESTROYED</h2>
+      <p id="dead-msg"></p>
+      <button id="btn-respawn" class="primary">Respawn <kbd>Enter</kbd></button>
+    </div>
+  </div>
+
+  <!-- ===================== MAIN MENU ===================== -->
+  <div id="menu" class="overlay">
+    <div class="panel">
+      <h1>SKY<span>DRONE</span></h1>
+      <p class="tag">Operators on foot, drones in the air. Hunt the machines. Solo or multiplayer.</p>
+
+      <section>
+        <label for="pilot">Pilot name</label>
+        <input id="pilot" type="text" maxlength="16" placeholder="Pilot">
+      </section>
+
+      <section>
+        <label for="side">Side</label>
+        <div class="row">
+          <select id="side">
+            <option value="human">Resistance — human drone operator</option>
+            <option value="machine">Machines — endoskeleton infiltrator</option>
+          </select>
+        </div>
+        <p class="hint" id="side-hint">Machines: armored chassis, plasma rifle and shotgun, allied with the machines and hunted by the rebels. Your flashlight key (L / N / D-pad ▲) toggles red machine vision.</p>
+      </section>
+
+      <section>
+        <label>Operator loadout</label>
+        <div class="row">
+          <button id="btn-loadout" class="ghost" type="button">Loadout</button>
+        </div>
+        <p id="loadout-summary" class="hint"></p>
+      </section>
+
+      <section>
+        <label>Bot</label>
+        <div class="row">
+          <select id="design-select"></select>
+          <button id="btn-builder" class="ghost" type="button">Bot Builder</button>
+        </div>
+        <p id="design-summary" class="hint"></p>
+      </section>
+
+      <section>
+        <label>World</label>
+        <div class="seg" id="world-seg">
+          <button type="button" data-world="arena" aria-pressed="true">Arena (offline)</button>
+          <button type="button" data-world="google" aria-pressed="false">Real world (Google 3D)</button>
+        </div>
+        <div id="google-opts" hidden>
+          <div class="row">
+            <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Google Maps API key (Map Tiles API)">
+            <button id="btn-showkey" type="button" class="ghost" aria-label="Show key">👁</button>
+          </div>
+          <form id="search-form" class="row">
+            <input id="search" type="text" placeholder="Search a place or paste lat, lng" autocomplete="off">
+            <button type="submit" class="ghost">Search</button>
+          </form>
+          <ul id="results"></ul>
+          <div id="presets"></div>
+          <p id="g-place" class="hint"></p>
+          <p class="hint">Streams Google Photorealistic 3D Tiles around the spot (±300 m play area). Needs your own key with the Map Tiles API enabled and billing on; restrict it to this site. The key stays in this browser. In multiplayer, everyone needs a key.</p>
+        </div>
+      </section>
+
+      <section>
+        <label>Game mode</label>
+        <div class="seg" id="mode-seg">
+          <button type="button" data-mode="skirmish" aria-pressed="true">Skirmish</button>
+          <button type="button" data-mode="campaign" aria-pressed="false">Campaign</button>
+        </div>
+        <p class="hint" id="mode-hint">Skirmish: one mission per map; any gate leads to a fresh map.</p>
+      </section>
+
+      <section id="map-section">
+        <label>Map</label>
+        <div class="row">
+          <select id="city-size">
+            <option value="small">Small city</option>
+            <option value="medium" selected>Medium city</option>
+            <option value="large">Large city</option>
+            <option value="huge">Huge city</option>
+          </select>
+        </div>
+        <label for="veg">Overgrowth: <span id="veg-label">60%</span></label>
+        <input id="veg" type="range" min="0" max="100" step="5" value="60">
+        <label class="check"><input type="checkbox" id="opt-night"> Night Run (every mission at night — fires burn, eyes glow)</label>
+      </section>
+
+      <section>
+        <label for="mission-select">Mission</label>
+        <div class="row">
+          <select id="mission-select">
+            <option value="random">Random every game</option>
+            <option value="exterminate">Exterminate</option>
+            <option value="commander">Decapitation Strike</option>
+            <option value="sabotage">Sabotage</option>
+            <option value="recon">Recon Sweep</option>
+            <option value="uplink">Uplink</option>
+            <option value="survive">Last Stand</option>
+            <option value="supply">Supply Run</option>
+            <option value="rescue">Rescue</option>
+          </select>
+        </div>
+      </section>
+
+      <section>
+        <label for="enemy-count">Machines: <span id="enemy-count-label">40</span></label>
+        <input id="enemy-count" type="range" min="0" max="100" step="5" value="40">
+        <label class="check"><input type="checkbox" id="enemy-unlock"> Raise the limit to 250 (fast PCs only)</label>
+        <div class="row">
+          <select id="enemy-behavior">
+            <option value="patrol">Patrol — wander, attack what they see</option>
+            <option value="hunt">Hunters — track players down</option>
+            <option value="swarm">Swarm — everything converges on you</option>
+            <option value="wander">Passive — just walk around</option>
+          </select>
+          <select id="enemy-difficulty">
+            <option value="recruit">Recruit</option>
+            <option value="veteran" selected>Veteran</option>
+            <option value="terminator">Terminator</option>
+          </select>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="npc-on" checked> Rebel NPCs (fight the machines, never run out)</label>
+          <select id="npc-squads" aria-label="Rebel squads">
+            <option value="1">1 squad</option><option value="2" selected>2 squads</option><option value="3">3 squads</option><option value="4">4 squads</option>
+          </select>
+        </div>
+        <details>
+          <summary>Machine types &amp; weapons</summary>
+          <div id="enemy-types" class="checks"></div>
+          <div id="enemy-weapons" class="checks"></div>
+        </details>
+      </section>
+
+      <section>
+        <label>Multiplayer</label>
+        <div class="seg" id="mp-seg">
+          <button type="button" data-mp="solo" aria-pressed="true">Solo</button>
+          <button type="button" data-mp="host" aria-pressed="false">Host room</button>
+          <button type="button" data-mp="join" aria-pressed="false">Join room</button>
+        </div>
+        <div id="join-opts" class="row" hidden>
+          <input id="room-code" type="text" maxlength="8" placeholder="Room code" autocomplete="off" style="text-transform:uppercase">
+        </div>
+        <label class="check" id="ff-opt" hidden><input type="checkbox" id="ff"> Friendly fire (players can damage each other)</label>
+        <p id="room-info" class="hint"></p>
+      </section>
+
+      <div class="actions">
+        <button id="btn-play" class="primary">Play</button>
+        <button id="btn-fs-menu" class="ghost" type="button">⛶ Full screen</button>
+        <button id="btn-resume" class="ghost" hidden>Resume</button>
+        <button id="btn-leave" class="ghost" hidden>Leave game</button>
+      </div>
+      <p id="menu-msg" role="status"></p>
+
+      <details>
+        <summary>Settings</summary>
+        <div class="seg" id="settings-tabs">
+          <button type="button" data-tab="general" aria-pressed="true">General</button>
+          <button type="button" data-tab="perf" aria-pressed="false">Performance</button>
+        </div>
+        <div class="stab" data-tab="perf" hidden>
+          <label for="perf-preset">Preset</label>
+          <div class="row"><select id="perf-preset">
+            <option value="low">Low — older phones</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="custom">Custom</option>
+          </select></div>
+          <label for="perf-scale">Render resolution</label>
+          <div class="row"><select id="perf-scale">
+            <option value="auto">Auto (drops when the frame rate sags)</option>
+            <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option>
+          </select></div>
+          <label for="perf-dist">Draw distance</label>
+          <div class="row"><select id="perf-dist">
+            <option value="300">Near (300 m)</option><option value="700">Medium (700 m)</option><option value="4000">Far</option>
+          </select></div>
+          <label class="check"><input type="checkbox" id="opt-shadows" checked> Shadows</label>
+          <div class="row"><select id="perf-shadowq" aria-label="Shadow quality"><option value="1024">Shadow quality: low</option><option value="2048">Shadow quality: high</option></select></div>
+          <label class="check"><input type="checkbox" id="perf-pixel" checked> Pixel-art textures</label>
+          <label class="check"><input type="checkbox" id="perf-detail" checked> Building detail (ledges, pipes, brackets)</label>
+          <label class="check"><input type="checkbox" id="perf-grow" checked> Hanging vines &amp; rooftop plants</label>
+          <label class="check"><input type="checkbox" id="perf-grass" checked> Grass</label>
+          <div class="row"><select id="perf-grassd" aria-label="Grass density"><option value="0.3">Grass density: low</option><option value="0.6">Grass density: medium</option><option value="1">Grass density: high</option></select></div>
+          <label class="check"><input type="checkbox" id="perf-fx" checked> Sparks, debris &amp; smoke puffs</label>
+          <label class="check"><input type="checkbox" id="perf-fires" checked> Fire lighting at night</label>
+          <label class="check"><input type="checkbox" id="perf-pip" checked> Drone-cam viewport while on foot</label>
+          <label class="check"><input type="checkbox" id="opt-dof"> Distance blur</label>
+          <label class="check"><input type="checkbox" id="perf-fps"> Show FPS</label>
+          <p class="hint">Changes apply immediately, even mid-game.</p>
+        </div>
+        <div class="stab" data-tab="general">
+        <label for="flight-mode">Quad flight mode</label>
+        <div class="row">
+          <select id="flight-mode">
+            <option value="beginner">Beginner — self-level + altitude hold</option>
+            <option value="level">Level — angle mode, raw throttle</option>
+            <option value="acro">Acro — rate mode, no self-level</option>
+            <option value="3d">3D — acro with reversible motors</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" id="opt-static" checked> Analog radio static (FPV feed effect)</label>
+        <label class="check"><input type="checkbox" id="opt-blackhot"> Thermal: black-hot (default white-hot)</label>
+        <label class="check"><input type="checkbox" id="opt-fog" checked> Fog</label>
+        <label for="opt-fogd">Fog thickness: <span id="fogd-label">100%</span></label>
+        <input id="opt-fogd" type="range" min="20" max="400" step="10" value="100">
+        <label class="check"><input type="checkbox" id="opt-bodycam"> Bodycam filter (operator view)</label>
+        <label for="opt-crouch">Crouch</label>
+        <div class="row"><select id="opt-crouch"><option value="hold">Hold to crouch</option><option value="toggle">Toggle crouch</option></select></div>
+        <label for="opt-sens">Look sensitivity</label>
+        <input id="opt-sens" type="range" min="0.3" max="3" step="0.1" value="1">
+        <label class="check"><input type="checkbox" id="opt-invert"> Invert look Y</label>
+        <label class="check"><input type="checkbox" id="opt-fs"> Full screen when playing</label>
+        <label for="net-kind">Network</label>
+        <div class="row">
+          <select id="net-kind">
+            <option value="peerjs">P2P (PeerJS, no server)</option>
+            <option value="websocket">WebSocket relay server</option>
+            <option value="firebase">Firebase (not set up yet)</option>
+          </select>
+        </div>
+        <input id="ws-url" type="text" placeholder="wss://your-relay.example" hidden>
+              </div>
+      </details>
+
+      <details class="controls">
+        <summary>Controls</summary>
+        <table>
+          <tr><th colspan="2">Operator (on foot)</th></tr>
+          <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + mouse</td><td>Move / look (click the game to capture the mouse)</td></tr>
+          <tr><td>Left / right click</td><td>Fire / aim down sights</td></tr>
+          <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> / <kbd>X</kbd> / wheel</td><td>Rifle / pistol / shotgun / swap</td></tr>
+          <tr><td><kbd>V</kbd> · <kbd>G</kbd> · <kbd>R</kbd></td><td>Machete (cuts foliage) · grenade · reload</td></tr>
+          <tr><td><kbd>Space</kbd></td><td>Jump · vault/mantle onto ledges</td></tr>
+          <tr><td><kbd>C</kbd> · <kbd>Z</kbd></td><td>Crouch (hold or toggle in Settings) · prone</td></tr>
+          <tr><td><kbd>Shift</kbd> + <kbd>C</kbd></td><td>Sprint, then crouch to slide</td></tr>
+          <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>Lean / peek around corners</td></tr>
+          <tr><td><kbd>F</kbd></td><td>Interact: payphone · hold near your drone to weld/repair</td></tr>
+          <tr><td><kbd>W</kbd> at a ladder</td><td>Climb</td></tr>
+          <tr><td><kbd>L</kbd> · <kbd>B</kbd></td><td>Flashlight · third person</td></tr>
+          <tr><td><kbd>Y</kbd></td><td>Launch your other drone (the first one parks) · switch between drones in the air</td></tr>
+          <tr><td><kbd>H</kbd></td><td>Use a medkit</td></tr>
+          <tr><td><kbd>J</kbd></td><td>Frequency hop: kick an intruder off your drone link (short blackout)</td></tr>
+          <tr><td>Hack deck: aim + fire, then <kbd>1</kbd>–<kbd>3</kbd></td><td>Recon → pick an exploit that fits a service → pick a payload. Watch the trace meter.</td></tr>
+          <tr><td><kbd>T</kbd> / <kbd>Tab</kbd></td><td>Tap: goggles on, deploy / pilot the drone · goggles off · Hold: redesign the drone</td></tr>
+          <tr><th colspan="2">Drone</th></tr>
+          <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Pitch &amp; roll (air) · gas &amp; steer (ground/water)</td></tr>
+          <tr><td><kbd>Q</kbd><kbd>E</kbd> / <kbd>←</kbd><kbd>→</kbd></td><td>Yaw</td></tr>
+          <tr><td><kbd>Space</kbd> <kbd>C</kbd></td><td>Up / down · throttle · handbrake</td></tr>
+          <tr><td><kbd>F</kbd> / <kbd>G</kbd> (or clicks)</td><td>Tool 1 / tool 2</td></tr>
+          <tr><td><kbd>H</kbd> · <kbd>N</kbd> · <kbd>V</kbd></td><td>Heat vision · analog static · FPV/chase</td></tr>
+          <tr><td><kbd>X</kbd></td><td>Transform (drones built with a second locomotion)</td></tr>
+          <tr><td><kbd>Space</kbd> (ground drones)</td><td>Action: jump (legs, hopper), sting (scorpion), handbrake (wheels)</td></tr>
+          <tr><td><kbd>M</kbd></td><td>Flight mode: Beginner / Level / Acro / 3D</td></tr>
+          <tr><td><kbd>[</kbd> <kbd>]</kbd> / wheel · <kbd>Shift</kbd></td><td>Camera tilt · boost</td></tr>
+          <tr><th colspan="2">Gamepad (Xbox layout)</th></tr>
+          <tr><td>Operator</td><td>Left stick move, right stick look, RT fire, LT aim, RB grenade, LB machete, X reload, Y swap, A jump/vault, B crouch (hold: prone), L3 sprint, R3 third person, D-pad ◀▶ lean, ▲ light, ▼ interact/weld</td></tr>
+          <tr><td>Drone (air)</td><td>Mode 2: left stick throttle/yaw, right stick pitch/roll; RB/LB tools, X heat, Y camera, L3 boost, D-pad ▶ flight mode</td></tr>
+          <tr><td>Drone (ground)</td><td>Left stick steer, RT gas, LT brake, A handbrake</td></tr>
+          <tr><td>Both</td><td>View button: tap deploy/switch, hold redesign · Start menu</td></tr>
+        </table>
+        <p class="hint">Acro / Level / 3D use raw throttle: on a gamepad push the left stick up for thrust (3D: down is reverse thrust); on keyboard Space/C raise and lower a held throttle level.</p>
+        <p class="hint">Drones recharge, repair and rearm inside an operator's cyan aura. Radio range is measured from your operator, so walk forward to push deeper. Refill your own ammo at the crate by the base pad.</p>
+      </details>
+    </div>
+  </div>
+
+  <!-- ===================== BOT BUILDER ===================== -->
+  <div id="loadout" class="overlay" hidden>
+    <div class="builder loadout">
+      <header>
+        <h2>OPERATOR <span>LOADOUT</span></h2>
+        <div class="row"><span id="lo-weight" class="hint"></span><button id="lo-close" class="primary" type="button">Done</button></div>
+      </header>
+      <div class="b-body">
+        <div id="lo-slots"></div>
+        <div class="b-side">
+          <div class="lo-body">
+            <svg viewBox="0 0 40 80" aria-hidden="true">
+              <circle data-p="head" cx="20" cy="8" r="6.5"/>
+              <rect data-p="torso" x="13" y="16" width="14" height="27" rx="3"/>
+              <rect data-p="armL" x="4.5" y="17" width="7" height="25" rx="3"/>
+              <rect data-p="armR" x="28.5" y="17" width="7" height="25" rx="3"/>
+              <rect data-p="legL" x="13" y="45" width="6.5" height="32" rx="3"/>
+              <rect data-p="legR" x="20.5" y="45" width="6.5" height="32" rx="3"/>
+            </svg>
+          </div>
+          <div id="lo-stats"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="builder" class="overlay" hidden>
+    <div class="builder">
+      <header>
+        <h2>BOT <span>BUILDER</span></h2>
+        <div class="row">
+          <input id="b-name" type="text" maxlength="24" placeholder="Design name">
+          <button id="b-save" class="primary" type="button">Save</button>
+          <button id="b-saveas" class="ghost" type="button">Save as new</button>
+          <button id="b-delete" class="ghost" type="button">Delete</button>
+          <button id="b-close" class="ghost" type="button">Done</button>
+        </div>
+      </header>
+      <div class="b-body">
+        <div id="b-slots"></div>
+        <div class="b-side">
+          <canvas id="b-preview"></canvas>
+          <div id="b-stats"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading" hidden><div class="spinner"></div><p id="loading-msg">Loading…</p></div>
+
+</body>
+</html>
