@@ -127,7 +127,7 @@ export class HackDeck {
     if (d > 70 || !this.see(h.eye, e.center, d)) { if ((s.lostT += dt) > 2) return this.abort('Connection lost (no line of sight).'); }
     else s.lostT = 0;
     if (h.weapon !== 'hack') return this.abort('Session closed.');
-    s.trace += s.prof.trace * dt * (s.stage.startsWith('pick') ? 0.6 : 1);
+    s.trace += s.prof.trace * dt * (s.stage.startsWith('pick') ? 0.15 : 0.5); // time to read and choose
     if (s.trace >= 100) return this.traced(h);
     s.t += dt;
     if (s.stage === 'recon' && s.t >= s.dur) {
@@ -142,7 +142,7 @@ export class HackDeck {
       if (s.fits) { s.lines.push(`[+] shell as root@${e.T.name.replace(/\s/g, '').toLowerCase()}`); s.choices = PAYLOADS.map((p) => p.id); s.stage = 'pick-payload'; }
       else {
         s.lines.push('[-] exploit failed — IDS alert raised');
-        s.trace += 35;
+        s.trace += 25;
         this.game.enemies?.alert?.(e, h.pos.clone(), 30);
         const good = Object.keys(EXPLOITS).filter((k) => s.prof.svc.some((v) => EXPLOITS[k].svc.includes(v)) && !(s.prof.firewall && k === 'default-creds'));
         s.choices = shuffle([good[0], ...shuffle(Object.keys(EXPLOITS).filter((k) => !good.includes(k) && k !== s.exploit)).slice(0, 2)]);

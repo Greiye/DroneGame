@@ -31,6 +31,7 @@ Build RC bots from parts, then hunt terminator robots in an offline arena — so
 - **Rebel hackers**: one per mercenary squad. They run the same steps on machines and usually turn them.
 - **T-Infiltrator**: a machine that breaks into your drone's control link. Frequency-hop (J) before it finishes, or it hijacks the drone and flies it at you.
 - **Weapons**: rifle (red dot), pistol (iron sights), pump shotgun (bead sight).
+- **Rebel kits**: Rifleman, Gunner (LMG), Marksman, Breacher (shotgun), and rarely (5%) a Hacker — names shown over nearby rebels. T-Infiltrator hacker machines are ~5% of spawns.
 - **Hack terminal on gamepad**: X / Y / B pick options 1 / 2 / 3 while the terminal is open.
 - **War loop**: rebel squads hunt machines from their camps; both sides have limited ammo, ~75% max accuracy against each other, use cover, and fall back to resupply (rebels at camp, machines at the factory). Respawns never run out. Toggle rebels in the menu.
 - **Smarter machines**: A* pathfinding, hearing (sprinting is loud, prone is silent, drones whine), squads with leader / overwatch / support / flanker roles, frag grenades to flush you out of cover, morale breaks and regrouping, and machines that forget you after a while. Area alert levels (CALM → LOCKDOWN) make machines sharper and bring reinforcements. Rarely, a machine traces your drone link back to you, and the machine mix slowly adapts to how you play.

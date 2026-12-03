@@ -954,7 +954,9 @@ export class Enemies {
 
   pickType() {
     const n = (t) => this.list.filter((e) => e.type === t).length;
-    const pool = TYPE_IDS.filter((t) => ENEMY_TYPES[t].weight > 0 && this.cfg.types[t] !== false
+    // Hacker machines are rare: about 1 in 20 spawns.
+    if (this.cfg.types.infiltrator !== false && Math.random() < 0.05 * (this.cfg.typeBoost?.infiltrator || 1)) return 'infiltrator';
+    const pool = TYPE_IDS.filter((t) => t !== 'infiltrator' && ENEMY_TYPES[t].weight > 0 && this.cfg.types[t] !== false
       && !(ENEMY_TYPES[t].cap && n(t) >= ENEMY_TYPES[t].cap * Math.max(this.targetCount, 20) * (this.cfg.typeBoost?.[t] || 1)));
     if (!pool.length) return 'walker';
     let r = Math.random() * pool.reduce((s, t) => s + ENEMY_TYPES[t].weight * (this.cfg.typeBoost?.[t] || 1), 0);

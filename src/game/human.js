@@ -370,7 +370,7 @@ export class Human {
       this.blade.position.set(0.18 - k * 0.3, -0.1 + Math.sin(k * Math.PI) * 0.08, -0.3);
       this.blade.rotation.set(-0.3 + k * 0.6, 0.9 - k * 1.8, -0.4);
     }
-    this.light.intensity = this.flashlight ? 40 : 0;
+    this.light.intensity = this.flashlight && this.game.controlMode !== 'drone' ? 40 : 0;
   }
 
   handleWeapons(inp) {

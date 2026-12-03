@@ -306,7 +306,7 @@ const game = {
     if (w === 'h' && game.human) { game.human.flash = 1; hud.toast('EMP blast', 900); }
   },
   damageOwner(o, d, cause, opts = {}) {
-    if (cause !== 'Mercenary fire' && game.alliedOwner(o)) return; // machines don't hurt their own
+    if (!opts.merc && game.alliedOwner(o)) return; // machines don't hurt their own
     if (o.type === 'gate') { game.gates?.damage(o.ref, d, false); return; }
     if (o.type === 'vehicle') { game.vehicles?.damage(o.ref, d); return; }
     if (o.type === 'merc') { if (!game.net || game.net.isHost) game.mercs?.damage(o.ref, d, 'machine'); return; }
@@ -696,7 +696,15 @@ function frame(now) {
       game.bot.agl = hit ? hit.distance + game.bot.mesh.bottom : null;
     }
     const lvl = game.bot.alive && game.bot.powered ? (game.bot.loco.level ?? 0) : 0;
-    motorSound(game.paused ? 0 : lvl * (droneCtl ? 1 : 0.3), game.bot.type, game.bot.tools.some((t) => t.on));
+    // Flying it: full engine in your ears. On foot: the sound comes from the drone (distance + direction).
+    let mk = 1, pan = 0;
+    if (!droneCtl) {
+      const to = game.bot.pos.clone().sub(camera.position), d = to.length();
+      mk = Math.max(0, 1 - d / 70) ** 2 * 0.8;
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      pan = d > 0.5 ? Math.max(-1, Math.min(1, to.normalize().dot(right))) * 0.8 : 0;
+    }
+    motorSound(game.paused ? 0 : lvl * mk, game.bot.type, game.bot.tools.some((t) => t.on) && mk > 0.05, pan);
   }
   updateCamera(dt);
   if (!game.paused) updateDynamicResolution(dt);

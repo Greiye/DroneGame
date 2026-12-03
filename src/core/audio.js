@@ -61,22 +61,25 @@ export const sfx = {
 };
 
 // Continuous motor / engine hum. level 0..1, kind changes timbre.
-export function motorSound(level, kind = 'quad', saw = false) {
+export function motorSound(level, kind = 'quad', saw = false, pan = 0) {
   if (!ctx) return;
   if (!motor) {
     const o = ctx.createOscillator(); o.type = 'sawtooth';
     const o2 = ctx.createOscillator(); o2.type = 'square';
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
     const g = ctx.createGain(); g.gain.value = 0;
-    o.connect(f); o2.connect(f); f.connect(g); g.connect(master);
+    const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    o.connect(f); o2.connect(f); f.connect(g);
+    if (p) { g.connect(p); p.connect(master); } else g.connect(master);
     o.start(); o2.start();
-    motor = { o, o2, f, g };
+    motor = { o, o2, f, g, p };
   }
   const base = { quad: 140, wing: 110, wheels: 55, boat: 70 }[kind] || 100;
   const t = ctx.currentTime;
   motor.o.frequency.setTargetAtTime(base + level * base * 1.6, t, 0.05);
   motor.o2.frequency.setTargetAtTime(saw ? 95 + level * 60 : (base + level * base * 1.6) * 0.5, t, 0.05);
-  motor.g.gain.setTargetAtTime(0.02 + level * 0.07 + (saw ? 0.06 : 0), t, 0.08);
+  motor.g.gain.setTargetAtTime(level <= 0 ? 0 : 0.02 + level * 0.07 + (saw ? 0.06 : 0), t, 0.08);
+  motor.p?.pan.setTargetAtTime(pan, t, 0.05);
 }
 
 export function silenceMotor() { if (motor) motor.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); }

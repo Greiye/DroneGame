@@ -462,3 +462,6 @@ body.touch #alert-chip { left: calc(60px + env(safe-area-inset-left)); top: 62px
 #tvision .tv-box { position: absolute; border: 1px solid rgba(255,235,235,.9); box-shadow: 0 0 6px rgba(255,40,60,.6); }
 #tvision .tv-box span { position: absolute; left: -1px; top: -1.35em; font-size: .58rem; letter-spacing: .06em; white-space: nowrap; background: rgba(120,0,10,.55); padding: 0 3px; }
 body.touch #tvision .tv-col { top: 30%; right: calc(12px + env(safe-area-inset-right)); font-size: .55rem; }
+
+#npc-tags { position: absolute; inset: 0; pointer-events: none; }
+#npc-tags span { position: absolute; transform: translate(-50%, -100%); font-size: .6rem; font-weight: 700; letter-spacing: .05em; color: #b9f3c9; text-shadow: 0 1px 2px #000; white-space: nowrap; }

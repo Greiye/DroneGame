@@ -62,6 +62,26 @@ export class Hud {
     $('#btn-fire2').textContent = drone ? '②' : '●';
   }
 
+  // Rebel name tags (Rifleman 2, Marksman 1, …) for rebels close to you and in view.
+  npcTags(game) {
+    const el = this.tagEl || (this.tagEl = document.getElementById('npc-tags'));
+    const h = game.human;
+    const on = h?.alive && !(h.machine && game.redVision) && game.controlMode !== 'drone';
+    if (!on) { if (el.childElementCount) el.innerHTML = ''; return; }
+    if (this.frame % 3) return;
+    const cam = game.camera, v = new THREE.Vector3(), out = [];
+    for (const m of game.mercs?.list || []) {
+      if (!m.alive) continue;
+      const d = m.pos.distanceTo(cam.position);
+      if (d > 35) continue;
+      v.copy(m.pos).setY(m.pos.y + 2.1).project(cam);
+      if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) continue;
+      out.push(`<span style="left:${((v.x + 1) / 2 * innerWidth).toFixed(0)}px;top:${((1 - v.y) / 2 * innerHeight).toFixed(0)}px;opacity:${(1 - d / 40).toFixed(2)}">${m.name}</span>`);
+      if (out.length >= 10) break;
+    }
+    el.innerHTML = out.join('');
+  }
+
   // Red machine-vision overlay: a scrolling readout and target boxes on humans in view.
   machineVision(game) {
     const el = this.tvEl || (this.tvEl = document.getElementById('tvision'));
@@ -70,7 +90,7 @@ export class Hud {
     if (!on) return;
     const cam = game.camera, now = performance.now();
     const T = [];
-    for (const m of game.mercs?.list || []) if (m.alive) T.push({ p: m.pos, id: 'R' + m.id, role: m.role === 'hacker' ? 'HACKER' : 'RIFLEMAN', hostile: true });
+    for (const m of game.mercs?.list || []) if (m.alive) T.push({ p: m.pos, id: '', role: m.name.toUpperCase(), hostile: true });
     for (const [id, rh] of game.net?.humans || []) if (rh.alive && rh.side !== 'machine') T.push({ p: rh.position, id: 'P' + String(id).slice(0, 4), role: 'OPERATOR', hostile: true });
     const boxes = [];
     const v = new THREE.Vector3(), w = innerWidth, hh = innerHeight;
@@ -86,7 +106,7 @@ export class Hud {
       if (boxes.length >= 8) break;
     }
     const wrap = el.lastElementChild;
-    wrap.innerHTML = boxes.map((b) => `<div class="tv-box" style="left:${(b.x - b.ht * 0.3).toFixed(0)}px;top:${b.top.toFixed(0)}px;width:${(b.ht * 0.6).toFixed(0)}px;height:${b.ht.toFixed(0)}px"><span>${b.t.role} ${b.t.id} · ${b.d.toFixed(0)}M</span></div>`).join('');
+    wrap.innerHTML = boxes.map((b) => `<div class="tv-box" style="left:${(b.x - b.ht * 0.3).toFixed(0)}px;top:${b.top.toFixed(0)}px;width:${(b.ht * 0.6).toFixed(0)}px;height:${b.ht.toFixed(0)}px"><span>${b.t.role}${b.t.id ? ' ' + b.t.id : ''} · ${b.d.toFixed(0)}M</span></div>`).join('');
     if (!this.tvT || now - this.tvT > 450) {
       this.tvT = now;
       const near = boxes.length ? boxes.reduce((a, b) => (a.d < b.d ? a : b)) : null;
@@ -94,7 +114,7 @@ export class Hud {
       el.firstElementChild.textContent = [
         `SCAN ${hex()}-${hex()}`, `CHASSIS ${Math.round(h.hp / h.maxHp * 100)}%`,
         `TARGETS IN VIEW: ${boxes.length}`,
-        near ? `PRIORITY: ${near.t.role} ${near.t.id}` : 'PRIORITY: NONE',
+        near ? `PRIORITY: ${near.t.role}` : 'PRIORITY: NONE',
         near ? `RANGE ${near.d.toFixed(1)} M` : 'SWEEPING…',
         near ? `THREAT ${near.d < 30 ? 'HIGH' : near.d < 70 ? 'MODERATE' : 'LOW'}` : '',
         `${hex()} ${hex()} ${hex()}`,
@@ -119,6 +139,7 @@ export class Hud {
     this.markers(game);
     this.intrusion(game);
     this.machineVision(game);
+    this.npcTags(game);
     if (this.frame % 10 === 0) {
       const el = document.getElementById('alert-chip');
       const lvl = game.alert && game.human ? Math.floor(game.alert.level(game.human.pos)) : 0;

@@ -129,6 +129,9 @@ export function buildWeapon(kind) {
   else if (kind === 'minigun') { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; m(C(0.014, 0.55), 'gun', Math.cos(a) * 0.04, Math.sin(a) * 0.04, -0.3, Math.PI / 2); } m(B(0.14, 0.14, 0.2), 'dark', 0, 0, 0); }
   else if (kind === 'rocket') { m(C(0.07, 0.8), 'helmet', 0, 0.05, -0.2, Math.PI / 2); m(B(0.06, 0.12, 0.1), 'gun', 0, -0.06, 0); }
   else if (kind === 'railgun') { m(B(0.05, 0.08, 0.9), 'gun', 0, 0, -0.3); m(B(0.02, 0.02, 0.85), glow('#7dd3fc'), 0.035, 0, -0.32); m(C(0.03, 0.12), 'glass', 0, 0.07, -0.1, Math.PI / 2); }
+  else if (kind === 'lmg') { m(B(0.08, 0.12, 0.7), 'gun', 0, 0, -0.2); m(B(0.1, 0.1, 0.12), 'dark', 0, -0.1, -0.08); m(C(0.016, 0.3), 'gun', 0, 0.02, -0.68, Math.PI / 2); m(B(0.02, 0.12, 0.02), 'gun', 0.03, -0.08, -0.5); m(B(0.02, 0.12, 0.02), 'gun', -0.03, -0.08, -0.5); }
+  else if (kind === 'marksman') { m(B(0.05, 0.09, 0.8), 'gun', 0, 0, -0.25); m(C(0.012, 0.35), 'gun', 0, 0.02, -0.8, Math.PI / 2); m(C(0.028, 0.26), 'glass', 0, 0.09, -0.18, Math.PI / 2); }
+  else if (kind === 'shotgun') { m(B(0.06, 0.09, 0.55), 'gun', 0, 0, -0.15); m(C(0.022, 0.5), 'gun', 0, 0.03, -0.4, Math.PI / 2); m(C(0.026, 0.22), 'dark', 0, -0.03, -0.4, Math.PI / 2); }
   else if (kind === 'rifle') { m(B(0.06, 0.1, 0.62), 'gun', 0, 0, -0.18); m(B(0.04, 0.14, 0.06), 'gun', 0, -0.1, -0.1); m(C(0.012, 0.25), 'gun', 0, 0.02, -0.58, Math.PI / 2); m(B(0.05, 0.06, 0.14), 'glass', 0, 0.08, -0.12); }
   g.position.set(0, -0.32, -0.05);
   return g;

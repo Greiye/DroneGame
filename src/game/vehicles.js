@@ -10,8 +10,8 @@ import { sfx } from '../core/audio.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const KINDS = {
-  car: { name: 'Car', mass: 700, half: [0.95, 0.42, 2.1], wheels: [[0.85, -1.35], [-0.85, -1.35], [0.85, 1.35], [-0.85, 1.35]], radius: 0.38, engine: 2600, top: 30, steer: 0.55, hp: 600, parts: 3, seats: [[-0.42, 0.35, -0.2], [0.42, 0.35, -0.2]], armor: 0.85 },
-  moto: { name: 'Motorcycle', mass: 190, half: [0.28, 0.38, 1.0], wheels: [[0.2, -0.75], [-0.2, -0.75], [0.2, 0.75], [-0.2, 0.75]], radius: 0.34, engine: 1200, top: 42, steer: 0.45, hp: 220, parts: 2, seats: [[0, 0.55, 0.05], [0, 0.6, 0.55]], armor: 0.3, lean: true },
+  car: { name: 'Car', mass: 700, half: [0.95, 0.42, 2.1], wheels: [[0.85, -1.35], [-0.85, -1.35], [0.85, 1.35], [-0.85, 1.35]], radius: 0.38, engine: 5600, top: 46, steer: 0.55, hp: 600, parts: 3, seats: [[-0.42, 0.35, -0.2], [0.42, 0.35, -0.2]], armor: 0.85 },
+  moto: { name: 'Motorcycle', mass: 190, half: [0.28, 0.38, 1.0], wheels: [[0.2, -0.75], [-0.2, -0.75], [0.2, 0.75], [-0.2, 0.75]], radius: 0.34, engine: 2600, top: 58, steer: 0.45, hp: 220, parts: 2, seats: [[0, 0.55, 0.05], [0, 0.6, 0.55]], armor: 0.3, lean: true },
 };
 const VEH_GROUPS = groups(GROUP.PROP, 0xffff & ~GROUP.REMOTE);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -69,7 +69,7 @@ class Vehicle {
     const q = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
     this.body = phys.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y + 1, pos.z).setRotation(q).setCanSleep(true).setLinearDamping(0.1).setAngularDamping(0.8));
     const [hx, hy, hz] = this.K.half;
-    this.collider = own(phys.world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setMass(this.K.mass).setFriction(0.5).setCollisionGroups(VEH_GROUPS), this.body), 'vehicle', this);
+    this.collider = own(phys.world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setMassProperties(this.K.mass, { x: 0, y: -hy * 1.1, z: 0 }, { x: this.K.mass * (4 * hy * hy + 4 * hz * hz) / 12, y: this.K.mass * (4 * hx * hx + 4 * hz * hz) / 12, z: this.K.mass * (4 * hx * hx + 4 * hy * hy) / 12 }, { x: 0, y: 0, z: 0, w: 1 }).setFriction(0.5).setCollisionGroups(VEH_GROUPS), this.body), 'vehicle', this);
     const veh = phys.world.createVehicleController(this.body);
     veh.indexUpAxis = 1; veh.setIndexForwardAxis = 2;
     for (const [x, z] of this.K.wheels) veh.addWheel({ x, y: -hy + 0.15, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, 0.3, this.K.radius);
@@ -87,7 +87,8 @@ class Vehicle {
   get forward() { return new THREE.Vector3(0, 0, -1).applyQuaternion(this.q); }
   seatPos(s) { const [x, y, z] = this.K.seats[s]; return new THREE.Vector3(x, y, z).applyQuaternion(this.q).add(this.pos); }
 
-  // Local simulation (this peer owns the vehicle).
+  // Local simulation (this peer owns the vehicle). Centre of mass sits low (below the chassis) so
+  // hard acceleration doesn't wheelie or roll the vehicle.
   drive(inp, dt) {
     const veh = this.veh, K = this.K;
     if (this.seats[0] && this.body.isSleeping()) this.body.wakeUp();
