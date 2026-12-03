@@ -48,6 +48,7 @@ export class NavGrid {
     for (const b of world.buildings || []) this.blockRect(b.ax - 0.6, b.az - 0.6, b.bx + 0.6, b.bz + 0.6);
     for (const t of world.trees || []) this.blockRect(t.x - 0.5, t.z - 0.5, t.x + 0.5, t.z + 0.5);
     for (const b of world.blocks || []) this.blockRect(b.x0, b.z0, b.x1, b.z1);
+    world.navMask?.(this);
     for (const s of gates?.fenceSegs || []) this.blockLine(s.a, s.b);
     for (const g of gates?.gates || []) this.blockLine(g.center.clone().addScaledVector(g.dir, -g.width / 2 + 0.3), g.center.clone().addScaledVector(g.dir, g.width / 2 - 0.3), 6);
   }

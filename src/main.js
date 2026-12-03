@@ -6,6 +6,7 @@ import { Input } from './core/input.js';
 import { Feed, Thermal } from './core/effects.js';
 import { initAudio, sfx, motorSound, silenceMotor } from './core/audio.js';
 import { createArena } from './world/arena.js';
+import { createGoogleWorld, PLACES } from './world/google.js';
 import { Mercs } from './game/mercs.js';
 import { glyph } from './core/input.js';
 import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
@@ -994,11 +995,19 @@ function campaignTypes(i) {
   return types;
 }
 
-function buildZone(cfg) {
+async function buildZone(cfg) {
   createWorld();
   game.worldConfig = cfg;
   game.mapIndex = cfg.mapIndex || 0;
-  game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry });
+  if (cfg.kind === 'google') {
+    const key = (settings.gkey || '').trim();
+    if (!key) throw new Error('Real world needs your Google Maps API key (Map Tiles API) — enter it under World.');
+    loading('Connecting to Google 3D tiles…');
+    game.world = await createGoogleWorld({ scene, camera, renderer }, { key, lat: cfg.lat, lng: cfg.lng, seed: cfg.seed });
+    applyPerf();
+    await game.world.prepare((p) => loading(`Streaming ${cfg.place || 'the city'} — ${Math.round(p * 100)}%`));
+    loading('Building world…');
+  } else game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry });
   applyPerf();
   game.cover = new CoverMap(game.world);
   game.gates = new Gates(game, game.world);
@@ -1019,7 +1028,7 @@ function buildZone(cfg) {
   game.enemies = new Enemies(game, isAuthority, game.enemyCfg);
   game.mercs = new Mercs(game, isAuthority);
   game.net?.rebuildProxies?.();
-  game.exitSide = OPPOSITE[game.world.insertion.id];
+  game.exitSide = OPPOSITE[game.world.insertion?.id];
   game.exitOpen = false;
   game.sideMissions = 0;
   game.mapStart = performance.now();
@@ -1041,7 +1050,7 @@ async function travel(seed, entry, remoteCfg) {
   const cfg = remoteCfg || { kind: 'arena', seed, size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, entry, mapIndex: (game.mapIndex || 0) + 1 };
   if (!remoteCfg) game.net?.send({ t: 'mapnext', cfg });
   teardownZone();
-  buildZone(cfg);
+  await buildZone(cfg);
   if (!game.net || game.net.isHost) game.newMission();
   if (game.mode === 'campaign') {
     const fresh = CAMPAIGN_UNLOCKS[Math.min(game.mapIndex, CAMPAIGN_UNLOCKS.length - 1)];
@@ -1429,11 +1438,13 @@ async function startGame() {
     loading('Building world…');
     if (!game.net || game.net.isHost) {
       game.mode = settings.mode || 'skirmish';
-      worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, mapIndex: 0, mode: game.mode };
+      worldConfig = settings.world === 'google'
+        ? { kind: 'google', seed: Math.floor(Math.random() * 1e9), lat: settings.glat ?? PLACES[0].lat, lng: settings.glng ?? PLACES[0].lng, place: settings.gplace || '', mapIndex: 0, mode: game.mode }
+        : { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, mapIndex: 0, mode: game.mode };
     } else game.mode = worldConfig.mode || 'skirmish';
     game.money = 0;
     game.stats = { kills: 0, operatorDowns: 0, dronesLost: 0, start: performance.now(), damage: 0, ff: 0, style: 0, droneTime: 0, mercKills: 0 };
-    buildZone(worldConfig);
+    await buildZone(worldConfig);
     const isAuthority = !game.net || game.net.isHost;
     game.scores.set(game.selfId, { name: game.pilotName, kills: game.scores.get(game.selfId)?.kills || 0 });
     if (isAuthority) {
@@ -1457,6 +1468,7 @@ async function startGame() {
   } catch (err) {
     console.error(err);
     msg(err.message || String(err), true);
+    teardownZone();
     game.net?.close(); game.net = null;
   } finally {
     btn.disabled = false;
@@ -1811,9 +1823,10 @@ function applyPerf() {
   renderer.shadowMap.enabled = settings.shadows !== false;
   if (p.scale !== 'auto') { const pr = BASE_PR * +p.scale; if (Math.abs(renderer.getPixelRatio() - pr) > 0.01) { dynRes.pr = pr; renderer.setPixelRatio(pr); applySize(); } }
   else if (dynRes.pr !== renderer.getPixelRatio()) { dynRes.pr = BASE_PR; renderer.setPixelRatio(BASE_PR); applySize(); }
-  camera.far = p.dist; camera.updateProjectionMatrix();
+  const real = game.world?.kind === 'google';
+  camera.far = real ? { 300: 1500, 700: 3000 }[p.dist] || 6000 : p.dist; camera.updateProjectionMatrix();
   game.fxOn = p.fx;
-  game.world?.setPerf?.({ pixel: p.pixel, detail: p.detail, overgrowth: p.grow, grass: p.grass, grassDensity: p.grassD, fireLights: p.fires, shadowSize: p.shadowQ });
+  game.world?.setPerf?.({ pixel: p.pixel, detail: p.detail, overgrowth: p.grow, grass: p.grass, grassDensity: p.grassD, fireLights: p.fires, shadowSize: p.shadowQ, tileError: { 300: 32, 700: 18 }[p.dist] || 10 });
   $('#fps-chip').hidden = !p.fps;
 }
 $('#perf-preset').addEventListener('change', () => {
@@ -1830,3 +1843,52 @@ document.querySelectorAll('#settings-tabs button').forEach((b) => b.addEventList
 }));
 setInterval(() => { const el = $('#fps-chip'); if (!el.hidden) el.textContent = `${Math.round(fpsAvg)} FPS`; }, 500);
 writePerfUI(); applyPerf();
+
+
+// ---------- Real world (Google Photorealistic 3D Tiles) ----------
+function syncWorldUI() {
+  const g = settings.world === 'google';
+  document.querySelectorAll('#world-seg button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.world === 'google') === g)));
+  $('#google-opts').hidden = !g;
+  $('#map-section').hidden = g;
+  $('#api-key').value = settings.gkey || '';
+  $('#g-place').textContent = settings.glat != null ? `📍 ${settings.gplace || 'Custom'} (${(+settings.glat).toFixed(4)}, ${(+settings.glng).toFixed(4)})` : `📍 ${PLACES[0].name}`;
+  document.querySelectorAll('#presets button').forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === settings.gplace)));
+}
+function pickPlace(name, lat, lng) {
+  settings.gplace = name; settings.glat = lat; settings.glng = lng; saveSettings(); syncWorldUI();
+}
+document.querySelectorAll('#world-seg button').forEach((b) => b.addEventListener('click', () => { settings.world = b.dataset.world; saveSettings(); syncWorldUI(); }));
+$('#presets').innerHTML = '';
+for (const p of PLACES) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = p.name;
+  b.addEventListener('click', () => pickPlace(p.name, p.lat, p.lng));
+  $('#presets').appendChild(b);
+}
+$('#api-key').addEventListener('change', () => { settings.gkey = $('#api-key').value.trim(); saveSettings(); });
+$('#btn-showkey').addEventListener('click', () => { const k = $('#api-key'); k.type = k.type === 'password' ? 'text' : 'password'; });
+$('#search-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const q = $('#search').value.trim(), ul = $('#results');
+  ul.innerHTML = '';
+  if (!q) return;
+  const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (m) { pickPlace('Custom', +m[1], +m[2]); return; }
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
+    const list = await r.json();
+    if (!list.length) { ul.innerHTML = '<li class="hint">No results</li>'; return; }
+    for (const it of list) {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.textContent = it.display_name;
+      b.addEventListener('click', () => { pickPlace(it.display_name.split(',')[0], +it.lat, +it.lon); ul.innerHTML = ''; });
+      li.appendChild(b); ul.appendChild(li);
+    }
+  } catch { ul.innerHTML = '<li class="hint">Search failed — paste “lat, lng” instead.</li>'; }
+});
+syncWorldUI();
+setInterval(() => {
+  const el = $('#g-attrib'), w = game.world;
+  el.hidden = !(game.running && w?.kind === 'google');
+  if (!el.hidden) el.textContent = `Google${w.attributions() ? ' · ' + w.attributions() : ''}`;
+}, 1000);

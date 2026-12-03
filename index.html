@@ -18,6 +18,7 @@
   <canvas id="view"></canvas>
 
   <!-- ===================== HUD ===================== -->
+  <div id="g-attrib" hidden></div>
   <div id="hud" hidden>
     <div class="hud-top" id="readouts"></div>
     <div id="h-mode" class="chip"></div>
@@ -158,7 +159,7 @@
         <label>World</label>
         <div class="seg" id="world-seg">
           <button type="button" data-world="arena" aria-pressed="true">Arena (offline)</button>
-          <button type="button" data-world="google" aria-pressed="false" hidden>Google 3D</button>
+          <button type="button" data-world="google" aria-pressed="false">Real world (Google 3D)</button>
         </div>
         <div id="google-opts" hidden>
           <div class="row">
@@ -171,6 +172,8 @@
           </form>
           <ul id="results"></ul>
           <div id="presets"></div>
+          <p id="g-place" class="hint"></p>
+          <p class="hint">Streams Google Photorealistic 3D Tiles around the spot (±300 m play area). Needs your own key with the Map Tiles API enabled and billing on; restrict it to this site. The key stays in this browser. In multiplayer, everyone needs a key.</p>
         </div>
       </section>
 
@@ -183,7 +186,7 @@
         <p class="hint" id="mode-hint">Skirmish: one mission per map; any gate leads to a fresh map.</p>
       </section>
 
-      <section>
+      <section id="map-section">
         <label>Map</label>
         <div class="row">
           <select id="city-size">

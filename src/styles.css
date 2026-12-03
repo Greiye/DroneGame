@@ -467,3 +467,7 @@ body.touch #tvision .tv-col { top: 30%; right: calc(12px + env(safe-area-inset-r
 #npc-tags span { position: absolute; transform: translate(-50%, -100%); font-size: .6rem; font-weight: 700; letter-spacing: .05em; color: #b9f3c9; text-shadow: 0 1px 2px #000; white-space: nowrap; }
 
 #fps-chip { position: absolute; right: 8px; bottom: 4px; font: 700 .62rem ui-monospace, monospace; color: #9fe7b1; text-shadow: 0 1px 2px #000; pointer-events: none; }
+
+#g-attrib { position: fixed; left: 50%; bottom: 2px; transform: translateX(-50%); z-index: 30; max-width: 70vw; font: 600 10px/1.2 system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#results { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+#results button { width: 100%; text-align: left; font-size: .8rem; padding: 6px 8px; }

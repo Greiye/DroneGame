@@ -27,8 +27,9 @@ export class Warfront {
     // Rebel camps sit inside the gates the squads come through (same rule as Mercs.spawnSquads),
     // built here so every peer has them.
     const npc = game.enemyCfg?.npc;
-    if (npc?.on !== false && world.gates?.length) for (let s = 0; s < (npc?.squads ?? 2); s++) {
-      const gate = world.gates[(s + 1) % world.gates.length];
+    const G = world.campGates?.length ? world.campGates : world.gates;
+    if (npc?.on !== false && G?.length) for (let s = 0; s < (npc?.squads ?? 2); s++) {
+      const gate = G[(s + 1) % G.length];
       this.addCamp(gate.pos.clone().addScaledVector(gate.inward, 25), world);
     }
   }

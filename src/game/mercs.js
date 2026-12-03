@@ -261,8 +261,9 @@ export class Mercs {
 
   spawnSquads(n) {
     const w = this.game.world;
+    const G = w.campGates?.length ? w.campGates : w.gates;
     for (let s = 0; s < n; s++) {
-      const gate = w.gates[(s + 1) % w.gates.length];
+      const gate = G[(s + 1) % G.length];
       const base = gate.pos.clone().addScaledVector(gate.inward, 25);
       base.y = w.groundAt(base.x, base.z);
       const squad = { id: s, goal: base.clone(), retarget: 0, camp: base.clone(), state: 'hunt', respawn: [], campT: 0 };
