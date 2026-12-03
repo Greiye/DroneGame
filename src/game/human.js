@@ -17,6 +17,8 @@ export const HUMAN_WEAPONS = {
   pistol: { name: 'Pistol', mag: 12, reserve: 72, rate: 5, auto: false, dmg: 30, spread: 1.2, adsSpread: 0.5, recoil: 1.6, reload: 1.4, range: 200 },
   // 9 pellets per shell; devastating up close, falls off with range.
   hack: { name: 'Hack deck', gadget: true, mag: 0, reserve: 0, rate: 1, auto: false, dmg: 0, spread: 0, adsSpread: 0, recoil: 0, reload: 0, range: 55 },
+  // Machine side only.
+  plasma: { name: 'Plasma rifle', mag: 40, reserve: 320, rate: 7, auto: true, dmg: 30, spread: 1.4, adsSpread: 0.3, recoil: 0.8, reload: 2.0, range: 400, tracer: 0xff3355 },
   shotgun: { name: 'Shotgun', mag: 6, reserve: 36, rate: 1.3, auto: false, dmg: 13, pellets: 9, cone: 4.5, spread: 1.0, adsSpread: 0.6, recoil: 5, reload: 2.8, range: 70 },
 };
 const GRENADES = 4;
@@ -70,7 +72,8 @@ export class Human {
   constructor(game, pos, yaw) {
     this.game = game;
     this.id = game.selfId;
-    this.hp = 100; this.maxHp = 100;
+    this.machine = game.side === 'machine';
+    this.hp = this.machine ? 300 : 100; this.maxHp = this.hp;
     this.alive = true;
     this.pos = pos.clone();           // feet
     this.vel = new THREE.Vector3();
@@ -86,8 +89,8 @@ export class Human {
     this.medkits = 1; this.healT = 0;
     // Loadout: weapons carried, armor per body part, weight.
     const L = loadoutStats(game.loadout);
-    this.weapons = L.weapons.length ? L.weapons : ['pistol'];
-    this.armor = L.parts;
+    this.weapons = this.machine ? ['plasma', 'shotgun'] : L.weapons.length ? L.weapons : ['pistol'];
+    this.armor = this.machine ? {} : L.parts;
     this.loadKg = L.kg; this.speedK = L.speedK;
     this.weapon = this.weapons[0];
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.recoilKick = 0; this.ads = 0; this.swapT = 0; this.meleeT = 0;
@@ -98,7 +101,7 @@ export class Human {
     this.hurt = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }; // camera jolt spring
     this.wobble = 0; this.headBob = 0;
 
-    this.model = buildHumanoid('soldier');
+    this.model = buildHumanoid(this.machine ? 'terminator' : 'soldier');
     this.model.hand.add(buildWeapon('rifle'));
     game.scene.add(this.model.root);
     game.thermal.add(this.model.root, 0.9);
@@ -383,7 +386,7 @@ export class Human {
       const next = inp.weapon1 ? W[0] : inp.weapon2 ? W[1] : inp.weapon3 ? W[2] : W[(W.indexOf(this.weapon) + 1) % W.length];
       if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35; this.showWeapon(); }
     }
-    if (inp.flashlight) this.flashlight = !this.flashlight;
+    if (inp.flashlight) { if (this.machine) { g.redVision = !g.redVision; sfx.beep(); } else this.flashlight = !this.flashlight; }
     if (inp.melee && this.meleeT <= 0) {
       this.meleeT = 0.5;
       for (const v of Object.values(this.vms)) v.visible = false;
@@ -427,7 +430,7 @@ export class Human {
       for (let p = 0; p < (W.pellets || 1); p++) {
         const dir = aim.clone();
         if (cone) dir.add(new THREE.Vector3((Math.random() - 0.5) * cone * 2, (Math.random() - 0.5) * cone * 2, (Math.random() - 0.5) * cone * 2)).normalize();
-        const res = g.combat.hitscan(origin, dir, W.range, W.dmg, this);
+        const res = g.combat.hitscan(origin, dir, W.range, W.dmg, this, false, W.tracer);
         headshot ||= !!res?.headshot;
       }
       if (headshot) g.hud.toast('HEADSHOT', 500);
@@ -533,6 +536,7 @@ export class Human {
   damage(d, cause, opts = {}) {
     if (!this.alive || d <= 0) return;
     if (this.vehicle) d *= 1 - this.vehicle.K.armor; // the vehicle takes most of it
+    if (this.machine) d *= 0.6; // armored chassis
     let part = opts.part;
     if (!part || !(part in BODY_PARTS || part === 'blast' || part === 'legs')) part = partAt(this.pos, this.yaw, this.crouch, opts.point);
     // Spread over parts; armor on each part soaks its share first.
@@ -599,6 +603,7 @@ export class RemoteHuman {
     this.game = game; this.id = id; this.name = name;
     this.alive = true; this.buffer = []; this.position = new THREE.Vector3(0, -1000, 0); this.vel = new THREE.Vector3();
     this.anim = { phase: 0, move: 0, aim: 1 };
+    this.side = 'human';
     this.model = buildHumanoid('soldier');
     this.model.hand.add(buildWeapon('rifle'));
     game.scene.add(this.model.root);
@@ -612,7 +617,19 @@ export class RemoteHuman {
     game.scene.add(ring);
   }
   get center() { return this.position.clone().setY(this.position.y + 0.95); }
+  // A player on the machine side shows up as an endoskeleton.
+  setSide(side) {
+    if (this.side === side) return;
+    this.side = side;
+    const g = this.game, old = this.model;
+    g.scene.remove(old.root); g.thermal.remove(old.root);
+    this.model = buildHumanoid(side === 'machine' ? 'terminator' : 'soldier');
+    this.model.hand.add(buildWeapon('rifle'));
+    g.scene.add(this.model.root);
+    g.thermal.add(this.model.root, side === 'machine' ? 0.5 : 0.9);
+  }
   push(h) {
+    this.setSide(h[10] === 1 ? 'machine' : 'human');
     this.buffer.push({ t: performance.now(), p: new THREE.Vector3(h[0], h[1], h[2]), yaw: h[3], alive: !!h[4], pilot: !!h[5], stance: h[6] || 0, hasBot: !!h[7], lean: h[8] || 0, inCar: h[9] === 1 });
     if (this.buffer.length > 12) this.buffer.shift();
   }

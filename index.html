@@ -40,6 +40,7 @@
     <div id="style-pop" hidden></div>
     <div id="race-hud" hidden></div>
     <div id="alert-chip" hidden></div>
+    <div id="tvision" hidden><pre class="tv-col"></pre><div class="tv-boxes"></div></div>
     <div id="detect" hidden><i></i></div>
     <div id="goggle-slip" hidden></div>
     <div id="bodycam-ts" hidden></div>
@@ -121,6 +122,17 @@
       <section>
         <label for="pilot">Pilot name</label>
         <input id="pilot" type="text" maxlength="16" placeholder="Pilot">
+      </section>
+
+      <section>
+        <label for="side">Side</label>
+        <div class="row">
+          <select id="side">
+            <option value="human">Resistance — human drone operator</option>
+            <option value="machine">Machines — endoskeleton infiltrator</option>
+          </select>
+        </div>
+        <p class="hint" id="side-hint">Machines: armored chassis, plasma rifle and shotgun, allied with the machines and hunted by the rebels. Your flashlight key (L / N / D-pad ▲) toggles red machine vision.</p>
       </section>
 
       <section>

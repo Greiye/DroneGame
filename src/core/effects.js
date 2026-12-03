@@ -23,6 +23,7 @@ const FeedShader = {
     camNear: { value: 0.05 },
     camFar: { value: 4000 },
     camDamage: { value: 0 },
+    redVision: { value: 0 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -30,7 +31,7 @@ const FeedShader = {
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
     #include <packing>
-    uniform float time, analog, staticAmt, pixelate, thermal, blackHot, underwater, damage, bodycam, dof, camNear, camFar, camDamage;
+    uniform float time, analog, staticAmt, pixelate, thermal, blackHot, underwater, damage, bodycam, dof, camNear, camFar, camDamage, redVision;
     uniform sampler2D tDepth;
     uniform vec2 res;
     varying vec2 vUv;
@@ -103,6 +104,13 @@ const FeedShader = {
         col *= 1.0 - roll * 0.25 * staticAmt;
         col = mix(col, vec3(dot(col, vec3(0.333))), 0.15);
       }
+      if (redVision > 0.5) {
+        // Machine vision: luminance pushed into reds, hard contrast, faint raster lines.
+        float l = dot(col, vec3(0.299, 0.587, 0.114));
+        l = pow(clamp(l * 1.35, 0.0, 1.0), 0.85);
+        col = vec3(0.10 + l * 1.05, l * l * 0.35, l * l * 0.25);
+        col *= 0.92 + 0.08 * sin(uv.y * res.y * 1.3 + time * 4.0);
+      }
       col *= 1.0 - 0.38 * pow(length(vUv - 0.5) * 1.25, 2.0);
       col = mix(col, vec3(1.0, 0.0, 0.0), damage * 0.45);
       if (camDamage > 0.01) {
@@ -145,7 +153,7 @@ export class Feed {
     // Skip the feed pass (one full-screen shader) when no effect is showing.
     const u = this.u;
     this.pass.enabled = u.analog.value > 0.5 || u.pixelate.value > 0.001 || u.thermal.value > 0.5 || u.underwater.value > 0.5 || u.damage.value > 0.01
-      || u.bodycam.value > 0.5 || u.dof.value > 0.5 || u.camDamage.value > 0.01 || this.vignette;
+      || u.bodycam.value > 0.5 || u.dof.value > 0.5 || u.camDamage.value > 0.01 || u.redVision.value > 0.5 || this.vignette;
     this.composer.render();
   }
 }

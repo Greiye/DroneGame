@@ -173,7 +173,16 @@ function buildHack() {
   return g;
 }
 
-export function buildViewModel(kind) { return kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : kind === 'hack' ? buildHack() : buildPistol(); }
+// Plasma rifle: the rifle body in gunmetal with a glowing red coil.
+function buildPlasma() {
+  const g = buildRifle();
+  g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color?.multiplyScalar(0.55); } });
+  const coil = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.3), new THREE.MeshBasicMaterial({ color: '#ff2a3d' }));
+  coil.position.set(0.026, 0.03, -0.25); g.add(coil);
+  const coil2 = coil.clone(); coil2.position.x = -0.026; g.add(coil2);
+  return g;
+}
+export function buildViewModel(kind) { return kind === 'plasma' ? buildPlasma() : kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : kind === 'hack' ? buildHack() : buildPistol(); }
 
 // Critically damped-ish spring on a scalar.
 class Spring {
@@ -188,7 +197,10 @@ const RECOIL = {
   pistol: { back: 1.2, up: 18, side: 4, roll: 3, cam: 2.4 },
   shotgun: { back: 2.2, up: 22, side: 5, roll: 6, cam: 4.5 },
   hack: { back: 0, up: 0, side: 0, roll: 0, cam: 0 },
+  plasma: { back: 0.7, up: 6, side: 2.5, roll: 3, cam: 1.1 },
 };
+
+SIGHT.plasma = SIGHT.rifle;
 
 export class ViewModelAnimator {
   constructor() {

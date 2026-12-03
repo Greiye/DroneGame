@@ -57,7 +57,7 @@ class Merc {
       if (d < bd && this.see(eye, e.center, d)) { bd = d; best = { kind: 'enemy', ref: e, pos: e.center }; }
     }
     for (const t of g.targets()) {
-      if (t.kind === 'merc' || !this.hostile.has(t.id)) continue;
+      if (t.kind === 'merc' || (!this.hostile.has(t.id) && t.side !== 'machine')) continue; // machine-side players are always fair game
       const d = t.pos.distanceTo(eye);
       if (d < Math.min(bd, 110) && this.see(eye, t.pos, d)) { bd = d; best = { kind: 'player', ref: t, pos: t.pos }; }
     }
@@ -290,7 +290,7 @@ export class Mercs {
   }
 
   spawnAt(sq, role) {
-    if (this.game.enemyCfg?.npc?.on === false) return;
+    if (this.game.enemyCfg?.npc?.on === false && this.game.side !== 'machine') return;
     const p = sq.camp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0.3, (Math.random() - 0.5) * 6));
     this.list.push(new Merc(this, p, sq, undefined, false, role));
   }
@@ -323,6 +323,7 @@ export class Mercs {
   }
   kill(m, byId) {
     m.alive = false;
+    this.game.mission?.onMercKilled?.(byId);
     this.game.loot?.mercDown(m);
     const meshes = [];
     m.model.root.traverse((o) => { if (o.isMesh) meshes.push(o); });

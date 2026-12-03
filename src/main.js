@@ -171,15 +171,23 @@ const game = {
     // vis: how conspicuous the target is (stance, motion, cover); noise: recent gunfire; lit: own light source.
     // noiseR: how far your movement can be heard (sprinting is loud, prone is silent; drones whine).
     const stepNoise = (sp, stance, sprint) => (sprint ? 24 : sp < 0.5 ? 0 : stance === 'prone' ? 1.5 : stance === 'crouch' ? 5 : 10);
-    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility(), noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : stepNoise(h.moved || 0, h.stance, h.sprinting) });
+    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility(), noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : stepNoise(h.moved || 0, h.stance, h.sprinting), side: game.side });
     if (b?.alive) {
       const sp = b.preVel.length(), lvl = b.loco.level || 0;
-      T.push({ id: game.selfId, kind: 'bot', local: true, alive: true, pos: b.pos.clone(), vel: b.preVel, vis: Math.min(1.4, 0.35 + lvl * 0.6 + sp / 40), noise: b.tools.some((t) => t.cool > 0 && t.kind === 'gun'), noiseR: b.powered ? (b.air ? 10 + lvl * 35 : 3 + lvl * 12) : 0 });
+      T.push({ id: game.selfId, kind: 'bot', local: true, alive: true, pos: b.pos.clone(), vel: b.preVel, vis: Math.min(1.4, 0.35 + lvl * 0.6 + sp / 40), noise: b.tools.some((t) => t.cool > 0 && t.kind === 'gun'), noiseR: b.powered ? (b.air ? 10 + lvl * 35 : 3 + lvl * 12) : 0, side: game.side });
     }
-    for (const [id, rh] of game.net?.humans || []) if (rh.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: rh.center, vel: rh.vel, vis: rh.stance === 'prone' ? 0.3 : rh.stance === 'crouch' ? 0.6 : 0.9, noiseR: stepNoise(rh.vel.length(), rh.stance, rh.vel.length() > 7) });
-    for (const [id, r] of game.net?.remotes || []) if (r.alive) T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3(), vis: 0.8 });
+    for (const [id, rh] of game.net?.humans || []) if (rh.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: rh.center, vel: rh.vel, vis: rh.stance === 'prone' ? 0.3 : rh.stance === 'crouch' ? 0.6 : 0.9, noiseR: stepNoise(rh.vel.length(), rh.stance, rh.vel.length() > 7), side: rh.side });
+    for (const [id, r] of game.net?.remotes || []) if (r.alive) T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3(), vis: 0.8, side: game.net.humans.get(id)?.side });
     if (!game.net || game.net.isHost) for (const m of game.mercs?.list || []) if (m.alive) T.push({ id: m.id, kind: 'merc', local: true, alive: true, pos: m.center, vel: m.vel, vis: m.anim.crouch ? 0.8 : 1.3, noise: m.firedT > 0, ref: m });
     return T;
+  },
+
+  // What the machines hunt: everyone not on their side.
+  machineTargets() { return game.targets().filter((t) => t.side !== 'machine'); },
+  alliedOwner(o) {
+    if (o.type === 'human' || o.type === 'bot') return game.side === 'machine';
+    if (o.type === 'rhuman' || o.type === 'remote') return game.net?.humans.get(o.ref.id)?.side === 'machine';
+    return false;
   },
 
   players() {
@@ -211,7 +219,7 @@ const game = {
 
   // ---------- damage routing ----------
   hitEnemy(e, dmg, impulse, point) {
-    if (!e?.alive) return;
+    if (!e?.alive || game.side === 'machine') return;
     game.stats.damage += dmg;
     if (!game.net || game.net.isHost) game.enemies.damage(e, dmg, impulse, point, game.selfId);
     else game.net.send({ t: 'hit', id: e.id, d: dmg, i: impulse.toArray(), p: point.toArray() });
@@ -288,7 +296,7 @@ const game = {
     sfx.bodyHit(0.5 + k * 0.5);
     input.rumble(0.5 + k * 0.5, 220);
   },
-  damagePlayer(id, d, which = 'b') { if (game.friendlyFire) { game.stats.ff += d; game.net?.t.sendTo(id, { t: 'dmg', d, w: which }); } },
+  damagePlayer(id, d, which = 'b') { if (game.friendlyFire || (game.net?.humans.get(id)?.side || 'human') !== game.side) { game.stats.ff += d; game.net?.t.sendTo(id, { t: 'dmg', d, w: which }); } },
   applyLocalDamage(w, d, cause, opts) {
     if (w === 'h') game.human?.damage(d, cause, opts);
     else if (game.bot) game.bot.damage(d * (1 - game.bot.stats.armor), cause);
@@ -298,6 +306,7 @@ const game = {
     if (w === 'h' && game.human) { game.human.flash = 1; hud.toast('EMP blast', 900); }
   },
   damageOwner(o, d, cause, opts = {}) {
+    if (cause !== 'Mercenary fire' && game.alliedOwner(o)) return; // machines don't hurt their own
     if (o.type === 'gate') { game.gates?.damage(o.ref, d, false); return; }
     if (o.type === 'vehicle') { game.vehicles?.damage(o.ref, d); return; }
     if (o.type === 'merc') { if (!game.net || game.net.isHost) game.mercs?.damage(o.ref, d, 'machine'); return; }
@@ -308,12 +317,13 @@ const game = {
     else if (o.type === 'merc') game.mercs?.damage(o.ref, d, 'machine');
   },
   damageTarget(t, d, cause, opts = {}) {
+    if (t.side === 'machine') return;
     if (t.kind === 'merc') { game.mercs?.damage(t.ref, d, 'machine'); return; }
     if (t.local) game.applyLocalDamage(t.kind === 'human' ? 'h' : 'b', d, cause, opts);
     else game.net?.t.sendTo(t.id, { t: 'edmg', w: t.kind === 'human' ? 'h' : 'b', d, c: cause, p: opts.part });
   },
   enemyBlast(pos, r, dmg, cause) {
-    for (const t of game.targets()) {
+    for (const t of game.machineTargets()) {
       const d = t.pos.distanceTo(pos);
       if (d < r) game.damageTarget(t, dmg * (1 - d / r), cause, { part: 'blast', from: pos });
     }
@@ -322,7 +332,7 @@ const game = {
     game.net?.send({ t: 'eboom', p: pos.toArray().map((v) => +v.toFixed(2)), r, d: dmg });
   },
   enemyEmp(pos, r) {
-    for (const t of game.targets()) {
+    for (const t of game.machineTargets()) {
       if (t.pos.distanceTo(pos) > r) continue;
       if (t.kind === 'merc') continue;
       const secs = t.kind === 'bot' ? 4 : 1;
@@ -454,7 +464,7 @@ const game = {
     game.mission = new Mission(game, cfg, !game.net || game.net.isHost);
     game.stats.start = performance.now();
     if (game.human) {
-      game.human.flashlight = cfg.time === 'night';
+      game.human.flashlight = cfg.time === 'night' && !game.human.machine;
       if (mods.includes('lowammo')) { for (const a of Object.values(game.human.ammo)) a.reserve = Math.floor(a.reserve / 2); game.human.grenades = 2; }
     }
     hud.briefing(game.mission);
@@ -462,7 +472,7 @@ const game = {
 
   newMission() {
     if (game.net && !game.net.isHost) return;
-    const forced = settings.mission && settings.mission !== 'random' ? settings.mission : null;
+    const forced = game.side === 'machine' ? 'purge' : settings.mission && settings.mission !== 'random' ? settings.mission : null;
     const cfg = generateMission(Math.floor(Math.random() * 1e9), forced);
     game.startMission(cfg);
     game.net?.send({ t: 'mnew', mission: cfg });
@@ -495,10 +505,13 @@ function goggles(mode) {
 function spawnHuman(intro = false) {
   $('#dead').hidden = true;
   game.human?.dispose();
-  const sp = game.world.humanSpawn(Math.floor(Math.random() * 4));
+  let sp = game.world.humanSpawn(Math.floor(Math.random() * 4));
+  const fd = game.side === 'machine' && game.warfront?.factoryDoor;
+  if (fd) { const p = fd.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, 2 + Math.random() * 3)); p.y = game.world.groundAt(p.x, p.z) + 0.1; sp = { pos: p, yaw: Math.atan2(game.world.home.x - p.x, game.world.home.z - p.z) + Math.PI }; intro = false; }
   game.human = new Human(game, sp.pos, sp.yaw);
   game.human.money = game.money;
-  if (game.missionCfg?.time === 'night' || settings.nightRun) game.human.flashlight = true;
+  if ((game.missionCfg?.time === 'night' || settings.nightRun) && !game.human.machine) game.human.flashlight = true;
+  if (game.human.machine && game.redVision === undefined) game.redVision = true;
   game.gogglesOn = false;
   setControl('human');
   // Never leave a respawned operator with no way to get a drone.
@@ -619,14 +632,16 @@ function frame(now) {
   const bot = game.bot, h = game.human;
   const droneCtl = game.controlMode === 'drone' && bot;
   if (simulate) {
+    input.hackMode = !!(game.human?.weapon === 'hack' && game.deck?.s?.choices);
     const hin = !droneCtl ? input.human(dt) : { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
     const axes = droneCtl ? input.axes(bot.air ? (bot.type === 'wing' ? 'wing' : 'quad') : 'ground') : null;
-    game.enemies.targets = game.targets();
+    game.enemies.targets = game.machineTargets();
     if (game.nav) game.nav.budget = 5; // A* searches allowed this frame
     if (h) {
       const introOn = !!game.intro;
       h.update(dt, introOn ? { moveX: 0, moveY: 0, lookX: 0, lookY: 0 } : hin, !droneCtl && !game.paused && !introOn, !droneCtl && !game.thirdPerson && !introOn);
-      if (h.alive && game.world.ammoPos && h.pos.distanceTo(game.world.ammoPos) < 3) { h.resupply(dt); if (game.deck) game.deck.battery = Math.min(100, game.deck.battery + 30 * dt); }
+      const crate = h.machine && game.warfront ? h.pos.distanceTo(game.warfront.factoryDoor) < 7 : game.world.ammoPos && h.pos.distanceTo(game.world.ammoPos) < 3;
+      if (h.alive && crate) { h.resupply(dt); if (game.deck) game.deck.battery = Math.min(100, game.deck.battery + 30 * dt); }
       if (h.alive) game.deck?.update(dt, h); else if (game.deck?.active) game.deck.abort('Operator down.');
       if (h.alive && !droneCtl) interactions(dt, hin); else $('#prompt').hidden = true;
     }
@@ -986,6 +1001,7 @@ function buildZone(cfg) {
   game.benches = new Workbenches(game, game.world, game.gates.base);
   game.hangar ||= new Hangar(game, game.design);
   game.deck ||= new HackDeck(game);
+  game.deck.input = input;
   game.strays = [];
   game.combat = new Combat(game);
   const isAuthority = !game.net || game.net.isHost;
@@ -998,11 +1014,11 @@ function buildZone(cfg) {
   game.sideMissions = 0;
   game.mapStart = performance.now();
   spawnHuman(true);
-  game.enemies.targets = game.targets();
+  game.enemies.targets = game.machineTargets();
   if (isAuthority) {
     game.enemies.populate(game.enemyCfg.count);
     const npc = game.enemyCfg.npc || { on: true, squads: 2 };
-    if (npc.on) game.mercs.spawnSquads(npc.squads);
+    if (npc.on || game.side === 'machine') game.mercs.spawnSquads(npc.squads);
   }
   game.droneState = 'ready';
 }
@@ -1290,6 +1306,7 @@ function updateFeed(now) {
   const wl = game.world ? game.world.waterLevelAt(camera.position.x, camera.position.z) : -Infinity;
   u.underwater.value = camera.position.y < wl ? 1 : 0;
   u.damage.value = drone ? bot.flash : h ? h.flash : 0;
+  u.redVision.value = !drone && h?.alive && h.machine && game.redVision ? 1 : 0;
   feed.vignette = !!drone;
 }
 
@@ -1410,7 +1427,7 @@ async function startGame() {
     const isAuthority = !game.net || game.net.isHost;
     game.scores.set(game.selfId, { name: game.pilotName, kills: game.scores.get(game.selfId)?.kills || 0 });
     if (isAuthority) {
-      const forced = settings.mission && settings.mission !== 'random' ? settings.mission : null;
+      const forced = game.side === 'machine' ? 'purge' : settings.mission && settings.mission !== 'random' ? settings.mission : null;
       missionCfg = generateMission(Math.floor(Math.random() * 1e9), forced);
     }
     game.startMission(missionCfg);
@@ -1551,6 +1568,7 @@ function syncMenu() {
     ? `Campaign: finish ${CAMPAIGN_SIDE_MISSIONS} side missions per zone, then reach the exit gate. Each zone adds new machine types.`
     : 'Skirmish: one mission per map; walk through any gate for a fresh map.';
   $('#city-size').value = settings.citySize || 'medium';
+  $('#side').value = settings.side || 'human';
   $('#veg').value = settings.veg ?? 60; $('#veg-label').textContent = `${$('#veg').value}%`;
   $('#opt-night').checked = !!settings.nightRun;
   $('#opt-fog').checked = settings.fogOn !== false;
@@ -1574,6 +1592,7 @@ function readMenu() {
   settings.invert = $('#opt-invert').checked; input.invertY = settings.invert;
   settings.fullscreen = $('#opt-fs').checked;
   settings.mission = $('#mission-select').value;
+  game.side = $('#side').value; settings.side = game.side;
   settings.citySize = $('#city-size').value;
   settings.veg = +$('#veg').value;
   settings.nightRun = $('#opt-night').checked;
@@ -1620,7 +1639,7 @@ $('#enemy-unlock').addEventListener('change', (e) => {
 });
 $('#enemy-count').addEventListener('input', syncCountLabel);
 $('#net-kind').addEventListener('change', () => { $('#ws-url').hidden = $('#net-kind').value !== 'websocket'; readMenu(); });
-['#npc-on', '#npc-squads', '#ws-url', '#pilot', '#flight-mode', '#opt-fs', '#opt-static', '#opt-blackhot', '#opt-shadows', '#opt-sens', '#opt-invert', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
+['#side', '#npc-on', '#npc-squads', '#ws-url', '#pilot', '#flight-mode', '#opt-fs', '#opt-static', '#opt-blackhot', '#opt-shadows', '#opt-sens', '#opt-invert', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
   .forEach((s) => $(s).addEventListener('change', readMenu));
 document.querySelector('#enemy-types').addEventListener('change', readMenu);
 document.querySelector('#enemy-weapons').addEventListener('change', readMenu);

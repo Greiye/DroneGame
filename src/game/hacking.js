@@ -183,7 +183,9 @@ export class HackDeck {
     const stage = { recon: 'RECON', 'pick-exploit': 'EXPLOIT', exploit: 'EXPLOIT', 'pick-payload': 'PAYLOAD', payload: 'PAYLOAD' }[S.stage] || '';
     let html = `<div class="hk-head"><b>${S.e ? `${S.e.T.name} · ${ip(S.e.id)}` : ''}</b><span>${stage}</span></div><pre>${lines.join('\n')}</pre>`;
     if (S.stage && !S.stage.startsWith('pick') && S.dur) html += `<div class="hk-bar">${bar(S.t / S.dur)}</div>`;
-    if (S.choices) html += `<div class="hk-choices">${S.choices.map((c, i) => `<button type="button" data-c="${i + 1}"><kbd>${i + 1}</kbd> ${EXPLOITS[c]?.name || PAYLOADS.find((p) => p.id === c).name}</button>`).join('')}</div>`;
+    const pad = this.input?.device === 'pad', touch = this.input?.device === 'touch';
+    const keyName = (i) => (pad ? ['X', 'Y', 'B'][i] : String(i + 1));
+    if (S.choices) html += `<div class="hk-choices">${S.choices.map((c, i) => `<button type="button" data-c="${i + 1}">${touch ? '' : `<kbd${pad ? ` class="pad pad-${keyName(i).toLowerCase()}"` : ''}>${keyName(i)}</kbd>`} ${EXPLOITS[c]?.name || PAYLOADS.find((p) => p.id === c).name}</button>`).join('')}</div>`;
     html += `<div class="hk-trace"><span>TRACE</span><div class="hk-bar bad">${bar((S.trace || 0) / 100)}</div></div>`;
     this.el.innerHTML = html;
     this.el.hidden = false;

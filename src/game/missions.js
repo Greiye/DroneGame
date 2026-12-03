@@ -15,6 +15,7 @@ export const MISSION_TYPES = {
   uplink: { name: 'Uplink', icon: '📡', brief: (p) => `Hold the uplink zone for ${p.hold} seconds. The machines will converge on it.` },
   survive: { name: 'Last Stand', icon: '⛨', brief: (p) => `Survive ${Math.round(p.time / 60)} minutes of escalating waves. Keep at least one operator alive.` },
   supply: { name: 'Supply Run', icon: '📦', brief: (p) => `Collect ${p.n} supply crates with a drone and deliver each to an operator's aura.` },
+  purge: { name: 'Purge', icon: '⦻', side: 'machine', brief: (p) => `Terminate ${p.n} resistance fighters. They regroup at their camps — hit them before they rearm.` },
   rescue: { name: 'Rescue', icon: '✚', brief: (p) => `Find ${p.n} trapped survivors and stay close to each for 4 seconds to free them.` },
 };
 export const TIMES = { day: 'Day', dusk: 'Dusk', night: 'Night', fog: 'Fog' };
@@ -29,7 +30,7 @@ export const MODIFIERS = {
 
 export function generateMission(seed, forced) {
   const r = rng(seed);
-  const types = Object.keys(MISSION_TYPES);
+  const types = Object.keys(MISSION_TYPES).filter((k) => !MISSION_TYPES[k].side);
   const type = forced && MISSION_TYPES[forced] ? forced : types[Math.floor(r() * types.length)];
   const p = {};
   if (type === 'exterminate') p.n = 20 + Math.floor(r() * 21);
@@ -39,6 +40,7 @@ export function generateMission(seed, forced) {
   if (type === 'survive') p.time = (4 + Math.floor(r() * 4)) * 60;
   if (type === 'supply') p.n = 4 + Math.floor(r() * 3);
   if (type === 'rescue') p.n = 3 + Math.floor(r() * 3);
+  if (type === 'purge') p.n = 8 + Math.floor(r() * 8);
   const timeKeys = Object.keys(TIMES);
   const time = timeKeys[Math.floor(r() * timeKeys.length)];
   const mods = [];
@@ -188,6 +190,11 @@ export class Mission {
     if (this.cfg.type === 'commander' && e === this.commander) this.finish(!merc, merc ? 'Mercenaries took down the T-Commander and the bounty.' : 'The T-Commander is down.');
     if (this.cfg.type === 'exterminate' && merc && this.mercKills >= this.p.n && this.kills < this.p.n) this.finish(false, 'The mercenaries filled the contract before you did.');
   }
+  onMercKilled(by) {
+    if (this.cfg.type !== 'purge' || this.done || !by || by === 'machine' || by === 'merc') return;
+    this.kills++;
+    if (this.kills >= this.p.n) this.finish(true, `${this.p.n} resistance fighters terminated.`);
+  }
   // Where rival mercenaries head.
   mercGoals() {
     const P = [];
@@ -325,6 +332,7 @@ export class Mission {
     if (t === 'uplink') L.push(`Uplink: ${Math.floor(this.hold)} / ${p.hold} s${this.hold > 0 ? '' : ' — get into the zone'}`);
     if (t === 'survive') L.push(`Survive: ${Math.max(0, Math.ceil(p.time - this.elapsed))} s · wave ${this.wave}`);
     if (t === 'supply') L.push(`Crates delivered: ${this.crates.filter((c) => c.state === 2).length} / ${p.n}`);
+    if (t === 'purge') L.push(`Resistance terminated: ${Math.min(this.kills, p.n)} / ${p.n}`);
     if (t === 'rescue') L.push(`Survivors freed: ${this.survivors.filter((s) => s.freed).length} / ${p.n}`);
     return L;
   }

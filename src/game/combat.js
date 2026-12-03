@@ -134,13 +134,13 @@ export class Combat {
   get scene() { return this.game.scene; }
 
   // ---------- guns ----------
-  hitscan(origin, dir, range, damage, shooter, remote = false) {
+  hitscan(origin, dir, range, damage, shooter, remote = false, color) {
     const hit = raycast(origin, dir, range, {
       excludeBody: shooter?.body,
       filter: (c) => { const o = this.game.ownerOf(c); return !o || (o.type !== 'bomb' && o.type !== 'grenade' && o.type !== 'fence'); },
     });
     const end = hit ? hit.point : origin.clone().addScaledVector(dir, range);
-    this.tracer(origin, end);
+    this.tracer(origin, end, color);
     if (hit) { this.sparks(hit.point, hit.normal, 8); sfx.hit(); }
     this.game.enemies?.suppress(origin, end);
     if (remote) return null;

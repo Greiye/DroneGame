@@ -456,3 +456,9 @@ body.touch #btn-hop { top: 66px; }
 #alert-chip.l2 { color: #ff9a3d; border-color: #ff9a3d; }
 #alert-chip.l3 { color: #fff; background: rgba(200,20,30,.85); border-color: #ff4d5e; animation: blink .8s steps(2) infinite; }
 body.touch #alert-chip { left: calc(60px + env(safe-area-inset-left)); top: 62px; font-size: .55rem; }
+
+#tvision { position: absolute; inset: 0; pointer-events: none; font-family: ui-monospace, Menlo, Consolas, monospace; color: #fff; }
+#tvision .tv-col { position: absolute; right: 18px; top: 22%; margin: 0; font-size: .68rem; line-height: 1.35; color: #ffe2e2; text-shadow: 0 0 4px #ff2030; white-space: pre; }
+#tvision .tv-box { position: absolute; border: 1px solid rgba(255,235,235,.9); box-shadow: 0 0 6px rgba(255,40,60,.6); }
+#tvision .tv-box span { position: absolute; left: -1px; top: -1.35em; font-size: .58rem; letter-spacing: .06em; white-space: nowrap; background: rgba(120,0,10,.55); padding: 0 3px; }
+body.touch #tvision .tv-col { top: 30%; right: calc(12px + env(safe-area-inset-right)); font-size: .55rem; }

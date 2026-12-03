@@ -177,9 +177,10 @@ export class Gates {
   // ---------- per frame ----------
   friendlies() {
     const g = this.game, out = [];
-    if (g.human?.alive) out.push(g.human.pos);
-    if (g.bot?.alive) out.push(g.bot.pos);
-    for (const h of g.net?.humans?.values() || []) if (h.alive) out.push(h.position);
+    // Base gates only open for the resistance.
+    if (g.human?.alive && g.side !== 'machine') out.push(g.human.pos);
+    if (g.bot?.alive && g.side !== 'machine') out.push(g.bot.pos);
+    for (const h of g.net?.humans?.values() || []) if (h.alive && h.side !== 'machine') out.push(h.position);
     for (const r of g.net?.remotes?.values() || []) if (r.alive) out.push(r.position);
     for (const m of g.mercs?.list || []) if (m.alive) out.push(m.pos);
     for (const s of g.mission?.survivors || []) if (s.npc && !s.npc.extracted) out.push(s.npc.pos);

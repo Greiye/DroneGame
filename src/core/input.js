@@ -44,7 +44,7 @@ const ACTIONS = {
     leanR: { keys: ['KeyE'], pad: [15] },
     interact: { keys: ['KeyF'], pad: [13] },
     heal: { keys: ['KeyH'], pad: [] },
-    flashlight: { keys: ['KeyL'], pad: [12] },
+    flashlight: { keys: ['KeyL', 'KeyN'], pad: [12] },
     view: { keys: ['KeyB'], pad: [11] },
   },
 };
@@ -174,13 +174,18 @@ export class Input {
       if (m.keys?.some((k) => this.keys.has(k)) || m.mouse?.some((b) => this.mouse.has(b)) ||
         m.pad?.some((i) => p.buttons[i]) || this.touch.held.has(name)) this.now.add(name);
     }
+    // Hack terminal open: X / Y / B answer options 1 / 2 / 3 instead of reload / swap / crouch.
+    if (this.hackMode && this.scheme === 'human' && this.device === 'pad') {
+      this.now.delete('reload'); this.now.delete('swap'); this.now.delete('crouch');
+      [[2, 'weapon1'], [3, 'weapon2'], [1, 'weapon3']].forEach(([i, n]) => { if (p.buttons[i]) this.now.add(n); });
+    }
     this.wantLock = this.scheme === 'human';
     if (!this.wantLock && document.pointerLockElement) document.exitPointerLock?.();
   }
 
   // Gamepad: hold B for half a second to go prone.
   padHoldB(dt) {
-    if (this.pad.buttons[1]) { this.bHold = (this.bHold || 0) + dt; if (this.bHold > 0.5 && !this.bFired) { this.bFired = true; return true; } }
+    if (this.pad.buttons[1] && !this.hackMode) { this.bHold = (this.bHold || 0) + dt; if (this.bHold > 0.5 && !this.bFired) { this.bFired = true; return true; } }
     else { this.bHold = 0; this.bFired = false; }
     return false;
   }
