@@ -4,7 +4,7 @@ import { GROUP, groups, raycast } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
 
 // Rays from enemy weapons ignore other enemies.
-const RAY_GROUPS = groups(0xffff, 0xffff & ~GROUP.ENEMY & ~GROUP.PROJ);
+const RAY_GROUPS = groups(0xffff, 0xffff & ~GROUP.ENEMY & ~GROUP.PROJ & ~GROUP.FENCE);
 
 const glowMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
 const MATS = { bolt: glowMat('#ff3b3b'), rocket: new THREE.MeshStandardMaterial({ color: '#3d4148', metalness: 0.6, roughness: 0.4 }), emp: glowMat('#7dd3fc'), flame: glowMat('#ffb347') };

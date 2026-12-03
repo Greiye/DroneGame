@@ -39,6 +39,10 @@ export const DIFFICULTY = {
   veteran: { name: 'Veteran', spread: 3, dmg: 1, react: 0.5, lead: 0.7 },
   terminator: { name: 'Terminator', spread: 1.4, dmg: 1.4, react: 0.25, lead: 1 },
 };
+// How long a machine keeps searching after losing sight of you before it gives up (seconds).
+export const MEMORY = { recruit: 10, veteran: 18, terminator: 30 };
+const SHARE_RANGE = 80; // squad radio: sightings only reach machines this close to the spotter
+
 export const BEHAVIORS = {
   wander: 'Passive — just walk around, never attack',
   patrol: 'Patrol — wander, attack what they see',
@@ -169,6 +173,7 @@ function buildTree() {
       seq('Fall back', [cond((x) => x.usesCover && (x.retreat || (!x.repaired && x.hp < x.maxHp * 0.35))), act('Falling back', (x) => x.fallBack())]),
       seq('Flank', [cond((x) => x.flankTo || (x.usesCover && x.flankCd <= 0 && x.cover?.reached && x.seenT > 4
         && (x.mgr.bb.get('flank:' + x.targetKey) ?? x.id) === x.id && x.mgr.engagedOn(x.targetKey) >= 2)), act('Flanking', (x) => x.flank())]),
+      seq('Search', [cond((x) => !x.visible && x.seenT > 3 && !x.retreat), act('Searching', (x) => x.search())]),
       seq('Take cover', [cond((x) => x.usesCover && !x.cover?.reached && x.coverRetryT <= 0), act('Moving to cover', (x) => x.takeCover())]),
       seq('Cover fight', [cond((x) => !!x.cover?.reached), act('In cover', (x) => x.coverFight())]),
       act('Engaging', (x) => x.engageOpen()),
@@ -245,7 +250,7 @@ class Enemy {
     const targets = mgr.targets;
     this.aw ||= {};
     if (this.stunT > 0) { this.visible = false; return; }
-    if (beh === 'wander' && !this.aggro) { this.target = null; return; }
+    if (beh === 'wander' && !(this.aggroT > 0)) { this.target = null; return; }
     const eye = this.eye;
     const night = world.time === 'night' ? 0.5 : world.time === 'dusk' ? 0.8 : 1;
     const fogD = world.fogDensity || 0;
@@ -255,18 +260,19 @@ class Enemy {
       const d = t.pos.distanceTo(eye);
       const range = this.T.detect * 1.3;
       let aw = this.aw[key] || 0;
-      if (beh === 'swarm' || (this.aggro && d < this.T.detect * 2 && aw < 1 && this.aggroKey === key)) aw = Math.max(aw, 1);
+      if (beh === 'swarm' || (this.aggroT > 0 && d < this.T.detect * 2 && aw < 1 && this.aggroKey === key)) aw = Math.max(aw, 1);
       const see = d < range && this.canSee(eye, t.pos, d);
       if (see) {
         const fog = Math.exp(-fogD * d * 1.4);
         const light = t.lit ? 1 : night;
         const rate = 2.2 * (t.vis ?? 1) * light * fog * Math.max(0, 1 - d / range) ** 1.2;
         aw += rate * dtp;
-      } else aw -= 0.18 * dtp;
+      } else aw -= (this.targetKey === key && this.seenT < this.memory * 0.6 ? 0.08 : 0.3) * dtp; // stays keyed up while searching
       if (t.noise && d < 90) aw += 0.6 * dtp * (1 - d / 90); // heard gunfire
       aw = Math.max(0, Math.min(1.5, aw));
       this.aw[key] = aw;
-      if (aw < 1 && !(beh === 'hunt' && aw > 0.2)) continue;
+      // A target stays a candidate once noticed, or while we're still searching for it.
+      if (aw < 1 && !(this.targetKey === key && this.seenT < this.memory)) continue;
       const visible = see && aw >= 1;
       const score = d * (visible ? 1 : 2.5);
       if (score < bestScore) { bestScore = score; best = t; bestVisible = visible; }
@@ -277,16 +283,14 @@ class Enemy {
       this.target = best;
       this.visible = bestVisible;
       if (bestVisible && !this.wasVisible) mgr.alert(this, best.pos, 45);
-      if (bestVisible) mgr.bb.put('seen:' + key, best.pos.clone(), 3);
+      if (bestVisible) { mgr.bb.put('seen:' + key, { pos: best.pos.clone(), vel: (best.vel || new THREE.Vector3()).clone(), from: this.position.clone() }, 3); this.lastVel = (best.vel || new THREE.Vector3()).clone(); }
+      // Squadmates only hear about a sighting over short-range radio.
       const shared = !bestVisible && mgr.bb.get('seen:' + key);
-      if (bestVisible || beh === 'swarm') { this.lastSeen = best.pos.clone(); this.seenT = 0; }
-      else if (shared) { this.lastSeen = shared.clone(); this.seenT = Math.min(this.seenT, 1); }
-      else if ((this.huntT = (this.huntT || 0) - dtp) <= 0) {
-        // Investigate roughly where it was noticed.
-        this.huntT = 4;
-        this.lastSeen = best.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 25, 0, (Math.random() - 0.5) * 25));
-      }
-    } else { this.visible = false; if (this.seenT > 8) { this.target = null; this.targetKey = null; } }
+      const near = shared && shared.from.distanceToSquared(this.position) < SHARE_RANGE * SHARE_RANGE;
+      if (bestVisible || beh === 'swarm') { this.lastSeen = best.pos.clone(); this.seenT = 0; this.searchPts = null; }
+      else if (near) { this.lastSeen = shared.pos.clone(); this.lastVel = shared.vel; this.seenT = Math.min(this.seenT, 1.5); this.searchPts = null; }
+      // Otherwise: no peeking at where the player really is. They search from the last sighting.
+    } else this.visible = false;
     this.wasVisible = this.visible;
   }
 
@@ -299,9 +303,13 @@ class Enemy {
   think(dt) {
     const mgr = this.mgr;
     this.beaconT = Math.max(0, (this.beaconT || 0) - dt);
+    this.lostT = Math.max(0, (this.lostT || 0) - dt);
     if (this.hackedT > 0) { this.hackedT -= dt; if (this.hackedT <= 0) mgr.game.hud?.toast(`${this.T.name} IFF restored — hostile again`, 1500); return this.thinkHacked(dt); }
     this.seenT += dt; this.heardT += dt; this.hurtT += dt;
     this.suppressT -= dt; this.coverRetryT -= dt; this.flankCd -= dt;
+    this.aggroT = Math.max(0, (this.aggroT || 0) - dt);
+    // Lost them for too long: give up and go back to patrolling (still a bit jumpy for a while).
+    if (this.target && !this.visible && this.seenT > this.memory) this.forget();
     if ((this.thinkT -= dt) <= 0) { this.perceive(0.3 - this.thinkT); this.thinkT = 0.3; }
     // Target snapshots are rebuilt every frame: refresh ours so we aim at where it is now.
     if (this.target) this.target = mgr.targets.find((x) => x.kind + x.id === this.targetKey) || null;
@@ -315,6 +323,48 @@ class Enemy {
     const t = this.target;
     if (o.shoot && t?.alive && this.visible && !this.hj) { this.anim.aim = 1; this.engage(t, t.pos.distanceTo(this.position), dt); }
     return o;
+  }
+
+  get memory() {
+    const beh = this.behavior || this.mgr.cfg.behavior;
+    if (beh === 'swarm' || this.behavior === 'objective') return Infinity; // waves don't give up
+    return (MEMORY[this.mgr.cfg.difficulty] || 18) * (beh === 'hunt' ? 1.6 : 1) * (this.anchor ? 0.7 : 1);
+  }
+
+  forget() {
+    const key = this.targetKey;
+    if (key) this.aw[key] = Math.min(this.aw[key] || 0, 0.35); // suspicious: notices you faster next time
+    this.target = null; this.targetKey = null; this.lastSeen = null; this.searchPts = null;
+    this.aggroT = 0; this.visible = false; this.heard = null;
+    this.releaseCover?.();
+    this.wp = null; this.idle = 1 + Math.random() * 2;
+    this.lostT = 4; // show a "?" for a moment
+  }
+
+  // Lost sight: sweep the area around the last sighting, nudged the way the target was moving,
+  // widening the search the longer it goes on.
+  search() {
+    const o = this.out, dt = this.dt;
+    if (!this.lastSeen) return FAILURE;
+    if (!this.searchPts) {
+      const v = this.lastVel || new THREE.Vector3();
+      const guess = this.lastSeen.clone().addScaledVector(v.clone().setY(0), 1.5);
+      this.searchPts = [guess];
+      this.searchI = 0; this.lookT = 0;
+    }
+    let p = this.searchPts[this.searchI];
+    if (!p || this.flat(this.position, p) < 2.5) {
+      // Arrived: look around, then pick another spot a bit further out.
+      if ((this.lookT += dt) < 1.4) { o.goal = null; this.yaw += dt * 1.8 * (this.id % 2 ? 1 : -1); return RUNNING; }
+      this.lookT = 0;
+      const r = 6 + Math.min(25, this.seenT * 1.2);
+      const a = Math.random() * Math.PI * 2;
+      p = this.lastSeen.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+      if (this.mgr.game.world.waterLevelAt(p.x, p.z) > -Infinity) p = this.lastSeen.clone();
+      this.searchPts.push(p); this.searchI = this.searchPts.length - 1;
+    }
+    o.goal = p; o.run = this.seenT < 6;
+    return RUNNING;
   }
 
   // ---- hacked by a player or NPC hacker: fights the other machines for a while ----
@@ -919,7 +969,7 @@ export class Enemies {
       const k = THREE.MathUtils.clamp(c.clone().sub(a).dot(ab) / len2, 0, 1);
       p.copy(a).addScaledVector(ab, k);
       const d2 = p.distanceToSquared(c);
-      if (d2 < 2.5 * 2.5) { e.suppressT = 1.2; e.aggro = true; }
+      if (d2 < 2.5 * 2.5) { e.suppressT = 1.2; e.aggro = true; e.aggroT = Math.max(e.aggroT || 0, 6); }
       if (!e.target && d2 < 40 * 40) { e.heard = a.clone(); e.heardT = 0; }
     }
   }
@@ -944,7 +994,7 @@ export class Enemies {
   damage(e, amount, impulse, point, by) {
     if (!e.alive) return false;
     e.hp -= amount;
-    e.aggro = true;
+    e.aggro = true; e.aggroT = 10;
     e.hurtT = 0; e.suppressT = Math.max(e.suppressT, 1.5);
     // Being hit reveals the nearest player to the machine.
     let near = null, nd = Infinity;

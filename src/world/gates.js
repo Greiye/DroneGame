@@ -7,7 +7,7 @@
    - Race: a numbered drone course with a lap timer and a best time per map.
    Layout is seeded from the map seed so every peer builds the same gates; the host owns gate health. */
 import * as THREE from 'three';
-import { R, phys, GROUPS, own, disown } from '../core/physics.js';
+import { R, phys, GROUPS, GROUP, groups, own, disown } from '../core/physics.js';
 import { rng } from './arena.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -54,7 +54,7 @@ export class Gates {
 
   // ---------- helpers ----------
   addCollider(desc, type = 'static', ref = null) {
-    const c = own(phys.world.createCollider(desc.setCollisionGroups(GROUPS.static)), type, ref);
+    const c = own(phys.world.createCollider(desc.setCollisionGroups(type === 'fence' ? groups(GROUP.FENCE, 0xffff) : GROUPS.static)), type, ref);
     this.colliders.push(c);
     return c;
   }
@@ -90,7 +90,7 @@ export class Gates {
       this.root.add(post);
     }
     const q = new THREE.Quaternion().setFromAxisAngle(UP, -yaw);
-    this.addCollider(R.ColliderDesc.cuboid(len / 2, h / 2, 0.06).setTranslation(mid.x, gy + h / 2, mid.z).setRotation(q), 'wall');
+    this.addCollider(R.ColliderDesc.cuboid(len / 2, h / 2, 0.06).setTranslation(mid.x, gy + h / 2, mid.z).setRotation(q), 'fence');
   }
 
   addGate(a, b, kind) {

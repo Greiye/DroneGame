@@ -254,6 +254,7 @@ export class Hud {
       for (const s of game.strays || []) if (s.alive) marks.push({ p: s.pos.clone().setY(s.pos.y + 0.6), label: `${s.deadBattery ? 'DEAD DRONE' : 'PARKED DRONE'} ${Math.round(s.pos.distanceTo(cam.position))}m`, cls: 'mk op', edge: true });
     }
     for (const e of game.enemies?.list || []) {
+      if (e.lostT > 0 && e.position.distanceTo(cam.position) < 120) marks.push({ p: e.center.setY(e.position.y + 2.3 * (e.T.scale || 1)), label: '?', cls: 'mk obj', color: '#ffd166' });
       if (e.hackedT > 0) marks.push({ p: e.center.setY(e.position.y + 2.4 * (e.T.scale || 1)), label: 'HACKED · ALLY', cls: 'mk team', color: '#6bff9a' });
       else if (e.beaconT > 0) marks.push({ p: e.center.setY(e.position.y + 2.4 * (e.T.scale || 1)), label: `BEACON ${e.T.name} ${Math.round(e.position.distanceTo(cam.position))}m`, cls: 'mk obj', color: '#ff6b6b', edge: true });
     }

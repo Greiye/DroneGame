@@ -630,6 +630,14 @@ function frame(now) {
     game.combat.update(dt);
     game.world.update(dt, game.getFocus());
     game.gates?.update(dt);
+    // Tell the player when the machines have lost their trail.
+    if ((game.huntT = (game.huntT || 0) - dt) <= 0 && game.enemies) {
+      game.huntT = 0.5;
+      const me = ['human' + game.selfId, 'bot' + game.selfId];
+      const n = game.enemies.list.filter((e) => e.alive && me.includes(e.targetKey)).length;
+      if (game.hunted > 0 && n === 0) hud.toast('Contact lost — the machines gave up the search', 1800);
+      game.hunted = n;
+    }
     game.net?.update(dt);
     if (!h?.alive && game.deadAt && performance.now() - game.deadAt > 8000) spawnHuman();
   }

@@ -5,7 +5,8 @@ export let R = null;
 export const phys = { world: null, events: null, owners: new Map() };
 
 // Collision groups (bit flags).
-export const GROUP = { STATIC: 1, BOT: 2, ENEMY: 4, DEBRIS: 8, PROJ: 16, REMOTE: 32, PROP: 64 };
+// FENCE: chain-link. Blocks movement, but not sight lines, bullets or cover checks.
+export const GROUP = { STATIC: 1, BOT: 2, ENEMY: 4, DEBRIS: 8, PROJ: 16, REMOTE: 32, PROP: 64, FENCE: 128 };
 export const groups = (member, filter) => ((member & 0xffff) << 16) | (filter & 0xffff);
 const ALL = 0xffff;
 export const GROUPS = {

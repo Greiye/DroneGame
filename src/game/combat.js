@@ -137,7 +137,7 @@ export class Combat {
   hitscan(origin, dir, range, damage, shooter, remote = false) {
     const hit = raycast(origin, dir, range, {
       excludeBody: shooter?.body,
-      filter: (c) => { const o = this.game.ownerOf(c); return !o || (o.type !== 'bomb' && o.type !== 'grenade'); },
+      filter: (c) => { const o = this.game.ownerOf(c); return !o || (o.type !== 'bomb' && o.type !== 'grenade' && o.type !== 'fence'); },
     });
     const end = hit ? hit.point : origin.clone().addScaledVector(dir, range);
     this.tracer(origin, end);
