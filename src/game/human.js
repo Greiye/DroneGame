@@ -201,11 +201,61 @@ export class Human {
     return true;
   }
 
+  // A ladder you can grab: at its foot / along it ('side'), or from the landing at its top ('top').
   nearLadder() {
+    let top = null;
     for (const l of this.game.world.ladders || []) {
-      if (Math.hypot(this.pos.x - l.base.x, this.pos.z - l.base.z) < 0.9 && this.pos.y > l.base.y - 0.3 && this.pos.y < l.top + 0.2) return l;
+      const dx = this.pos.x - l.base.x, dz = this.pos.z - l.base.z;
+      if (dx * dx + dz * dz < 0.81 && this.pos.y > l.base.y - 0.4 && this.pos.y < l.top - 0.3) return { l, at: 'side' };
+      if (Math.abs(this.pos.y - l.roof.y) < 0.5 && Math.hypot(this.pos.x - l.roof.x, this.pos.z - l.roof.z) < 1.5) top = { l, at: 'top' };
     }
-    return null;
+    return top;
+  }
+
+  // Ladders: walk into one facing the wall to grab it; forward/back climbs. Jump pushes off, strafe or
+  // crouch lets go, back at the bottom steps off, the top puts you on the landing. Walking from the
+  // landing toward the ladder climbs back down. Returns true while it owns movement this frame.
+  ladderStep(dt, inp, move, active) {
+    this.ladderCd = Math.max(0, (this.ladderCd || 0) - dt);
+    const put = (p) => { this.body.setNextKinematicTranslation({ x: p.x, y: p.y + this.S.center, z: p.z }); this.pos.copy(p); this.vy = 0; this.vel.set(0, 0, 0); };
+    const off = (push, vy = 0) => { this.climbing = null; this.ladderCd = 0.6; this.vel.copy(push); this.vy = vy; };
+    if (!this.climbing) {
+      if (!active || this.mantle || this.ladderCd > 0) return false;
+      const near = this.nearLadder();
+      if (!near) return false;
+      const l = near.l, fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+      if (near.at === 'side') {
+        if (!(inp.moveY > 0.3 && fwd.dot(l.normal) < -0.25)) return false;
+        this.climbing = l;
+      } else {
+        const to = new THREE.Vector3(l.base.x - this.pos.x, 0, l.base.z - this.pos.z);
+        if (move.lengthSq() < 1 || to.lengthSq() < 1e-4 || move.clone().normalize().dot(to.normalize()) < 0.6) return false;
+        this.climbing = l;
+        this.ladderDown = true; // keep walking "forward" to go down until you let go of the stick
+        put(new THREE.Vector3(l.base.x, l.top - 0.6, l.base.z));
+        this.yaw = Math.atan2(l.normal.x, l.normal.z); // face the wall
+        return true;
+      }
+    }
+    const l = this.climbing;
+    this.setStance('stand');
+    if (inp.jump) { off(l.normal.clone().multiplyScalar(3.5), 3.2); return false; }
+    if (inp.crouchPressed) { off(l.normal.clone().multiplyScalar(0.8)); return false; }
+    if (Math.abs(inp.moveX) > 0.6) {
+      const side = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(Math.sign(inp.moveX));
+      off(side.multiplyScalar(2.5).addScaledVector(l.normal, 1.5));
+      return false;
+    }
+    if (this.ladderDown && inp.moveY < 0.1) this.ladderDown = false;
+    const climb = this.ladderDown ? -inp.moveY : inp.moveY;
+    const y = this.pos.y + climb * 3.2 * dt;
+    if (y >= l.top) { put(l.roof.clone()); this.climbing = null; this.ladderCd = 0.6; return true; }
+    if (y <= l.base.y) {
+      if (climb < 0) { this.ladderDown = false; put(new THREE.Vector3(l.base.x, l.base.y, l.base.z).addScaledVector(l.normal, 0.4)); this.climbing = null; this.ladderCd = 0.6; return true; }
+      put(new THREE.Vector3(l.base.x, l.base.y, l.base.z)); return true;
+    }
+    put(new THREE.Vector3(l.base.x, y, l.base.z));
+    return true;
   }
 
   // inp: human axes; active = player is controlling the human (not the drone).
@@ -251,7 +301,7 @@ export class Human {
       }
     } else this.lean *= 0.8;
 
-    const ladder = active && !this.mantle ? this.nearLadder() : null;
+    if (!active && this.climbing) this.climbing = null;
     if (this.mantle) {
       const m = this.mantle;
       m.t += dt / m.dur;
@@ -261,19 +311,9 @@ export class Human {
       this.pos.copy(p);
       this.vy = 0; this.vel.set(0, 0, 0);
       if (k >= 1) this.mantle = null;
-    } else if (ladder && (inp.moveY !== 0 || this.climbing)) {
-      // Climb: forward/back moves up/down the ladder.
-      this.climbing = ladder;
-      this.setStance('stand');
-      const y = clamp(this.pos.y + inp.moveY * 3.2 * dt, ladder.base.y, ladder.top + 0.05);
-      const p = new THREE.Vector3(ladder.base.x, y, ladder.base.z);
-      if (y >= ladder.top) { p.copy(ladder.roof); this.climbing = null; }
-      if (inp.moveY < 0 && y <= ladder.base.y + 0.01) this.climbing = null;
-      this.body.setNextKinematicTranslation({ x: p.x, y: p.y + this.S.center, z: p.z });
-      this.pos.copy(p);
-      this.vy = 0; this.vel.set(0, 0, 0);
+    } else if (this.ladderStep(dt, inp, move, active)) {
+      // on a ladder
     } else {
-      this.climbing = null;
       if (this.slideT > 0) {
         this.slideT -= dt;
         const sp = this.vel.length();

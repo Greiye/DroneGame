@@ -31,6 +31,8 @@ Build RC bots from parts, then hunt terminator robots in an offline arena — so
 - **Rebel hackers**: one per mercenary squad. They run the same steps on machines and usually turn them.
 - **T-Infiltrator**: a machine that breaks into your drone's control link. Frequency-hop (J) before it finishes, or it hijacks the drone and flies it at you.
 - **Weapons**: rifle (red dot), pistol (iron sights), pump shotgun (bead sight).
+- **Overgrown pixel city**: nearest-neighbour pixel-art textures (facades with four window variants, concrete, riveted metal, mossy roofs, cobbled streets), 2D quad grass, vines and foliage. Buildings are stacks of primitives — a podium of up to three storeys, then an inset box tower (sometimes two tiers or a gable roof) or a cylinder (sometimes cone-capped), with pipes, vents and water tanks.
+- **Everything climbable to 3 levels**: every building has outside stairs, catwalks and ladders on its street face up to the podium roof. Ladders: walk into one facing the wall to grab it, W/S climbs, jump pushes off, strafe or crouch lets go, S at the bottom steps off; walk from a landing toward the ladder to climb down.
 - **Rebel kits**: Rifleman, Gunner (LMG), Marksman, Breacher (shotgun), and rarely (5%) a Hacker — names shown over nearby rebels. T-Infiltrator hacker machines are ~5% of spawns.
 - **Hack terminal on gamepad**: X / Y / B pick options 1 / 2 / 3 while the terminal is open.
 - **War loop**: rebel squads hunt machines from their camps; both sides have limited ammo, ~75% max accuracy against each other, use cover, and fall back to resupply (rebels at camp, machines at the factory). Respawns never run out. Toggle rebels in the menu.
