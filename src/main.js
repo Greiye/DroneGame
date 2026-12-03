@@ -81,6 +81,7 @@ addEventListener('resize', applySize);
 // city block while aiming down sights) and restore it when there is headroom again.
 const dynRes = { t: 0, pr: BASE_PR, low: 0, high: 0, cool: 0 };
 function updateDynamicResolution(dt) {
+  if (perf().scale !== 'auto') return;
   // Resizing reallocates the render targets (a stall of its own), so only change after the frame
   // rate has stayed low (or high) for a while, and never twice within a few seconds.
   dynRes.low = fpsAvg < 45 ? dynRes.low + dt : 0;
@@ -998,6 +999,7 @@ function buildZone(cfg) {
   game.worldConfig = cfg;
   game.mapIndex = cfg.mapIndex || 0;
   game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry });
+  applyPerf();
   game.cover = new CoverMap(game.world);
   game.gates = new Gates(game, game.world);
   game.nav = new NavGrid(game.world, game.gates);
@@ -1321,7 +1323,7 @@ function updateFeed(now) {
 function renderDroneCam(dt) {
   const el = $('#dronecam');
   const bot = game.bot, h = game.human;
-  const show = game.running && game.controlMode !== 'drone' && h?.alive && bot?.alive && !bot.deadBattery && !game.paused;
+  const show = perf().pip && game.running && game.controlMode !== 'drone' && h?.alive && bot?.alive && !bot.deadBattery && !game.paused;
   if (el.hidden === !!show) el.hidden = !show;
   if (!show) return;
   const r = el.getBoundingClientRect();
@@ -1567,6 +1569,7 @@ function syncMenu() {
   $('#flight-mode').value = game.flightMode;
   $('#opt-blackhot').checked = game.blackHot;
   $('#opt-shadows').checked = settings.shadows !== false;
+  writePerfUI();
   $('#opt-sens').value = settings.sens || 1;
   $('#opt-invert').checked = !!settings.invert;
   $('#opt-fs').checked = settings.fullscreen ?? matchMedia('(pointer: coarse)').matches;
@@ -1595,6 +1598,7 @@ function readMenu() {
   game.flightMode = $('#flight-mode').value; settings.flightMode = game.flightMode;
   game.blackHot = $('#opt-blackhot').checked; settings.blackHot = game.blackHot;
   settings.shadows = $('#opt-shadows').checked;
+  readPerf();
   renderer.shadowMap.enabled = settings.shadows;
   settings.sens = +$('#opt-sens').value; input.sensitivity = settings.sens;
   settings.invert = $('#opt-invert').checked; input.invertY = settings.invert;
@@ -1647,7 +1651,7 @@ $('#enemy-unlock').addEventListener('change', (e) => {
 });
 $('#enemy-count').addEventListener('input', syncCountLabel);
 $('#net-kind').addEventListener('change', () => { $('#ws-url').hidden = $('#net-kind').value !== 'websocket'; readMenu(); });
-['#side', '#npc-on', '#npc-squads', '#ws-url', '#pilot', '#flight-mode', '#opt-fs', '#opt-static', '#opt-blackhot', '#opt-shadows', '#opt-sens', '#opt-invert', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
+['#side', '#npc-on', '#npc-squads', '#ws-url', '#pilot', '#flight-mode', '#opt-fs', '#opt-static', '#opt-blackhot', '#opt-sens', '#opt-invert', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
   .forEach((s) => $(s).addEventListener('change', readMenu));
 document.querySelector('#enemy-types').addEventListener('change', readMenu);
 document.querySelector('#enemy-weapons').addEventListener('change', readMenu);
@@ -1657,7 +1661,7 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#veg', '#opt-night', '#opt-fog', '#opt-bodycam', '#opt-dof', '#opt-crouch'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#veg', '#opt-night', '#opt-fog', '#opt-bodycam', '#opt-crouch'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
 $('#btn-resume').addEventListener('click', resume);
@@ -1775,3 +1779,54 @@ game.showScoreboard = showScoreboard;
 // Dev/test hook.
 window.__game = game;
 window.__fps = () => fpsAvg;
+
+// ---------- performance settings ----------
+// A function (hoisted): menu code runs before this part of the module does.
+function perfPresets() { return {
+  low: { scale: '0.5', dist: 300, shadows: false, shadowQ: 1024, pixel: true, detail: false, grow: false, grass: false, grassD: 0.3, fx: false, fires: false, pip: false, dof: false },
+  medium: { scale: 'auto', dist: 700, shadows: true, shadowQ: 1024, pixel: true, detail: true, grow: true, grass: true, grassD: 0.6, fx: true, fires: true, pip: true, dof: false },
+  high: { scale: 'auto', dist: 4000, shadows: true, shadowQ: 2048, pixel: true, detail: true, grow: true, grass: true, grassD: 1, fx: true, fires: true, pip: true, dof: false },
+}; }
+// Phones start on Medium the first time, everything else on High.
+function perf() { if (!settings.perf) { const k = matchMedia('(pointer: coarse)').matches ? 'medium' : 'high'; settings.perf = { preset: k, ...perfPresets()[k], fps: false }; } return settings.perf; }
+function writePerfUI() {
+  const p = perf();
+  $('#perf-preset').value = p.preset; $('#perf-scale').value = p.scale; $('#perf-dist').value = String(p.dist);
+  $('#perf-shadowq').value = String(p.shadowQ); $('#perf-pixel').checked = p.pixel; $('#perf-detail').checked = p.detail; $('#perf-grow').checked = p.grow;
+  $('#perf-grass').checked = p.grass; $('#perf-grassd').value = String(p.grassD); $('#perf-fx').checked = p.fx; $('#perf-fires').checked = p.fires;
+  $('#perf-pip').checked = p.pip; $('#perf-fps').checked = !!p.fps;
+  $('#opt-shadows').checked = settings.shadows !== false; $('#opt-dof').checked = !!settings.dof;
+}
+function readPerf() {
+  const p = perf();
+  Object.assign(p, {
+    scale: $('#perf-scale').value, dist: +$('#perf-dist').value, shadowQ: +$('#perf-shadowq').value, pixel: $('#perf-pixel').checked, detail: $('#perf-detail').checked,
+    grow: $('#perf-grow').checked, grass: $('#perf-grass').checked, grassD: +$('#perf-grassd').value, fx: $('#perf-fx').checked, fires: $('#perf-fires').checked,
+    pip: $('#perf-pip').checked, fps: $('#perf-fps').checked,
+  });
+  p.shadows = settings.shadows = $('#opt-shadows').checked; p.dof = settings.dof = $('#opt-dof').checked;
+}
+function applyPerf() {
+  const p = perf();
+  renderer.shadowMap.enabled = settings.shadows !== false;
+  if (p.scale !== 'auto') { const pr = BASE_PR * +p.scale; if (Math.abs(renderer.getPixelRatio() - pr) > 0.01) { dynRes.pr = pr; renderer.setPixelRatio(pr); applySize(); } }
+  else if (dynRes.pr !== renderer.getPixelRatio()) { dynRes.pr = BASE_PR; renderer.setPixelRatio(BASE_PR); applySize(); }
+  camera.far = p.dist; camera.updateProjectionMatrix();
+  game.fxOn = p.fx;
+  game.world?.setPerf?.({ pixel: p.pixel, detail: p.detail, overgrowth: p.grow, grass: p.grass, grassDensity: p.grassD, fireLights: p.fires, shadowSize: p.shadowQ });
+  $('#fps-chip').hidden = !p.fps;
+}
+$('#perf-preset').addEventListener('change', () => {
+  const k = $('#perf-preset').value;
+  const P = perfPresets(); if (P[k]) { Object.assign(perf(), P[k], { preset: k }); settings.shadows = perf().shadows; settings.dof = perf().dof; } else perf().preset = 'custom';
+  writePerfUI(); applyPerf(); saveSettings();
+});
+['#perf-scale', '#perf-dist', '#perf-shadowq', '#perf-pixel', '#perf-detail', '#perf-grow', '#perf-grass', '#perf-grassd', '#perf-fx', '#perf-fires', '#perf-pip', '#opt-shadows', '#opt-dof']
+  .forEach((q) => $(q).addEventListener('change', () => { readPerf(); perf().preset = 'custom'; $('#perf-preset').value = 'custom'; applyPerf(); saveSettings(); }));
+$('#perf-fps').addEventListener('change', () => { readPerf(); applyPerf(); saveSettings(); });
+document.querySelectorAll('#settings-tabs button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('#settings-tabs button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  document.querySelectorAll('.stab').forEach((d) => { d.hidden = d.dataset.tab !== b.dataset.tab; });
+}));
+setInterval(() => { const el = $('#fps-chip'); if (!el.hidden) el.textContent = `${Math.round(fpsAvg)} FPS`; }, 500);
+writePerfUI(); applyPerf();

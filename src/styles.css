@@ -465,3 +465,5 @@ body.touch #tvision .tv-col { top: 30%; right: calc(12px + env(safe-area-inset-r
 
 #npc-tags { position: absolute; inset: 0; pointer-events: none; }
 #npc-tags span { position: absolute; transform: translate(-50%, -100%); font-size: .6rem; font-weight: 700; letter-spacing: .05em; color: #b9f3c9; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+
+#fps-chip { position: absolute; right: 8px; bottom: 4px; font: 700 .62rem ui-monospace, monospace; color: #9fe7b1; text-shadow: 0 1px 2px #000; pointer-events: none; }

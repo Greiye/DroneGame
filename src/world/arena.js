@@ -138,13 +138,14 @@ export function createArena(ctx, opts = {}) {
   geo.setAttribute('paved', new THREE.BufferAttribute(paved, 1));
   geo.computeVertexNormals();
   const PT = pixelTextures();
+  const terrainPix = { value: 1 };
   const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   terrainMat.onBeforeCompile = (sh) => {
-    sh.uniforms.tGrass = { value: PT.grass }; sh.uniforms.tStone = { value: PT.stone };
+    sh.uniforms.tGrass = { value: PT.grass }; sh.uniforms.tStone = { value: PT.stone }; sh.uniforms.uPix = terrainPix;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float paved; varying float vPaved; varying vec2 vWXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaved = paved; vWXZ = (modelMatrix * vec4(position, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tGrass, tStone; varying float vPaved; varying vec2 vWXZ;')
-      .replace('#include <map_fragment>', 'vec2 tuv = vWXZ / 4.0; diffuseColor.rgb *= mix(texture2D(tGrass, tuv).rgb, texture2D(tStone, tuv).rgb, step(0.5, vPaved)) * 1.55;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tGrass, tStone; uniform float uPix; varying float vPaved; varying vec2 vWXZ;')
+      .replace('#include <map_fragment>', 'vec2 tuv = vWXZ / 4.0; diffuseColor.rgb *= mix(vec3(1.0), mix(texture2D(tGrass, tuv).rgb, texture2D(tStone, tuv).rgb, step(0.5, vPaved)) * 1.55, uPix);');
   };
   terrainMat.customProgramCacheKey = () => 'pixel-terrain';
   const terrain = new THREE.Mesh(geo, terrainMat);
@@ -179,7 +180,7 @@ export function createArena(ctx, opts = {}) {
   // outside stairs, catwalks and ladders), then on taller lots an inset tower — a box (sometimes in two
   // tiers, sometimes with a gable roof) or a cylinder (sometimes with a cone cap).
   const cityGeos = [], roofGeos = [], concreteGeos = [], metalGeos = [];
-  const ironGeos = [], railGeos = [], vineGeos = [], tuftGeos = [];
+  const ironGeos = [], railGeos = [], vineGeos = [], tuftGeos = [], detailMetal = [], detailConcrete = [];
   const buildings = [], lotProps = [], ladders = [], blocks = [];
   const STORY = 4, WHITE = new THREE.Color(1, 1, 1), METAL = new THREE.Color('#9aa0a4'), ROOFT = new THREE.Color(1, 1, 1);
   function sidesBox(w, h, d) {
@@ -251,7 +252,7 @@ export function createArena(ctx, opts = {}) {
       addStatic(R.ColliderDesc.cuboid(D / 2, 0.15, len / 2).setTranslation(X(D / 2), y - 0.15, cs), 'stairs');
       quadX(X(D - 0.05), y, y + 1.05, Z(a0), Z(a1), railGeos, len, 1, n);
       addStatic(R.ColliderDesc.cuboid(0.05, 0.55, len / 2).setTranslation(X(D - 0.05), y + 0.55, cs), 'stairs');
-      for (const sv of [a0 + 0.5, a1 - 0.5]) mbox(0.12, 1.9, 0.12, X(0.75), y - 0.95, Z(sv), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -n * 0.75)));
+      for (const sv of [a0 + 0.5, a1 - 0.5]) mbox(0.12, 1.9, 0.12, X(0.75), y - 0.95, Z(sv), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -n * 0.75)), detailMetal);
       for (let k = 0; k < 1 + Math.floor(r() * 3 * (0.4 + veg)); k++) { const sv = a0 + r() * len, l = 1.2 + r() * 3; quadX(X(D + 0.03), y - 0.2 - l, y + 0.15, Z(sv) - 0.6, Z(sv) + 0.6, vineGeos, 1, l / 3, n); }
       for (let k = 0; k < Math.round(2 * veg); k++) tuftAt(X(D - 0.35), y, Z(a0 + r() * len), 0.8);
     };
@@ -282,7 +283,7 @@ export function createArena(ctx, opts = {}) {
     const pod = Math.min(3, floors), Hp = pod * STORY;
     const bd = { ax, az, bx: bx2, bz: bz2, cx, cz, w, d, h: Hp, hp: Hp };
     boxWalls(ax, 0, az, bx2, Hp, bz2, tint);
-    for (let k = 1; k < pod; k++) mbox(w + 0.4, 0.3, d + 0.4, cx, k * STORY - 0.15, cz, null, concreteGeos, tint);
+    for (let k = 1; k < pod; k++) mbox(w + 0.4, 0.3, d + 0.4, cx, k * STORY - 0.15, cz, null, detailConcrete, tint);
     let top = Hp;
     const inset = 2.8, tw = w - 2 * inset, td = d - 2 * inset;
     if (floors > pod && tw > 4 && td > 4) {
@@ -303,7 +304,7 @@ export function createArena(ctx, opts = {}) {
         }
         top = y;
         if (r() < 0.35) { const rh = Math.min(x1 - x0, z1 - z0) * 0.35; gable(x0, z0, x1, z1, top, rh); top += rh; }
-        else if (r() < 0.5) { const tr = 1.3; const tg = new THREE.CylinderGeometry(tr, tr, 2.2, 12); tg.translate(cx, top + 2.4, cz); metalGeos.push(tinted(tg, METAL)); for (const [lx, lz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) mbox(0.15, 1.3, 0.15, cx + lx * 0.9, top + 0.65, cz + lz * 0.9); addStatic(R.ColliderDesc.cylinder(1.75, tr).setTranslation(cx, top + 1.75, cz), 'building'); top += 3.5; }
+        else if (r() < 0.5) { const tr = 1.3; const tg = new THREE.CylinderGeometry(tr, tr, 2.2, 12); tg.translate(cx, top + 2.4, cz); metalGeos.push(tinted(tg, METAL)); for (const [lx, lz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) mbox(0.15, 1.3, 0.15, cx + lx * 0.9, top + 0.65, cz + lz * 0.9, null, detailMetal); addStatic(R.ColliderDesc.cylinder(1.75, tr).setTranslation(cx, top + 1.75, cz), 'building'); top += 3.5; }
       }
     } else {
       // Low building: a walkable roof with a vent or a water tank to hide behind.
@@ -312,8 +313,8 @@ export function createArena(ctx, opts = {}) {
     // Pipes and machinery on a back face.
     if (r() < 0.6) {
       const px = n > 0 ? ax - 0.35 : bx2 + 0.35, py = 1.5 + r() * (Hp - 2.5), pr = 0.18 + r() * 0.2;
-      const pg = new THREE.CylinderGeometry(pr, pr, d * 0.85, 8); pg.rotateX(Math.PI / 2); pg.translate(px, py, cz); metalGeos.push(tinted(pg, METAL));
-      const vg = new THREE.CylinderGeometry(pr, pr, py, 8); vg.translate(px, py / 2, cz + d * 0.42); metalGeos.push(tinted(vg, METAL));
+      const pg = new THREE.CylinderGeometry(pr, pr, d * 0.85, 8); pg.rotateX(Math.PI / 2); pg.translate(px, py, cz); detailMetal.push(tinted(pg, METAL));
+      const vg = new THREE.CylinderGeometry(pr, pr, py, 8); vg.translate(px, py / 2, cz + d * 0.42); detailMetal.push(tinted(vg, METAL));
     }
     // Overgrowth: tufts on the roof terrace, vines cascading off the roof edge.
     for (let k = 0; k < Math.round(4 * veg); k++) tuftAt(mix(ax + 0.6, ax + inset - 0.3, r()), Hp, mix(az + 0.6, bz2 - 0.6, r()));
@@ -696,15 +697,18 @@ export function createArena(ctx, opts = {}) {
     return m;
   };
   const P8 = (list, tile) => list.map((g) => projUV(g.index ? g.toNonIndexed() : g, tile));
-  addMerged(cityGeos, new THREE.MeshStandardMaterial({ map: PT.facade, vertexColors: true, roughness: 0.85 }));
-  addMerged(P8(roofGeos, 4), new THREE.MeshStandardMaterial({ map: PT.roof, vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
-  addMerged(P8([...concreteGeos, ...boulderGeos, ...rampMat], 2), new THREE.MeshStandardMaterial({ map: PT.concrete, vertexColors: true, roughness: 0.9 }));
-  addMerged(P8([...metalGeos, ...poleGeos], 2), new THREE.MeshStandardMaterial({ map: PT.metal, vertexColors: true, roughness: 0.6, metalness: 0.4 }));
+  const pixelMats = []; // [material, its pixel texture]
+  const pm = (map, o) => { const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, ...o }); pixelMats.push([m, map]); return m; };
+  const concreteMat = pm(PT.concrete, { roughness: 0.9 }), metalMat = pm(PT.metal, { roughness: 0.6, metalness: 0.4 });
+  addMerged(cityGeos, pm(PT.facade, { roughness: 0.85 }));
+  addMerged(P8(roofGeos, 4), pm(PT.roof, { roughness: 0.95, side: THREE.DoubleSide }));
+  addMerged(P8([...concreteGeos, ...boulderGeos, ...rampMat], 2), concreteMat);
+  addMerged(P8([...metalGeos, ...poleGeos], 2), metalMat);
+  const detailMeshes = [addMerged(P8(detailMetal, 2), metalMat), addMerged(P8(detailConcrete, 2), concreteMat)].filter(Boolean);
   const alphaMat = (map) => new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
   addMerged(ironGeos, alphaMat(PT.ladder), false);
   addMerged(railGeos, alphaMat(PT.railing), false);
-  addMerged(vineGeos, alphaMat(PT.vine), false);
-  addMerged(tuftGeos, alphaMat(PT.tuft), false);
+  const growMeshes = [addMerged(vineGeos, alphaMat(PT.vine), false), addMerged(tuftGeos, alphaMat(PT.tuft), false)].filter(Boolean);
 
   // ---------- grass field that follows the camera ----------
   const GRASS_R = 40, GRASS_N = Math.round(9000 * veg + 2000);
@@ -717,10 +721,13 @@ export function createArena(ctx, opts = {}) {
   const gr = rng(seed + 99);
   for (let i = 0; i < GRASS_N; i++) grassSeeds.push([gr() * 2 - 1, gr() * 2 - 1, 0.5 + gr() * 0.7, gr() * 6, gr()]);
   let grassCenter = null;
+  let grassFrac = 1;
   function placeGrass(cx, cz) {
     grassCenter = new THREE.Vector2(cx, cz);
     let n = 0;
-    for (const [u, v, s, rot, hue] of grassSeeds) {
+    const lim = Math.floor(grassSeeds.length * grassFrac);
+    for (let gi = 0; gi < lim; gi++) {
+      const [u, v, s, rot, hue] = grassSeeds[gi];
       const x = cx + u * GRASS_R, z = cz + v * GRASS_R;
       const inPark = x > 12 && pondD(x, z) > 1.05 && !onPath(x, z) && Math.abs(x - RUNWAY.x) > RUNWAY.half;
       const cityGrass = x <= 8 && veg > 0.3 && hue < veg * 0.55 && !inCityBlock(x, z);
@@ -781,7 +788,7 @@ export function createArena(ctx, opts = {}) {
     return { pos: p, sprite: s, phase: r() * 10 };
   });
   const fireLights = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('#ff8a3a', 0, 22, 1.6); root.add(l); return l; });
-  let firesOn = false, fireT = 0;
+  let firesOn = false, fireT = 0, fireLightsOn = true;
 
   // ---------- API ----------
   const TIMES = {
@@ -812,6 +819,20 @@ export function createArena(ctx, opts = {}) {
       for (const f of fires) f.sprite.visible = firesOn;
     },
     setFog(on, mult) { fogCfg = { on, mult }; this.applyFog(); },
+    // Performance settings that apply live (visual only: colliders and gameplay are untouched).
+    setPerf(o = {}) {
+      if (o.pixel !== undefined) {
+        terrainPix.value = o.pixel ? 1 : 0;
+        for (const [m, map] of pixelMats) { const want = o.pixel ? map : null; if (m.map !== want) { m.map = want; m.needsUpdate = true; } }
+        for (const m of [crateMat, barrelMat, binMat, trunks.material]) { m.userData.pix ||= m.map; const want = o.pixel ? m.userData.pix : null; if (m.map !== want) { m.map = want; m.needsUpdate = true; } }
+      }
+      if (o.detail !== undefined) for (const m of detailMeshes) m.visible = o.detail;
+      if (o.overgrowth !== undefined) for (const m of growMeshes) m.visible = o.overgrowth;
+      if (o.grass !== undefined) grass.visible = o.grass;
+      if (o.grassDensity !== undefined && o.grassDensity !== grassFrac) { grassFrac = o.grassDensity; grassCenter = null; }
+      if (o.fireLights !== undefined) { fireLightsOn = o.fireLights; if (!o.fireLights) fireLights.forEach((l) => { l.intensity = 0; }); }
+      if (o.shadowSize && sun.shadow.mapSize.x !== o.shadowSize) { sun.shadow.mapSize.set(o.shadowSize, o.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+    },
     applyFog() {
       const t = this.timeCfg || TIMES.day;
       scene.fog = fogCfg.on ? new THREE.FogExp2(t.fog, t.density * fogCfg.mult) : null;
@@ -894,7 +915,7 @@ export function createArena(ctx, opts = {}) {
       const cp = camPos || focus;
       if (cp && (!grassCenter || Math.hypot(cp.x - grassCenter.x, cp.z - grassCenter.y) > GRASS_R * 0.35)) placeGrass(cp.x, cp.z);
       for (const g of gates) g.field.material.opacity = 0.18 + Math.sin(performance.now() / 400) * 0.08;
-      if (firesOn && cp) {
+      if (firesOn && cp && fireLightsOn) {
         fireT += dt;
         for (const f of fires) { const k = 0.85 + Math.sin(fireT * 9 + f.phase) * 0.1 + Math.sin(fireT * 23 + f.phase) * 0.05; f.sprite.scale.set(2 * k, 2.6 * k, 1); }
         if (Math.floor(fireT * 2) !== Math.floor((fireT - dt) * 2)) {

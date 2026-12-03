@@ -319,7 +319,7 @@ export class Combat {
 
   // ---------- effects ----------
   tracer(a, b, color = 0xffe08a, life = 0.08) { this.tracers.add(a, b, color, life); }
-  sparks(p, n, count) { this.sparkPool.burst(p, n, count); }
+  sparks(p, n, count) { if (this.game.fxOn !== false) this.sparkPool.burst(p, n, count); }
   // Borrow the pooled light that is closest to finishing (or the dimmest).
   flashLight(pos, color, intensity, distance, life) {
     let best = this.lights[0];
@@ -367,6 +367,7 @@ export class Combat {
     if (!remote) this.game.net?.fx({ t: 'rkt', p: pos.toArray().map((v) => +v.toFixed(2)), v: vel.toArray().map((v) => +v.toFixed(2)), d: dmg, r: radius });
   }
   leaves(pos) {
+    if (this.game.fxOn === false) return;
     const pts = [], vel = [];
     for (let i = 0; i < 14; i++) { pts.push(pos.clone()); vel.push(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4)); }
     const obj = new THREE.Points(new THREE.BufferGeometry().setFromPoints(pts), new THREE.PointsMaterial({ color: '#4f7a33', size: 0.08 }));
@@ -383,6 +384,7 @@ export class Combat {
     sfx.beep();
   }
   puff(pos) {
+    if (this.game.fxOn === false) return;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, transparent: true, depthWrite: false }));
     s.position.copy(pos); s.userData.rise = 0.5;
     this.scene.add(s);
