@@ -62,6 +62,7 @@
     <button id="btn-fs" class="hud-btn" title="Full screen">⛶</button>
     <button id="btn-aim" class="hud-btn touch-only big" title="Aim down sights">◎</button>
     <button id="btn-reload" class="hud-btn touch-only" title="Reload">↻</button>
+    <button id="btn-check" class="hud-btn touch-only" title="Check mag &amp; body (I)">◔</button>
     <button id="btn-crouch" class="hud-btn touch-only" title="Crouch">⤓</button>
     <button id="btn-use" class="hud-btn touch-only" title="Interact: tap / hold">✋</button>
     <button id="btn-heal" class="hud-btn touch-only" title="Use medkit (H)">✚</button>
@@ -199,6 +200,12 @@
         <label for="veg">Overgrowth: <span id="veg-label">60%</span></label>
         <input id="veg" type="range" min="0" max="100" step="5" value="60">
         <label class="check"><input type="checkbox" id="opt-night"> Night Run (every mission at night — fires burn, eyes glow)</label>
+        <label for="opt-dark">Night darkness</label>
+        <select id="opt-dark">
+          <option value="moonlit">Moonlit — you can make out the streets</option>
+          <option value="dark" selected>Dark — flashlight, fires or thermal (Tarkov-like)</option>
+          <option value="pitch">Pitch black — no moon</option>
+        </select>
       </section>
 
       <section>
@@ -323,6 +330,11 @@
         <label for="opt-fogd">Fog thickness: <span id="fogd-label">100%</span></label>
         <input id="opt-fogd" type="range" min="20" max="400" step="10" value="100">
         <label class="check"><input type="checkbox" id="opt-bodycam"> Bodycam filter (operator view)</label>
+        <label for="opt-hud">Operator HUD</label>
+        <select id="opt-hud">
+          <option value="diegetic" selected>Diegetic — check your mag and body (I), health shows in your vision</option>
+          <option value="classic">Classic — always-on bars and counters</option>
+        </select>
         <label for="opt-crouch">Crouch</label>
         <div class="row"><select id="opt-crouch"><option value="hold">Hold to crouch</option><option value="toggle">Toggle crouch</option></select></div>
         <label for="opt-sens">Look sensitivity</label>

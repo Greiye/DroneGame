@@ -183,7 +183,31 @@ export class Hud {
   humanReadouts(game, h) {
     const W = HUMAN_WEAPONS[h.weapon], a = h.ammo[h.weapon];
     $('#hh-weapon').textContent = W.name.toUpperCase();
-    $('#hh-ammo').textContent = W.gadget ? `BATT ${Math.round(game.deck?.battery ?? 100)}%` : h.reloading > 0 ? 'RELOADING' : `${a.mag} | ${a.reserve}`;
+    const now = performance.now(), dg = game.diegetic;
+    // Diegetic: the ammo readout is a mag check (estimate, like feeling the magazine), shown when you
+    // check (I), reload or switch weapons; the body diagram when you check, get hit or patch up.
+    const wk = h.weapon + (h.reloading > 0 ? 'r' : '');
+    if (wk !== this._wk) { if (this._wk !== undefined) this.ammoT = now + 2600; this._wk = wk; }
+    if (game.checkT && game.checkT !== this._checkT) { this._checkT = game.checkT; this.ammoT = this.bodyT = this.objT = now + 4000; }
+    if (h.medkits !== this._med) { if (this._med !== undefined) this.bodyT = now + 2500; this._med = h.medkits; }
+    if (game.money !== this._money) { if (this._money !== undefined) this.moneyT = now + 2500; this._money = game.money; }
+    let ammo;
+    if (W.gadget) ammo = `BATT ${Math.round(game.deck?.battery ?? 100)}%`;
+    else if (h.reloading > 0) ammo = 'RELOADING';
+    else if (!dg) ammo = `${a.mag} | ${a.reserve}`;
+    else {
+      const f = a.mag / W.mag;
+      const est = a.mag === 0 ? 'Empty' : f >= 1 ? 'Full' : f > 0.75 ? 'Nearly full' : f > 0.45 ? 'About half' : f > 0.15 ? 'Less than half' : 'Almost empty';
+      const mags = Math.round(a.reserve / W.mag);
+      ammo = `${est}<small>${mags > 0 ? `~${mags} mag${mags > 1 ? 's' : ''} left` : a.reserve > 0 ? 'a few rounds left' : 'no spare ammo'}</small>`;
+    }
+    const ae = $('#hh-ammo');
+    if (ae.innerHTML !== ammo) ae.innerHTML = ammo;
+    const show = (sel, on) => { const el = $(sel); if (el.classList.contains('show') !== on) el.classList.toggle('show', on); };
+    show('#human-hud', now < (this.ammoT || 0));
+    show('#body-hud', now < (this.bodyT || 0));
+    show('#objectives', now < (this.objT || 0));
+    show('#money', now < (this.moneyT || 0));
     $('#hh-gren').textContent = '● '.repeat(h.grenades).trim() || '—';
     $('#bar-hp').style.width = `${Math.max(0, h.hp)}%`;
     $('#bar-bat').parentElement.hidden = true;
@@ -206,7 +230,7 @@ export class Hud {
   // Body diagram: green → yellow → orange by part health, blinking red when crippled.
   bodyParts(h) {
     this.partEls ||= Object.fromEntries(Object.keys(BODY_PARTS).map((k) => [k, document.getElementById(`bp-${k}`)]));
-    if (h.lastHit) { this.hitPart = h.lastHit; this.hitT = performance.now(); h.lastHit = null; }
+    if (h.lastHit) { this.hitPart = h.lastHit; this.hitT = performance.now(); this.bodyT = this.hitT + 2500; h.lastHit = null; }
     const recent = performance.now() - (this.hitT || 0) < 400;
     for (const [k, el] of Object.entries(this.partEls)) {
       const f = h.parts[k] / BODY_PARTS[k].max;
@@ -274,7 +298,12 @@ export class Hud {
     let extra = '';
     if (game.mode === 'campaign') extra = `<div>Zone ${game.mapIndex + 1} · side missions ${game.sideMissions}/2${game.exitOpen ? ` · <b>EXIT: ${game.exitSide.toUpperCase()} GATE</b>` : ''}</div>`;
     const html = `<b>${m.T.icon} ${m.name}</b>${m.lines().map((l) => `<div>${l}</div>`).join('')}${extra}`;
-    if (el.innerHTML !== html) el.innerHTML = html;
+    if (el.innerHTML !== html) {
+      // Diegetic HUD: objectives surface when something changes (the radio), then fade.
+      const head = html.replace(/\d+/g, '#');
+      if (head !== this._objHead) { this._objHead = head; this.objT = performance.now() + 7000; }
+      el.innerHTML = html;
+    }
   }
 
   // Is any machine aiming at this drone? (Target Identifier only.)
@@ -330,9 +359,18 @@ export class Hud {
     }
     if (!drone && game.human) for (const m of game.warfront?.markers(game.human.pos) || []) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
     for (const m of game.gates?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });
-    for (const m of game.mission?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });
+    for (const m of game.mission?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true, keep: true });
     if (drone && game.human?.alive) marks.push({ p: game.human.pos.clone().setY(game.human.pos.y + 2.2), label: `OPERATOR ${Math.round(game.human.pos.distanceTo(bot.pos))}m`, cls: 'mk op', edge: true });
     if (!drone && bot?.alive) marks.push({ p: bot.pos.clone().setY(bot.pos.y + 0.6), label: `DRONE ${Math.round(bot.pos.distanceTo(cam.position))}m`, cls: 'mk op' });
+    // Diegetic on foot: only squad, your drone and mission objectives stay tagged; everything else
+    // (gates, vehicles, benches, phones) only up close, or while you check your surroundings (I).
+    if (!drone && game.diegetic && performance.now() > (this.objT || 0)) {
+      for (let k = marks.length - 1; k >= 0; k--) {
+        const m = marks[k];
+        if (m.keep || m.cls.includes('team') || m.cls.includes('op') || m.cls === 'tgt') continue;
+        if (m.p.distanceTo(cam.position) > 25) marks.splice(k, 1);
+      }
+    }
 
     let n = 0;
     const v = new THREE.Vector3();
@@ -369,6 +407,7 @@ export class Hud {
 
   toast(msg, ms = 1800) {
     const el = $('#toast');
+    if (document.body.classList.contains('diegetic')) ms = ms && Math.max(ms, 2200); // subtitles need reading time
     el.textContent = msg; el.hidden = false;
     clearTimeout(this.toastTimer);
     if (ms) this.toastTimer = setTimeout(() => { el.hidden = true; }, ms);

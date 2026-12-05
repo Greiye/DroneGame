@@ -1365,6 +1365,13 @@ export function createArena(ctx, opts = {}) {
     night: { bg: '#04070f', fog: '#070b16', density: 0.0024, hemi: 0.1, sun: 0.28, sunColor: '#9fb4ff', env: 0.04, pos: [-80, 160, 120], moon: true },
     fog: { bg: '#a7adb3', fog: '#a7adb3', density: 0.012, hemi: 0.6, sun: 0.8, sunColor: '#ffffff', env: 0.3, pos: [120, 200, 80] },
   };
+  // Night darkness levels. 'dark' is close to Tarkov: shapes against the sky at best, a flashlight,
+  // fires or thermal needed for anything else. `see` scales how well the machines spot unlit targets.
+  const NIGHTS = {
+    moonlit: { bg: '#060a16', fog: '#080d1a', density: 0.0024, hemi: 0.12, sun: 0.32, env: 0.04, moon: true, see: 0.55 },
+    dark: { bg: '#04070f', fog: '#03050b', density: 0.0028, hemi: 0.045, sun: 0.1, env: 0.01, moon: true, see: 0.4 },
+    pitch: { bg: '#010205', fog: '#010103', density: 0.0032, hemi: 0.012, sun: 0.02, env: 0.003, moon: false, see: 0.28 },
+  };
   let sunOffset = new THREE.Vector3(120, 200, 80);
   let fogCfg = { on: true, mult: 1 };
   const api = {
@@ -1374,9 +1381,11 @@ export function createArena(ctx, opts = {}) {
     interiorSpots,
     gates, insertion, payphones, rings, ladders, vines, blocks, humvee: { pos: humveePos, group: humvee, doors, inward: insertion.inward.clone() },
     time: 'day',
-    setTime(kind) {
-      const t = TIMES[kind] || TIMES.day;
+    setTime(kind, dark = 'dark') {
+      const t = kind === 'night' ? { ...TIMES.night, ...(NIGHTS[dark] || NIGHTS.dark) } : TIMES[kind] || TIMES.day;
       this.time = kind;
+      this.darkness = kind === 'night' ? dark : null;
+      this.nightSee = t.see ?? 0.5;
       this.timeCfg = t;
       scene.background = new THREE.Color(t.bg);
       this.applyFog();

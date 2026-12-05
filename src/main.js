@@ -481,8 +481,9 @@ const game = {
     $('#mission-end').hidden = true;
     input.enabled = !game.paused;
     if (settings.nightRun) cfg.time = 'night';
+    cfg.dark ??= settings.nightDark || 'dark'; // the host's choice travels with the mission
     game.missionCfg = cfg;
-    game.world.setTime?.(cfg.time);
+    game.world.setTime?.(cfg.time, cfg.dark);
     game.world.setFog?.(settings.fogOn !== false, settings.fogMult || 1);
     const mods = cfg.mods;
     game.rangeScale = mods.includes('interference') ? 0.6 : 1;
@@ -1316,6 +1317,8 @@ function hudStatic(n, analog) {
 
 function updateFeed(now) {
   const u = feed.u, bot = game.bot, h = game.human;
+  game.diegetic = (settings.hudStyle || 'diegetic') === 'diegetic';
+  document.body.classList.toggle('diegetic', game.diegetic);
   const bodycam = !!settings.bodycam && game.controlMode !== 'drone';
   u.bodycam.value = bodycam ? 1 : 0;
   u.dof.value = settings.dof ? 1 : 0;
@@ -1352,6 +1355,8 @@ function updateFeed(now) {
   const wl = game.world ? game.world.waterLevelAt(camera.position.x, camera.position.z) : -Infinity;
   u.underwater.value = camera.position.y < wl ? 1 : 0;
   u.damage.value = drone ? bot.flash : h ? h.flash : 0;
+  // Diegetic health: vision greys out, narrows and pulses as the operator weakens.
+  u.hurt.value = !drone && h?.alive && game.diegetic ? clamp((60 - h.hp) / 50, 0, 1) : 0;
   u.redVision.value = !drone && h?.alive && h.machine && game.redVision ? 1 : 0;
   feed.vignette = !!drone;
 }
@@ -1624,6 +1629,8 @@ function syncMenu() {
   $('#side').value = settings.side || 'human';
   $('#veg').value = settings.veg ?? 60; $('#veg-label').textContent = `${$('#veg').value}%`;
   $('#opt-night').checked = !!settings.nightRun;
+  $('#opt-dark').value = settings.nightDark || 'dark';
+  $('#opt-hud').value = settings.hudStyle || 'diegetic';
   $('#opt-fog').checked = settings.fogOn !== false;
   $('#opt-fogd').value = Math.round((settings.fogMult || 1) * 100); $('#fogd-label').textContent = `${$('#opt-fogd').value}%`;
   $('#opt-bodycam').checked = !!settings.bodycam;
@@ -1650,6 +1657,8 @@ function readMenu() {
   settings.citySize = $('#city-size').value;
   settings.veg = +$('#veg').value;
   settings.nightRun = $('#opt-night').checked;
+  settings.nightDark = $('#opt-dark').value;
+  settings.hudStyle = $('#opt-hud').value;
   settings.fogOn = $('#opt-fog').checked;
   settings.fogMult = +$('#opt-fogd').value / 100;
   settings.bodycam = $('#opt-bodycam').checked;
@@ -1703,7 +1712,7 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#veg', '#opt-night', '#opt-fog', '#opt-bodycam', '#opt-crouch'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#veg', '#opt-night', '#opt-dark', '#opt-hud', '#opt-fog', '#opt-bodycam', '#opt-crouch'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
 $('#btn-resume').addEventListener('click', resume);
@@ -1714,6 +1723,7 @@ $('#btn-view').addEventListener('click', () => { if (game.controlMode === 'drone
 $('#btn-heat').addEventListener('click', () => setHeat(!game.heatOn));
 input.bindButton($('#btn-deploy'), 'deploy'); // tap = deploy, hold = redesign
 input.bindButton($('#btn-reload'), 'reload');
+input.bindButton($('#btn-check'), 'check');
 input.bindButton($('#btn-use'), 'interact');
 input.bindButton($('#btn-heal'), 'heal');
 input.bindButton($('#btn-launch'), 'launch');

@@ -148,7 +148,7 @@ export class Loot {
     const out = [];
     for (const it of this.items.values()) {
       const d = it.pos.distanceTo(pos);
-      if (d < 18) out.push({ pos: it.pos.clone().setY(it.pos.y + 0.9), label: it.kind === 'medkit' ? '✚' : it.kind.includes('scrap') ? '⚙' : '⌂', color: it.kind === 'medkit' ? '#ff6b6b' : '#c9d1d9' });
+      if (d < (this.game.diegetic ? 6 : 18)) out.push({ pos: it.pos.clone().setY(it.pos.y + 0.9), label: it.kind === 'medkit' ? '✚' : it.kind.includes('scrap') ? '⚙' : '⌂', color: it.kind === 'medkit' ? '#ff6b6b' : '#c9d1d9' });
     }
     return out;
   }

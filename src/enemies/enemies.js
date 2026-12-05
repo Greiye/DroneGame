@@ -259,7 +259,7 @@ class Enemy {
     if (this.stunT > 0) { this.visible = false; return; }
     if (beh === 'wander' && !(this.aggroT > 0)) { this.target = null; return; }
     const eye = this.eye;
-    const night = world.time === 'night' ? 0.5 : world.time === 'dusk' ? 0.8 : 1;
+    const night = world.time === 'night' ? world.nightSee ?? 0.5 : world.time === 'dusk' ? 0.8 : 1;
     const fogD = world.fogDensity || 0;
     let best = null, bestScore = Infinity, bestVisible = false;
     const alert = mgr.game.alert?.level(this.position) || 0;

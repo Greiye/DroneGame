@@ -426,6 +426,7 @@ export class Human {
       const next = inp.weapon1 ? W[0] : inp.weapon2 ? W[1] : inp.weapon3 ? W[2] : W[(W.indexOf(this.weapon) + 1) % W.length];
       if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35; this.showWeapon(); }
     }
+    if (inp.check) g.checkT = performance.now(); // diegetic HUD: look over your mag and yourself
     if (inp.flashlight) { if (this.machine) { g.redVision = !g.redVision; sfx.beep(); } else this.flashlight = !this.flashlight; }
     if (inp.melee && this.meleeT <= 0) {
       this.meleeT = 0.5;

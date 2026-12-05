@@ -24,6 +24,7 @@ const FeedShader = {
     camFar: { value: 4000 },
     camDamage: { value: 0 },
     redVision: { value: 0 },
+    hurt: { value: 0 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -31,7 +32,7 @@ const FeedShader = {
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
     #include <packing>
-    uniform float time, analog, staticAmt, pixelate, thermal, blackHot, underwater, damage, bodycam, dof, camNear, camFar, camDamage, redVision;
+    uniform float time, analog, staticAmt, pixelate, thermal, blackHot, underwater, damage, bodycam, dof, camNear, camFar, camDamage, redVision, hurt;
     uniform sampler2D tDepth;
     uniform vec2 res;
     varying vec2 vUv;
@@ -113,6 +114,14 @@ const FeedShader = {
       }
       col *= 1.0 - 0.38 * pow(length(vUv - 0.5) * 1.25, 2.0);
       col = mix(col, vec3(1.0, 0.0, 0.0), damage * 0.45);
+      if (hurt > 0.01) {
+        // Weak operator: colour drains, vision tunnels and throbs with the heartbeat.
+        float beat = pow(abs(sin(time * (2.6 + hurt * 2.0))), 8.0);
+        col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), hurt * 0.65);
+        float vig = pow(length(vUv - 0.5) * 1.5, 2.0);
+        col *= 1.0 - clamp(vig * hurt * (0.9 + beat * 0.5), 0.0, 0.92);
+        col = mix(col, col * vec3(1.15, 0.55, 0.5), vig * hurt * 0.8);
+      }
       if (camDamage > 0.01) {
         // Cracked lens: a few bright fracture lines.
         float l1 = abs(uv.y - 0.62 - (uv.x - 0.7) * 0.8);
@@ -153,7 +162,7 @@ export class Feed {
     // Skip the feed pass (one full-screen shader) when no effect is showing.
     const u = this.u;
     this.pass.enabled = u.analog.value > 0.5 || u.pixelate.value > 0.001 || u.thermal.value > 0.5 || u.underwater.value > 0.5 || u.damage.value > 0.01
-      || u.bodycam.value > 0.5 || u.dof.value > 0.5 || u.camDamage.value > 0.01 || u.redVision.value > 0.5 || this.vignette;
+      || u.bodycam.value > 0.5 || u.dof.value > 0.5 || u.camDamage.value > 0.01 || u.redVision.value > 0.5 || u.hurt.value > 0.01 || this.vignette;
     this.composer.render();
   }
 }

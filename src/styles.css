@@ -471,3 +471,75 @@ body.touch #tvision .tv-col { top: 30%; right: calc(12px + env(safe-area-inset-r
 #g-attrib { position: fixed; left: 50%; bottom: 2px; transform: translateX(-50%); z-index: 30; max-width: 70vw; font: 600 10px/1.2 system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #results { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
 #results button { width: 100%; text-align: left; font-size: .8rem; padding: 6px 8px; }
+
+/* ================= Diegetic operator HUD =================
+   On foot nothing sits on screen permanently: health is in your vision (post-process), the mag check
+   and body diagram surface when you check (I / ◔), reload, switch, get hit or patch up; objectives
+   come in like radio traffic and fade; messages are subtitles. The drone OSD stays a camera overlay. */
+body.diegetic.mode-human #bars, body.diegetic.mode-human #h-mode, body.diegetic.mode-human #score { display: none; }
+body.diegetic.mode-human #human-hud, body.diegetic.mode-human #body-hud, body.diegetic.mode-human #objectives, body.diegetic.mode-human #money { opacity: 0; transition: opacity .6s; }
+body.diegetic.mode-human #human-hud.show, body.diegetic.mode-human #body-hud.show, body.diegetic.mode-human #objectives.show, body.diegetic.mode-human #money.show { opacity: 1; transition: opacity .15s; }
+body.diegetic.mode-human #human-hud { background: none; border: 0; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.7); }
+body.diegetic.mode-human #hh-ammo { font-size: 1.15rem; font-weight: 600; letter-spacing: .04em; }
+#hh-ammo small { display: block; font-size: .62rem; font-weight: 400; letter-spacing: .08em; color: var(--muted); }
+body.diegetic.mode-human #body-hud { background: none; border: 0; }
+body.diegetic.mode-human #body-hud svg > * { fill-opacity: .75; }
+body.diegetic.mode-human #objectives { background: rgba(6,10,14,.45); border: 0; border-left: 2px solid rgba(61,220,151,.7); }
+body.diegetic.mode-human #drone-chip { opacity: .55; background: none; border: 0; text-shadow: 0 1px 2px #000; font-size: .62rem; }
+body.diegetic.mode-human #alert-chip { opacity: .8; }
+/* Crosshair: a faint spread hint instead of a bright cross. */
+body.diegetic.mode-human .reticle.cross::before, body.diegetic.mode-human .reticle.cross::after { opacity: .35; }
+/* Messages as radio subtitles. */
+body.diegetic #toast { top: auto; bottom: 18%; padding: 4px 12px; font-size: .82rem; font-weight: 600; letter-spacing: .03em; color: #e8ecef; background: rgba(0,0,0,.5); border: 0; border-radius: 4px; text-shadow: 0 1px 2px #000; }
+
+/* ================= Phone: compact controls (v6) ================= */
+body.touch { --b: 36px; --g: 6px; --s: 112px; }
+body.touch .hud-btn { font-size: .9rem; }
+body.touch .hud-btn.big { width: 50px; height: 50px; font-size: 1.15rem; }
+body.touch.mode-human #btn-aim { width: 42px; height: 42px; }
+body.touch .stick { width: var(--s); height: var(--s); bottom: 12px; }
+body.touch .stick .knob { width: 44px; height: 44px; }
+body.touch #btn-fs { top: calc(8px + var(--b) + var(--g)); }
+body.touch #objectives { left: calc(8px + var(--b) + var(--g) + env(safe-area-inset-left)); font-size: .6rem; padding: 4px 7px; max-width: 28vw; }
+body.touch #btn-deploy { right: calc(8px + (var(--b) + var(--g)) * 1 + env(safe-area-inset-right)); }
+body.touch #btn-launch { right: calc(8px + (var(--b) + var(--g)) * 2 + env(safe-area-inset-right)); }
+body.touch #btn-transform { right: calc(8px + (var(--b) + var(--g)) * 3 + env(safe-area-inset-right)); }
+body.touch #btn-heat { right: calc(8px + (var(--b) + var(--g)) * 4 + env(safe-area-inset-right)); }
+body.touch #btn-boost { right: calc(8px + (var(--b) + var(--g)) * 5 + env(safe-area-inset-right)); }
+body.touch #human-hud { top: calc(10px + var(--b)); }
+body.touch #hh-ammo { font-size: .9rem; }
+body.touch #money { top: calc(12px + var(--b)); right: calc(110px + env(safe-area-inset-right)); font-size: .62rem; }
+body.touch #drone-chip { font-size: .52rem; padding: 2px 7px; max-width: 30vw; }
+body.touch #btn-jump, body.touch #btn-action { left: calc(var(--s) + 26px + env(safe-area-inset-left)); bottom: 14px; }
+body.touch #btn-crouch { left: calc(var(--s) + 26px + env(safe-area-inset-left)); bottom: calc(14px + var(--b) + var(--g)); }
+body.touch #btn-heal { left: calc(var(--s) + 26px + var(--b) + var(--g) + env(safe-area-inset-left)); bottom: 14px; }
+body.touch #btn-fire1 { right: calc(var(--s) + 22px + env(safe-area-inset-right)); bottom: 12px; }
+body.touch #btn-aim { right: calc(var(--s) + 26px + env(safe-area-inset-right)); bottom: 70px; }
+body.touch #btn-fire2 { right: calc(var(--s) + 80px + env(safe-area-inset-right)); bottom: 12px; }
+body.touch #btn-reload { right: calc(var(--s) + 78px + env(safe-area-inset-right)); bottom: calc(18px + var(--b)); }
+body.touch #btn-use { right: calc(var(--s) + 78px + env(safe-area-inset-right)); bottom: calc(24px + var(--b) * 2); }
+body.touch #btn-check { right: calc(var(--s) + 78px + var(--b) + var(--g) + env(safe-area-inset-right)); bottom: calc(18px + var(--b)); }
+body:not(.diegetic) #btn-check, body.mode-drone #btn-check { display: none !important; }
+body.touch #bars { width: 120px; }
+body.touch.mode-human #bars { width: 120px; }
+body.touch #body-hud svg { width: 16px; height: 32px; }
+body.touch #prompt { bottom: 30px; font-size: .62rem; }
+body.touch #toast { font-size: .66rem; }
+body.touch.diegetic #toast { bottom: 26%; }
+body.touch #briefing { font-size: .64rem; width: min(380px, 52vw); }
+body.touch #briefing h2 { font-size: .9rem; }
+body.touch .hud-top { transform: translateX(-50%) scale(.68); }
+body.touch #tools-panel, body.touch #parts-hud { font-size: .54rem; }
+body.touch #tools-panel { bottom: calc(var(--s) + 26px); }
+body.touch #parts-hud { left: calc(var(--s) + 26px + env(safe-area-inset-left)); bottom: calc(var(--s) + 4px); }
+body.touch #alert-chip { left: calc(8px + var(--b) + var(--g) + env(safe-area-inset-left)); top: calc(14px + var(--b)); font-size: .5rem; }
+body.touch #dronecam { width: 20vw; }
+@media (max-height: 380px) {
+  body.touch { --b: 32px; --s: 98px; }
+  body.touch .hud-btn.big { width: 44px; height: 44px; }
+  body.touch #btn-jump, body.touch #btn-action, body.touch #btn-crouch { left: calc(var(--s) + 20px + env(safe-area-inset-left)); }
+  body.touch #btn-heal { left: calc(var(--s) + 20px + var(--b) + var(--g) + env(safe-area-inset-left)); }
+  body.touch #btn-fire1, body.touch #btn-aim { right: calc(var(--s) + 18px + env(safe-area-inset-right)); }
+  body.touch #btn-fire2, body.touch #btn-reload, body.touch #btn-use { right: calc(var(--s) + 66px + env(safe-area-inset-right)); }
+  body.touch #btn-check { right: calc(var(--s) + 66px + var(--b) + var(--g) + env(safe-area-inset-right)); }
+}
