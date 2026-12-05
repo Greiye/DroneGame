@@ -1,4 +1,5 @@
 import './styles.css';
+import './ui/theme.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { initPhysics, createWorld, phys, raycast } from './core/physics.js';
@@ -1632,6 +1633,7 @@ function syncMenu() {
     : 'Skirmish: one mission per map; walk through any gate for a fresh map.';
   $('#city-size').value = settings.citySize || 'medium';
   $('#side').value = settings.side || 'human';
+  applySide($('#side').value);
   $('#veg').value = settings.veg ?? 60; $('#veg-label').textContent = `${$('#veg').value}%`;
   $('#opt-time').value = settings.timeOfDay || (settings.nightRun ? 'night' : 'random');
   $('#opt-dark').value = settings.nightDark || 'dark';
@@ -1989,7 +1991,7 @@ const menuMD = (() => {
   const pressed = (q) => document.querySelector(`${q} button[aria-pressed=true]`)?.textContent || '';
   function summaries() {
     const set = (k, t) => { const el = document.getElementById('sum-' + k); if (el && el.textContent !== t) el.textContent = t; };
-    set('operator', `${$('#pilot').value || 'Pilot'} · ${$('#side').value === 'machine' ? 'Machines' : 'Resistance'}`);
+    set('operator', `${$('#pilot').value || 'Pilot'} · ${$('#side').value === 'machine' ? 'Iron Host' : 'Free Folk'}`);
     set('drone', opt('#design-select') || 'Mews');
     set('mission', `${pressed('#mode-seg')} · ${opt('#mission-select').replace('Random every game', 'Random')} · ${opt('#opt-time').replace(' missions', '').replace('Mission decides (random)', 'Any time')}`);
     set('world', settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')} · overgrowth ${$('#veg').value}%`);
@@ -2007,3 +2009,11 @@ const menuMD = (() => {
   new MutationObserver(() => { if (!$('#menu').hidden) { summaries(); point(item(sel)); } }).observe($('#menu'), { attributes: true, attributeFilter: ['hidden'] });
   return { show, step, summaries };
 })();
+
+// ---- faction theme: Free Folk (slate/steel/blue-green) vs Iron Host (black/crimson/bone pixel terminal)
+function applySide(side) {
+  const m = side === 'machine';
+  document.body.classList.toggle('side-machine', m);
+  document.body.classList.toggle('side-human', !m);
+}
+document.getElementById('side')?.addEventListener('change', (e) => applySide(e.target.value));

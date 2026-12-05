@@ -1,0 +1,279 @@
+/* =====================================================================
+   IRON SPARROW — UI kit
+   Gothic poster (blackletter, serif caps, rules, dot rows, grain, halftone)
+   × medieval metalwork (gilt/silver frames, gem corners, knot ornaments)
+   × cyber HUD (segmented bars, chevrons, bracket ticks).
+   Two faction skins switched by body.side-human / body.side-machine.
+   ===================================================================== */
+
+:root, body.side-human {
+  --bg: #0b1117;
+  --glass: rgba(12, 20, 28, 0.66);
+  --glass-strong: rgba(10, 17, 24, 0.94);
+  --line: rgba(190, 205, 215, 0.16);
+  --ink: #e7e2d4;          /* bone */
+  --muted: #8e9ba7;        /* slate */
+  --accent: #7fb6c8;       /* steel-blue */
+  --accent-2: #5fa896;     /* blue-green */
+  --on-accent: #08141a;
+  --good: #6fc4a2;
+  --bad: #d4645a;
+  --frame: #c4cad0;        /* silver */
+  --frame-dim: rgba(196, 202, 208, 0.35);
+  --gild: #b9a06a;         /* dulled gold */
+  --gem: #4fb79a;          /* green gem */
+  --gem-hi: #c9f5e4;
+  --paper: #10181f;
+  --font: "Chakra Petch", ui-monospace, "SF Mono", Menlo, monospace;
+  --f-black: "UnifrakturMaguntia", "Cinzel", serif;
+  --f-caps: "Cinzel", Georgia, serif;
+  --f-meta: "Chakra Petch", ui-monospace, monospace;
+  --f-px: "Chakra Petch", ui-monospace, monospace;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --halftone: radial-gradient(circle, var(--accent) 0 1px, transparent 1.4px) 0 0 / 5px 5px;
+}
+
+body.side-machine {
+  --bg: #050303;
+  --glass: rgba(14, 3, 4, 0.7);
+  --glass-strong: rgba(10, 2, 3, 0.95);
+  --line: rgba(227, 38, 47, 0.24);
+  --ink: #eadfc8;          /* bone */
+  --muted: #a3726c;
+  --accent: #e3262f;       /* crimson */
+  --accent-2: #ff5a3c;
+  --on-accent: #120102;
+  --good: #eadfc8;
+  --bad: #ff3a30;
+  --frame: #8a1a1f;        /* oxblood iron */
+  --frame-dim: rgba(227, 38, 47, 0.35);
+  --gild: #b0262c;
+  --gem: #ff2b2b;
+  --gem-hi: #ffd2c4;
+  --paper: #0c0304;
+  --font: "Chakra Petch", ui-monospace, monospace;
+  --f-px: "Silkscreen", ui-monospace, monospace;
+  --f-meta: "Silkscreen", ui-monospace, monospace;
+}
+
+/* ---------- grain + halftone on every overlay (CSS only) ---------- */
+.overlay { background: radial-gradient(ellipse at 50% 22%, color-mix(in srgb, var(--accent) 14%, transparent), rgba(3,5,8,.92) 70%); }
+body.side-machine .overlay { background: radial-gradient(ellipse at 50% 20%, rgba(120,8,14,.45), rgba(2,0,0,.95) 70%); }
+.overlay::before, .overlay::after, #dead::after, #poster::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+}
+.overlay::after, #dead::after, #poster::after { background: var(--grain); opacity: .16; mix-blend-mode: overlay; }
+.overlay::before {
+  background: var(--halftone); opacity: .1;
+  -webkit-mask: radial-gradient(ellipse at 100% 0%, #000, transparent 55%), radial-gradient(ellipse at 0% 100%, #000, transparent 50%);
+          mask: radial-gradient(ellipse at 100% 0%, #000, transparent 55%), radial-gradient(ellipse at 0% 100%, #000, transparent 50%);
+}
+.overlay > * { position: relative; z-index: 1; }
+
+/* ---------- framed box: silver/gilt rule, inner hairline, four gem corners ---------- */
+.panel, .dead-box, #briefing, .poster-card {
+  --g: radial-gradient(circle, var(--gem-hi) 0 1px, var(--gem) 1.6px 3.2px, var(--gild) 3.8px 5.2px, var(--paper) 5.6px 6.4px, transparent 6.8px);
+  position: relative;
+  border: 1px solid var(--frame);
+  border-radius: 2px;
+  background:
+    var(--g) 1px 1px / 14px 14px no-repeat,
+    var(--g) calc(100% - 1px) 1px / 14px 14px no-repeat,
+    var(--g) 1px calc(100% - 1px) / 14px 14px no-repeat,
+    var(--g) calc(100% - 1px) calc(100% - 1px) / 14px 14px no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, transparent), transparent 40%),
+    var(--glass-strong);
+  box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5px var(--frame-dim), 0 24px 70px rgba(0,0,0,.6);
+}
+/* knot ornament on the top rule */
+.panel::before, .dead-box::before, #briefing::before, .poster-card::before {
+  content: "❖"; position: absolute; left: 50%; top: -1px; transform: translate(-50%, -50%);
+  padding: 0 8px; font: 12px/1 var(--f-caps); color: var(--gild); background: var(--paper);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--gem) 60%, transparent); z-index: 2;
+}
+.panel::before { top: 3px; transform: translate(-50%, 0); background: transparent; } /* panels scroll: keep ornament inside */
+
+/* machine skin: iron plate with notched (pixel-stepped) corners, square red studs */
+body.side-machine .panel, body.side-machine .dead-box, body.side-machine #briefing, body.side-machine .poster-card {
+  --g: linear-gradient(var(--gem), var(--gem));
+  background:
+    var(--g) 5px 5px / 4px 4px no-repeat,
+    var(--g) calc(100% - 5px) 5px / 4px 4px no-repeat,
+    var(--g) 5px calc(100% - 5px) / 4px 4px no-repeat,
+    var(--g) calc(100% - 5px) calc(100% - 5px) / 4px 4px no-repeat,
+    repeating-linear-gradient(0deg, rgba(227,38,47,.035) 0 1px, transparent 1px 3px),
+    var(--glass-strong);
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+  box-shadow: inset 0 0 0 1px var(--frame), inset 0 0 0 4px var(--paper), inset 0 0 0 5px var(--frame-dim);
+  border-color: transparent;
+}
+body.side-machine .panel::before, body.side-machine .dead-box::before, body.side-machine #briefing::before, body.side-machine .poster-card::before {
+  content: "■ ✠ ■"; top: 4px; transform: translate(-50%, 0); background: transparent; letter-spacing: .3em;
+  font: 9px/1 var(--f-px); color: var(--accent); text-shadow: none;
+}
+
+/* ---------- type: blackletter titles, serif capitals, small sans metadata ---------- */
+h1 { font: 400 2.9rem/1 var(--f-black); letter-spacing: .02em; color: var(--ink); text-shadow: 0 2px 0 rgba(0,0,0,.6); }
+h1 span { color: var(--accent); }
+h2 { font-family: var(--f-caps); font-weight: 700; letter-spacing: .14em; }
+label, .checks h4, .controls th { font-family: var(--f-meta); font-size: .68rem; letter-spacing: .2em; color: var(--muted); }
+.tag, .hint { font-family: var(--font); }
+.md-brand { text-align: center; padding-bottom: 10px; margin-bottom: 4px;
+  background: radial-gradient(circle, var(--frame-dim) 0 1px, transparent 1.5px) bottom center / 8px 4px repeat-x; }
+.md-brand .tag { font-family: var(--f-meta); font-size: .7rem; letter-spacing: .08em; }
+.md-brand .subtitle { font-family: var(--f-caps); font-size: 1rem; letter-spacing: .32em; color: var(--gild); display: block; margin: 4px 0 6px; }
+.md-brand .subtitle::before, .md-brand .subtitle::after { content: " — ✦ — "; color: var(--frame-dim); letter-spacing: 0; }
+
+body.side-machine h1 { font-family: var(--f-black); color: var(--accent); text-shadow: 2px 0 0 rgba(255,90,60,.35), -2px 0 0 rgba(80,0,0,.6); animation: glitch 4.5s steps(1) infinite; }
+body.side-machine h1 span { color: var(--ink); }
+body.side-machine h2 { font-family: var(--f-px); font-weight: 400; letter-spacing: .12em; }
+body.side-machine .md-brand .subtitle { font-family: var(--f-px); color: var(--ink); letter-spacing: .2em; font-size: .8rem; }
+@keyframes glitch {
+  0%, 92%, 100% { transform: none; clip-path: none; }
+  93% { transform: translateX(3px); clip-path: inset(10% 0 55% 0); }
+  95% { transform: translateX(-2px); clip-path: inset(60% 0 8% 0); }
+  97% { transform: translateX(1px); }
+}
+@media (prefers-reduced-motion: reduce) { body.side-machine h1 { animation: none; } }
+
+/* ---------- controls ---------- */
+input[type=text], input[type=password], select { border-radius: 2px; background: rgba(255,255,255,.035); }
+body.side-machine input[type=text], body.side-machine input[type=password], body.side-machine select { background: rgba(227,38,47,.05); font-family: var(--f-px); font-size: .8rem; }
+select option { background: var(--paper); }
+.primary, .ghost { border-radius: 2px; font-family: var(--f-caps); letter-spacing: .16em; }
+.primary {
+  position: relative; color: var(--on-accent); padding-right: 30px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 100%, #fff 18%), var(--accent));
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.25), 0 0 0 1px var(--frame), 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.primary::after { content: "»"; position: absolute; right: 11px; top: 50%; transform: translateY(-52%); font-family: var(--f-meta); }
+.ghost { border-color: var(--frame-dim); }
+.ghost:hover { border-color: var(--frame); color: var(--accent); }
+body.side-machine .primary, body.side-machine .ghost { font-family: var(--f-px); font-weight: 400; letter-spacing: .1em; font-size: .8rem; }
+body.side-machine .primary { background: var(--accent); box-shadow: 3px 3px 0 #3a0306, 0 0 0 1px #ff6a5a inset; }
+.seg { border-radius: 2px; border-color: var(--frame-dim); }
+.seg button[aria-pressed=true] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.card { border-radius: 2px; }
+.card[aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+input[type=range] { accent-color: var(--accent); }
+
+/* ---------- master-detail menu ---------- */
+.md-item { font-family: var(--f-caps); letter-spacing: .1em; border-radius: 0; }
+.md-item small { font-family: var(--f-meta); letter-spacing: .04em; }
+.md-item[aria-selected=true] {
+  color: var(--accent); border-left-color: var(--accent);
+  background:
+    linear-gradient(var(--accent), var(--accent)) right top / 6px 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right top / 1px 6px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 6px 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 1px 6px no-repeat,
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 18%, transparent), transparent);
+}
+.md-ptr { color: var(--gild); text-shadow: 0 0 8px var(--gem); }
+.md-head h2 { font-family: var(--f-caps); color: var(--accent); }
+.md-head { background: radial-gradient(circle, var(--frame-dim) 0 1px, transparent 1.5px) bottom left / 6px 3px repeat-x; padding-bottom: 6px; }
+body.side-machine .md-item { font-family: var(--f-px); font-size: .82rem; letter-spacing: .06em; }
+body.side-machine .md-head h2 { font-family: var(--f-px); }
+
+/* ---------- segmented cyber bars with bracket ticks ---------- */
+.bar, .stat .track {
+  --t: var(--accent);
+  border: 0; border-radius: 0;
+  background:
+    linear-gradient(var(--t), var(--t)) left top / 6px 1px no-repeat,
+    linear-gradient(var(--t), var(--t)) left top / 1px 6px no-repeat,
+    linear-gradient(var(--t), var(--t)) right top / 6px 1px no-repeat,
+    linear-gradient(var(--t), var(--t)) right top / 1px 6px no-repeat,
+    linear-gradient(var(--t), var(--t)) left bottom / 6px 1px no-repeat,
+    linear-gradient(var(--t), var(--t)) left bottom / 1px 6px no-repeat,
+    linear-gradient(var(--t), var(--t)) right bottom / 6px 1px no-repeat,
+    linear-gradient(var(--t), var(--t)) right bottom / 1px 6px no-repeat,
+    var(--glass);
+}
+.bar i, .stat .track i {
+  inset: 3px auto 3px 3px; border-radius: 0;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+          mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+}
+.stat .track i { margin: 2px; height: calc(100% - 4px); }
+.bar b { font-family: var(--f-meta); text-shadow: 0 0 3px #000; }
+.bar b::after { content: " ›››"; opacity: .5; letter-spacing: -.05em; }
+#bar-bat { background: var(--accent); }
+
+/* LOADING bar frame (replaces the spinner) */
+#loading .spinner {
+  width: 240px; height: 16px; border: 0; border-radius: 0; animation: none; position: relative;
+  background:
+    linear-gradient(var(--accent), var(--accent)) left top / 8px 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left top / 1px 16px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right top / 8px 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right top / 1px 16px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left bottom / 8px 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 8px 1px no-repeat;
+}
+#loading .spinner::before {
+  content: ""; position: absolute; inset: 4px; background: var(--accent);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px);
+          mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px);
+  transform-origin: left; animation: loadfill 1.6s steps(23) infinite;
+}
+#loading .spinner::after { content: "LOADING"; position: absolute; left: 0; top: -16px; font: 700 .6rem/1 var(--f-meta); letter-spacing: .4em; color: var(--accent); }
+#loading-msg { font-family: var(--f-caps); letter-spacing: .14em; }
+@keyframes loadfill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ---------- in-game HUD ---------- */
+.readout { border-radius: 0 !important; border-color: var(--frame-dim) !important; }
+.readout .lbl { font-family: var(--f-meta); color: var(--muted); }
+.chip, #h-mode, #drone-chip, #alert-chip, #fps-chip { border-radius: 2px; font-family: var(--f-meta); }
+#objectives { border-radius: 0; border-left: 2px solid var(--gild); background: linear-gradient(90deg, var(--glass-strong), var(--glass) 70%, transparent); border-top: 0; border-right: 0; border-bottom: 0; }
+#objectives b { font-family: var(--f-caps); color: var(--gild); letter-spacing: .14em; }
+#objectives b::before { content: "✦ "; color: var(--gem); }
+#human-hud { border-radius: 0; border: 0; border-right: 2px solid var(--frame); background: linear-gradient(270deg, var(--glass-strong), transparent); }
+#hh-weapon { font-family: var(--f-caps); letter-spacing: .24em; }
+#hh-ammo { font-family: var(--f-px); }
+#money { color: var(--gild); font-family: var(--f-caps); }
+#toast { border-radius: 0; border: 0; font-family: var(--f-caps); color: var(--ink); letter-spacing: .12em;
+  background: linear-gradient(90deg, transparent, var(--glass-strong) 18%, var(--glass-strong) 82%, transparent);
+  box-shadow: 0 -1px 0 var(--frame-dim), 0 1px 0 var(--frame-dim); }
+#toast::before, #toast::after { content: "—✦—"; color: var(--gild); margin: 0 10px; font-size: .7em; vertical-align: middle; }
+.hud-btn { border-radius: 2px; }
+#targets .mk span { font-family: var(--f-meta); }
+#pip-frame, #dronecam { border-radius: 0; border-color: var(--frame); box-shadow: inset 0 0 0 3px rgba(0,0,0,.5); }
+#briefing { text-align: center; }
+#briefing h2 { font-family: var(--f-black); font-weight: 400; font-size: 2rem; letter-spacing: .02em; color: var(--ink); }
+#briefing .meta { font-family: var(--f-meta); font-size: .68rem; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
+
+body.side-machine .readout, body.side-machine .chip, body.side-machine #hh-weapon, body.side-machine #objectives b,
+body.side-machine #toast, body.side-machine #money, body.side-machine #briefing h2 { font-family: var(--f-px); font-weight: 400; }
+body.side-machine #toast::before { content: "▚ "; } body.side-machine #toast::after { content: " ▞"; }
+body.side-machine #objectives b::before { content: "> "; }
+body.side-machine #objectives { border-left-color: var(--accent); }
+body.side-machine #human-hud { border-right-color: var(--accent); }
+
+/* ---------- death / score / mission end as posters ---------- */
+#dead { background: radial-gradient(ellipse at center, color-mix(in srgb, var(--bad) 14%, transparent), rgba(4,0,2,.82)); }
+.dead-box { padding: 30px 40px 24px; min-width: min(380px, 92vw); }
+.dead-box h2, .panel.end h2, .panel.score h2 { font: 400 2.6rem/1 var(--f-black); letter-spacing: .02em; color: var(--ink); }
+.panel.end.win h2 { color: var(--ink); }
+.panel.end.lose h2, .dead-box h2 { color: var(--bad); }
+.dead-box p, .panel.end p#me-text { font-family: var(--f-caps); letter-spacing: .08em; }
+.dead-box h2::after, .panel.end h2::after, .panel.score h2::after {
+  content: ""; display: block; height: 6px; margin: 10px auto 0; width: 60%;
+  background: radial-gradient(circle, var(--frame-dim) 0 1.2px, transparent 1.6px) center / 8px 6px repeat-x;
+}
+#me-stats b { font-family: var(--f-caps); color: var(--gild); }
+#me-stats > div { font-family: var(--f-meta); font-size: .66rem; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+body.side-machine .dead-box h2, body.side-machine .panel.end h2, body.side-machine .panel.score h2 { color: var(--accent); }
+body.side-machine #me-stats b { font-family: var(--f-px); color: var(--ink); }
+
+/* ---------- HUD legibility over the bright red machine vision ---------- */
+body.diegetic.mode-human #objectives { border-left: 2px solid var(--gild); background: linear-gradient(90deg, rgba(6,10,14,.6), transparent); }
+body.side-machine.diegetic.mode-human #objectives, body.side-machine #objectives { border-left: 2px solid var(--accent); background: linear-gradient(90deg, rgba(10,0,0,.88), rgba(10,0,0,.55) 75%, transparent); }
+body.side-machine #objectives b { color: var(--ink); }
+body.side-machine #human-hud { background: linear-gradient(270deg, rgba(10,0,0,.85), transparent); }
+body.side-machine #toast { background: linear-gradient(90deg, transparent, rgba(10,0,0,.92) 15%, rgba(10,0,0,.92) 85%, transparent); }
+body.side-machine #targets .mk { --c: var(--ink) !important; }
+body.side-machine #targets .mk span { background: rgba(10,0,0,.7); padding: 0 3px; }
+#tvision { font-family: var(--f-px); }
+#tvision .tv-col { color: var(--ink); text-shadow: 0 0 3px #000, 0 0 8px rgba(255,32,48,.6); background: rgba(10,0,0,.55); padding: 6px 8px; border-left: 2px solid var(--accent); }
+#tvision .tv-box span { font-family: var(--f-px); }
