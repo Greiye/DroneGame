@@ -1,4 +1,4 @@
-/* Minimal WebSocket room relay for Sky Drone.
+/* Minimal WebSocket room relay for Iron Sparrow.
  *   cd server && npm install ws && node relay.js        (PORT env var, default 8787)
  * Then in the game: Settings -> Network -> WebSocket, URL ws://localhost:8787 (wss:// when deployed).
  */
@@ -45,4 +45,4 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-console.log(`Sky Drone relay listening on :${PORT}`);
+console.log(`Iron Sparrow relay listening on :${PORT}`);

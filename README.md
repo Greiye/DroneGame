@@ -1,6 +1,6 @@
-# Sky Drone
+# Iron Sparrow — *Sword of the Sky*
 
-Build RC bots from parts, then hunt terminator robots in an offline arena — solo or multiplayer.
+Falconers on foot, their drones (Sparrows) in the air, and the Iron Host in the streets of the Unending Burgh, a city with no outer wall. Build your Sparrow from parts, then fight the machines solo or in multiplayer. Setting and terminology: [docs/LORE.md](docs/LORE.md).
 
 **Play:** https://greiye.github.io/DroneGame/
 

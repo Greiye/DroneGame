@@ -601,3 +601,4 @@ body.touch #dronecam { width: 20vw; }
   .md-foot .primary, .md-foot .ghost { padding: 7px 12px; }
 }
 #menu-msg:empty { display: none; }
+.md-brand .subtitle { color: var(--accent); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: .8em; }
