@@ -351,6 +351,11 @@ const game = {
     }
     const bot = game.bot;
     if (bot?.alive && inside(bot.pos)) bot.damage(bot.maxHp * 0.7, 'Crushed');
+    if (!game.net || game.net.isHost) {
+      const buried = (game.enemies?.list || []).filter((e) => e.alive && inside(e.position));
+      for (const e of buried) game.enemies.kill(e, null, null, false, false);
+      if (buried.length && dist < 160) hud.poster({ k: 'The hall falls', t: buried.length > 1 ? `${buried.length} Buried` : 'Buried', s: buried.length > 1 ? 'Machines crushed beneath the stones.' : 'A machine crushed beneath the stones.', m: 'Collapse', ms: 2200 });
+    }
   },
   enemyBlast(pos, r, dmg, cause) {
     for (const t of game.machineTargets()) {
@@ -422,7 +427,7 @@ const game = {
     silenceMotor();
     setControl('human');
     const n = game.hangar?.count ?? 0;
-    hud.toast(`Sparrow lost: ${reason}. ${n ? `${n} Sparrow${n > 1 ? 's' : ''} left in your pack` : 'No Sparrows left — build one at a forge'}`, 2800);
+    hud.poster({ k: 'Fallen from the sky', t: 'Sparrow Lost', s: reason, m: n ? `${n} Sparrow${n > 1 ? 's' : ''} left in your pack` : 'The mews is empty — build one at a forge', tone: 'lose', ms: 2600 });
     input.rumble(0.8, 400);
   },
 
@@ -442,6 +447,7 @@ const game = {
   },
 
   onMissionEnd(win, text) {
+    hud.poster(win ? { k: 'Deo gratias', t: 'Victory', s: text, m: game.mission?.name || '', tone: 'win' } : { k: 'Alas', t: 'The Day is Lost', s: text, m: game.mission?.name || '', tone: 'lose' });
     if (win) game.earn(250, 'Mission pay');
     if (game.mode === 'campaign') {
       // Campaign: chain side missions, then open the exit gate.
@@ -500,7 +506,16 @@ const game = {
       game.human.flashlight = cfg.time === 'night' && !game.human.machine;
       if (mods.includes('lowammo')) { for (const a of Object.values(game.human.ammo)) a.reserve = Math.floor(a.reserve / 2); game.human.grenades = 2; }
     }
-    hud.briefing(game.mission);
+    const todName = { day: 'Lauds', dusk: 'Vespers', night: 'Compline', fog: 'The Murk' }[cfg.time] || '';
+    clearInterval(game._posterWait);
+    const m = game.mission;
+    game._posterWait = setInterval(() => {
+      if (game.intro || !game.running || game.mission !== m) { if (game.mission !== m) clearInterval(game._posterWait); return; }
+      clearInterval(game._posterWait);
+      hud.poster({ k: game.side === 'machine' ? 'Directive of the Host' : 'A Writ of the Free Folk', t: m.name, s: m.brief, m: [todName, `Ward ${(game.mapIndex || 0) + 1}`, ...(cfg.mods || []).map((x) => m.modInfo?.[x]?.name).filter(Boolean)].join('  ·  '), ms: 3200 });
+      clearTimeout(game._briefT);
+      game._briefT = setTimeout(() => hud.briefing(m), 3500);
+    }, 200);
   },
 
   newMission() {
@@ -1089,6 +1104,7 @@ async function travel(seed, entry, remoteCfg) {
   }
   loading(null);
   game.traveling = false;
+  if (!game.pendingMission) hud.poster({ k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${settings.citySize || 'medium'} ward  ·  seed ${String(seed).slice(-6)}`, ms: 2600 });
   if (game.pendingMission) { game.startMission(game.pendingMission); game.pendingMission = null; }
 }
 
@@ -1364,6 +1380,9 @@ function updateFeed(now) {
   // Diegetic health: vision greys out, narrows and pulses as the operator weakens.
   u.hurt.value = !drone && h?.alive && game.diegetic ? clamp((60 - h.hp) / 50, 0, 1) : 0;
   u.redVision.value = !drone && h?.alive && h.machine && game.redVision ? 1 : 0;
+  u.mvDither.value = settings.mvDither !== false ? 1 : 0;
+  u.pxSize.value = Math.max(2, Math.round(innerHeight / 260));
+  u.grade.value = !drone || !fpv ? settings.grade || 0 : 0;
   feed.vignette = !!drone;
 }
 
@@ -1639,6 +1658,8 @@ function syncMenu() {
   $('#opt-dark').value = settings.nightDark || 'dark';
   $('#opt-hud').value = settings.hudStyle || 'diegetic';
   $('#opt-fog').checked = settings.fogOn !== false;
+  $('#opt-mvdither').checked = settings.mvDither !== false;
+  $('#opt-grade').value = String(settings.grade || 0);
   $('#opt-fogd').value = Math.round((settings.fogMult || 1) * 100); $('#fogd-label').textContent = `${$('#opt-fogd').value}%`;
   $('#opt-bodycam').checked = !!settings.bodycam;
   $('#opt-dof').checked = !!settings.dof;
@@ -1667,6 +1688,8 @@ function readMenu() {
   settings.nightDark = $('#opt-dark').value;
   settings.hudStyle = $('#opt-hud').value;
   settings.fogOn = $('#opt-fog').checked;
+  settings.mvDither = $('#opt-mvdither').checked;
+  settings.grade = +$('#opt-grade').value;
   settings.fogMult = +$('#opt-fogd').value / 100;
   settings.bodycam = $('#opt-bodycam').checked;
   settings.dof = $('#opt-dof').checked;
@@ -1719,7 +1742,7 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-fog', '#opt-bodycam', '#opt-crouch'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-crouch'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
 $('#btn-resume').addEventListener('click', resume);

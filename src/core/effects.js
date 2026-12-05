@@ -25,6 +25,9 @@ const FeedShader = {
     camDamage: { value: 0 },
     redVision: { value: 0 },
     hurt: { value: 0 },
+    mvDither: { value: 1 },
+    pxSize: { value: 3 },
+    grade: { value: 0 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -32,7 +35,7 @@ const FeedShader = {
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
     #include <packing>
-    uniform float time, analog, staticAmt, pixelate, thermal, blackHot, underwater, damage, bodycam, dof, camNear, camFar, camDamage, redVision, hurt;
+    uniform float time, analog, staticAmt, pixelate, thermal, blackHot, underwater, damage, bodycam, dof, camNear, camFar, camDamage, redVision, hurt, mvDither, pxSize, grade;
     uniform sampler2D tDepth;
     uniform vec2 res;
     varying vec2 vUv;
@@ -40,6 +43,8 @@ const FeedShader = {
       float z = texture2D(tDepth, uv).x;
       return -perspectiveDepthToViewZ(z, camNear, camFar);
     }
+    float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+    float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec2 uv = vUv;
@@ -51,6 +56,11 @@ const FeedShader = {
       }
       if (pixelate > 0.001) {
         vec2 cells = res / mix(1.0, 48.0, pixelate);
+        uv = (floor(uv * cells) + 0.5) / cells;
+      }
+      if (redVision > 0.5 && mvDither > 0.5) {
+        // Machine vision samples a coarse grid: chunky pixels.
+        vec2 cells = res / pxSize;
         uv = (floor(uv * cells) + 0.5) / cells;
       }
       if (analog > 0.5) {
@@ -111,6 +121,33 @@ const FeedShader = {
         l = pow(clamp(l * 1.35, 0.0, 1.0), 0.85);
         col = vec3(0.10 + l * 1.05, l * l * 0.35, l * l * 0.25);
         col *= 0.92 + 0.08 * sin(uv.y * res.y * 1.3 + time * 4.0);
+        if (mvDither > 0.5) {
+          // 4-colour terminal palette (black, oxblood, crimson, bone) with ordered Bayer dither.
+          float d = bayer4(gl_FragCoord.xy / pxSize) - 0.5;
+          float v = clamp(l * 3.0 + d * 0.95, 0.0, 3.0);
+          float k = floor(v + 0.5);
+          vec3 c0 = vec3(0.02, 0.004, 0.008), c1 = vec3(0.29, 0.04, 0.055), c2 = vec3(0.89, 0.15, 0.18), c3 = vec3(0.92, 0.87, 0.78);
+          col = k < 0.5 ? c0 : k < 1.5 ? c1 : k < 2.5 ? c2 : c3;
+        }
+      } else if (grade > 0.5 && thermal < 0.5) {
+        // World poster grade. 1 = lite (tone curve + split tone + grain), 2 = riso poster (3 inks + halftone).
+        float l = dot(col, vec3(0.299, 0.587, 0.114));
+        vec3 sh = vec3(0.06, 0.09, 0.13), hi = vec3(0.95, 0.91, 0.82);
+        vec3 lite = col * col * (3.0 - 2.0 * col);
+        lite = mix(lite, vec3(dot(lite, vec3(0.333))), 0.22);
+        lite = mix(lite, lite * mix(sh * 6.0, hi * 1.05, l), 0.5);
+        if (grade > 1.5) {
+          vec2 q = gl_FragCoord.xy * 0.7071;
+          vec2 g = vec2(q.x + q.y, q.x - q.y) / 6.0;
+          float dotR = length(fract(g) - 0.5) * 1.414;
+          float t = l * 2.0;
+          vec3 i0 = vec3(0.07, 0.10, 0.15), i1 = vec3(0.31, 0.50, 0.58), i2 = vec3(0.91, 0.88, 0.80);
+          vec3 a = t < 1.0 ? i0 : i1, b = t < 1.0 ? i1 : i2;
+          float f = fract(min(t, 1.999));
+          vec3 ink = mix(a, b, step(dotR, sqrt(f)));
+          col = mix(ink, lite, 0.42);
+        } else col = lite;
+        col += (hash(gl_FragCoord.xy + fract(time) * 100.0) - 0.5) * 0.06;
       }
       col *= 1.0 - 0.38 * pow(length(vUv - 0.5) * 1.25, 2.0);
       col = mix(col, vec3(1.0, 0.0, 0.0), damage * 0.45);
@@ -162,7 +199,7 @@ export class Feed {
     // Skip the feed pass (one full-screen shader) when no effect is showing.
     const u = this.u;
     this.pass.enabled = u.analog.value > 0.5 || u.pixelate.value > 0.001 || u.thermal.value > 0.5 || u.underwater.value > 0.5 || u.damage.value > 0.01
-      || u.bodycam.value > 0.5 || u.dof.value > 0.5 || u.camDamage.value > 0.01 || u.redVision.value > 0.5 || u.hurt.value > 0.01 || this.vignette;
+      || u.bodycam.value > 0.5 || u.dof.value > 0.5 || u.camDamage.value > 0.01 || u.redVision.value > 0.5 || u.hurt.value > 0.01 || u.grade.value > 0.5 || this.vignette;
     this.composer.render();
   }
 }

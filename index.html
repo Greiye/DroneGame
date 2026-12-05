@@ -84,6 +84,8 @@
     <div class="stick touch-only" id="stick-r"><div class="knob"></div><span></span></div>
   </div>
 
+  <div id="poster" hidden aria-live="polite"><div class="poster-card"><small class="pk"></small><h2 class="pt"></h2><p class="ps"></p><div class="pm"></div></div></div>
+
   <div id="goggles" hidden><div class="lens l"></div><div class="lens r"></div></div>
 
   <div id="scoreboard" class="overlay" hidden>
@@ -369,6 +371,13 @@
           <label class="check"><input type="checkbox" id="perf-fires" checked> Fire lighting at night</label>
           <label class="check"><input type="checkbox" id="perf-pip" checked> Sparrow-cam viewport while on foot</label>
           <label class="check"><input type="checkbox" id="opt-dof"> Distance blur</label>
+          <label class="check"><input type="checkbox" id="opt-mvdither" checked> Iron Host vision: pixel dither (4-colour)</label>
+          <label for="opt-grade">World grade</label>
+          <div class="row"><select id="opt-grade">
+            <option value="0">Off — natural</option>
+            <option value="1">Woodcut lite — tone, grain (cheap)</option>
+            <option value="2">Riso poster — 3 inks + halftone</option>
+          </select></div>
           <label class="check"><input type="checkbox" id="perf-fps"> Show FPS</label>
           <p class="hint">Changes apply immediately, even mid-game.</p>
         </div>

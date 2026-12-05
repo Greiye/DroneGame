@@ -413,6 +413,19 @@ export class Hud {
     if (ms) this.toastTimer = setTimeout(() => { el.hidden = true; }, ms);
   }
 
+  /* Poster card: a framed title plate for key moments (blackletter title, caps kicker, metadata row). */
+  poster({ k = '', t = '', s = '', m = '', tone = '', ms = 2800 } = {}) {
+    const el = $('#poster');
+    el.querySelector('.pk').textContent = k;
+    el.querySelector('.pt').textContent = t;
+    el.querySelector('.ps').textContent = s;
+    el.querySelector('.pm').textContent = m;
+    el.className = tone; el.hidden = false;
+    el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+    clearTimeout(this.posterT);
+    this.posterT = setTimeout(() => { el.classList.remove('in'); el.classList.add('out'); this.posterT = setTimeout(() => { el.hidden = true; }, 500); }, ms);
+  }
+
   briefing(m) {
     const el = $('#briefing');
     el.innerHTML = `<small>MISSION</small><h2>${m.T.icon} ${m.name}</h2><p>${m.brief}</p>`

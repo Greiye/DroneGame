@@ -341,14 +341,14 @@ export class Mission {
     const M = [], t = this.cfg.type, Y = '#ffd166';
     if (t === 'commander') {
       if (this.found && this.commander?.alive !== false) M.push({ pos: (this.commander?.position || this.cmdPos).clone().setY((this.commander?.position || this.cmdPos).y + 4), label: 'T-COMMANDER', color: '#ff4d5e' });
-      else if (!this.found) M.push({ pos: this.searchCenter.clone().setY(this.searchCenter.y + 2), label: 'SEARCH AREA', color: Y });
+      else if (!this.found) M.push({ pos: this.searchCenter.clone().setY(this.searchCenter.y + 2), label: 'HUNTING GROUND', color: Y });
     }
     for (const c of this.cores || []) if (c.hp > 0) M.push({ pos: c.pos.clone().setY(c.pos.y + 2.5), label: `CORE ${Math.ceil((c.hp / c.max) * 100)}%`, color: Y });
     for (const b of this.beacons || []) if (b.prog < 3) M.push({ pos: b.pos.clone().setY(b.pos.y + 3), label: b.prog > 0 ? `SCAN ${Math.round((b.prog / 3) * 100)}%` : 'SCAN', color: '#3ddc97' });
-    if (this.zone) M.push({ pos: this.zone.clone().setY(this.zone.y + 3), label: 'UPLINK', color: Y });
-    for (const c of this.crates || []) if (c.state === 0) M.push({ pos: c.mesh.position.clone().setY(c.mesh.position.y + 1.5), label: 'CRATE', color: Y });
+    if (this.zone) M.push({ pos: this.zone.clone().setY(this.zone.y + 3), label: 'BEACON', color: Y });
+    for (const c of this.crates || []) if (c.state === 0) M.push({ pos: c.mesh.position.clone().setY(c.mesh.position.y + 1.5), label: 'PROVISIONS', color: Y });
     for (const s of this.survivors || []) if (s.npc && !s.npc.extracted) M.push({ pos: s.npc.pos.clone().setY(s.npc.pos.y + 2), label: 'ESCORT', color: '#3ddc97' });
-    for (const s of this.survivors || []) if (!s.freed) M.push({ pos: s.pos.clone().setY(s.pos.y + 2), label: s.prog > 0 ? `FREEING ${Math.round((s.prog / 4) * 100)}%` : 'SURVIVOR', color: Y });
+    for (const s of this.survivors || []) if (!s.freed) M.push({ pos: s.pos.clone().setY(s.pos.y + 2), label: s.prog > 0 ? `FREEING ${Math.round((s.prog / 4) * 100)}%` : 'SMALLFOLK', color: Y });
     return M;
   }
 
