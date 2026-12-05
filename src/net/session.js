@@ -179,7 +179,7 @@ export class Session {
       case 'untether': if (this.isHost) g.enemies?.release(g.enemies.byId(m.id)); break;
       case 'drop': g.callSupply(new THREE.Vector3(...m.p), { id: m.id }); break;
       case 'dropTaken': g.takeDropById(m.id); break;
-      case 'gate': if (this.isHost && !g.traveling) g.travel(Math.floor(Math.random() * 1e9), { east: 'west', west: 'east', north: 'south', south: 'north' }[m.side]); break;
+      case 'gate': if (this.isHost && !g.traveling && g.exitOpen && m.side === g.exitSide) g.travel(Math.floor(Math.random() * 1e9), { east: 'west', west: 'east', north: 'south', south: 'north' }[m.side]); break;
       case 'mapnext': if (!this.isHost) g.travel(m.cfg.seed, m.cfg.entry, m.cfg); break;
       case 'st': g.playerStats.set(from, m.s); break;
       case 'kill': g.addKill(m.by, m.name); break;

@@ -478,27 +478,28 @@ const game = {
   },
 
   onMissionEnd(win, text) {
-    hud.poster(win ? { k: 'Deo gratias', t: 'Victory', s: text, m: game.mission?.name || '', tone: 'win' } : { k: 'Alas', t: 'The Day is Lost', s: text, m: game.mission?.name || '', tone: 'lose' });
-    if (win) game.earn(250, 'Mission pay');
-    if (game.mode === 'campaign') {
-      // Campaign: chain side missions, then open the exit gate.
-      hud.toast(`${win ? 'Side mission complete' : 'Side mission failed'} — ${text}`, 3500);
-      if (win) game.sideMissions++;
-      if (game.sideMissions >= CAMPAIGN_SIDE_MISSIONS) {
-        game.exitOpen = true;
-        setTimeout(() => hud.toast(`Exit gate open: head for the ${game.exitSide.toUpperCase()} gate`, 4000), 3600);
-      } else if (!game.net || game.net.isHost) setTimeout(() => game.newMission(), 4000);
+    const ward = (game.mapIndex || 0) + 1, final = ward >= RUN_WARDS;
+    const pay = win ? missionReward() : 0;
+    if (win) game.earn(pay, 'Writ fulfilled');
+    if (!(final && win)) {
+      hud.poster(win ? { k: 'Writ fulfilled', t: 'Victory', s: text, m: `+${pay} silver  ·  Ward ${ward} of ${RUN_WARDS}`, tone: 'win' }
+        : { k: 'The writ is broken', t: 'The Day is Lost', s: `${text} No bounty — but the postern still opens.`, m: `Ward ${ward} of ${RUN_WARDS}`, tone: 'lose' });
+      if (final) { if (!game.net || game.net.isHost) setTimeout(() => game.newMission(), 5000); return; } // the Margrave still stands: try again
+      game.openExit(EXIT_TIME * 1000);
       return;
     }
+    // Ward 5 won: the run is over.
+    game.exitOpen = false; game.huntOn = false;
     const el = $('#mission-end');
     el.querySelector('.panel').className = `panel end ${win ? 'win' : 'lose'}`;
-    $('#me-title').textContent = win ? 'MISSION COMPLETE' : 'MISSION FAILED';
+    $('#me-title').textContent = 'The Burgh is Freed';
     $('#me-text').textContent = text;
     const mins = Math.floor((performance.now() - game.stats.start) / 60000), secs = Math.floor(((performance.now() - game.stats.start) / 1000) % 60);
     $('#me-stats').innerHTML = `<div><b>${game.stats.kills}</b>machines</div><div><b>${mins}:${String(secs).padStart(2, '0')}</b>time</div><div><b>${game.stats.dronesLost}</b>Sparrows lost</div><div><b>${game.stats.operatorDowns}</b>Falconer downs</div><div><b>${game.money}</b>silver</div><div><b>${Math.round(game.stats.style)}</b>style</div>`;
     $('#me-awards').innerHTML = awardsHtml();
     const canNext = !game.net || game.net.isHost;
     $('#btn-next').hidden = !canNext;
+    $('#btn-next').textContent = 'New run';
     $('#me-wait').hidden = canNext;
     el.hidden = false;
     input.enabled = false;
@@ -543,15 +544,52 @@ const game = {
     game._posterWait = setInterval(() => {
       if (game.intro || !game.running || game.mission !== m) { if (game.mission !== m) clearInterval(game._posterWait); return; }
       clearInterval(game._posterWait);
-      hud.poster({ k: game.side === 'machine' ? 'Directive of the Host' : 'A Writ of the Free Folk', t: m.name, s: m.brief, m: [todName, `Ward ${(game.mapIndex || 0) + 1}`, ...(cfg.mods || []).map((x) => m.modInfo?.[x]?.name).filter(Boolean)].join('  ·  '), ms: 3200 });
+      hud.poster({ k: game.side === 'machine' ? 'Directive of the Host' : 'A Writ of the Free Folk', t: m.name, s: m.brief, m: [`Ward ${(game.mapIndex || 0) + 1} of ${RUN_WARDS}`, `Bounty ${missionReward()} silver`, todName, ...(cfg.mods || []).map((x) => m.modInfo?.[x]?.name).filter(Boolean)].join('  ·  '), ms: 3200 });
       clearTimeout(game._briefT);
       game._briefT = setTimeout(() => hud.briefing(m), 3500);
     }, 200);
   },
 
+  // After the writ: the far postern opens on a timer; when it runs out the Host hunts the party down.
+  openExit(ms) {
+    game.exitOpen = true; game.exitUntil = performance.now() + ms; game.huntOn = false; game.huntT = 0;
+    setTimeout(() => {
+      if (!game.exitOpen) return;
+      hud.poster({ k: `The ${game.exitSide} postern opens`, t: 'Run for the Gate', s: `${Math.round(ms / 1000)} seconds before the bell tolls. Then the Host hunts you.`, m: `Exit: ${game.exitSide} gate  ·  next: Ward ${(game.mapIndex || 0) + 2} of ${RUN_WARDS}${(game.mapIndex || 0) + 2 === RUN_WARDS ? ' — the Iron Margrave' : ''}`, ms: 3200 });
+    }, 3300);
+  },
+
+  tickExit(dt) {
+    const el = $('#exit-chip');
+    if (!game.exitOpen || !game.running) { if (!el.hidden) el.hidden = true; return; }
+    const left = Math.max(0, (game.exitUntil - performance.now()) / 1000);
+    const side = game.exitSide.toUpperCase();
+    const txt = game.huntOn ? `HUNTED · reach the ${side} gate` : `POSTERN OPEN · ${side} GATE · ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+    if (el.textContent !== txt) el.textContent = txt;
+    el.hidden = false;
+    el.classList.toggle('hunt', game.huntOn);
+    el.classList.toggle('low', !game.huntOn && left < 20);
+    if (!game.huntOn && left <= 0) {
+      game.huntOn = true; game.huntT = 0.5;
+      hud.poster({ k: 'The bell tolls', t: 'The Hunt', s: 'The Host has your scent. Waves will run you down until you leave the ward.', m: `Exit: ${side} gate`, tone: 'lose', ms: 2800 });
+      sfx.beep();
+    }
+    if (game.huntOn && (!game.net || game.net.isHost) && (game.huntT -= dt) <= 0) {
+      const ward = game.mapIndex || 0;
+      game.huntT = Math.max(12, 24 - ward * 3);
+      const tgt = game.machineTargets().filter((t) => t.kind === 'human');
+      const near = tgt.length ? tgt[Math.floor(Math.random() * tgt.length)].pos : game.human?.pos;
+      if (near) {
+        const before = game.enemies.list.length;
+        game.enemies.spawnWave(3 + ward, near.clone(), 'swarm');
+        for (const e of game.enemies.list.slice(before)) { e.aggro = true; e.aggroT = 60; e.hunter = true; }
+      }
+    }
+  },
+
   newMission() {
     if (game.net && !game.net.isHost) return;
-    const forced = game.side === 'machine' ? 'purge' : settings.mission && settings.mission !== 'random' ? settings.mission : null;
+    const forced = game.side === 'machine' ? 'purge' : (game.mapIndex || 0) >= RUN_WARDS - 1 ? 'commander' : settings.mission && settings.mission !== 'random' ? settings.mission : null;
     const cfg = generateMission(Math.floor(Math.random() * 1e9), forced);
     game.startMission(cfg);
     game.net?.send({ t: 'mnew', mission: cfg });
@@ -728,6 +766,7 @@ function frame(now) {
     updateDrops(dt);
     if (droneCtl) { game.stats.droneTime += dt; styleTick(dt); }
     checkGates();
+    game.tickExit(dt);
     if (game.net && (game.statT = (game.statT || 0) - dt) <= 0) { game.statT = 2; game.net.send({ t: 'st', s: myStats() }); }
     acc += dt;
     let steps = 0;
@@ -1047,7 +1086,11 @@ function styleTick(dt) {
 }
 
 // ---------- gates, campaign, travel ----------
-const CAMPAIGN_SIDE_MISSIONS = 2;
+const CAMPAIGN_SIDE_MISSIONS = 2; // legacy (campaign hint text)
+const RUN_WARDS = 5;   // a run: five wards, the Iron Margrave waits in the fifth
+const EXIT_TIME = 90;  // seconds the postern stays open before the hunt begins
+function missionReward() { const w = game.mapIndex || 0; return w >= RUN_WARDS - 1 ? 1200 : 200 + w * 100; }
+game.missionReward = missionReward;
 const CAMPAIGN_UNLOCKS = [['walker', 'crawler'], ['runner', 'swarmer'], ['heavy', 'hk', 'infiltrator'], ['sniper']];
 const OPPOSITE = { east: 'west', west: 'east', north: 'south', south: 'north' };
 function checkGates() {
@@ -1055,9 +1098,8 @@ function checkGates() {
   if (!h?.alive || game.traveling || game.intro) return;
   for (const g of w.gates || []) {
     if (Math.hypot(h.pos.x - g.pos.x, h.pos.z - g.pos.z) > g.zoneR) continue;
-    if (g.side === w.insertion.id && performance.now() - game.mapStart < 30000) continue;
-    if (game.mode === 'campaign' && (!game.exitOpen || g.side !== game.exitSide)) {
-      if (!game._gateMsg || performance.now() - game._gateMsg > 4000) { game._gateMsg = performance.now(); hud.toast(game.exitOpen ? `Wrong gate — the exit is ${game.exitSide.toUpperCase()}` : `Gate locked: finish ${CAMPAIGN_SIDE_MISSIONS - game.sideMissions} more side mission(s)`, 2000); }
+    if (!game.exitOpen || g.side !== game.exitSide) {
+      if (!game._gateMsg || performance.now() - game._gateMsg > 4000) { game._gateMsg = performance.now(); hud.toast(game.exitOpen ? `Wrong gate — the postern is ${game.exitSide.toUpperCase()}` : 'The postern is sealed — fulfil the writ first', 2000); }
       continue;
     }
     if (!game.net || game.net.isHost) travel(Math.floor(Math.random() * 1e9), OPPOSITE[g.side]);
@@ -1107,7 +1149,7 @@ async function buildZone(cfg) {
   game.mercs = new Mercs(game, isAuthority);
   game.net?.rebuildProxies?.();
   game.exitSide = OPPOSITE[game.world.insertion?.id];
-  game.exitOpen = false;
+  game.exitOpen = false; game.huntOn = false;
   game.sideMissions = 0;
   game.mapStart = performance.now();
   spawnHuman(true);
@@ -1600,7 +1642,7 @@ async function startGame() {
     const isAuthority = !game.net || game.net.isHost;
     game.scores.set(game.selfId, { name: game.pilotName, kills: game.scores.get(game.selfId)?.kills || 0 });
     if (isAuthority) {
-      const forced = game.side === 'machine' ? 'purge' : settings.mission && settings.mission !== 'random' ? settings.mission : null;
+      const forced = game.side === 'machine' ? 'purge' : (game.mapIndex || 0) >= RUN_WARDS - 1 ? 'commander' : settings.mission && settings.mission !== 'random' ? settings.mission : null;
       missionCfg = generateMission(Math.floor(Math.random() * 1e9), forced);
     }
     game.startMission(missionCfg);
@@ -1740,8 +1782,8 @@ function syncMenu() {
   $('#mission-select').value = settings.mission || 'random';
   document.querySelectorAll('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === (settings.mode || 'skirmish'))));
   $('#mode-hint').textContent = (settings.mode || 'skirmish') === 'campaign'
-    ? `Campaign: finish ${CAMPAIGN_SIDE_MISSIONS} side missions per zone, then reach the exit gate. Each zone adds new machine types.`
-    : 'Skirmish: one mission per map; walk through any gate for a fresh map.';
+    ? `Campaign: a run of ${RUN_WARDS} wards. Fulfil each writ, then reach the postern before the hunt. New machine types join each ward; the Iron Margrave waits in the last.`
+    : `Skirmish: a run of ${RUN_WARDS} wards with every machine type. Fulfil each writ, then reach the postern before the hunt. The Iron Margrave waits in the last.`;
   $('#city-size').value = settings.citySize || 'medium';
   $('#side').value = settings.side || 'human';
   applySide($('#side').value);
@@ -1938,7 +1980,7 @@ $('#btn-fs').addEventListener('click', () => setFullscreen(!isFullscreen()));
 $('#btn-fs-menu').addEventListener('click', () => setFullscreen(!isFullscreen()));
 // Starting or resuming a game goes full screen when the setting is on (needs this click as the gesture).
 for (const id of ['#btn-play', '#btn-resume']) $(id).addEventListener('click', () => { if ($('#opt-fs').checked) setFullscreen(true); });
-$('#btn-next').addEventListener('click', () => game.newMission());
+$('#btn-next').addEventListener('click', () => { $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; travel(Math.floor(Math.random() * 1e9), null); });
 $('#btn-end-menu').addEventListener('click', () => { $('#mission-end').hidden = true; openMenu(); });
 
 buildEnemyChecks();

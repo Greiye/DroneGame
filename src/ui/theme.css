@@ -376,3 +376,14 @@ body.touch #hack-panel .sl-hex, body.touch #hack-panel .sl-head .sl-if { display
 body.touch #hack-panel .sl-bot { grid-template-columns: 1fr; }
 body.touch #hack-panel .sl-pk th:nth-child(2), body.touch #hack-panel .sl-pk td:nth-child(2), body.touch #hack-panel .sl-pk th:nth-child(6), body.touch #hack-panel .sl-pk td:nth-child(6) { display: none; }
 @media (max-height: 560px) { #hack-panel .sl-screen { max-height: 62vh; } #hack-panel .sl-hex { display: none; } #hack-panel .sl-bot { grid-template-columns: 1fr; } }
+
+/* ---------- postern countdown ---------- */
+#exit-chip { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 5px 16px; font: 700 .78rem/1.2 var(--f-meta); letter-spacing: .16em; color: var(--ink);
+  background: linear-gradient(90deg, transparent, var(--glass-strong) 15%, var(--glass-strong) 85%, transparent); box-shadow: 0 -1px 0 var(--gild), 0 1px 0 var(--gild); }
+#exit-chip.low { color: #ffd166; animation: exitpulse 1s steps(2) infinite; }
+#exit-chip.hunt { color: #fff; background: linear-gradient(90deg, transparent, rgba(150,10,20,.9) 15%, rgba(150,10,20,.9) 85%, transparent); box-shadow: 0 -1px 0 var(--bad), 0 1px 0 var(--bad); animation: exitpulse .6s steps(2) infinite; }
+@keyframes exitpulse { 50% { opacity: .55; } }
+body.touch #exit-chip { top: calc(4px + env(safe-area-inset-top)); font-size: .6rem; }
+#objectives .ob-meta { color: var(--muted); font-size: .9em; }
+#objectives .ob-exit { color: var(--accent); font-weight: 700; }
+body.mode-drone #exit-chip { top: 64px; }

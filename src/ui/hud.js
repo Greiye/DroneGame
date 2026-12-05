@@ -296,7 +296,8 @@ export class Hud {
     if (!m) { el.hidden = true; return; }
     el.hidden = false;
     let extra = '';
-    if (game.mode === 'campaign') extra = `<div>Zone ${game.mapIndex + 1} · side missions ${game.sideMissions}/2${game.exitOpen ? ` · <b>EXIT: ${game.exitSide.toUpperCase()} GATE</b>` : ''}</div>`;
+    extra = `<div class="ob-meta">Ward ${(game.mapIndex || 0) + 1} of 5 · bounty ${game.missionReward?.() ?? ''} silver</div>`
+      + (game.exitOpen ? `<div class="ob-exit">${m.done ? '' : ''}${game.huntOn ? 'HUNTED — ' : ''}Postern open: ${game.exitSide.toUpperCase()} gate</div>` : '');
     const html = `<b>${m.T.icon} ${m.name}</b>${m.lines().map((l) => `<div>${l}</div>`).join('')}${extra}`;
     if (el.innerHTML !== html) {
       // Diegetic HUD: objectives surface when something changes (the radio), then fade.
@@ -344,10 +345,9 @@ export class Hud {
     for (const [id, r] of game.net?.humans || []) if (r.alive) marks.push({ p: r.position.clone().setY(r.position.y + 2.1), label: r.name, cls: 'mk team' });
     for (const r of game.net?.remotes.values() || []) if (r.alive) marks.push({ p: r.position.clone().setY(r.position.y + 0.5), label: `${r.name}'s Sparrow`, cls: 'mk team' });
     for (const g of game.world?.gates || []) {
-      const exit = game.mode === 'campaign' ? (game.exitOpen && g.side === game.exitSide) : g.side !== game.world.insertion.id;
-      if (exit) marks.push({ p: g.pos.clone().setY(g.pos.y + 12), label: `${game.mode === 'campaign' ? 'EXIT' : 'GATE'} ${Math.round(g.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: '#7cf3ff', edge: game.mode === 'campaign' });
+      if (game.exitOpen && g.side === game.exitSide) marks.push({ p: g.pos.clone().setY(g.pos.y + 12), label: `POSTERN ${Math.round(g.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: '#7cf3ff', edge: true });
     }
-    for (const p of game.world?.payphones || []) if (p.pos.distanceTo(cam.position) < 120) marks.push({ p: p.pos.clone().setY(p.pos.y + 2.8), label: '☎ $150', cls: 'mk obj', color: '#9fd0ff' });
+    for (const p of game.world?.payphones || []) if (p.pos.distanceTo(cam.position) < 120) marks.push({ p: p.pos.clone().setY(p.pos.y + 2.8), label: '☎ BELL-POST · 150 silver', cls: 'mk obj', color: '#9fd0ff' });
     if (!drone && game.human) {
       for (const m of [...(game.loot?.markers(game.human.pos) || []), ...(game.benches?.markers(game.human.pos) || []), ...(game.vehicles?.markers(game.human.pos) || [])]) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
       for (const s of game.strays || []) if (s.alive) marks.push({ p: s.pos.clone().setY(s.pos.y + 0.6), label: `${s.deadBattery ? 'DEAD SPARROW' : 'PARKED SPARROW'} ${Math.round(s.pos.distanceTo(cam.position))}m`, cls: 'mk op', edge: true });
@@ -429,6 +429,7 @@ export class Hud {
   briefing(m) {
     const el = $('#briefing');
     el.innerHTML = `<small>MISSION</small><h2>${m.T.icon} ${m.name}</h2><p>${m.brief}</p>`
+      + `<p class="meta">Ward ${(m.game.mapIndex || 0) + 1} of 5 · bounty ${m.game.missionReward?.() ?? ''} silver · then reach the postern</p>`
       + `<p class="meta">${{ day: 'Lauds · daylight', dusk: 'Vespers · dusk', night: 'Compline · night — use thermal and your lantern (L)', fog: 'The Murk · heavy fog' }[m.cfg.time]}</p>`
       + (m.cfg.mods.length ? `<ul>${m.cfg.mods.map((k) => `<li><b>${m.modInfo[k].name}</b> — ${m.modInfo[k].desc}</li>`).join('')}</ul>` : '');
     el.hidden = false;
