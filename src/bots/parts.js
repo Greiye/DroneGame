@@ -29,8 +29,8 @@ export const PARTS = {
     { id: 'bat-20', name: '20 mAh', mass: 0.3, capacity: 20, desc: 'Twice the energy, twice the weight.' },
   ],
   locomotion: [
-    { id: 'loco-sparrow', name: 'Iron Sparrow (6 ducted fans)', type: 'quad', shape: 'sparrow', mass: 0.58, thrust: 98, cda: 0.05, propSpeed: 75, desc: 'The Falconers\' own: six shrouded fans on a steel bird frame. Guarded props, steady hover, ~7:1 thrust.' },
-    { id: 'loco-quad', name: 'Open Quad', type: 'quad', mass: 0.5, thrust: 85, cda: 0.045, propSpeed: 75, desc: '5" FPV power: ~7:1 thrust-to-weight on a light build.' },
+    { id: 'loco-sparrow', name: 'Iron Sparrow (6 ducted fans)', type: 'quad', shape: 'sparrow', mass: 0.58, thrust: 98, cda: 0.026, propSpeed: 75, desc: 'The Falconers\' own: six shrouded fans on a steel bird frame. Guarded props, steady hover, ~7:1 thrust.' },
+    { id: 'loco-quad', name: 'Open Quad', type: 'quad', mass: 0.5, thrust: 85, cda: 0.021, propSpeed: 75, desc: '5" FPV power: ~7:1 thrust-to-weight on a light build.' },
     { id: 'loco-wheels', name: '4 Wheels', type: 'wheels', mass: 0.6, engine: 40, topSpeed: 30, cda: 0.1, desc: 'All-wheel drive. Works on land and underwater.' },
     { id: 'loco-boat', name: 'Boat Propeller', type: 'boat', mass: 0.4, thrust: 24, float: 3.6, desc: 'Hull + prop. Needs water.' },
     { id: 'loco-wing', name: 'Fixed Wing + Propeller', type: 'wing', mass: 0.45, thrust: 34, wingArea: 0.5, float: 0.6, desc: 'Fast and efficient. Must keep airspeed.' },

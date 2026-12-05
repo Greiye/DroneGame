@@ -462,3 +462,7 @@ body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40de
 /* Sparrow-spotted machines: a lighter dashed tag than the Target Identifier lock box. */
 #targets .tgt.spot { width: 22px; height: 28px; margin: -14px 0 0 -11px; border: 1.5px dashed var(--bad); opacity: .85; }
 #targets .tgt.spot span { font-size: .6rem; }
+/* Liftoff-style camera-angle readout while adjusting uptilt. */
+#cam-tilt { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); padding: 4px 12px;
+  font: 700 1.05rem/1 var(--f-meta, monospace); letter-spacing: .22em; color: #fff; background: rgba(0,0,0,.35);
+  text-shadow: 0 0 6px #000; pointer-events: none; }

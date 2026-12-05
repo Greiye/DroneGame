@@ -67,10 +67,10 @@ class Quad {
 
     if (mode === 'beginner') {
       this.yaw -= inp.yaw * 3.0 * Math.min(1.2, h) * dt;
-      const tilt = (inp.boost ? 60 : 45) * DEG;
+      const tilt = (inp.boost ? 72 : 55) * DEG; // real angle-mode limits; boost = race tilt
       const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(-inp.pitch * tilt, this.yaw, -inp.roll * tilt, 'YXZ'));
       servo(b, q, target, 9 * h, 16 * h, dt);
-      const vyT = inp.throttle * (inp.boost ? 16 : 10);
+      const vyT = inp.throttle * (inp.boost ? 20 : 12);
       Tcmd = (bot.mass * (G + 4 * (vyT - v.y))) / Math.max(0.3, up.y);
       this.thr = clamp(Tcmd / L.thrust, 0, 1);
     } else {
@@ -82,7 +82,7 @@ class Quad {
       if (mode === 'level') {
         const fwd = FWD.clone().applyQuaternion(q);
         this.yaw = Math.atan2(-fwd.x, -fwd.z) - bfRate(inp.yaw) * DEG * dt * 2;
-        const tilt = 55 * DEG;
+        const tilt = (inp.boost ? 78 : 68) * DEG;
         const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(-inp.pitch * tilt, this.yaw, -inp.roll * tilt, 'YXZ'));
         servo(b, q, target, 12 * h, 20, dt);
       } else {
@@ -286,7 +286,7 @@ export class Bot {
       .setTranslation(spawn.pos.x, spawn.pos.y, spawn.pos.z)
       .setRotation(this.q)
       .setCcdEnabled(true).setCanSleep(false)
-      .setLinearDamping(0.05).setAngularDamping(this.type === 'wheels' ? 0.4 : 1.0);
+      .setLinearDamping(this.air ? 0 : 0.05).setAngularDamping(this.type === 'wheels' ? 0.4 : 1.0);
     if (spawn.vel) desc.setLinvel(spawn.vel.x, spawn.vel.y, spawn.vel.z);
     this.body = phys.world.createRigidBody(desc);
     this.createColliders();
@@ -483,6 +483,7 @@ export class Bot {
     this.tools.forEach((t, i) => { if (this.mesh.tools[i]) t.info = this.mesh.tools[i]; });
     this.loco = new (locoClass(this.P.loco))(this, yaw);
     this.body.setAngularDamping(this.type === 'wheels' ? 0.4 : 1.0);
+    this.body.setLinearDamping(this.air ? 0 : 0.05);
     if (!this.air) { const t = this.body.translation(); this.body.setTranslation({ x: t.x, y: t.y + 0.2, z: t.z }, true); }
     this.transformT = 0.8;
     this.game.combat?.sparks(this.pos.clone(), UP.clone(), 16);

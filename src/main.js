@@ -686,7 +686,7 @@ function launchDrone(swap = false) {
   if (kit.motors && kit.motors.length === game.bot.parts.motors.length) { game.bot.parts.motors = kit.motors.slice(); kit.motors.forEach((v, i) => { if (v <= 0) game.bot.partBroken(i); }); }
   game.bot.parts.camera = kit.camera ?? 100;
   game.droneState = 'deployed';
-  game.gimbal = (type === 'quad' && (game.flightMode === 'acro' || game.flightMode === '3d') ? 25 : { quad: 14, wing: 0, wheels: -4, boat: -2, avian: 8 }[type] ?? -4) * DEG;
+  game.gimbal = (type === 'quad' && (game.flightMode === 'acro' || game.flightMode === '3d') ? 32 : { quad: 24, wing: 0, wheels: -4, boat: -2, avian: 8 }[type] ?? -4) * DEG;
   hud.setupDrone(game.bot);
   game.chase = null;
   if (game.controlMode === 'drone') { setControl('drone'); hud.toast(`Launched ${kit.design.name || 'drone'}`, 1200); }

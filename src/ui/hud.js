@@ -20,7 +20,7 @@ export class Hud {
     const box = $('#readouts');
     box.innerHTML = '';
     const names = ['SPD', 'ALT', 'BAT', 'SIG'];
-    if (bot.air) names.splice(2, 0, 'THR');
+    if (bot.air) names.splice(2, 0, 'THR', 'CAM');
     this.readouts = names.map(() => {
       const d = document.createElement('div');
       d.className = 'readout';
@@ -153,6 +153,14 @@ export class Hud {
     const sp = Math.round(Math.hypot(bot.preVel.x, bot.preVel.y, bot.preVel.z) * 3.6);
     const vals = [['SPD', sp, 'km/h'], ['ALT', game.agl === null ? '—' : Math.max(0, Math.round(game.agl)), 'm']];
     if (bot.air) vals.push(['THR', Math.round(Math.abs(bot.loco.thr ?? bot.loco.level ?? 0) * 100), '%']);
+    // Camera uptilt (Liftoff-style): always in the OSD, plus a big centre readout while it changes.
+    const tiltDeg = Math.round((game.gimbal || 0) * 180 / Math.PI);
+    if (bot.air) vals.push(['CAM', `${tiltDeg > 0 ? '↑' : tiltDeg < 0 ? '↓' : ''}${Math.abs(tiltDeg)}`, '°']);
+    if (tiltDeg !== this._tiltDeg) {
+      const el = $('#cam-tilt');
+      if (this._tiltDeg !== undefined && el) { el.textContent = `CAMERA ANGLE  ${tiltDeg}°`; el.hidden = false; clearTimeout(this._tiltT); this._tiltT = setTimeout(() => { el.hidden = true; }, 1200); }
+      this._tiltDeg = tiltDeg;
+    }
     const bat = Math.round((bot.energy / bot.stats.energy) * 100);
     vals.push(['BAT', bat, bot.charging ? '⚡' : '%']);
     vals.push(['SIG', Math.max(0, Math.round((1 - bot.signalRatio) * 100)), '%']);
