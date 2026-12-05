@@ -48,6 +48,8 @@ const saveSettings = () => store.set('skydrone.settings', JSON.stringify(setting
 // ---------- renderer ----------
 const canvas = $('#view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+// Fetching shader info logs forces a synchronous wait on every compile; only worth it while developing.
+renderer.debug.checkShaderErrors = !!import.meta.env.DEV;
 const BASE_PR = Math.min(1.75, devicePixelRatio);
 renderer.setPixelRatio(BASE_PR);
 renderer.setSize(innerWidth, innerHeight);
@@ -1116,6 +1118,27 @@ async function buildZone(cfg) {
     if (npc.on || game.side === 'machine') game.mercs.spawnSquads(npc.squads);
   }
   game.droneState = 'ready';
+  await warmShaders();
+}
+
+/* Compile every material in the new zone behind the loading screen (in parallel where the driver
+   supports KHR_parallel_shader_compile), instead of stalling the first seconds of play. Hidden
+   objects (viewmodels, style rings, effect pools) are briefly made visible so they are included. */
+async function warmShaders() {
+  const t0 = performance.now();
+  const hidden = [];
+  scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  const extra = new THREE.Scene();
+  for (const m of [feed.pass.material, hackCam.mat, droneCam.quad.material]) extra.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
+  try {
+    await Promise.race([
+      Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(extra, camera)]),
+      new Promise((r) => setTimeout(r, 8000)), // never hold the loading screen hostage
+    ]);
+  } catch (err) { console.warn('shader warm-up', err); }
+  for (const o of hidden) o.visible = false;
+  extra.traverse((o) => o.geometry?.dispose());
+  if (import.meta.env.DEV) console.log(`shaders warmed in ${Math.round(performance.now() - t0)} ms`);
 }
 
 async function travel(seed, entry, remoteCfg) {
