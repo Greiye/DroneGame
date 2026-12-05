@@ -21,7 +21,7 @@ const px = (g, x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 
 // 64x64 = 8 m x 8 m of wall: two storeys, four window variants, moss drips, cracks.
-function facade() {
+function facade(raw = false) {
   const [c, g] = canvas(64, 64), r = rng(11);
   for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) px(g, x, y, r() < 0.7 ? S[3] : r() < 0.5 ? S[4] : S[2]);
   for (let fy = 0; fy < 64; fy += 32) {
@@ -47,7 +47,175 @@ function facade() {
   }
   for (let k = 0; k < 6; k++) { let x = Math.floor(r() * 64), y = Math.floor(r() * 64); for (let i = 0; i < 9; i++) { px(g, x, y, S[1]); x += Math.floor(r() * 3) - 1; y += 1; } }
   for (let x = 0; x < 64; x++) if (r() < 0.6) px(g, x, 63, pick(r, [G[2], G[3], G[4]])); // grass at the foot
-  return toTex(c);
+  return raw ? c : toTex(c);
+}
+
+/* ---------- facade variants ----------
+   All share one layout so props line up on any of them: 64x64 px = 8 m x 8 m, two 4 m storeys
+   (slab line at rows 0 and 32), two 4 m bays with the window centred on x = 16 and x = 48.
+   Index: 0 concrete, 1 brick, 2 plaster + shutters, 3 timber frame, 4 concrete panels,
+   5 glass curtain wall, 6 ribbed concrete, 7 corrugated metal. */
+function painter(seed, fn) {
+  const [c, g] = canvas(64, 64), r = rng(seed);
+  const P = (x, y, col) => px(g, ((x % 64) + 64) % 64, ((y % 64) + 64) % 64, col);
+  fn(P, r);
+  return c;
+}
+// A window pane: dark, reflective, boarded or overgrown (weighted), with an optional arch and grid.
+function pane(P, r, x0, y0, w, h, o = {}) {
+  const k = r(), kind = k < 0.42 ? 'dark' : k < 0.72 ? 'glass' : k < 0.88 ? 'board' : 'green';
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+    if (o.arch && y - y0 < 2 && (x - x0 < 2 - (y - y0) || x0 + w - 1 - x < 2 - (y - y0))) continue;
+    let col = '#141a20';
+    if (kind === 'glass') col = (x - x0 + (y - y0)) % 9 < 2 ? '#3d5366' : (y - y0) < h / 2 ? '#22313e' : '#18222c';
+    if (kind === 'dark') col = r() < 0.12 ? '#0a0c0e' : '#11161b';
+    if (kind === 'board') col = (y - y0) % 4 === 0 ? '#3b2c1e' : (x + y) % 7 === 0 ? '#6b5236' : '#8a6a44';
+    if (kind === 'green') col = r() < 0.55 ? pick(r, [G[2], G[3], G[4]]) : '#121a14';
+    if (o.grid && kind !== 'board' && ((x - x0) % o.grid === 0 || (y - y0) % o.grid === 0)) col = o.gridCol || '#2b2f33';
+    P(x, y, col);
+  }
+  if (o.mullion && kind !== 'board') for (let y = y0; y < y0 + h; y++) P(x0 + (w >> 1), y, o.mullion);
+}
+const drips = (P, r, n, rows, cols) => { for (let k = 0; k < n; k++) { const x = Math.floor(r() * 64), y0 = pick(r, rows), len = 1 + Math.floor(r() * 7); for (let y = 0; y < len; y++) P(x, y0 + y, y < 2 ? cols[0] : pick(r, cols.slice(1))); } };
+const MOSS = [G[4], G[2], G[3]], SOOT = ['#3a3d40', '#4a4d50', '#55585b'];
+
+function brick() {
+  return painter(31, (P, r) => {
+    const B = ['#8a4a36', '#9b5a40', '#7a3f2e', '#a5654a', '#844634'], M = '#776b60';
+    for (let y = 0; y < 64; y++) {
+      const course = Math.floor(y / 3), off = (course % 2) * 3, mortarRow = y % 3 === 2;
+      let col = pick(r, B);
+      for (let x = 0; x < 64; x++) {
+        if ((x + off) % 6 === 0) col = pick(r, B);
+        P(x, y, mortarRow || (x + off) % 6 === 5 ? M : (r() < 0.08 ? '#6a372a' : col));
+      }
+    }
+    for (const fy of [0, 32]) {
+      for (let x = 0; x < 64; x++) { P(x, fy, '#c4b8a0'); P(x, fy + 1, '#a89c86'); }
+      for (const cx of [16, 48]) {
+        const x0 = cx - 6, y0 = fy + 10;
+        for (let y = y0 - 3; y < y0; y++) for (let x = x0 - 1; x < x0 + 13; x++) if (!(y === y0 - 3 && (x < x0 + 1 || x > x0 + 10))) P(x, y, (x + y) % 3 ? '#c9bda5' : '#ab9f88'); // arch
+        pane(P, r, x0, y0, 12, 16, { arch: true, mullion: '#3b2f28' });
+        for (let x = x0 - 1; x < x0 + 13; x++) { P(x, y0 + 16, '#c9bda5'); P(x, y0 + 17, '#8d826f'); }
+      }
+    }
+    drips(P, r, 8, [2, 34], SOOT);
+  });
+}
+
+function plaster() {
+  return painter(41, (P, r) => {
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) P(x, y, r() < 0.6 ? '#cfc5b3' : r() < 0.5 ? '#c2b8a6' : '#d9d0bf');
+    for (let k = 0; k < 5; k++) { // peeling patches showing brick
+      const cx = r() * 64, cy = r() * 64, rw = 2 + r() * 4, rh = 1.5 + r() * 3;
+      for (let y = -5; y <= 5; y++) for (let x = -6; x <= 6; x++) if ((x * x) / (rw * rw) + (y * y) / (rh * rh) < 1) P(Math.floor(cx + x), Math.floor(cy + y), (Math.floor(cy + y) % 3 === 2) ? '#776b60' : '#8f4f3a');
+    }
+    for (const fy of [0, 32]) {
+      for (let x = 0; x < 64; x++) { P(x, fy, '#e9e2d4'); P(x, fy + 1, '#ddd5c6'); P(x, fy + 2, '#a39a89'); }
+      for (const cx of [16, 48]) {
+        const x0 = cx - 5, y0 = fy + 10, sh = ['#3e6a5c', '#4c7a6b', '#5b4636', '#3f566e'][Math.floor(r() * 4)];
+        for (let y = y0 - 1; y <= y0 + 16; y++) for (let x = x0 - 1; x <= x0 + 10; x++) P(x, y, '#ece6da');
+        pane(P, r, x0, y0, 10, 16, { mullion: '#e2dccf' });
+        for (const side of [-1, 1]) { // shutters: some missing, some hanging askew
+          if (r() < 0.2) continue;
+          const sx = side < 0 ? x0 - 5 : x0 + 11, droop = r() < 0.2 ? 2 : 0;
+          for (let y = y0; y < y0 + 16; y++) for (let x = sx; x < sx + 4; x++) P(x, y + (side > 0 ? droop : 0), (y - y0) % 2 ? sh : '#2a3a33');
+        }
+        for (let x = x0 - 2; x < x0 + 12; x++) P(x, y0 + 17, '#b2a998');
+      }
+    }
+    drips(P, r, 7, [3, 35], ['#9a9283', '#8a8273', '#7a7263']);
+  });
+}
+
+function timber() {
+  return painter(51, (P, r) => {
+    const BEAM = ['#3a2a1e', '#4a3626', '#33251a'];
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) P(x, y, r() < 0.7 ? '#ddd5c4' : '#cfc7b6');
+    const beam = (x, y) => P(x, y, pick(r, BEAM));
+    for (const fy of [0, 32]) {
+      for (let x = 0; x < 64; x++) { beam(x, fy); beam(x, fy + 1); beam(x, fy + 30); beam(x, fy + 31); }
+      for (const fx of [0, 32]) {
+        for (let y = fy; y < fy + 32; y++) { beam(fx, y); beam(fx + 1, y); }
+        for (let t = 0; t < 26; t++) { const y = fy + 29 - t; beam(fx + 2 + Math.floor(t * 0.3), y); beam(fx + 3 + Math.floor(t * 0.3), y); beam(fx + 30 - Math.floor(t * 0.3), y); beam(fx + 29 - Math.floor(t * 0.3), y); }
+        const x0 = fx + 11, y0 = fy + 10;
+        for (let y = y0 - 1; y <= y0 + 11; y++) for (let x = x0 - 1; x <= x0 + 10; x++) beam(x, y);
+        pane(P, r, x0, y0, 10, 11, { grid: 3, gridCol: '#3a3530' });
+      }
+    }
+    drips(P, r, 6, [2, 34], MOSS);
+  });
+}
+
+function panels() {
+  return painter(61, (P, r) => {
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) P(x, y, x % 16 === 0 || y % 16 === 0 ? '#7f8380' : r() < 0.7 ? '#a7a9a6' : '#9a9d99');
+    for (const fy of [0, 32]) {
+      for (let x = 0; x < 64; x++) for (let y = fy + 12; y < fy + 22; y++) P(x, y, x % 8 === 0 ? '#5d6266' : (x + y) % 11 < 2 ? '#3b4f60' : '#1b252e');
+      for (let k = 0; k < 2; k++) { const x0 = Math.floor(r() * 8) * 8 + 1; for (let y = fy + 12; y < fy + 22; y++) for (let x = x0; x < x0 + 7; x++) P(x, y, (y % 4 === 0) ? '#3b2c1e' : '#8a6a44'); } // boarded bays
+      for (let x = 0; x < 64; x++) { P(x, fy + 22, '#c3c5c1'); P(x, fy + 23, '#6f7370'); }
+    }
+    drips(P, r, 10, [23, 55], ['#6d6f6c', '#7b7d7a', '#5f615e']);
+  });
+}
+
+function curtain() {
+  return painter(71, (P, r) => {
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      const fy = y % 32;
+      let col = (x - y + 64) % 16 < 2 ? '#56748b' : fy < 16 ? '#2f4252' : '#273745';
+      if (x % 8 === 0) col = '#6f777d';
+      if (fy < 3) col = fy === 0 ? '#8b9296' : '#4b5258';
+      P(x, y, col);
+    }
+    for (let k = 0; k < 7; k++) { // broken or boarded panes
+      const x0 = Math.floor(r() * 8) * 8 + 1, y0 = Math.floor(r() * 2) * 32 + 3 + Math.floor(r() * 2) * 14, bad = r() < 0.6;
+      for (let y = y0; y < y0 + 13; y++) for (let x = x0; x < x0 + 7; x++) P(x, y, bad ? (r() < 0.2 ? '#3d5366' : '#0b0e11') : ((y % 4) ? '#8a6a44' : '#3b2c1e'));
+    }
+    drips(P, r, 6, [3, 35], SOOT);
+  });
+}
+
+function ribbed() {
+  return painter(81, (P, r) => {
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      const m = x % 8;
+      P(x, y, m === 0 ? '#c4c6c2' : m === 1 ? '#b0b3af' : m === 7 ? '#6f7370' : r() < 0.7 ? '#9c9f9b' : '#8f928e');
+    }
+    for (const fy of [0, 32]) {
+      for (let x = 0; x < 64; x++) { P(x, fy, '#d0d2ce'); P(x, fy + 1, '#7a7e7b'); }
+      for (let fx = 0; fx < 64; fx += 8) pane(P, r, fx + 3, fy + 8, 3, 18);
+    }
+    drips(P, r, 9, [2, 34], ['#6d6f6c', '#5f615e', '#7b7d7a']);
+  });
+}
+
+function corrugated() {
+  return painter(91, (P, r) => {
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) P(x, y, ['#8d9497', '#a9b0b3', '#6c7376'][x % 3]);
+    for (let k = 0; k < 12; k++) { const x = Math.floor(r() * 64), y0 = Math.floor(r() * 64), len = 4 + Math.floor(r() * 18); for (let y = 0; y < len; y++) P(x, y0 + y, y < len / 2 ? '#8a5a3a' : '#6e432a'); }
+    for (const fy of [0, 32]) {
+      for (let x = 0; x < 64; x++) { P(x, fy, '#5b6164'); P(x, fy + 1, '#b7bec1'); }
+      for (const cx of [16, 48]) for (let y = fy + 6; y < fy + 11; y++) for (let x = cx - 10; x < cx + 10; x++) P(x, y, (x - cx + 10) % 5 === 0 ? '#4b5155' : (x + y) % 9 < 2 ? '#3d5366' : '#161d23');
+    }
+    for (let x = 0; x < 64; x++) if (r() < 0.5) P(x, 63, pick(r, [G[2], G[3]]));
+  });
+}
+
+// All facades as one texture array (one material, one draw call per tile); layer chosen per vertex.
+function facadeArray() {
+  const list = [facade(true), brick(), plaster(), timber(), panels(), curtain(), ribbed(), corrugated()];
+  const N = list.length, S2 = 64 * 64 * 4, data = new Uint8Array(S2 * N);
+  list.forEach((c, i) => {
+    const src = c.getContext('2d').getImageData(0, 0, 64, 64).data;
+    for (let y = 0; y < 64; y++) data.set(src.subarray((63 - y) * 256, (64 - y) * 256), i * S2 + y * 256); // flip: canvas rows are top-down
+  });
+  const t = new THREE.DataArrayTexture(data, 64, 64, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.generateMipmaps = true;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
 }
 
 // 32x32 = 2 m: concrete blocks with seams and moss.
@@ -168,7 +336,7 @@ function crate() {
 let cache = null;
 export function pixelTextures() {
   if (cache) return cache;
-  cache = { facade: facade(), concrete: concrete(), metal: metal(), roof: roof(), grass: groundGrass(), stone: groundStone(), tuft: tuft(), vine: vine(), leaves: leaves(), ladder: ladder(), railing: railing(), crate: crate() };
+  cache = { facade: facade(), facades: facadeArray(), concrete: concrete(), metal: metal(), roof: roof(), grass: groundGrass(), stone: groundStone(), tuft: tuft(), vine: vine(), leaves: leaves(), ladder: ladder(), railing: railing(), crate: crate() };
   return cache;
 }
 

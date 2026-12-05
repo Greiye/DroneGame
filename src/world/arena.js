@@ -212,6 +212,18 @@ export function createArena(ctx, opts = {}) {
   const STORY = 4, WHITE = new THREE.Color(1, 1, 1), METAL = new THREE.Color('#9aa0a4'), ROOFT = new THREE.Color(1, 1, 1);
   const padGeos = [], helipads = [];
   const plasterGeos = [], woodGeos = [], interiorSpots = [];
+  // Facade variant (layer of the facade texture array) and weathering, set per building before its walls
+  // are built. Their own rng stream so street-level dressing doesn't reshuffle the city layout.
+  const vr = rng(seed + 23);
+  let FV = 0, WEAR = 0.5;
+  const FACADES = { old: [1, 2, 3, 1, 0, 2], mid: [0, 4, 7, 2, 1, 4], tower: [5, 6, 4, 5, 6] };
+  const facadeAttrs = (g) => {
+    const n = g.attributes.position.count;
+    g.setAttribute('fv', new THREE.BufferAttribute(new Float32Array(n).fill(FV), 1));
+    g.setAttribute('wear', new THREE.BufferAttribute(new Float32Array(n).fill(WEAR), 1));
+    return g;
+  };
+  const wallTint = (tint) => (FV ? tint.clone().lerp(new THREE.Color(1, 1, 1), 0.55) : tint); // painted textures carry their own colour
   const winInst = [], doorInst = []; // local instance matrices for the window / door models
   // Local frames: geometry made inside inFrame() is built around the origin and then moved/rotated into
   // place (colliders through addStatic, ladders, stair blocks and helipads too). `rise` tags the
@@ -258,7 +270,7 @@ export function createArena(ctx, opts = {}) {
   }
   function boxWalls(x0, y0, z0, x1, y1, z1, tint, collide = true) {
     const g = sidesBox(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    cityGeos.push(projUV(tinted(g, tint), 8));
+    cityGeos.push(facadeAttrs(projUV(tinted(g, wallTint(tint)), 8)));
     const t = new THREE.PlaneGeometry(x1 - x0, z1 - z0); t.rotateX(-Math.PI / 2); t.translate((x0 + x1) / 2, y1, (z0 + z1) / 2);
     roofGeos.push(tinted(t, ROOFT));
     if (collide) addStatic(R.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), 'building');
@@ -267,7 +279,7 @@ export function createArena(ctx, opts = {}) {
     const h = y1 - y0, g = new THREE.CylinderGeometry(rad, rad, h, 16, 1, true); g.translate(cx, y0 + h / 2, cz);
     const uv = g.attributes.uv, p = g.attributes.position, k = Math.max(1, Math.round((2 * Math.PI * rad) / 8));
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * k, p.getY(i) / 8);
-    cityGeos.push(tinted(g, tint));
+    cityGeos.push(facadeAttrs(tinted(g, wallTint(tint))));
     const t = new THREE.CircleGeometry(rad, 16); t.rotateX(-Math.PI / 2); t.translate(cx, y1, cz);
     roofGeos.push(tinted(t, ROOFT));
     addStatic(R.ColliderDesc.cylinder(h / 2, rad).setTranslation(cx, y0 + h / 2, cz), 'building');
@@ -461,16 +473,107 @@ export function createArena(ctx, opts = {}) {
     }
   }
 
+  /* Street-level dressing on the street face (plane x = ax, facing -x; z runs along the frontage).
+     Bays line up with the facade textures: window centres at z = 2, 6 (mod 8), slabs every 4 m. */
+  const GLASS = new THREE.Color('#4d6a80'), FRAME = new THREE.Color('#3a3f44');
+  const AWN = ['#8a2b22', '#2f5d4a', '#2b4a78', '#8a6a22', '#5a3a6a', '#7a4a2a'];
+  const SIGN = ['#c9b37a', '#8fa3a8', '#b45a3c', '#d8d2c0', '#4e6d5a'];
+  const box = (x0, y0, z0, x1, y1, z1, list, col, rot) => {
+    const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+    if (rot) g.applyQuaternion(rot);
+    g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    list.push(tinted(g, col));
+  };
+  const solid = (x0, y0, z0, x1, y1, z1) => addStatic(R.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), 'building');
+  function streetFront(kind, ax, az, bz) {
+    const z0 = az + 0.8, z1 = bz - 0.8, L = z1 - z0;
+    if (kind === 'shop') {
+      // One or two shop units, each: dark glazing with mullions, a riser, a sign band and maybe an awning.
+      const units = L > 14 && vr() < 0.6 ? 2 : 1, gap = 0.6, uw = (L - gap * (units - 1)) / units;
+      for (let u = 0; u < units; u++) {
+        const a = z0 + u * (uw + gap), b = a + uw;
+        box(ax - 0.08, 0, a, ax, 0.45, b, detailConcrete, new THREE.Color('#6d6f6c'));
+        box(ax - 0.05, 0.45, a, ax, 2.9, b, plasterGeos, GLASS);
+        const nm = Math.max(1, Math.round(uw / 2.2));
+        for (let k = 0; k <= nm; k++) { const z = a + (uw * k) / nm; box(ax - 0.12, 0.45, z - 0.06, ax, 2.9, z + 0.06, detailMetal, FRAME); }
+        box(ax - 0.12, 2.9, a, ax, 3.0, b, detailMetal, FRAME);
+        box(ax - 0.16, 3.0, a, ax, 3.7, b, plasterGeos, new THREE.Color(SIGN[Math.floor(vr() * SIGN.length)]));
+        if (vr() < 0.7) {
+          const dep = 1.3 + vr() * 0.6, ang = 0.32, c1 = new THREE.Color(AWN[Math.floor(vr() * AWN.length)]), c2 = new THREE.Color('#d8d0bc');
+          const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), ang);
+          const yc = 3.0 - Math.sin(ang) * dep / 2, xc = ax - Math.cos(ang) * dep / 2, ns = Math.max(2, Math.round(uw / 0.8)), sw = uw / ns;
+          const torn = vr() < 0.3 ? Math.floor(vr() * ns) : -1;
+          for (let k = 0; k < ns; k++) {
+            if (k === torn) continue;
+            const za = a + k * sw;
+            box(xc - dep / 2, yc - 0.025, za, xc + dep / 2, yc + 0.025, za + sw, plasterGeos, k % 2 ? c2 : c1, q);
+            box(ax - Math.cos(ang) * dep - 0.03, 3.0 - Math.sin(ang) * dep - 0.32, za, ax - Math.cos(ang) * dep + 0.03, 3.0 - Math.sin(ang) * dep, za + sw, plasterGeos, k % 2 ? c2 : c1);
+          }
+          solid(ax - dep * Math.cos(ang), yc - 0.05, a, ax, yc + 0.05, b);
+        }
+      }
+    } else if (kind === 'garage') {
+      const nd = L > 9 && vr() < 0.6 ? 2 : 1;
+      for (let k = 0; k < nd; k++) {
+        const zc = z0 + (L * (k + 0.5)) / nd, half = 1.5, open = vr() < 0.25 ? 1.2 + vr() * 1.2 : 0; // some doors jammed half open
+        box(ax - 0.1, 0, zc - half - 0.2, ax, 3.0, zc - half, detailConcrete, new THREE.Color('#7f817e'));
+        box(ax - 0.1, 0, zc + half, ax, 3.0, zc + half + 0.2, detailConcrete, new THREE.Color('#7f817e'));
+        box(ax - 0.14, 3.0, zc - half - 0.2, ax, 3.4, zc + half + 0.2, detailConcrete, new THREE.Color('#8a8c89'));
+        if (open) box(ax - 0.03, 0, zc - half, ax, open, zc + half, detailMetal, new THREE.Color('#0c0e10'));
+        const col = new THREE.Color().setHSL(0.05 + vr() * 0.55, 0.12, 0.42);
+        box(ax - 0.06, open, zc - half, ax, 3.0, zc + half, metalGeos, col);
+        for (let y = open + 0.15; y < 3.0; y += 0.3) box(ax - 0.1, y, zc - half, ax - 0.06, y + 0.05, zc + half, metalGeos, col.clone().multiplyScalar(0.75));
+      }
+    } else if (kind === 'arcade') {
+      // Colonnade: a covered walk 2 m deep, columns on the bay lines, lobby glazing behind.
+      const out = 2.2, H = 4.4, CON = new THREE.Color('#9a9c98');
+      box(ax - out, H - 0.4, az, ax, H, bz, detailConcrete, CON);
+      solid(ax - out, H - 0.4, az, ax, H, bz);
+      for (let z = az + 0.6; z <= bz - 0.5; z += 4) {
+        box(ax - out + 0.05, 0, z - 0.25, ax - out + 0.55, H - 0.4, z + 0.25, detailConcrete, CON);
+        solid(ax - out + 0.05, 0, z - 0.25, ax - out + 0.55, H - 0.4, z + 0.25);
+      }
+      box(ax - 0.05, 0.2, z0, ax, 3.6, z1, plasterGeos, GLASS);
+      for (let z = z0; z <= z1 + 0.01; z += 1.5) box(ax - 0.1, 0.2, z - 0.04, ax, 3.6, z + 0.04, detailMetal, FRAME);
+    }
+  }
+  // Balconies on upper podium floors, centred on window bays of the street face.
+  function balconies(ax, az, bz, pod, p) {
+    const BAL = new THREE.Color('#8d8f8b');
+    for (let k = 1; k < pod; k++) {
+      const y = k * STORY;
+      for (let zc = Math.ceil((az + 1.6 - 2) / 4) * 4 + 2; zc <= bz - 1.6; zc += 4) {
+        if (vr() >= p) continue;
+        const za = zc - 1.15, zb = zc + 1.15, out = 1.0;
+        box(ax - out, y - 0.14, za, ax, y, zb, detailConcrete, BAL);
+        solid(ax - out, y - 0.14, za, ax, y, zb);
+        quadX(ax - out, y, y + 1.0, za, zb, railGeos, 2.3, 1, -1);
+        quadZ(za, y, y + 1.0, ax - out, ax, railGeos, 1, 1);
+        quadZ(zb, y, y + 1.0, ax - out, ax, railGeos, 1, 1);
+        addStatic(R.ColliderDesc.cuboid(0.04, 0.5, 1.15).setTranslation(ax - out, y + 0.5, zc), 'building');
+      }
+    }
+  }
+
   function makeBuilding(ax, az, bx2, bz2, h, n, tint, spec = {}) {
     const w = bx2 - ax, d = bz2 - az, cx = (ax + bx2) / 2, cz = (az + bz2) / 2;
     const floors = Math.max(2, Math.round(h / STORY));
     const pod = Math.min(3, floors), Hp = pod * STORY;
     const bd = { ax, az, bx: bx2, bz: bz2, cx, cz, w, d, h: Hp, hp: Hp };
+    const tower = spec.style === 'tower', old = spec.style === 'old';
+    const climb = !spec.hollow && r() < (tower ? 0.45 : old ? 0.4 : 0.6);
+    // Ground floor: shopfront, garage or (towers) a colonnade; otherwise a boarded door.
+    let gf = null;
+    if (!spec.hollow && !climb && d > 7) {
+      const k = vr();
+      gf = tower ? (k < 0.45 ? 'arcade' : k < 0.8 ? 'shop' : null) : old ? (k < 0.6 ? 'shop' : null) : (k < 0.4 ? 'shop' : k < 0.6 ? 'garage' : null);
+    }
     if (spec.hollow) bd.interior = hollowPodium(ax, az, bx2, bz2, pod, floors > pod, tint);
-    else { boxWalls(ax, 0, az, bx2, Hp, bz2, tint); boardedDoor(ax, az, bz2); }
+    else { boxWalls(ax, 0, az, bx2, Hp, bz2, tint); if (!gf) boardedDoor(ax, az, bz2); }
+    if (gf) streetFront(gf, ax, az, bz2);
+    if (!spec.hollow && !climb) balconies(ax, az, bz2, pod, old ? 0.35 : tower ? 0.2 : 0.5);
     if (!spec.hollow) for (let k = 1; k < pod; k++) mbox(w + 0.4, 0.3, d + 0.4, cx, k * STORY - 0.15, cz, null, detailConcrete, tint);
     let top = Hp;
-    const tower = spec.style === 'tower';
     const inset = tower ? 0.8 + r() * 1.4 : 2.8;
     // Asymmetric set-back: the upper part sits off-centre on the podium.
     const ix0 = inset * (0.4 + r() * 1.2), ix1 = inset * (0.4 + r() * 1.2), iz0 = inset * (0.4 + r() * 1.2), iz1 = inset * (0.4 + r() * 1.2);
@@ -528,7 +631,7 @@ export function createArena(ctx, opts = {}) {
       if (side) { const zz = mix(az + 1, bz2 - 1, r()), xx = r() < 0.5 ? ax - 0.04 : bx2 + 0.04; quadX(xx, Hp - l, Hp + 0.2, zz - 0.9, zz + 0.9, vineGeos, 1.2, l / 3, xx > cx ? 1 : -1); }
       else { const xx = mix(ax + 1, bx2 - 1, r()), zz = r() < 0.5 ? az - 0.04 : bz2 + 0.04; quadZ(zz, Hp - l, Hp + 0.2, xx - 0.9, xx + 0.9, vineGeos, 1.2, l / 3); }
     }
-    if (!spec.hollow && r() < (tower ? 0.45 : spec.style === 'old' ? 0.4 : 0.6)) climbRoute(bd, n, pod);
+    if (climb) climbRoute(bd, n, pod);
     bd.h = top;
     return bd;
   }
@@ -549,6 +652,8 @@ export function createArena(ctx, opts = {}) {
     riseEnd = Math.max(riseEnd, rise + 1.7);
     // Interiors: a share of the low and mid-rise buildings are hollow (deterministic per seed and setting).
     spec.hollow = spec.style !== 'tower' && w >= 10 && d >= 8.5 && hr() < interiors;
+    const fl = FACADES[spec.style] || FACADES.mid;
+    FV = fl[Math.floor(vr() * fl.length)]; WEAR = 0.2 + vr() * 0.8;
     const fb = frame(cx, cz, yaw - Math.PI / 2, rise), fn = frame(cx, cz, yaw, rise);
     fb.bid = buildings.length + 1; // shader id for the collapse state
     const r0 = { col: statics.length, lad: ladders.length, win: winInst.length, door: doorInst.length };
@@ -584,7 +689,8 @@ export function createArena(ctx, opts = {}) {
     inFrame({ ...b.frame, rise: b.rise }, () => {
       const g = new THREE.BoxGeometry(wid, len, thick);
       g.applyQuaternion(q); g.translate(lx, ly, lz);
-      cityGeos.push(projUV(tinted(g, new THREE.Color().setHSL(0.08, 0.06, 0.62)), 8));
+      FV = 0; WEAR = 1;
+      cityGeos.push(facadeAttrs(projUV(tinted(g, new THREE.Color().setHSL(0.08, 0.06, 0.62)), 8)));
       rotBox(wid, len, thick, lx, ly, lz, q, 'building');
     });
     const rb = b.toWorld(lx, lz0 - 3);
@@ -1146,7 +1252,42 @@ export function createArena(ctx, opts = {}) {
   const pixelMats = []; // [material, its pixel texture]
   const pm = (map, o) => { const m = riseify(new THREE.MeshStandardMaterial({ map, vertexColors: true, ...o })); pixelMats.push([m, map]); return m; };
   const concreteMat = pm(PT.concrete, { roughness: 0.9 }), metalMat = pm(PT.metal, { roughness: 0.6, metalness: 0.4 });
-  addMerged(cityGeos, pm(PT.facade, { roughness: 0.85 }));
+  // Facades: per-vertex layer into the facade texture array, plus soot streaks and grime scaled by wear.
+  const facadeMat = pm(PT.facade, { roughness: 0.85 });
+  const riseHook = facadeMat.onBeforeCompile;
+  facadeMat.onBeforeCompile = (sh, rd) => {
+    riseHook(sh, rd);
+    sh.uniforms.uFacades = { value: PT.facades };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+      attribute float fv; attribute float wear; varying float vFv; varying float vWear; varying vec3 vLp;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+      vFv = fv; vWear = wear;
+      #ifdef USE_MAP
+        vLp = vec3(vMapUv, position.y);
+      #else
+        vLp = vec3((position.x + position.z) / 8.0, position.y / 8.0, position.y);
+      #endif`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform mediump sampler2DArray uFacades; varying float vFv; varying float vWear; varying vec3 vLp;
+      float fh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+      .replace('#include <map_fragment>', `
+      #ifdef USE_MAP
+        diffuseColor *= texture(uFacades, vec3(vMapUv, floor(vFv + 0.5)));
+      #endif
+      {
+        // Weathering on the texel grid: soot runs under each slab, grime blotches, a dirty plinth.
+        vec2 tp = floor(vLp.xy * 64.0);
+        float fs = fract(vLp.z / 4.0);
+        float col = fh(vec2(tp.x, floor(vLp.z / 4.0)));
+        float run = step(1.0 - 0.35 * vWear, col) * smoothstep(0.35 + col * 0.4, 1.0, fs);
+        float blot = step(0.86 - 0.12 * vWear, fh(floor(tp / 9.0) + 17.0)) * (0.5 + 0.5 * fh(tp));
+        float foot = 1.0 - smoothstep(0.0, 2.5, vLp.z);
+        diffuseColor.rgb *= 1.0 - vWear * (0.42 * run + 0.18 * blot + 0.3 * foot);
+      }`);
+  };
+  facadeMat.customProgramCacheKey = () => 'rise-facade';
+  for (const g of cityGeos) if (!g.attributes.fv) { FV = 0; WEAR = 0.5; facadeAttrs(g); }
+  addMerged(cityGeos, facadeMat);
   addMerged(P8(roofGeos, 4), pm(PT.roof, { roughness: 0.95, side: THREE.DoubleSide }));
   addMerged(P8([...concreteGeos, ...boulderGeos, ...rampMat], 2), concreteMat);
   addMerged(P8([...metalGeos, ...poleGeos], 2), metalMat);
