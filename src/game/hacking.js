@@ -88,7 +88,8 @@ export class HackDeck {
     if (!prof) { this.log1(`${e.T.name}: no network interface — air-gapped. Shoot it.`); this.game.hud.toast('Air-gapped: cannot hack the Commander', 1800); return; }
     if (this.battery < 25) { this.game.hud.toast('Deck battery low — recharge at the ammo crate or a forge', 1600); return; }
     this.battery -= 25;
-    this.s = { e, prof, stage: 'recon', t: 0, dur: 1.6, trace: 0, lines: [`$ nmap -sV ${ip(e.id)}`, 'Scanning…'], choices: null, lostT: 0, exploit: null };
+    const spotted = e.spottedT > 0; // a Sparrow already mapped it: skip most of the scan
+    this.s = { e, prof, stage: 'recon', t: 0, dur: spotted ? 0.3 : 1.6, trace: 0, lines: [`$ nmap -sV ${ip(e.id)}`, 'Scanning…'], choices: null, lostT: 0, exploit: null };
     sfx.beep();
     this.render();
   }

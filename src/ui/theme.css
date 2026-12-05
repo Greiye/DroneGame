@@ -459,3 +459,6 @@ body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40de
 #poster.art .poster-card { background-image: linear-gradient(rgba(6,9,13,.72), rgba(6,9,13,.9)), url("../assets/sparrow-art.webp");
   background-size: cover; background-position: center 38%; padding-top: 120px; }
 @media (prefers-reduced-motion: reduce) { #loading .ld-art { animation: none; } }
+/* Sparrow-spotted machines: a lighter dashed tag than the Target Identifier lock box. */
+#targets .tgt.spot { width: 22px; height: 28px; margin: -14px 0 0 -11px; border: 1.5px dashed var(--bad); opacity: .85; }
+#targets .tgt.spot span { font-size: .6rem; }

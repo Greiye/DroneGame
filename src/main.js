@@ -2,7 +2,7 @@ import './styles.css';
 import './ui/theme.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { initPhysics, createWorld, phys, raycast } from './core/physics.js';
+import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP } from './core/physics.js';
 import { Input } from './core/input.js';
 import { Feed, Thermal } from './core/effects.js';
 import { initAudio, sfx, motorSound, silenceMotor } from './core/audio.js';
@@ -262,6 +262,7 @@ const game = {
   // ---------- damage routing ----------
   hitEnemy(e, dmg, impulse, point) {
     if (!e?.alive || game.side === 'machine') return;
+    if (e.spottedT > 0) dmg *= SPOT_BONUS; // marked by a Sparrow: you know where to hit
     game.stats.damage += dmg;
     if (!game.net || game.net.isHost) game.enemies.damage(e, dmg, impulse, point, game.selfId);
     else game.net.send({ t: 'hit', id: e.id, d: dmg, i: impulse.toArray(), p: point.toArray() });
@@ -800,6 +801,7 @@ function frame(now) {
       for (const r of game.net?.remotes?.values() || []) if (r.alive) obs.push({ pos: r.position, r: 60 });
       game.mission.discover?.(obs);
     }
+    spotEnemies(dt);
     if (h?.alive && game.hangar) {
       const B = game.gates?.base;
       const inBase = !!B && Math.abs(h.pos.clone().sub(B.center).dot(B.side)) < B.half && Math.abs(h.pos.clone().sub(B.center).dot(B.inward)) < B.half;
@@ -1065,6 +1067,33 @@ function takeDrop(d, remote) {
   game.hangar?.chargeAll(1);
   if (game.bot) { game.bot.energy = game.bot.stats.energy; game.bot.tools.forEach((t) => t.refill && t.refill()); }
   hud.toast('Supplies: ammo, grenades, +3 scrap, physick kit, Sparrow battery', 2500);
+}
+
+// ---------- Sparrow spotting ----------
+// Anything a Sparrow's camera sees (flying or parked) is marked for SPOT_TIME seconds: tagged on
+// everyone's HUD, takes +25% damage from you, and hacks into it skip the recon scan.
+const SPOT_TIME = 20, SPOT_BONUS = 1.25, SPOT_RANGE = 130, SPOT_CONE = 0.62; // rad half-angle
+const SPOT_LOS = pgroups(0xffff, GROUP.STATIC);
+const _sp = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sf = new THREE.Vector3();
+function spotEnemies(dt) {
+  for (const e of game.enemies?.list || []) if (e.spottedT > 0) e.spottedT -= dt;
+  if ((game.spotScanT = (game.spotScanT || 0) - dt) > 0) return;
+  game.spotScanT = 0.2;
+  const eyes = [game.bot, ...(game.strays || [])].filter((b) => b?.alive && !b.deadBattery && b.mesh?.camMount);
+  let fresh = 0;
+  for (const b of eyes) {
+    b.mesh.camMount.getWorldPosition(_sp); b.mesh.camMount.getWorldQuaternion(_sq); _sf.set(0, 0, -1).applyQuaternion(_sq);
+    for (const e of game.enemies.list) {
+      if (!e.alive || e.hackedT > 0) continue;
+      const to = e.center.sub(_sp), d = to.length();
+      if (d > SPOT_RANGE || to.normalize().angleTo(_sf) > SPOT_CONE) continue;
+      const hit = raycast(_sp, to, d, { groups: SPOT_LOS });
+      if (hit && hit.distance < d - 1.2) continue;
+      if (!(e.spottedT > 0)) fresh++;
+      e.spottedT = SPOT_TIME;
+    }
+  }
+  if (fresh && performance.now() > (game.spotToastT || 0)) { game.spotToastT = performance.now() + 4000; hud.toast(`Sparrow marked ${fresh} machine${fresh > 1 ? 's' : ''}`, 1200); }
 }
 
 // ---------- style points ----------

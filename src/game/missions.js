@@ -7,6 +7,11 @@ import { buildHumanoid, poseHumanoid } from './humanoid.js';
 import { AURA_RADIUS } from './human.js';
 import { Survivor } from '../ai/npc.js';
 
+const SEAL_GLOW = new THREE.MeshStandardMaterial({ color: '#ffb347', emissive: '#ff8c1a', emissiveIntensity: 2.4 });
+const SEAL_DEAD = new THREE.MeshStandardMaterial({ color: '#3a3a3a', roughness: 0.9 });
+const SEAL_BEAM = new THREE.MeshBasicMaterial({ color: '#ff9f1c', transparent: true, opacity: 0.22, depthWrite: false });
+const SEAL_IRON = new THREE.MeshStandardMaterial({ color: '#3b3d40', metalness: 0.8, roughness: 0.5 });
+
 export const MISSION_TYPES = {
   exterminate: { name: 'Harrowing', icon: '☠', brief: (p) => `Put ${p.n} of the Iron Host to the scrap heap.` },
   commander: { name: 'Regicide', icon: '♛', brief: () => 'The Iron Margrave leads the Host in this ward. Send your Sparrow to find it, then bring it down.' },
@@ -123,6 +128,7 @@ export class Mission {
         const ref = { i, hp: 600, max: 600, pos: pos.clone().setY(pos.y + 1.5), grp, core, body, seen: false };
         own(phys.world.createCollider(R.ColliderDesc.cylinder(1.5, 1.0).setCollisionGroups(GROUPS.static), body), 'core', ref);
         this.cores.push(ref);
+        ref.seal = this.makeSeal(pos);
         if (this.isHost) for (let k = 0; k < 3; k++) g.enemies.spawn(k === 0 && Math.random() < 0.5 ? 'heavy' : 'walker', pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 14, 0.3, (Math.random() - 0.5) * 14)), { anchor: pos.clone() });
       }
     }
@@ -150,6 +156,7 @@ export class Mission {
       ring.userData.noHeat = true;
       this.root.add(ring, mast, dish);
       if (this.isHost) this.game.enemies.objective = this.zone;
+      this.zoneSeal = this.makeSeal(this.zone, true);
     }
     if (t === 'supply') {
       this.crates = [];
@@ -174,11 +181,47 @@ export class Mission {
         this.root.add(h.root);
         g.thermal.add(h.root, 0.95);
         const flare = new THREE.PointLight('#ff4d5e', 6, 12); flare.position.copy(pos).setY(pos.y + 0.5); this.root.add(flare);
-        this.survivors.push({ pos, model: h, prog: 0, freed: false, flare, seen: false });
+        const cage = new THREE.Group(); cage.position.copy(pos);
+        for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.2, 5), SEAL_IRON); bar.position.set(Math.cos(a) * 0.9, 1.1, Math.sin(a) * 0.9); cage.add(bar); }
+        const lid = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.05, 5, 20), SEAL_IRON); lid.rotation.x = Math.PI / 2; lid.position.y = 2.2; cage.add(lid);
+        this.root.add(cage);
+        this.survivors.push({ pos, model: h, prog: 0, freed: false, flare, seen: false, cage, seal: this.makeSeal(pos) });
         if (this.isHost) for (let k = 0; k < 2; k++) g.enemies.spawn('walker', pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 20, 0.3, (Math.random() - 0.5) * 20)), { anchor: pos.clone() });
       }
     }
   }
+
+  // Ward-seal: a glowing lock on the nearest rooftop (or hanging in the air) that only a Sparrow can
+  // reach. Fly into it to break it. Until then its objective (cage, core shield, uplink) stays locked.
+  makeSeal(near, known = false) {
+    const w = this.game.world;
+    let best = null, bd = Infinity;
+    for (const b of w.buildings || []) {
+      if (b.wrecked || b.h < 6) continue;
+      const d = Math.hypot(b.cx - near.x, b.cz - near.z);
+      if (d > 10 && d < 110 && d < bd) { bd = d; best = b; }
+    }
+    const pos = best ? new THREE.Vector3(best.cx, w.groundAt(best.cx, best.cz) + best.h + 1.6, best.cz)
+      : near.clone().add(new THREE.Vector3((this.r() - 0.5) * 30, 18 + this.r() * 8, (this.r() - 0.5) * 30));
+    const grp = new THREE.Group(); grp.position.copy(pos);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), SEAL_GLOW); gem.userData.heat = 1;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.06, 6, 28), SEAL_GLOW); ring.rotation.x = Math.PI / 2;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 40, 6, 1, true), SEAL_BEAM); pillar.position.y = 20; pillar.userData.noHeat = true;
+    grp.add(gem, ring, pillar);
+    this.root.add(grp);
+    const seal = { pos, grp, gem, ring, pillar, broken: false, seen: known, onRoof: !!best };
+    (this.seals ||= []).push(seal);
+    return seal;
+  }
+  breakSeal(seal) {
+    if (seal.broken) return;
+    seal.broken = true;
+    seal.gem.material = SEAL_DEAD; seal.ring.visible = false; seal.pillar.visible = false;
+    for (const s of this.survivors || []) if (s.seal === seal && s.cage) s.cage.visible = false;
+    this.game.announce?.('Ward-seal broken');
+    this.game.hud?.reveal?.();
+  }
+  sealed(x) { return !!(x?.seal && !x.seal.broken); }
 
   get name() { return this.T.name; }
   get brief() { return this.T.brief(this.p); }
@@ -206,6 +249,7 @@ export class Mission {
   }
   hitCore(ref, d, by) {
     if (!this.cores || ref.hp <= 0) return;
+    if (this.sealed(ref)) { if (by !== 'merc' && performance.now() > (this.wardToastT || 0)) { this.wardToastT = performance.now() + 2500; this.game.hud?.toast('The core is warded — break its rooftop seal with a Sparrow', 2000); } return; }
     if (!this.isHost) { this.game.net?.send({ t: 'hitc', i: ref.i, d }); return; }
     ref.hp -= d;
     if (ref.hp <= 0) { this.destroyCore(ref); if (by === 'merc') this.mercCredit++; else this.playerCredit++; }
@@ -228,6 +272,8 @@ export class Mission {
   inAura(pos) { return this.operators().some((h) => h.distanceTo(pos) < AURA_RADIUS + 0.5); }
 
   update(dt) {
+    // Ward-seals break when a Sparrow flies into them (host decides, synced in state()).
+    if (this.isHost) for (const seal of this.seals || []) if (!seal.broken && this.drones().some((d) => d.pos.distanceTo(seal.pos) < 3.2)) this.breakSeal(seal);
     if (this.done) return this.animate(dt);
     this.elapsed += dt;
     this.animate(dt);
@@ -259,7 +305,7 @@ export class Mission {
       if (this.returning && this.drones().some((d) => this.inAura(d.pos))) this.finish(true, 'Recon data delivered.');
     }
     if (t === 'uplink') {
-      const inside = this.players().some((p) => [p.bot, p.human].some((q) => q && dist2(q, this.zone) < 12));
+      const inside = !this.sealed({ seal: this.zoneSeal }) && this.players().some((p) => [p.bot, p.human].some((q) => q && dist2(q, this.zone) < 12));
       if (inside) this.hold += dt;
       if (this.hold >= this.p.hold) this.finish(true, 'Uplink complete.');
     }
@@ -281,7 +327,7 @@ export class Mission {
     }
     if (t === 'rescue') {
       for (const s of this.survivors) {
-        if (s.freed) continue;
+        if (s.freed || this.sealed(s)) continue;
         const byPlayer = this.players().some((p) => [p.bot, p.human].some((q) => q && q.distanceTo(s.pos) < 4.5));
         const byMerc = (g.mercs?.list || []).some((m) => m.alive && m.pos.distanceTo(s.pos) < 4.5);
         if (byPlayer || byMerc) { s.prog += dt; if (s.prog >= 4) { this.free(s); if (byPlayer) { this.playerCredit++; g.announce('Smallfolk freed'); } else { this.mercCredit++; g.announce('Sellswords grabbed a smallfolk'); } } }
@@ -301,13 +347,14 @@ export class Mission {
     for (const c of this.cores || []) if (c.hp > 0) c.core.rotation.y += dt;
     for (const b of this.beacons || []) b.col.material.color.set(b.prog >= 3 ? '#555' : '#3ddc97');
     for (const c of this.crates || []) {
-      c.beam.visible = c.state === 0;
+      c.beam.visible = c.state === 0 && c.seen;
       c.mesh.visible = c.state !== 2;
       if (c.state === 1) {
         const p = this.game.players().find((q) => q.id === c.carrier)?.bot;
         if (p) c.mesh.position.copy(p).add(new THREE.Vector3(0, -0.45, 0));
       } else if (c.state === 0) c.mesh.position.copy(c.home).setY(c.home.y + 0.25 + Math.sin(now * 2) * 0.05);
     }
+    for (const seal of this.seals || []) if (!seal.broken) { seal.gem.rotation.y += dt * 1.6; seal.ring.rotation.z += dt * 0.7; seal.gem.position.y = Math.sin(now * 2) * 0.2; seal.pillar.visible = seal.seen; }
     for (const s of this.survivors || []) {
       s.flare.intensity = s.freed ? 0 : 4 + Math.sin(now * 8) * 2;
       s.npc?.update(dt);
@@ -326,6 +373,7 @@ export class Mission {
   // Objectives start unknown: they appear on the HUD (and their light beams rise) once a Falconer or
   // a Sparrow gets close. Sparrows see farther: scouting is their job. obs = [{ pos, r }].
   discover(obs) {
+    this.discoverSeals(obs);
     const groups = [['survivors', 'Smallfolk spotted'], ['crates', 'Provisions spotted'], ['cores', 'Power core spotted'], ['beacons', 'Beacon spotted']];
     for (const [key, msg] of groups) {
       for (const it of this[key] || []) {
@@ -333,6 +381,7 @@ export class Mission {
         const p = it.pos || it.home;
         if (!obs.some((o) => o.pos && o.pos.distanceTo(p) < o.r)) continue;
         it.seen = true;
+        if (it.seal) it.seal.seen = true;
         if (it.beam) it.beam.visible = true;
         if (it.col) it.col.visible = true;
         this.game.hud?.toast(msg, 1600);
@@ -340,6 +389,7 @@ export class Mission {
       }
     }
   }
+  discoverSeals(obs) { for (const seal of this.seals || []) if (!seal.seen && obs.some((o) => o.pos && o.pos.distanceTo(seal.pos) < o.r)) seal.seen = true; }
   foundOf(key) { const a = this[key] || []; return a.filter((x) => x.seen || x.freed || x.prog > 0 || x.state > 0 || x.hp <= 0).length; }
 
   // ---------- UI ----------
@@ -353,6 +403,8 @@ export class Mission {
     if (t === 'uplink') L.push(`Uplink: ${Math.floor(this.hold)} / ${p.hold} s${this.hold > 0 ? '' : ' — get into the zone'}`);
     if (t === 'survive') L.push(`Survive: ${Math.max(0, Math.ceil(p.time - this.elapsed))} s · wave ${this.wave}`);
     if (t === 'supply') L.push(`Crates delivered: ${this.crates.filter((c) => c.state === 2).length} / ${p.n}${hunt('crates', 'crates')}`);
+    const ws = (this.seals || []).filter((x) => x.seen && !x.broken).length;
+    if (ws) L.push(`Ward-seals: ${ws} known — fly a Sparrow into each to break it`);
     if (t === 'purge') L.push(`Free Folk cut down: ${Math.min(this.kills, p.n)} / ${p.n}`);
     if (t === 'rescue') L.push(`Smallfolk freed: ${this.survivors.filter((s) => s.freed).length} / ${p.n}${hunt('survivors', 'smallfolk')}`);
     return L;
@@ -364,12 +416,13 @@ export class Mission {
       if (this.found && this.commander?.alive !== false) M.push({ pos: (this.commander?.position || this.cmdPos).clone().setY((this.commander?.position || this.cmdPos).y + 4), label: 'T-COMMANDER', color: '#ff4d5e' });
       else if (!this.found) M.push({ pos: this.searchCenter.clone().setY(this.searchCenter.y + 2), label: 'HUNTING GROUND', color: Y });
     }
-    for (const c of this.cores || []) if (c.hp > 0 && c.seen) M.push({ pos: c.pos.clone().setY(c.pos.y + 2.5), label: `CORE ${Math.ceil((c.hp / c.max) * 100)}%`, color: Y });
+    for (const c of this.cores || []) if (c.hp > 0 && c.seen) M.push({ pos: c.pos.clone().setY(c.pos.y + 2.5), label: this.sealed(c) ? 'CORE · WARDED' : `CORE ${Math.ceil((c.hp / c.max) * 100)}%`, color: Y });
     for (const b of this.beacons || []) if (b.prog < 3 && (b.seen || b.prog > 0)) M.push({ pos: b.pos.clone().setY(b.pos.y + 3), label: b.prog > 0 ? `SCAN ${Math.round((b.prog / 3) * 100)}%` : 'SCAN', color: '#3ddc97' });
     if (this.zone) M.push({ pos: this.zone.clone().setY(this.zone.y + 3), label: 'BEACON', color: Y });
     for (const c of this.crates || []) if (c.state === 0 && c.seen) M.push({ pos: c.mesh.position.clone().setY(c.mesh.position.y + 1.5), label: 'PROVISIONS', color: Y });
     for (const s of this.survivors || []) if (s.npc && !s.npc.extracted) M.push({ pos: s.npc.pos.clone().setY(s.npc.pos.y + 2), label: 'ESCORT', color: '#3ddc97' });
-    for (const s of this.survivors || []) if (!s.freed && (s.seen || s.prog > 0)) M.push({ pos: s.pos.clone().setY(s.pos.y + 2), label: s.prog > 0 ? `FREEING ${Math.round((s.prog / 4) * 100)}%` : 'SMALLFOLK', color: Y });
+    for (const seal of this.seals || []) if (!seal.broken && seal.seen) M.push({ pos: seal.pos.clone().setY(seal.pos.y + 1.5), label: seal.onRoof ? 'WARD-SEAL · ROOF' : 'WARD-SEAL · SKY', color: '#ff9f1c' });
+    for (const s of this.survivors || []) if (!s.freed && (s.seen || s.prog > 0)) M.push({ pos: s.pos.clone().setY(s.pos.y + 2), label: this.sealed(s) ? 'SMALLFOLK · CAGED' : s.prog > 0 ? `FREEING ${Math.round((s.prog / 4) * 100)}%` : 'SMALLFOLK', color: Y });
     return M;
   }
 
@@ -380,6 +433,7 @@ export class Mission {
       c: this.cores?.map((c) => Math.round(c.hp)), b: this.beacons?.map((b) => +b.prog.toFixed(1)),
       cr: this.crates?.map((c) => [c.state, c.carrier]), s: this.survivors?.map((s) => (s.freed ? -1 : +s.prog.toFixed(1))), sv: this.survivors?.map((s) => s.npc?.state() || 0),
       cp: this.commander ? this.commander.position.toArray().map((v) => Math.round(v)) : null,
+      sl: this.seals?.map((x) => (x.broken ? 1 : 0)),
     };
   }
   applyState(s) {
@@ -391,6 +445,7 @@ export class Mission {
     s.s?.forEach((p, i) => { const v = this.survivors[i]; if (p < 0) this.free(v); else v.prog = p; });
     s.sv?.forEach((st, i) => { if (st) this.survivors[i].npc?.applyState(st); });
     if (s.cp) this.cmdPos = new THREE.Vector3(...s.cp);
+    s.sl?.forEach((b, i) => { if (b && this.seals?.[i]) this.breakSeal(this.seals[i]); });
   }
 
   dispose() {
