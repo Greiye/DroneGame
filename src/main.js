@@ -241,10 +241,10 @@ const game = {
     else game.net.send({ t: 'hitm', id: m.id, d });
   },
   payBounty(id, amt) {
-    if (id === game.selfId) { game.earn(amt, 'Mercenary bounty'); game.stats.mercKills++; }
-    else game.net?.t.sendTo(id, { t: 'money', amt, why: 'Mercenary bounty', merc: 1 });
+    if (id === game.selfId) { game.earn(amt, 'Sellsword bounty'); game.stats.mercKills++; }
+    else game.net?.t.sendTo(id, { t: 'money', amt, why: 'Sellsword bounty', merc: 1 });
   },
-  earn(amt, why) { game.money += amt; hud.toast(`+$${amt} ${why}`, 1200); },
+  earn(amt, why) { game.money += amt; hud.toast(`+${amt} silver · ${why}`, 1200); },
   empMachines(pos, r, secs) {
     if (!game.net || game.net.isHost) game.enemies.emp(pos, r, secs, game.selfId);
     else game.net.send({ t: 'empm', p: pos.toArray(), r, s: secs });
@@ -266,7 +266,7 @@ const game = {
     const guess = op.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
     for (const m of game.enemies.list) if (m.alive && !m.target && m.position.distanceTo(e.position) < 120) { m.heard = guess.clone(); m.heardT = 0; }
     game.alert?.raise(guess, 0.8);
-    if (ownerId === game.selfId) hud.toast('⚠ Your drone signal was traced — machines are moving on your position', 3000);
+    if (ownerId === game.selfId) hud.toast('⚠ Your Sparrow signal was traced — machines are moving on your position', 3000);
     else game.net?.t.sendTo(ownerId, { t: 'traced' });
   },
   // Rare, gentle: lean the machine mix against how you've been winning lately.
@@ -308,7 +308,7 @@ const game = {
     else if (game.bot) game.bot.damage(d * (1 - game.bot.stats.armor), cause);
   },
   applyLocalEmp(w, secs) {
-    if (w === 'b' && game.bot) { game.bot.empT = secs; hud.toast('EMP — drone systems down', 1500); }
+    if (w === 'b' && game.bot) { game.bot.empT = secs; hud.toast('EMP — Sparrow systems down', 1500); }
     if (w === 'h' && game.human) { game.human.flash = 1; hud.toast('EMP blast', 900); }
   },
   damageOwner(o, d, cause, opts = {}) {
@@ -415,13 +415,13 @@ const game = {
     game.lastPos.copy(bot.pos);
     bot.dispose();
     game.stats.dronesLost++;
-    if (stray) { game.strays = game.strays.filter((s) => s !== bot); hud.toast(`A parked drone was lost: ${reason}`, 1800); return; }
+    if (stray) { game.strays = game.strays.filter((s) => s !== bot); hud.toast(`A parked Sparrow was lost: ${reason}`, 1800); return; }
     game.bot = null;
     game.droneState = 'ready';
     silenceMotor();
     setControl('human');
     const n = game.hangar?.count ?? 0;
-    hud.toast(`Drone lost: ${reason}. ${n ? `${n} drone${n > 1 ? 's' : ''} left in your pack` : 'No drones left — build one at a workbench'}`, 2800);
+    hud.toast(`Sparrow lost: ${reason}. ${n ? `${n} Sparrow${n > 1 ? 's' : ''} left in your pack` : 'No Sparrows left — build one at a forge'}`, 2800);
     input.rumble(0.8, 400);
   },
 
@@ -429,15 +429,15 @@ const game = {
     if (h.vehicle) game.vehicles?.exit(h);
     game.stats.operatorDowns++;
     game.lastPos.copy(h.pos);
-    if (game.bot) game.bot.destroy('Operator down — link lost');
+    if (game.bot) game.bot.destroy('Falconer down — link lost');
     game.deadAt = performance.now();
-    $('#dead-title').textContent = 'OPERATOR DOWN';
+    $('#dead-title').textContent = 'FALCONER DOWN';
     $('#dead-msg').textContent = cause || 'You were killed';
     $('#dead').hidden = false;
     setControl('human');
     sfx.crash();
     const anyAlive = [...(game.net?.humans.values() || [])].some((rh) => rh.alive);
-    if (!anyAlive) setTimeout(() => showScoreboard('SQUAD WIPED', 'Every operator is down.'), 1200);
+    if (!anyAlive) setTimeout(() => showScoreboard('SQUAD WIPED', 'Every Falconer is down.'), 1200);
   },
 
   onMissionEnd(win, text) {
@@ -457,7 +457,7 @@ const game = {
     $('#me-title').textContent = win ? 'MISSION COMPLETE' : 'MISSION FAILED';
     $('#me-text').textContent = text;
     const mins = Math.floor((performance.now() - game.stats.start) / 60000), secs = Math.floor(((performance.now() - game.stats.start) / 1000) % 60);
-    $('#me-stats').innerHTML = `<div><b>${game.stats.kills}</b>machines</div><div><b>${mins}:${String(secs).padStart(2, '0')}</b>time</div><div><b>${game.stats.dronesLost}</b>drones lost</div><div><b>${game.stats.operatorDowns}</b>operator downs</div><div><b>$${game.money}</b>cash</div><div><b>${Math.round(game.stats.style)}</b>style</div>`;
+    $('#me-stats').innerHTML = `<div><b>${game.stats.kills}</b>machines</div><div><b>${mins}:${String(secs).padStart(2, '0')}</b>time</div><div><b>${game.stats.dronesLost}</b>Sparrows lost</div><div><b>${game.stats.operatorDowns}</b>Falconer downs</div><div><b>${game.money}</b>silver</div><div><b>${Math.round(game.stats.style)}</b>style</div>`;
     $('#me-awards').innerHTML = awardsHtml();
     const canNext = !game.net || game.net.isHost;
     $('#btn-next').hidden = !canNext;
@@ -569,8 +569,8 @@ function launchDrone(swap = false) {
   const hg = game.hangar;
   const flying = [game.bot, ...game.strays].filter((b) => b?.alive && !b.deadBattery);
   if (swap && !hg?.ready && flying.length > 1) { switchDrone(); return; }
-  if (hg?.job?.kind === 'refit') { hud.toast('Your carried drones are being refitted', 1400); return; }
-  if (!hg?.ready) { hud.toast(hg?.count ? 'Your carried drones are flat — recharge at a workbench or in the base' : 'No drones in your pack — recover yours, or build one at a workbench', 2400); return; }
+  if (hg?.job?.kind === 'refit') { hud.toast('Your carried Sparrows are being refitted', 1400); return; }
+  if (!hg?.ready) { hud.toast(hg?.count ? 'Your carried Sparrows are flat — recharge at a forge or in the base' : 'No Sparrows in your pack — recover yours, or build one at a forge', 2400); return; }
   const kit = hg.take();
   // The drone already out is parked (holds position); a dead one stays where it fell.
   if (game.bot) { game.strays.push(game.bot); game.bot = null; }
@@ -606,7 +606,7 @@ function launchDrone(swap = false) {
 // Take control of the next drone in the air (the current one parks and holds position).
 function switchDrone() {
   const flying = game.strays.filter((b) => b.alive && !b.deadBattery);
-  if (!flying.length) { hud.toast('No other drone in the air', 1000); return; }
+  if (!flying.length) { hud.toast('No other Sparrow in the air', 1000); return; }
   const next = flying[0];
   game.strays = game.strays.filter((b) => b !== next);
   if (game.bot) game.strays.push(game.bot);
@@ -632,7 +632,7 @@ function openRedesign(atBench = false) {
       // Carried drones are refitted to the new design: slow in the field, quick at a workbench.
       // A drone already out keeps flying as it is; Launch sends out a refitted one.
       if (JSON.stringify(game.design) !== before) {
-        if (!game.hangar?.startRefit(game.design, atBench)) hud.toast('Design saved — drones you build next will use it', 2000);
+        if (!game.hangar?.startRefit(game.design, atBench)) hud.toast('Design saved — Sparrows you build next will use it', 2000);
       }
       game.net?.announce();
       game.paused = false;
@@ -674,7 +674,7 @@ function frame(now) {
       h.update(dt, introOn ? { moveX: 0, moveY: 0, lookX: 0, lookY: 0 } : hin, !droneCtl && !game.paused && !introOn, !droneCtl && !game.thirdPerson && !introOn);
       const crate = h.machine && game.warfront ? h.pos.distanceTo(game.warfront.factoryDoor) < 7 : game.world.ammoPos && h.pos.distanceTo(game.world.ammoPos) < 3;
       if (h.alive && crate) { h.resupply(dt); if (game.deck) game.deck.battery = Math.min(100, game.deck.battery + 30 * dt); }
-      if (h.alive) game.deck?.update(dt, h); else if (game.deck?.active) game.deck.abort('Operator down.');
+      if (h.alive) game.deck?.update(dt, h); else if (game.deck?.active) game.deck.abort('Falconer down.');
       if (h.alive && !droneCtl) interactions(dt, hin); else $('#prompt').hidden = true;
     }
     game.mercs?.update(dt);
@@ -712,7 +712,7 @@ function frame(now) {
       game.huntT = 0.5;
       const me = ['human' + game.selfId, 'bot' + game.selfId];
       const n = game.enemies.list.filter((e) => e.alive && me.includes(e.targetKey)).length;
-      if (game.hunted > 0 && n === 0) hud.toast('Contact lost — the machines gave up the search', 1800);
+      if (game.hunted > 0 && n === 0) hud.toast('Contact lost — the Host gave up the search', 1800);
       game.hunted = n;
     }
     game.net?.update(dt);
@@ -789,7 +789,7 @@ function goggleFx(dt) {
 function onIntrusion(hid, eta) {
   if (!game.bot?.alive) return;
   game.intrusion = { h: hid, t: eta, max: eta };
-  hud.toast('⚠ UNAUTHORIZED UPLINK on your drone — frequency hop (J)!', 2500);
+  hud.toast('⚠ UNAUTHORIZED UPLINK on your Sparrow — frequency hop (J)!', 2500);
   sfx.beep();
 }
 function endIntrusion(why) {
@@ -802,7 +802,7 @@ function onHijack(hid, secs) {
   const bot = game.bot;
   if (!bot?.alive) return;
   bot.hijackT = secs;
-  hud.toast('✖ DRONE HIJACKED — it is coming for you. Frequency hop (J) or take cover!', 3000);
+  hud.toast('✖ SPARROW HIJACKED — it is coming for you. Frequency hop (J) or take cover!', 3000);
   input.rumble(0.8, 400);
 }
 function frequencyHop() {
@@ -826,9 +826,9 @@ const SUPPLY_COST = 150;
 function batteryDead(bot) {
   bot.deadBattery = true;
   bot.powered = false;
-  if (bot !== game.bot) { hud.toast('A parked drone ran out of battery', 1600); return; }
+  if (bot !== game.bot) { hud.toast('A parked Sparrow ran out of battery', 1600); return; }
   bot.lost = true;
-  hud.toast('Drone battery dead — it is down. Recover it, or launch another drone', 3000);
+  hud.toast('Sparrow battery dead — it is down. Recover it, or launch another Sparrow', 3000);
   if (game.controlMode === 'drone') setTimeout(() => { if (game.controlMode === 'drone' && game.bot?.deadBattery) goggles('human'); }, 1200);
 }
 
@@ -842,7 +842,7 @@ function packDrone(bot) {
   } else game.strays = game.strays.filter((s) => s !== bot);
   bot.dispose();
   game.droneState = 'ready';
-  hud.toast(`Drone packed (${game.hangar.count}/${MAX_DRONES})`, 1200);
+  hud.toast(`Sparrow packed (${game.hangar.count}/${MAX_DRONES})`, 1200);
 }
 
 // Interact: tap for the main action, hold for the secondary one (weld, build).
@@ -870,10 +870,10 @@ function interactions(dt, hin) {
     return;
   }
   if (phone) {
-    prompt = `${key} Call supply drop ($${SUPPLY_COST}) · you have $${game.money}`;
+    prompt = `${key} Call supply drop (${SUPPLY_COST} silver) · you have ${game.money}`;
     if (hin.interactPressed) {
       if (game.money >= SUPPLY_COST) { game.money -= SUPPLY_COST; callSupply(phone.pos); }
-      else hud.toast('Not enough cash — kill mercenaries or finish missions', 1800);
+      else hud.toast('Not enough silver — slay sellswords or finish missions', 1800);
     }
   } else if (loot) {
     prompt = `${key} ${game.loot.label(loot)}`;
@@ -881,12 +881,12 @@ function interactions(dt, hin) {
   } else if (mine) {
     const broken = mine.parts.motors.filter((v) => v <= 0).length;
     const needs = broken || mine.hp < mine.maxHp || mine.parts.camera < 100;
-    prompt = `${key} Pick up drone${mine.deadBattery ? ' (battery dead)' : ''}${needs ? ` · hold ${key} weld & repair (parts: ${h.spareParts})` : ''}`;
+    prompt = `${key} Pick up Sparrow${mine.deadBattery ? ' (battery dead)' : ''}${needs ? ` · hold ${key} weld & repair (parts: ${h.spareParts})` : ''}`;
     if (tap) packDrone(mine);
     else if (hold && needs) repairDrone(dt, mine);
   } else if (car) {
     if (car.broken) {
-      prompt = `Hold ${key} repair ${car.K.name.toLowerCase()} (${car.K.parts} spare parts, you have ${h.spareParts})${car.fixT > 0 ? ` · ${Math.round((car.fixT / 3) * 100)}%` : ''}`;
+      prompt = `Hold ${key} repair ${car.K.name.toLowerCase()} (${car.K.parts} scrap, you have ${h.spareParts})${car.fixT > 0 ? ` · ${Math.round((car.fixT / 3) * 100)}%` : ''}`;
       if (hold) game.vehicles.repair(car, h, dt); else car.fixT = 0;
     } else {
       const free = car.seats[0] ? (car.seats[1] ? null : 'ride as passenger') : 'drive';
@@ -894,11 +894,11 @@ function interactions(dt, hin) {
       if (tap && free) game.vehicles.enter(car, h);
     }
   } else if (bench) {
-    prompt = `${key} Workbench: redesign & refit · hold ${key} build a drone (${BUILD_PARTS.bench} parts, you have ${h.spareParts}) · ${hg.status(true)}`;
+    prompt = `${key} Forge: redesign & refit · hold ${key} build a Sparrow (${BUILD_PARTS.bench} parts, you have ${h.spareParts}) · ${hg.status(true)}`;
     if (tap) openRedesign(true);
     else if (holdStart && !hg.busy) hg.startBuild(true, h);
   } else if (hg && !hg.count && !game.bot && !hg.busy) {
-    prompt = `Hold ${key} assemble a drone in the field (${BUILD_PARTS.field} spare parts, slow) · or find a workbench`;
+    prompt = `Hold ${key} assemble a Sparrow in the field (${BUILD_PARTS.field} scrap, slow) · or find a forge`;
     if (holdStart) hg.startBuild(false, h);
   }
   if (hin.heal) h.useMedkit();
@@ -913,7 +913,7 @@ function repairDrone(dt, bot = game.bot) {
   if (Math.random() < 0.5) game.combat.sparks(bot.pos.clone(), new THREE.Vector3(0, 1, 0), 3);
   const i = bot.parts.motors.findIndex((v) => v <= 0);
   if (i >= 0) {
-    if (h.spareParts <= 0) { hud.toast('No spare parts — call a supply drop or visit the humvee', 1500); return; }
+    if (h.spareParts <= 0) { hud.toast('No scrap — call a supply drop or visit the humvee', 1500); return; }
     if (game.repairT > 1.2) { game.repairT = 0; h.spareParts--; bot.parts.motors[i] = 100; bot.partFixed(i); hud.toast('Part replaced', 800); }
     return;
   }
@@ -960,7 +960,7 @@ function takeDrop(d, remote) {
   h.medkits = Math.min(3, (h.medkits || 0) + 1);
   game.hangar?.chargeAll(1);
   if (game.bot) { game.bot.energy = game.bot.stats.energy; game.bot.tools.forEach((t) => t.refill && t.refill()); }
-  hud.toast('Supplies: ammo, grenades, +3 spare parts, medkit, drone battery', 2500);
+  hud.toast('Supplies: ammo, grenades, +3 scrap, physick kit, Sparrow battery', 2500);
 }
 
 // ---------- style points ----------
@@ -1132,9 +1132,9 @@ function awardsHtml() {
     best('damage', 'Most Damage', (v) => `${v} dmg`),
     best('ff', 'Most Friendly Fire', (v) => `${v} on teammates`),
     best('style', 'Most Stylish', (v) => `${v} style`),
-    best('drone', 'Drone Operator of the Group', (v) => `${Math.round(v / 60)} min piloting`, 10),
-    best('mercs', 'Mercenary Hunter', (v) => `${v} mercs`),
-    best('cash', 'Richest', (v) => `$${v}`),
+    best('drone', 'Falconer of the Company', (v) => `${Math.round(v / 60)} min piloting`, 10),
+    best('mercs', 'Sellsword Hunter', (v) => `${v} sellswords`),
+    best('cash', 'Richest', (v) => `${v} silver`),
   ].join('');
 }
 function showScoreboard(title, sub) {
@@ -1379,7 +1379,7 @@ function renderDroneCam(dt) {
   const noise = lost ? 1 : Math.max(0, Math.min(1, (bot.signalRatio - 0.55) / 0.45));
   el.style.setProperty('--noise', (bot.P.camera.analog ? noise : noise * 0.4).toFixed(2));
   el.classList.toggle('lost', lost);
-  const label = `DRONE CAM · ${Math.round(bot.pos.distanceTo(h.pos))} m · BAT ${Math.round((bot.energy / bot.stats.energy) * 100)}%`;
+  const label = `SPARROW CAM · ${Math.round(bot.pos.distanceTo(h.pos))} m · BAT ${Math.round((bot.energy / bot.stats.energy) * 100)}%`;
   if (el.firstChild.textContent !== label) el.firstChild.textContent = label;
   if ((droneCam.t -= dt) <= 0 && !lost) {
     droneCam.t = 1 / 15;
@@ -1990,7 +1990,7 @@ const menuMD = (() => {
   function summaries() {
     const set = (k, t) => { const el = document.getElementById('sum-' + k); if (el && el.textContent !== t) el.textContent = t; };
     set('operator', `${$('#pilot').value || 'Pilot'} · ${$('#side').value === 'machine' ? 'Machines' : 'Resistance'}`);
-    set('drone', opt('#design-select') || 'Bot Builder');
+    set('drone', opt('#design-select') || 'Mews');
     set('mission', `${pressed('#mode-seg')} · ${opt('#mission-select').replace('Random every game', 'Random')} · ${opt('#opt-time').replace(' missions', '').replace('Mission decides (random)', 'Any time')}`);
     set('world', settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')} · overgrowth ${$('#veg').value}%`);
     set('machines', `${$('#enemy-count').value} · ${opt('#enemy-difficulty')} · ${opt('#enemy-behavior')}`);

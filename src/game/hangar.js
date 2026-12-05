@@ -42,16 +42,16 @@ export class Hangar {
   startRefit(design, atBench) {
     if (!this.drones.length) return false;
     this.job = { kind: 'refit', design: clone(design), p: 0 };
-    this.game.hud.toast(`Refitting ${this.drones.length} drone${this.drones.length > 1 ? 's' : ''}: ${TIMES.refit[this.where(atBench)]} s ${atBench ? 'at the workbench' : 'in the field (a workbench is much faster)'}`, 2600);
+    this.game.hud.toast(`Refitting ${this.drones.length} Sparrow${this.drones.length > 1 ? "s" : ""}: ${TIMES.refit[this.where(atBench)]} s ${atBench ? 'at the forge' : 'in the field (a forge is much faster)'}`, 2600);
     return true;
   }
   startBuild(atBench, h) {
     const need = BUILD_PARTS[this.where(atBench)];
     if (this.drones.length >= MAX_DRONES) { this.game.hud.toast(`You can carry ${MAX_DRONES} drones`, 1400); return false; }
-    if (h.spareParts < need) { this.game.hud.toast(`Need ${need} spare parts to build a drone ${atBench ? 'here' : 'in the field'} (you have ${h.spareParts})`, 2000); return false; }
+    if (h.spareParts < need) { this.game.hud.toast(`Need ${need} scrap to build a Sparrow ${atBench ? 'here' : 'in the field'} (you have ${h.spareParts})`, 2000); return false; }
     h.spareParts -= need;
     this.job = { kind: 'build', design: clone(this.game.design), p: 0 };
-    this.game.hud.toast(`Assembling a drone: ${TIMES.build[this.where(atBench)]} s`, 1800);
+    this.game.hud.toast(`Assembling a Sparrow: ${TIMES.build[this.where(atBench)]} s`, 1800);
     return true;
   }
 
@@ -62,7 +62,7 @@ export class Hangar {
       j.p += dt / TIMES[j.kind][this.where(atBench)];
       if (j.p >= 1) {
         if (j.kind === 'refit') { for (const d of this.drones) d.design = clone(j.design); this.game.hud.toast('Refit complete', 1400); }
-        else { const d = this.fresh(j.design); d.energy = atBench ? 1 : 0.6; this.drones.push(d); this.game.hud.toast('New drone assembled', 1400); }
+        else { const d = this.fresh(j.design); d.energy = atBench ? 1 : 0.6; this.drones.push(d); this.game.hud.toast('New Sparrow assembled', 1400); }
         this.job = null;
       }
     }
@@ -71,9 +71,9 @@ export class Hangar {
 
   status(atBench) {
     const j = this.job;
-    if (j) return `${j.kind === 'refit' ? 'REFITTING' : 'BUILDING'} ${Math.round(j.p * 100)}%${atBench ? '' : ' · faster at a workbench'}`;
+    if (j) return `${j.kind === 'refit' ? 'REFITTING' : 'BUILDING'} ${Math.round(j.p * 100)}%${atBench ? '' : ' · faster at a forge'}`;
     const list = this.drones.map((d) => `${Math.round(d.energy * 100)}%`).join(' ');
-    return `DRONES ${this.drones.length}/${MAX_DRONES}${list ? ` [${list}]` : ''}`;
+    return `SPARROWS ${this.drones.length}/${MAX_DRONES}${list ? ` [${list}]` : ''}`;
   }
 }
 
@@ -112,6 +112,6 @@ export class Workbenches {
     this.list.push({ pos: p.clone(), g, c });
   }
   near(pos, r = 2.6) { return this.list.find((w) => Math.hypot(w.pos.x - pos.x, w.pos.z - pos.z) < r) || null; }
-  markers(pos) { return this.list.filter((w) => w.pos.distanceTo(pos) < 120).map((w) => ({ pos: w.pos.clone().setY(w.pos.y + 2.6), label: 'WORKBENCH', color: '#ffd9a0' })); }
+  markers(pos) { return this.list.filter((w) => w.pos.distanceTo(pos) < 120).map((w) => ({ pos: w.pos.clone().setY(w.pos.y + 2.6), label: 'FORGE', color: '#ffd9a0' })); }
   dispose() { for (const w of this.list) { disown(w.c); } this.root.parent?.remove(this.root); }
 }

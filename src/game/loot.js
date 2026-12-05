@@ -108,26 +108,26 @@ export class Loot {
     return best;
   }
 
-  label(it) { return { body: 'Search body', gear: 'Search gear', medkit: 'Take medkit', scrap: 'Salvage machine parts', dronescrap: 'Salvage drone parts' }[it.kind]; }
+  label(it) { return { body: 'Search body', gear: 'Search gear', medkit: 'Take physick kit', scrap: 'Salvage machine parts', dronescrap: 'Salvage Sparrow parts' }[it.kind]; }
 
   // Local player takes it.
   take(it, h) {
     const rr = rng(it.seed);
     const got = [];
     const ammo = (k, n) => { const a = h.ammo[k]; if (!a) return; a.reserve = Math.min(HUMAN_WEAPONS[k].reserve * 2, a.reserve + n); got.push(`${HUMAN_WEAPONS[k].name} ammo`); };
-    if (it.kind === 'medkit') { if (h.medkits >= MEDKIT_MAX) { this.game.hud.toast(`Medkits full (${MEDKIT_MAX})`, 1200); return false; } h.medkits++; got.push('medkit'); }
+    if (it.kind === 'medkit') { if (h.medkits >= MEDKIT_MAX) { this.game.hud.toast(`Physick kits full (${MEDKIT_MAX})`, 1200); return false; } h.medkits++; got.push('medkit'); }
     if (it.kind === 'body' || it.kind === 'gear') {
       ammo('rifle', 30 + Math.floor(rr() * 60));
       if (rr() < 0.6) ammo('shotgun', 6 + Math.floor(rr() * 10));
       if (rr() < 0.6) ammo('pistol', 12 + Math.floor(rr() * 24));
       if (rr() < 0.5) { h.grenades = Math.min(6, h.grenades + 1); got.push('grenade'); }
       if (rr() < 0.4 && h.medkits < MEDKIT_MAX) { h.medkits++; got.push('medkit'); }
-      if (rr() < 0.5) { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} spare part${n > 1 ? 's' : ''}`); }
-      if (it.kind === 'body' && rr() < 0.5) { const m = 20 + Math.floor(rr() * 60); this.game.money += m; got.push(`$${m}`); }
+      if (rr() < 0.5) { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap`); }
+      if (it.kind === 'body' && rr() < 0.5) { const m = 20 + Math.floor(rr() * 60); this.game.money += m; got.push(`${m} silver`); }
     }
-    if (it.kind === 'scrap') { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} spare part${n > 1 ? 's' : ''}`); }
+    if (it.kind === 'scrap') { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap`); }
     if (it.kind === 'dronescrap') {
-      const n = 2 + Math.floor(rr() * 3); h.spareParts += n; got.push(`${n} drone parts`);
+      const n = 2 + Math.floor(rr() * 3); h.spareParts += n; got.push(`${n} Sparrow parts`);
       this.game.hangar?.chargeAll(0.35); got.push('battery cells');
     }
     this.game.hud.toast(`Found: ${got.join(', ') || 'nothing useful'}`, 2200);

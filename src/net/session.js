@@ -172,7 +172,7 @@ export class Session {
       case 'mc': if (!this.isHost) g.mercs?.applySnapshot(m.m); break;
       case 'mkill': if (!this.isHost) g.mercs?.remoteKill(m.id); break;
       case 'hitm': if (this.isHost) { const mm = g.mercs?.list.find((q) => q.id === m.id); if (mm) g.mercs.damage(mm, m.d, from); } break;
-      case 'money': g.money += m.amt; if (m.why) g.hud.toast(`+$${m.amt} ${m.why}`, 1200); if (m.merc) g.stats.mercKills++; break;
+      case 'money': g.money += m.amt; if (m.why) g.hud.toast(`+${m.amt} silver · ${m.why}`, 1200); if (m.merc) g.stats.mercKills++; break;
       case 'cut': g.world?.cut?.(new THREE.Vector3(...m.p), m.r); break;
       case 'empm': if (this.isHost) g.enemies?.emp(new THREE.Vector3(...m.p), m.r, m.s, from); break;
       case 'tether': if (this.isHost) { const e = g.enemies?.byId(m.id); const r = this.remotes.get(from); if (e && r) g.enemies.tether(e, () => (r.alive ? r.position : null), m.len, 14, from); } break;
@@ -191,7 +191,7 @@ export class Session {
       case 'intr': g.onIntrusion?.(m.h, m.eta); break;
       case 'intrx': g.endIntrusion?.(m.w); break;
       case 'hijack': g.onHijack?.(m.h, m.s); break;
-      case 'traced': g.hud.toast('⚠ Your drone signal was traced — machines are moving on your position', 3000); break;
+      case 'traced': g.hud.toast('⚠ Your Sparrow signal was traced — machines are moving on your position', 3000); break;
       case 'hop': if (this.isHost) g.enemies?.byId(m.h)?.dropHack(false); break;
       case 'vseat': case 'vfix': case 'vst': g.vehicles?.onMsg(m, from); break;
       default: break;

@@ -91,7 +91,7 @@ export class Hud {
     const cam = game.camera, now = performance.now();
     const T = [];
     for (const m of game.mercs?.list || []) if (m.alive) T.push({ p: m.pos, id: '', role: m.name.toUpperCase(), hostile: true });
-    for (const [id, rh] of game.net?.humans || []) if (rh.alive && rh.side !== 'machine') T.push({ p: rh.position, id: 'P' + String(id).slice(0, 4), role: 'OPERATOR', hostile: true });
+    for (const [id, rh] of game.net?.humans || []) if (rh.alive && rh.side !== 'machine') T.push({ p: rh.position, id: 'P' + String(id).slice(0, 4), role: 'FALCONER', hostile: true });
     const boxes = [];
     const v = new THREE.Vector3(), w = innerWidth, hh = innerHeight;
     for (const t of T) {
@@ -132,7 +132,7 @@ export class Hud {
       else if (h) this.humanReadouts(game, h);
       this.droneChip(game);
       this.objectives(game);
-      $('#money').textContent = `$${game.money}`;
+      $('#money').textContent = `${game.money} ⛁`;
       this.partsHud(game);
       this.detection(game);
     }
@@ -212,7 +212,7 @@ export class Hud {
     $('#bar-hp').style.width = `${Math.max(0, h.hp)}%`;
     $('#bar-bat').parentElement.hidden = true;
     this.bodyParts(h);
-    const bits = [game.pilotName.toUpperCase(), 'OPERATOR'];
+    const bits = [game.pilotName.toUpperCase(), 'FALCONER'];
     if (h.flashlight) bits.push('LIGHT');
     if (game.thirdPerson) bits.push('3RD PERSON');
     $('#h-mode').textContent = bits.join(' · ');
@@ -248,7 +248,7 @@ export class Hud {
     if (hop.hidden === show) hop.hidden = !show;
     if (!show) return;
     const k = document.body.classList.contains('touch') ? '⌁' : '<kbd>J</kbd>';
-    el.innerHTML = hj ? `✖ DRONE HIJACKED ${Math.ceil(bot.hijackT)}s — ${k} FREQUENCY HOP` : `⚠ UNAUTHORIZED UPLINK — ${k} FREQUENCY HOP<i style="width:${Math.max(0, (i.t / i.max) * 100).toFixed(0)}%"></i>`;
+    el.innerHTML = hj ? `✖ SPARROW HIJACKED ${Math.ceil(bot.hijackT)}s — ${k} FREQUENCY HOP` : `⚠ UNAUTHORIZED UPLINK — ${k} FREQUENCY HOP<i style="width:${Math.max(0, (i.t / i.max) * 100).toFixed(0)}%"></i>`;
   }
 
   droneChip(game) {
@@ -257,9 +257,9 @@ export class Hud {
     const k = touch ? '⇄' : glyph('common', 'deploy', this.device);
     let t;
     const hg = game.hangar, kl = touch ? '⇪' : glyph('common', 'launch', this.device);
-    if (!game.bot || game.bot.deadBattery) t = hg?.ready && !hg.busy ? `${hg.status(game.atBench)} — ${k} goggles on & launch` : (hg ? hg.status(game.atBench) : 'NO DRONE');
-    else if (game.controlMode === 'drone') t = `PILOTING — ${k} goggles off`;
-    else t = `DRONE ${Math.round((game.bot.energy / game.bot.stats.energy) * 100)}% — ${k} goggles on`;
+    if (!game.bot || game.bot.deadBattery) t = hg?.ready && !hg.busy ? `${hg.status(game.atBench)} — ${k} hood up & launch` : (hg ? hg.status(game.atBench) : 'NO SPARROW');
+    else if (game.controlMode === 'drone') t = `PILOTING — ${k} hood down`;
+    else t = `SPARROW ${Math.round((game.bot.energy / game.bot.stats.energy) * 100)}% — ${k} hood up`;
     if (game.bot && !game.bot.deadBattery && hg) t += ` · ${hg.status(game.atBench)}${hg.ready && !hg.busy ? ` · ${kl} launch another` : ''}`;
     if (game.controlMode !== 'drone') t += ` · hold ${k} redesign`;
     if (el.innerHTML !== t) el.innerHTML = t;
@@ -269,7 +269,7 @@ export class Hud {
     const el = $('#parts-hud'), bot = game.bot;
     const show = game.controlMode === 'drone' && bot;
     el.hidden = !show;
-    if (game.human) $('#hh-parts').textContent = `Spare parts: ${game.human.spareParts} · ✚ ${game.human.medkits || 0}`;
+    if (game.human) $('#hh-parts').textContent = `Scrap: ${game.human.spareParts} · ✚ ${game.human.medkits || 0}`;
     if (!show) return;
     const name = { wheels: 'W', moto: 'W', quad: 'M', treads: 'T', avian: 'WG' }[bot.type] || (bot.mesh.legs?.length ? 'L' : 'P');
     const cls = (v) => (v <= 0 ? 'bad' : v < 50 ? 'warn' : '');
@@ -342,7 +342,7 @@ export class Hud {
       }
     }
     for (const [id, r] of game.net?.humans || []) if (r.alive) marks.push({ p: r.position.clone().setY(r.position.y + 2.1), label: r.name, cls: 'mk team' });
-    for (const r of game.net?.remotes.values() || []) if (r.alive) marks.push({ p: r.position.clone().setY(r.position.y + 0.5), label: `${r.name}'s drone`, cls: 'mk team' });
+    for (const r of game.net?.remotes.values() || []) if (r.alive) marks.push({ p: r.position.clone().setY(r.position.y + 0.5), label: `${r.name}'s Sparrow`, cls: 'mk team' });
     for (const g of game.world?.gates || []) {
       const exit = game.mode === 'campaign' ? (game.exitOpen && g.side === game.exitSide) : g.side !== game.world.insertion.id;
       if (exit) marks.push({ p: g.pos.clone().setY(g.pos.y + 12), label: `${game.mode === 'campaign' ? 'EXIT' : 'GATE'} ${Math.round(g.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: '#7cf3ff', edge: game.mode === 'campaign' });
@@ -350,7 +350,7 @@ export class Hud {
     for (const p of game.world?.payphones || []) if (p.pos.distanceTo(cam.position) < 120) marks.push({ p: p.pos.clone().setY(p.pos.y + 2.8), label: '☎ $150', cls: 'mk obj', color: '#9fd0ff' });
     if (!drone && game.human) {
       for (const m of [...(game.loot?.markers(game.human.pos) || []), ...(game.benches?.markers(game.human.pos) || []), ...(game.vehicles?.markers(game.human.pos) || [])]) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
-      for (const s of game.strays || []) if (s.alive) marks.push({ p: s.pos.clone().setY(s.pos.y + 0.6), label: `${s.deadBattery ? 'DEAD DRONE' : 'PARKED DRONE'} ${Math.round(s.pos.distanceTo(cam.position))}m`, cls: 'mk op', edge: true });
+      for (const s of game.strays || []) if (s.alive) marks.push({ p: s.pos.clone().setY(s.pos.y + 0.6), label: `${s.deadBattery ? 'DEAD SPARROW' : 'PARKED SPARROW'} ${Math.round(s.pos.distanceTo(cam.position))}m`, cls: 'mk op', edge: true });
     }
     for (const e of game.enemies?.list || []) {
       if (e.lostT > 0 && e.position.distanceTo(cam.position) < 120) marks.push({ p: e.center.setY(e.position.y + 2.3 * (e.T.scale || 1)), label: '?', cls: 'mk obj', color: '#ffd166' });
@@ -360,8 +360,8 @@ export class Hud {
     if (!drone && game.human) for (const m of game.warfront?.markers(game.human.pos) || []) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
     for (const m of game.gates?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });
     for (const m of game.mission?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true, keep: true });
-    if (drone && game.human?.alive) marks.push({ p: game.human.pos.clone().setY(game.human.pos.y + 2.2), label: `OPERATOR ${Math.round(game.human.pos.distanceTo(bot.pos))}m`, cls: 'mk op', edge: true });
-    if (!drone && bot?.alive) marks.push({ p: bot.pos.clone().setY(bot.pos.y + 0.6), label: `DRONE ${Math.round(bot.pos.distanceTo(cam.position))}m`, cls: 'mk op' });
+    if (drone && game.human?.alive) marks.push({ p: game.human.pos.clone().setY(game.human.pos.y + 2.2), label: `FALCONER ${Math.round(game.human.pos.distanceTo(bot.pos))}m`, cls: 'mk op', edge: true });
+    if (!drone && bot?.alive) marks.push({ p: bot.pos.clone().setY(bot.pos.y + 0.6), label: `SPARROW ${Math.round(bot.pos.distanceTo(cam.position))}m`, cls: 'mk op' });
     // Diegetic on foot: only squad, your drone and mission objectives stay tagged; everything else
     // (gates, vehicles, benches, phones) only up close, or while you check your surroundings (I).
     if (!drone && game.diegetic && performance.now() > (this.objT || 0)) {
@@ -416,7 +416,7 @@ export class Hud {
   briefing(m) {
     const el = $('#briefing');
     el.innerHTML = `<small>MISSION</small><h2>${m.T.icon} ${m.name}</h2><p>${m.brief}</p>`
-      + `<p class="meta">${{ day: 'Day', dusk: 'Dusk', night: 'Night — use heat vision and your flashlight (L)', fog: 'Heavy fog' }[m.cfg.time]}</p>`
+      + `<p class="meta">${{ day: 'Lauds · daylight', dusk: 'Vespers · dusk', night: 'Compline · night — use thermal and your lantern (L)', fog: 'The Murk · heavy fog' }[m.cfg.time]}</p>`
       + (m.cfg.mods.length ? `<ul>${m.cfg.mods.map((k) => `<li><b>${m.modInfo[k].name}</b> — ${m.modInfo[k].desc}</li>`).join('')}</ul>` : '');
     el.hidden = false;
     el.onclick = () => { el.hidden = true; };

@@ -8,24 +8,24 @@ import { AURA_RADIUS } from './human.js';
 import { Survivor } from '../ai/npc.js';
 
 export const MISSION_TYPES = {
-  exterminate: { name: 'Exterminate', icon: '☠', brief: (p) => `Destroy ${p.n} machines.` },
-  commander: { name: 'Decapitation Strike', icon: '♛', brief: () => 'A T-Commander leads the machines. Scout with your drone, find it and destroy it.' },
-  sabotage: { name: 'Sabotage', icon: '⚡', brief: (p) => `Destroy ${p.n} machine power cores. Each is guarded.` },
-  recon: { name: 'Recon Sweep', icon: '◎', brief: (p) => `Fly a drone over ${p.n} scan beacons (hold 3 s each), then bring it back to an operator.` },
-  uplink: { name: 'Uplink', icon: '📡', brief: (p) => `Hold the uplink zone for ${p.hold} seconds. The machines will converge on it.` },
-  survive: { name: 'Last Stand', icon: '⛨', brief: (p) => `Survive ${Math.round(p.time / 60)} minutes of escalating waves. Keep at least one operator alive.` },
-  supply: { name: 'Supply Run', icon: '📦', brief: (p) => `Collect ${p.n} supply crates with a drone and deliver each to an operator's aura.` },
-  purge: { name: 'Purge', icon: '⦻', side: 'machine', brief: (p) => `Terminate ${p.n} resistance fighters. They regroup at their camps — hit them before they rearm.` },
-  rescue: { name: 'Rescue', icon: '✚', brief: (p) => `Find ${p.n} trapped survivors and stay close to each for 4 seconds to free them.` },
+  exterminate: { name: 'Harrowing', icon: '☠', brief: (p) => `Put ${p.n} of the Iron Host to the scrap heap.` },
+  commander: { name: 'Regicide', icon: '♛', brief: () => 'The Iron Margrave leads the Host in this ward. Send your Sparrow to find it, then bring it down.' },
+  sabotage: { name: 'Quench the Forges', icon: '⚡', brief: (p) => `Destroy ${p.n} heart-forges. Each one is guarded.` },
+  recon: { name: 'Scrying Flight', icon: '◎', brief: (p) => `Fly your Sparrow over ${p.n} wardstones (hold 3 s each), then bring it home to a Falconer.` },
+  uplink: { name: 'Hold the Beacon', icon: '📡', brief: (p) => `Hold the beacon for ${p.hold} seconds. The Host will converge on it.` },
+  survive: { name: 'The Siege', icon: '⛨', brief: (p) => `Endure ${Math.round(p.time / 60)} minutes of rising assaults. Keep at least one Falconer standing.` },
+  supply: { name: 'Provisioning', icon: '📦', brief: (p) => `Carry ${p.n} provision crates with your Sparrow and bring each into a Falconer's ward-circle.` },
+  purge: { name: 'The Culling', icon: '⦻', side: 'machine', brief: (p) => `Cut down ${p.n} of the Free Folk. They regroup at their bastions; strike before they rearm.` },
+  rescue: { name: 'Deliverance', icon: '✚', brief: (p) => `Find ${p.n} trapped smallfolk and stay close to each for 4 seconds to free them.` },
 };
-export const TIMES = { day: 'Day', dusk: 'Dusk', night: 'Night', fog: 'Fog' };
+export const TIMES = { day: 'Lauds', dusk: 'Vespers', night: 'Compline', fog: 'The Murk' };
 export const MODIFIERS = {
-  elite: { name: 'Elite Machines', desc: 'More heavies and snipers; machines have +25% armor.' },
-  interference: { name: 'Radio Interference', desc: 'Drone radio range −40%.' },
-  swarm: { name: 'Swarm Season', desc: 'Kamikaze FPV drones everywhere.' },
-  air: { name: 'Air Superiority', desc: 'Aerial HK gunships patrol the sky.' },
-  reinforce: { name: 'Reinforcements', desc: 'A machine wave arrives every 75 seconds.' },
-  lowammo: { name: 'Short Supply', desc: 'Operators start with half ammo and 2 grenades.' },
+  elite: { name: 'Black Knights', desc: 'More Siegebreakers and Arbalists; the Host wears +25% armour.' },
+  interference: { name: 'Witch-static', desc: 'Sparrow tether range −40%.' },
+  swarm: { name: 'Hornet Season', desc: "Hornets — the Host's kamikaze drones — everywhere." },
+  air: { name: 'Wyvern Sky', desc: 'Wyvern gunships patrol the sky.' },
+  reinforce: { name: 'Reinforcements', desc: 'A fresh column of the Host arrives every 75 seconds.' },
+  lowammo: { name: 'Lean Stores', desc: 'Falconers start with half ammo and 2 grenades.' },
 };
 
 export function generateMission(seed, forced) {
@@ -187,8 +187,8 @@ export class Mission {
   onEnemyKilled(e, by) {
     const merc = by === 'merc';
     if (merc) this.mercKills++; else this.kills++;
-    if (this.cfg.type === 'commander' && e === this.commander) this.finish(!merc, merc ? 'Mercenaries took down the T-Commander and the bounty.' : 'The T-Commander is down.');
-    if (this.cfg.type === 'exterminate' && merc && this.mercKills >= this.p.n && this.kills < this.p.n) this.finish(false, 'The mercenaries filled the contract before you did.');
+    if (this.cfg.type === 'commander' && e === this.commander) this.finish(!merc, merc ? 'Sellswords took down the Iron Margrave and the bounty.' : 'The Iron Margrave is down.');
+    if (this.cfg.type === 'exterminate' && merc && this.mercKills >= this.p.n && this.kills < this.p.n) this.finish(false, 'The sellswords filled the contract before you did.');
   }
   onMercKilled(by) {
     if (this.cfg.type !== 'purge' || this.done || !by || by === 'machine' || by === 'merc') return;
@@ -247,9 +247,9 @@ export class Mission {
     if (t === 'exterminate' && this.kills >= this.p.n) this.finish(true, `${this.p.n} machines destroyed.`);
     if (t === 'commander' && !this.found) {
       const c = this.commander?.position || this.cmdPos;
-      if (this.players().some((p) => [p.bot, p.human].some((q) => q && q.distanceTo(c) < 110))) { this.found = true; g.announce('T-Commander spotted!'); }
+      if (this.players().some((p) => [p.bot, p.human].some((q) => q && q.distanceTo(c) < 110))) { this.found = true; g.announce('Iron Margrave spotted!'); }
     }
-    if (t === 'sabotage' && this.cores.every((c) => c.hp <= 0)) this.finish(this.playerCredit >= this.mercCredit, this.playerCredit >= this.mercCredit ? 'All power cores destroyed.' : 'The mercenaries destroyed most of the cores and claimed the job.');
+    if (t === 'sabotage' && this.cores.every((c) => c.hp <= 0)) this.finish(this.playerCredit >= this.mercCredit, this.playerCredit >= this.mercCredit ? 'All heart-forges destroyed.' : 'The sellswords destroyed most of the cores and claimed the job.');
     if (t === 'recon') {
       for (const b of this.beacons) {
         if (b.prog >= 3) continue;
@@ -265,7 +265,7 @@ export class Mission {
     }
     if (t === 'survive') {
       if (this.elapsed >= this.p.time) this.finish(true, `Survived ${Math.round(this.p.time / 60)} minutes.`);
-      else if (this.elapsed > 5 && this.operators().length === 0) this.finish(false, 'All operators are down.');
+      else if (this.elapsed > 5 && this.operators().length === 0) this.finish(false, 'All Falconers are down.');
     }
     if (t === 'supply') {
       const drones = this.drones();
@@ -284,9 +284,9 @@ export class Mission {
         if (s.freed) continue;
         const byPlayer = this.players().some((p) => [p.bot, p.human].some((q) => q && q.distanceTo(s.pos) < 4.5));
         const byMerc = (g.mercs?.list || []).some((m) => m.alive && m.pos.distanceTo(s.pos) < 4.5);
-        if (byPlayer || byMerc) { s.prog += dt; if (s.prog >= 4) { this.free(s); if (byPlayer) { this.playerCredit++; g.announce('Survivor freed'); } else { this.mercCredit++; g.announce('Mercenaries grabbed a survivor'); } } }
+        if (byPlayer || byMerc) { s.prog += dt; if (s.prog >= 4) { this.free(s); if (byPlayer) { this.playerCredit++; g.announce('Smallfolk freed'); } else { this.mercCredit++; g.announce('Sellswords grabbed a smallfolk'); } } }
       }
-      if (this.survivors.every((s) => s.freed)) this.finish(this.playerCredit >= this.mercCredit, this.playerCredit >= this.mercCredit ? 'All survivors rescued.' : 'The mercenaries rescued most of the survivors and took the pay.');
+      if (this.survivors.every((s) => s.freed)) this.finish(this.playerCredit >= this.mercCredit, this.playerCredit >= this.mercCredit ? 'All smallfolk rescued.' : 'The sellswords rescued most of the smallfolk and took the pay.');
     }
   }
 
@@ -326,14 +326,14 @@ export class Mission {
   lines() {
     const t = this.cfg.type, p = this.p, L = [];
     if (t === 'exterminate') L.push(`Machines destroyed: ${Math.min(this.kills, p.n)} / ${p.n}`, `Mercenaries: ${this.mercKills} / ${p.n}`);
-    if (t === 'commander') L.push(this.found ? 'Destroy the T-Commander' : 'Search the marked area for the T-Commander');
+    if (t === 'commander') L.push(this.found ? 'Destroy the Iron Margrave' : 'Search the marked area for the Iron Margrave');
     if (t === 'sabotage') L.push(`Power cores: ${this.cores.filter((c) => c.hp <= 0).length} / ${p.n} destroyed`);
-    if (t === 'recon') L.push(this.returning ? 'Return a drone to an operator' : `Beacons scanned: ${this.beacons.filter((b) => b.prog >= 3).length} / ${p.n}`);
+    if (t === 'recon') L.push(this.returning ? 'Return a Sparrow to a Falconer' : `Beacons scanned: ${this.beacons.filter((b) => b.prog >= 3).length} / ${p.n}`);
     if (t === 'uplink') L.push(`Uplink: ${Math.floor(this.hold)} / ${p.hold} s${this.hold > 0 ? '' : ' — get into the zone'}`);
     if (t === 'survive') L.push(`Survive: ${Math.max(0, Math.ceil(p.time - this.elapsed))} s · wave ${this.wave}`);
     if (t === 'supply') L.push(`Crates delivered: ${this.crates.filter((c) => c.state === 2).length} / ${p.n}`);
-    if (t === 'purge') L.push(`Resistance terminated: ${Math.min(this.kills, p.n)} / ${p.n}`);
-    if (t === 'rescue') L.push(`Survivors freed: ${this.survivors.filter((s) => s.freed).length} / ${p.n}`);
+    if (t === 'purge') L.push(`Free Folk cut down: ${Math.min(this.kills, p.n)} / ${p.n}`);
+    if (t === 'rescue') L.push(`Smallfolk freed: ${this.survivors.filter((s) => s.freed).length} / ${p.n}`);
     return L;
   }
 

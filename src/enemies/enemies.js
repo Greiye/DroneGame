@@ -12,36 +12,36 @@ const DEG = Math.PI / 180;
 const LOS_GROUPS = groups(0xffff, GROUP.STATIC);
 
 export const ENEMY_TYPES = {
-  walker: { name: 'T-Walker', kind: 'humanoid', style: 'terminator', hp: 100, walk: 1.4, run: 3.8, detect: 120, scale: 1, weapons: ['plasma'], tint: '#a3aab3', keep: [20, 60], weight: 38, cover: 0.9 },
-  runner: { name: 'T-Runner', kind: 'humanoid', style: 'runner', hp: 60, walk: 2.0, run: 8, detect: 90, scale: 0.95, weapons: ['melee', 'emp'], all: true, tint: '#9fb4d4', keep: [0, 1.3], weight: 14 },
-  heavy: { name: 'T-Heavy', kind: 'humanoid', style: 'heavy', hp: 420, walk: 1.0, run: 2.3, detect: 140, scale: 1.35, weapons: ['minigun', 'rocket'], tint: '#7a8089', keep: [15, 70], weight: 9, cover: 0.35 },
-  sniper: { name: 'T-Sniper', kind: 'humanoid', style: 'sniper', hp: 80, walk: 1.3, run: 3.2, detect: 260, scale: 1, weapons: ['railgun'], tint: '#b5ad98', keep: [70, 200], weight: 6, cover: 1 },
-  infiltrator: { name: 'T-Infiltrator', kind: 'humanoid', style: 'sniper', hp: 90, walk: 1.4, run: 3.6, detect: 170, scale: 0.95, weapons: ['plasma'], tint: '#5d7a5a', keep: [30, 60], weight: 5, cover: 1, hacker: true },
-  commander: { name: 'T-Commander', kind: 'humanoid', style: 'commander', hp: 2500, walk: 1.1, run: 2.6, detect: 200, scale: 1.8, weapons: ['rocket', 'plasma'], all: true, tint: '#c9ccd1', keep: [25, 80], weight: 0, boss: true, cover: 0.7 },
-  crawler: { name: 'T-Crawler bot', kind: 'crawler', hp: 180, walk: 3, run: 7, detect: 120, scale: 1, weapons: ['minigun', 'plasma'], tint: '#4b5058', keep: [12, 50], weight: 12, cover: 0.6 },
-  hk: { name: 'Aerial HK', kind: 'flyer', hp: 220, speed: 16, detect: 220, weapons: ['plasma', 'rocket'], all: true, alt: [22, 40], keep: [30, 70], radius: 1.1, weight: 6 },
-  swarmer: { name: 'Kamikaze FPV', kind: 'flyer', hp: 12, speed: 30, detect: 200, weapons: ['kamikaze'], alt: [8, 25], keep: [0, 0], radius: 0.35, small: true, weight: 5, group: [3, 5], cap: 0.25 },
+  walker: { name: 'Ironclad', kind: 'humanoid', style: 'terminator', hp: 100, walk: 1.4, run: 3.8, detect: 120, scale: 1, weapons: ['plasma'], tint: '#a3aab3', keep: [20, 60], weight: 38, cover: 0.9 },
+  runner: { name: 'Reaver', kind: 'humanoid', style: 'runner', hp: 60, walk: 2.0, run: 8, detect: 90, scale: 0.95, weapons: ['melee', 'emp'], all: true, tint: '#9fb4d4', keep: [0, 1.3], weight: 14 },
+  heavy: { name: 'Siegebreaker', kind: 'humanoid', style: 'heavy', hp: 420, walk: 1.0, run: 2.3, detect: 140, scale: 1.35, weapons: ['minigun', 'rocket'], tint: '#7a8089', keep: [15, 70], weight: 9, cover: 0.35 },
+  sniper: { name: 'Arbalist', kind: 'humanoid', style: 'sniper', hp: 80, walk: 1.3, run: 3.2, detect: 260, scale: 1, weapons: ['railgun'], tint: '#b5ad98', keep: [70, 200], weight: 6, cover: 1 },
+  infiltrator: { name: 'Changeling', kind: 'humanoid', style: 'sniper', hp: 90, walk: 1.4, run: 3.6, detect: 170, scale: 0.95, weapons: ['plasma'], tint: '#5d7a5a', keep: [30, 60], weight: 5, cover: 1, hacker: true },
+  commander: { name: 'Iron Margrave', kind: 'humanoid', style: 'commander', hp: 2500, walk: 1.1, run: 2.6, detect: 200, scale: 1.8, weapons: ['rocket', 'plasma'], all: true, tint: '#c9ccd1', keep: [25, 80], weight: 0, boss: true, cover: 0.7 },
+  crawler: { name: 'Testudo', kind: 'crawler', hp: 180, walk: 3, run: 7, detect: 120, scale: 1, weapons: ['minigun', 'plasma'], tint: '#4b5058', keep: [12, 50], weight: 12, cover: 0.6 },
+  hk: { name: 'Wyvern', kind: 'flyer', hp: 220, speed: 16, detect: 220, weapons: ['plasma', 'rocket'], all: true, alt: [22, 40], keep: [30, 70], radius: 1.1, weight: 6 },
+  swarmer: { name: 'Hornet', kind: 'flyer', hp: 12, speed: 30, detect: 200, weapons: ['kamikaze'], alt: [8, 25], keep: [0, 0], radius: 0.35, small: true, weight: 5, group: [3, 5], cap: 0.25 },
 };
 export const TYPE_IDS = Object.keys(ENEMY_TYPES);
 export const TETHER_MASS = { swarmer: 1, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 };
 
 export const ENEMY_WEAPONS = {
-  plasma: { name: 'Plasma rifles', range: 120, gap: 0.14, burst: 3, pause: 1.7, dmg: 9, speed: 75, proj: 'bolt' },
-  minigun: { name: 'Miniguns', range: 95, gap: 0.07, burst: 22, pause: 2.4, dmg: 3.2, proj: 'hitscan', spread: 3.5 },
-  rocket: { name: 'Rocket launchers', range: 170, gap: 0, burst: 1, pause: 4, dmg: 70, splash: 5, speed: 32, proj: 'rocket', homing: 1.1 },
-  railgun: { name: 'Railguns', range: 280, gap: 0, burst: 1, pause: 4.5, charge: 1.4, dmg: 80, proj: 'rail' },
-  emp: { name: 'EMP grenades', range: 30, gap: 0, burst: 1, pause: 7, splash: 7, speed: 17, proj: 'emp' },
-  melee: { name: 'Melee strikes', range: 1.9, gap: 0, burst: 1, pause: 1.0, dmg: 22, proj: 'melee' },
-  kamikaze: { name: 'Kamikaze drones', range: 2.4, gap: 0, burst: 1, pause: 1, dmg: 95, splash: 5, proj: 'kamikaze', always: true },
+  plasma: { name: 'Wyrmfire', range: 120, gap: 0.14, burst: 3, pause: 1.7, dmg: 9, speed: 75, proj: 'bolt' },
+  minigun: { name: 'Hailguns', range: 95, gap: 0.07, burst: 22, pause: 2.4, dmg: 3.2, proj: 'hitscan', spread: 3.5 },
+  rocket: { name: 'Fire-arrows', range: 170, gap: 0, burst: 1, pause: 4, dmg: 70, splash: 5, speed: 32, proj: 'rocket', homing: 1.1 },
+  railgun: { name: 'Ballistae', range: 280, gap: 0, burst: 1, pause: 4.5, charge: 1.4, dmg: 80, proj: 'rail' },
+  emp: { name: 'Hex-bursts', range: 30, gap: 0, burst: 1, pause: 7, splash: 7, speed: 17, proj: 'emp' },
+  melee: { name: 'Claws', range: 1.9, gap: 0, burst: 1, pause: 1.0, dmg: 22, proj: 'melee' },
+  kamikaze: { name: 'Hornet strikes', range: 2.4, gap: 0, burst: 1, pause: 1, dmg: 95, splash: 5, proj: 'kamikaze', always: true },
 };
 
 // Rounds per weapon before a machine has to go back to the factory to rearm.
 const AMMO = { bolt: 60, hitscan: 220, rocket: 6, rail: 10, emp: 4 };
 
 export const DIFFICULTY = {
-  recruit: { name: 'Recruit', spread: 6, dmg: 0.6, react: 0.9, lead: 0.3 },
-  veteran: { name: 'Veteran', spread: 3, dmg: 1, react: 0.5, lead: 0.7 },
-  terminator: { name: 'Terminator', spread: 1.4, dmg: 1.4, react: 0.25, lead: 1 },
+  recruit: { name: 'Squire', spread: 6, dmg: 0.6, react: 0.9, lead: 0.3 },
+  veteran: { name: 'Knight', spread: 3, dmg: 1, react: 0.5, lead: 0.7 },
+  terminator: { name: 'Iron Saint', spread: 1.4, dmg: 1.4, react: 0.25, lead: 1 },
 };
 // How long a machine keeps searching after losing sight of you before it gives up (seconds).
 export const MEMORY = { recruit: 10, veteran: 18, terminator: 30 };
@@ -739,7 +739,7 @@ class Enemy {
       case 'hitscan': fire.hitscan(muzzle, dir, W.range, dmg, 'line'); break;
       case 'rail': fire.hitscan(muzzle, dir, W.range, dmg, 'rail'); break;
       case 'melee': this.anim.swing = 1.2; mgr.game.damageTarget(t, dmg, 'Torn apart', { part: ['torso', 'torso', 'armL', 'armR', 'head'][Math.floor(Math.random() * 5)], from: this.position }); break;
-      case 'kamikaze': mgr.game.enemyBlast(this.position.clone(), W.splash, dmg, 'Kamikaze drone'); mgr.kill(this, null, null, true, true); break;
+      case 'kamikaze': mgr.game.enemyBlast(this.position.clone(), W.splash, dmg, 'Hornet'); mgr.kill(this, null, null, true, true); break;
       default: break;
     }
   }

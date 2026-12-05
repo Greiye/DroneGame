@@ -8,7 +8,7 @@
    hardened models and after failed exploits). At 100% you are traced: the link drops, you take a
    feedback shock and nearby machines learn where you are.
    Machine drones speak MAVLink with no authentication; walkers still ship telnet with default
-   credentials; heavies are hardened (SSH, signed firmware, a firewall). The T-Commander is air-gapped.
+   credentials; heavies are hardened (SSH, signed firmware, a firewall). The Iron Margrave is air-gapped.
    NPC hackers run the same profiles without the UI. */
 import * as THREE from 'three';
 import { raycast, groups, GROUP } from '../core/physics.js';
@@ -82,7 +82,7 @@ export class HackDeck {
     if (this.s) return;
     const prof = PROFILES[e.type];
     if (!prof) { this.log1(`${e.T.name}: no network interface — air-gapped. Shoot it.`); this.game.hud.toast('Air-gapped: cannot hack the Commander', 1800); return; }
-    if (this.battery < 25) { this.game.hud.toast('Deck battery low — recharge at the ammo crate or a workbench', 1600); return; }
+    if (this.battery < 25) { this.game.hud.toast('Deck battery low — recharge at the ammo crate or a forge', 1600); return; }
     this.battery -= 25;
     this.s = { e, prof, stage: 'recon', t: 0, dur: 1.6, trace: 0, lines: [`$ nmap -sV ${ip(e.id)}`, 'Scanning…'], choices: null, lostT: 0, exploit: null };
     sfx.beep();

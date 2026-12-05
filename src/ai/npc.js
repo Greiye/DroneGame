@@ -77,7 +77,7 @@ export class Survivor {
     const d = Math.hypot(home.x - this.pos.x, home.z - this.pos.z);
     if (d < 5) {
       this.extracted = true;
-      this.game.announce?.('Survivor reached the base');
+      this.game.announce?.('Smallfolk reached the base');
       return SUCCESS;
     }
     const near = (this.game.enemies?.list || []).some((e) => e.alive && e.position.distanceToSquared(this.pos) < 70 * 70);

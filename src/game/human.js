@@ -529,12 +529,12 @@ export class Human {
   useMedkit() {
     if (this.healT > 0) return;
     const hurt = this.hp < this.maxHp || Object.keys(this.parts).some((k) => this.parts[k] < BODY_PARTS[k].max);
-    if (!this.medkits) { this.game.hud.toast('No medkits — search bodies and gear piles', 1400); return; }
+    if (!this.medkits) { this.game.hud.toast('No physick kits — search bodies and gear piles', 1400); return; }
     if (!hurt) { this.game.hud.toast('Not hurt', 800); return; }
     this.medkits--;
     this.healT = 1.5;
     this.reloading = 0;
-    this.game.hud.toast('Applying medkit…', 1200);
+    this.game.hud.toast('Applying physick kit…', 1200);
   }
   tickHeal(dt) {
     if (this.healT <= 0) return;

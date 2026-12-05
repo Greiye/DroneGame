@@ -30,7 +30,7 @@
     <div id="tools-panel"></div>
     <div id="score"></div>
     <div id="pip-frame" hidden><span>UNDERCARRIAGE</span></div>
-    <div id="dronecam" hidden><span>DRONE CAM</span><i></i></div>
+    <div id="dronecam" hidden><span>SPARROW CAM</span><i></i></div>
     <div id="objectives" hidden></div>
     <div id="drone-chip"></div>
     <div id="warn" hidden>⚠ INCOMING FIRE</div>
@@ -66,8 +66,8 @@
     <button id="btn-check" class="hud-btn touch-only" title="Check mag &amp; body (I)">◔</button>
     <button id="btn-crouch" class="hud-btn touch-only" title="Crouch">⤓</button>
     <button id="btn-use" class="hud-btn touch-only" title="Interact: tap / hold">✋</button>
-    <button id="btn-heal" class="hud-btn touch-only" title="Use medkit (H)">✚</button>
-    <button id="btn-launch" class="hud-btn touch-only" title="Launch / switch drone (Y)">⇪</button>
+    <button id="btn-heal" class="hud-btn touch-only" title="Use physick kit (H)">✚</button>
+    <button id="btn-launch" class="hud-btn touch-only" title="Launch / switch Sparrow (Y)">⇪</button>
     <button id="btn-transform" class="hud-btn touch-only" title="Transform (X)">⟲</button>
     <button id="btn-hop" class="hud-btn" title="Frequency hop (J)" hidden>⌁</button>
     <div id="intrusion" hidden></div>
@@ -127,8 +127,8 @@
         <nav class="md-nav" aria-label="Game menu">
           <span class="md-ptr" aria-hidden="true">▶</span>
           <ul class="md-list" role="tablist" aria-orientation="vertical">
-            <li><button type="button" class="md-item" role="tab" id="mi-operator" aria-controls="mp-operator" data-pane="operator"><span class="md-ic" aria-hidden="true">◉</span><span class="md-t">Operator<small id="sum-operator"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
-            <li><button type="button" class="md-item" role="tab" id="mi-drone" aria-controls="mp-drone" data-pane="drone"><span class="md-ic" aria-hidden="true">✈</span><span class="md-t">Drone<small id="sum-drone"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
+            <li><button type="button" class="md-item" role="tab" id="mi-operator" aria-controls="mp-operator" data-pane="operator"><span class="md-ic" aria-hidden="true">◉</span><span class="md-t">Falconer<small id="sum-operator"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
+            <li><button type="button" class="md-item" role="tab" id="mi-drone" aria-controls="mp-drone" data-pane="drone"><span class="md-ic" aria-hidden="true">✈</span><span class="md-t">Sparrow<small id="sum-drone"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
             <li><button type="button" class="md-item" role="tab" id="mi-mission" aria-controls="mp-mission" data-pane="mission"><span class="md-ic" aria-hidden="true">◎</span><span class="md-t">Mission<small id="sum-mission"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
             <li><button type="button" class="md-item" role="tab" id="mi-world" aria-controls="mp-world" data-pane="world"><span class="md-ic" aria-hidden="true">▦</span><span class="md-t">World<small id="sum-world"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
             <li><button type="button" class="md-item" role="tab" id="mi-machines" aria-controls="mp-machines" data-pane="machines"><span class="md-ic" aria-hidden="true">⚙</span><span class="md-t">Machines<small id="sum-machines"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
@@ -140,7 +140,7 @@
         </nav>
         <div class="md-detail">
         <div class="md-pane" role="tabpanel" id="mp-operator" aria-labelledby="mi-operator" data-pane="operator" hidden>
-          <header class="md-head"><button type="button" class="md-back" aria-label="Back to menu">‹</button><h2>Operator</h2></header>
+          <header class="md-head"><button type="button" class="md-back" aria-label="Back to menu">‹</button><h2>Falconer</h2></header>
           <section>
         <label for="pilot">Pilot name</label>
         <input id="pilot" type="text" maxlength="16" placeholder="Pilot">
@@ -148,13 +148,13 @@
         <label for="side">Side</label>
         <div class="row">
           <select id="side">
-            <option value="human">Resistance — human drone operator</option>
-            <option value="machine">Machines — endoskeleton infiltrator</option>
+            <option value="human">Free Folk — human Sparrow Falconer</option>
+            <option value="machine">Machines — Revenant</option>
           </select>
         </div>
-        <p class="hint" id="side-hint">Machines: armored chassis, plasma rifle and shotgun, allied with the machines and hunted by the rebels. Your flashlight key (L / N / D-pad ▲) toggles red machine vision.</p>
+        <p class="hint" id="side-hint">Machines: armored chassis, plasma rifle and shotgun, allied with the Host and hunted by the yeomanry. Your flashlight key (L / N / D-pad ▲) toggles ember sight.</p>
       </section><section>
-        <label>Operator loadout</label>
+        <label>Falconer loadout</label>
         <div class="row">
           <button id="btn-loadout" class="ghost" type="button">Loadout</button>
         </div>
@@ -162,12 +162,12 @@
       </section>
         </div>
         <div class="md-pane" role="tabpanel" id="mp-drone" aria-labelledby="mi-drone" data-pane="drone" hidden>
-          <header class="md-head"><button type="button" class="md-back" aria-label="Back to menu">‹</button><h2>Drone</h2></header>
+          <header class="md-head"><button type="button" class="md-back" aria-label="Back to menu">‹</button><h2>Sparrow</h2></header>
           <section>
         <label>Bot</label>
         <div class="row">
           <select id="design-select"></select>
-          <button id="btn-builder" class="ghost" type="button">Bot Builder</button>
+          <button id="btn-builder" class="ghost" type="button">Mews</button>
         </div>
         <p id="design-summary" class="hint"></p>
       </section>
@@ -265,14 +265,14 @@
             <option value="wander">Passive — just walk around</option>
           </select>
           <select id="enemy-difficulty">
-            <option value="recruit">Recruit</option>
-            <option value="veteran" selected>Veteran</option>
-            <option value="terminator">Terminator</option>
+            <option value="recruit">Squire</option>
+            <option value="veteran" selected>Knight</option>
+            <option value="terminator">Iron Saint</option>
           </select>
         </div>
         <div class="row">
-          <label class="check"><input type="checkbox" id="npc-on" checked> Rebel NPCs (fight the machines, never run out)</label>
-          <select id="npc-squads" aria-label="Rebel squads">
+          <label class="check"><input type="checkbox" id="npc-on" checked> Yeoman NPCs (fight the Host, never run out)</label>
+          <select id="npc-squads" aria-label="Yeoman squads">
             <option value="1">1 squad</option><option value="2" selected>2 squads</option><option value="3">3 squads</option><option value="4">4 squads</option>
           </select>
         </div>
@@ -316,8 +316,8 @@
         <label class="check"><input type="checkbox" id="opt-fog" checked> Fog</label>
         <label for="opt-fogd">Fog thickness: <span id="fogd-label">100%</span></label>
         <input id="opt-fogd" type="range" min="20" max="400" step="10" value="100">
-        <label class="check"><input type="checkbox" id="opt-bodycam"> Bodycam filter (operator view)</label>
-        <label for="opt-hud">Operator HUD</label>
+        <label class="check"><input type="checkbox" id="opt-bodycam"> Bodycam filter (Falconer view)</label>
+        <label for="opt-hud">Falconer HUD</label>
         <select id="opt-hud">
           <option value="diegetic" selected>Diegetic — check your mag and body (I), health shows in your vision</option>
           <option value="classic">Classic — always-on bars and counters</option>
@@ -367,7 +367,7 @@
           <div class="row"><select id="perf-grassd" aria-label="Grass density"><option value="0.3">Grass density: low</option><option value="0.6">Grass density: medium</option><option value="1">Grass density: high</option></select></div>
           <label class="check"><input type="checkbox" id="perf-fx" checked> Sparks, debris &amp; smoke puffs</label>
           <label class="check"><input type="checkbox" id="perf-fires" checked> Fire lighting at night</label>
-          <label class="check"><input type="checkbox" id="perf-pip" checked> Drone-cam viewport while on foot</label>
+          <label class="check"><input type="checkbox" id="perf-pip" checked> Sparrow-cam viewport while on foot</label>
           <label class="check"><input type="checkbox" id="opt-dof"> Distance blur</label>
           <label class="check"><input type="checkbox" id="perf-fps"> Show FPS</label>
           <p class="hint">Changes apply immediately, even mid-game.</p>
@@ -378,7 +378,7 @@
           <div class="controls">
         
         <table>
-          <tr><th colspan="2">Operator (on foot)</th></tr>
+          <tr><th colspan="2">Falconer (on foot)</th></tr>
           <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + mouse</td><td>Move / look (click the game to capture the mouse)</td></tr>
           <tr><td>Left / right click</td><td>Fire / aim down sights</td></tr>
           <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> / <kbd>X</kbd> / wheel</td><td>Rifle / pistol / shotgun / swap</td></tr>
@@ -387,32 +387,32 @@
           <tr><td><kbd>C</kbd> · <kbd>Z</kbd></td><td>Crouch (hold or toggle in Settings) · prone</td></tr>
           <tr><td><kbd>Shift</kbd> + <kbd>C</kbd></td><td>Sprint, then crouch to slide</td></tr>
           <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>Lean / peek around corners</td></tr>
-          <tr><td><kbd>F</kbd></td><td>Interact: payphone · hold near your drone to weld/repair</td></tr>
+          <tr><td><kbd>F</kbd></td><td>Interact: bell-post · hold near your Sparrow to weld/repair</td></tr>
           <tr><td><kbd>W</kbd> at a ladder</td><td>Climb</td></tr>
           <tr><td><kbd>L</kbd> · <kbd>B</kbd></td><td>Flashlight · third person</td></tr>
-          <tr><td><kbd>Y</kbd></td><td>Launch your other drone (the first one parks) · switch between drones in the air</td></tr>
-          <tr><td><kbd>H</kbd></td><td>Use a medkit</td></tr>
-          <tr><td><kbd>J</kbd></td><td>Frequency hop: kick an intruder off your drone link (short blackout)</td></tr>
+          <tr><td><kbd>Y</kbd></td><td>Launch your other Sparrow (the first one parks) · switch between Sparrows in the air</td></tr>
+          <tr><td><kbd>H</kbd></td><td>Use a physick kit</td></tr>
+          <tr><td><kbd>J</kbd></td><td>Frequency hop: kick an intruder off your Sparrow link (short blackout)</td></tr>
           <tr><td>Hack deck: aim + fire, then <kbd>1</kbd>–<kbd>3</kbd></td><td>Recon → pick an exploit that fits a service → pick a payload. Watch the trace meter.</td></tr>
-          <tr><td><kbd>T</kbd> / <kbd>Tab</kbd></td><td>Tap: goggles on, deploy / pilot the drone · goggles off · Hold: redesign the drone</td></tr>
-          <tr><th colspan="2">Drone</th></tr>
+          <tr><td><kbd>T</kbd> / <kbd>Tab</kbd></td><td>Tap: hood up, deploy / pilot the Sparrow · hood down · Hold: redesign the Sparrow</td></tr>
+          <tr><th colspan="2">Sparrow</th></tr>
           <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Pitch &amp; roll (air) · gas &amp; steer (ground/water)</td></tr>
           <tr><td><kbd>Q</kbd><kbd>E</kbd> / <kbd>←</kbd><kbd>→</kbd></td><td>Yaw</td></tr>
           <tr><td><kbd>Space</kbd> <kbd>C</kbd></td><td>Up / down · throttle · handbrake</td></tr>
           <tr><td><kbd>F</kbd> / <kbd>G</kbd> (or clicks)</td><td>Tool 1 / tool 2</td></tr>
           <tr><td><kbd>H</kbd> · <kbd>N</kbd> · <kbd>V</kbd></td><td>Heat vision · analog static · FPV/chase</td></tr>
-          <tr><td><kbd>X</kbd></td><td>Transform (drones built with a second locomotion)</td></tr>
-          <tr><td><kbd>Space</kbd> (ground drones)</td><td>Action: jump (legs, hopper), sting (scorpion), handbrake (wheels)</td></tr>
+          <tr><td><kbd>X</kbd></td><td>Transform (Sparrows built with a second locomotion)</td></tr>
+          <tr><td><kbd>Space</kbd> (ground Sparrows)</td><td>Action: jump (legs, hopper), sting (scorpion), handbrake (wheels)</td></tr>
           <tr><td><kbd>M</kbd></td><td>Flight mode: Beginner / Level / Acro / 3D</td></tr>
           <tr><td><kbd>[</kbd> <kbd>]</kbd> / wheel · <kbd>Shift</kbd></td><td>Camera tilt · boost</td></tr>
           <tr><th colspan="2">Gamepad (Xbox layout)</th></tr>
-          <tr><td>Operator</td><td>Left stick move, right stick look, RT fire, LT aim, RB grenade, LB machete, X reload, Y swap, A jump/vault, B crouch (hold: prone), L3 sprint, R3 third person, D-pad ◀▶ lean, ▲ light, ▼ interact/weld</td></tr>
-          <tr><td>Drone (air)</td><td>Mode 2: left stick throttle/yaw, right stick pitch/roll; RB/LB tools, X heat, Y camera, L3 boost, D-pad ▶ flight mode</td></tr>
-          <tr><td>Drone (ground)</td><td>Left stick steer, RT gas, LT brake, A handbrake</td></tr>
+          <tr><td>Falconer</td><td>Left stick move, right stick look, RT fire, LT aim, RB grenade, LB machete, X reload, Y swap, A jump/vault, B crouch (hold: prone), L3 sprint, R3 third person, D-pad ◀▶ lean, ▲ light, ▼ interact/weld</td></tr>
+          <tr><td>Sparrow (air)</td><td>Mode 2: left stick throttle/yaw, right stick pitch/roll; RB/LB tools, X heat, Y camera, L3 boost, D-pad ▶ flight mode</td></tr>
+          <tr><td>Sparrow (ground)</td><td>Left stick steer, RT gas, LT brake, A handbrake</td></tr>
           <tr><td>Both</td><td>View button: tap deploy/switch, hold redesign · Start menu</td></tr>
         </table>
         <p class="hint">Acro / Level / 3D use raw throttle: on a gamepad push the left stick up for thrust (3D: down is reverse thrust); on keyboard Space/C raise and lower a held throttle level.</p>
-        <p class="hint">Drones recharge, repair and rearm inside an operator's cyan aura. Radio range is measured from your operator, so walk forward to push deeper. Refill your own ammo at the crate by the base pad.</p>
+        <p class="hint">Sparrows recharge, repair and rearm inside an Falconer's cyan aura. Radio range is measured from your Falconer, so walk forward to push deeper. Refill your own ammo at the crate by the base pad.</p>
       </div>
         </div>
         </div>
@@ -433,7 +433,7 @@
   <div id="loadout" class="overlay" hidden>
     <div class="builder loadout">
       <header>
-        <h2>OPERATOR <span>LOADOUT</span></h2>
+        <h2>FALCONER <span>LOADOUT</span></h2>
         <div class="row"><span id="lo-weight" class="hint"></span><button id="lo-close" class="primary" type="button">Done</button></div>
       </header>
       <div class="b-body">

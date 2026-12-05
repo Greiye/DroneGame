@@ -29,7 +29,7 @@ export const PARTS = {
     { id: 'bat-20', name: '20 mAh', mass: 0.3, capacity: 20, desc: 'Twice the energy, twice the weight.' },
   ],
   locomotion: [
-    { id: 'loco-quad', name: 'Quad Drone', type: 'quad', mass: 0.5, thrust: 85, cda: 0.045, propSpeed: 75, desc: '5" FPV power: ~7:1 thrust-to-weight on a light build.' },
+    { id: 'loco-quad', name: 'Quad Sparrow', type: 'quad', mass: 0.5, thrust: 85, cda: 0.045, propSpeed: 75, desc: '5" FPV power: ~7:1 thrust-to-weight on a light build.' },
     { id: 'loco-wheels', name: '4 Wheels', type: 'wheels', mass: 0.6, engine: 40, topSpeed: 30, cda: 0.1, desc: 'All-wheel drive. Works on land and underwater.' },
     { id: 'loco-boat', name: 'Boat Propeller', type: 'boat', mass: 0.4, thrust: 24, float: 3.6, desc: 'Hull + prop. Needs water.' },
     { id: 'loco-wing', name: 'Fixed Wing + Propeller', type: 'wing', mass: 0.45, thrust: 34, wingArea: 0.5, float: 0.6, desc: 'Fast and efficient. Must keep airspeed.' },
@@ -49,9 +49,9 @@ export const PARTS = {
   ],
   camera: [
     { id: 'cam-analog', name: 'Analog FPV', mass: 0.02, analog: true, thermal: false, fov: 100, desc: 'Low latency, static at range.' },
-    { id: 'cam-analog-th', name: 'Analog + Thermal', mass: 0.05, analog: true, thermal: true, fov: 100, desc: 'Analog feed with heat vision.' },
+    { id: 'cam-analog-th', name: 'Analog + Thermal', mass: 0.05, analog: true, thermal: true, fov: 100, desc: 'Analog feed with thermal.' },
     { id: 'cam-digital', name: 'Digital HD', mass: 0.04, analog: false, thermal: false, fov: 90, desc: 'Clean picture, freezes when signal drops.' },
-    { id: 'cam-digital-th', name: 'Digital + Thermal', mass: 0.07, analog: false, thermal: true, fov: 90, desc: 'HD feed with heat vision.' },
+    { id: 'cam-digital-th', name: 'Digital + Thermal', mass: 0.07, analog: false, thermal: true, fov: 90, desc: 'HD feed with thermal.' },
   ],
   tools: [
     { id: 'tool-target', name: 'Target Identifier', mass: 0.08, kind: 'target', special: true, desc: 'Special: marks enemies through walls, warns of incoming fire, locks on and gives aim assist.' },
@@ -59,8 +59,8 @@ export const PARTS = {
     { id: 'tool-pistol', name: 'Gun, Pistol', mass: 0.6, kind: 'gun', damage: 25, rate: 4, ammo: 15, reload: 1.5, recoil: 0.5, spread: 0.012, desc: 'Quick semi-auto, 15 rounds.' },
     { id: 'tool-revolver', name: 'Gun, Revolver', mass: 0.9, kind: 'gun', damage: 80, rate: 1.1, ammo: 6, reload: 2.5, recoil: 2.2, spread: 0.004, desc: 'Big hits, big recoil, 6 rounds.' },
     { id: 'tool-chainsaw', name: 'Chainsaw', mass: 1.0, kind: 'saw', dps: 140, desc: 'Hold to rev. Shreds on contact.' },
-    { id: 'tool-rocket', name: 'Rocket Pod', mass: 0.8, kind: 'rocket', ammo: 4, damage: 220, radius: 6, recoil: 9, desc: '4 rockets. Huge blast — and the kick sends your drone reeling.' },
-    { id: 'tool-emp', name: 'EMP Emitter', mass: 0.55, kind: 'emp', radius: 13, stun: 5, cooldown: 12, drain: 0.12, desc: 'Pulse stuns machines for 5 s and fries kamikaze drones. Costs 12% battery.' },
+    { id: 'tool-rocket', name: 'Rocket Pod', mass: 0.8, kind: 'rocket', ammo: 4, damage: 220, radius: 6, recoil: 9, desc: '4 rockets. Huge blast — and the kick sends your Sparrow reeling.' },
+    { id: 'tool-emp', name: 'EMP Emitter', mass: 0.55, kind: 'emp', radius: 13, stun: 5, cooldown: 12, drain: 0.12, desc: 'Pulse stuns machines for 5 s and fries Hornets. Costs 12% battery.' },
     { id: 'tool-lasso', name: 'Tether Lasso', mass: 0.35, kind: 'lasso', range: 30, desc: 'Rope a machine, drag it around, lift and drop it. Press again to release.' },
     { id: 'tool-c4', name: 'Adhered C4 Proximity Charge', mass: 0.5, kind: 'c4', radius: 9, damage: 400, trigger: 2.8, desc: 'Detonates near enemies. One use.' },
   ],

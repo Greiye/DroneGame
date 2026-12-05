@@ -115,7 +115,7 @@ const FeedShader = {
       col *= 1.0 - 0.38 * pow(length(vUv - 0.5) * 1.25, 2.0);
       col = mix(col, vec3(1.0, 0.0, 0.0), damage * 0.45);
       if (hurt > 0.01) {
-        // Weak operator: colour drains, vision tunnels and throbs with the heartbeat.
+        // Weak Falconer: colour drains, vision tunnels and throbs with the heartbeat.
         float beat = pow(abs(sin(time * (2.6 + hurt * 2.0))), 8.0);
         col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), hurt * 0.65);
         float vig = pow(length(vUv - 0.5) * 1.5, 2.0);

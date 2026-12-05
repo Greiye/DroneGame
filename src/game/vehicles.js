@@ -202,7 +202,7 @@ export class Vehicles {
     this.setSeat(v, s, this.game.selfId);
     this.game.net?.send({ t: 'vseat', i: v.i, s, id: this.game.selfId });
     h.enterVehicle(v, s);
-    this.game.hud.toast(s === 0 ? `Driving: W/S gas, A/D steer, Space handbrake, F to get out` : 'Passenger: you are covered — put the goggles on (T) and fly while your partner drives', 2600);
+    this.game.hud.toast(s === 0 ? `Driving: W/S gas, A/D steer, Space handbrake, F to get out` : 'Passenger: you are covered — put the hood up (T) and fly while your partner drives', 2600);
     return true;
   }
   exit(h) {
@@ -221,7 +221,7 @@ export class Vehicles {
   }
   repair(v, h, dt) {
     if (!v.broken) return;
-    if (h.spareParts < v.K.parts && v.fixT === 0) { this.game.hud.toast(`Need ${v.K.parts} spare parts to fix the ${v.K.name.toLowerCase()} (you have ${h.spareParts})`, 1600); return 'noparts'; }
+    if (h.spareParts < v.K.parts && v.fixT === 0) { this.game.hud.toast(`Need ${v.K.parts} scrap to fix the ${v.K.name.toLowerCase()} (you have ${h.spareParts})`, 1600); return 'noparts'; }
     v.fixT += dt;
     if (Math.random() < 0.4) this.game.combat.sparks(v.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), UP.clone(), 3);
     if (v.fixT >= 3) {

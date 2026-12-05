@@ -27,10 +27,10 @@ function hackKit() {
 
 // Rebel kits. Names come from the weapon: Rifleman, Gunner, Marksman, Breacher, Hacker.
 export const MERC_KITS = {
-  rifle: { name: 'Rifleman', model: 'rifle', burst: 4, gap: 0.13, rest: 1.1, dmgE: 14, dmgP: 9, acc: 0, range: 100, ideal: 30 },
-  gunner: { name: 'Gunner', model: 'lmg', burst: 10, gap: 0.09, rest: 1.8, dmgE: 9, dmgP: 6, acc: -0.08, range: 95, ideal: 30 },
-  marksman: { name: 'Marksman', model: 'marksman', burst: 1, gap: 0, rest: 2.0, dmgE: 42, dmgP: 22, acc: 0.1, range: 150, ideal: 55 },
-  breacher: { name: 'Breacher', model: 'shotgun', burst: 1, gap: 0, rest: 1.0, dmgE: 34, dmgP: 18, acc: 0.05, range: 50, ideal: 12, falloff: 40 },
+  rifle: { name: 'Yeoman', model: 'rifle', burst: 4, gap: 0.13, rest: 1.1, dmgE: 14, dmgP: 9, acc: 0, range: 100, ideal: 30 },
+  gunner: { name: 'Handgunner', model: 'lmg', burst: 10, gap: 0.09, rest: 1.8, dmgE: 9, dmgP: 6, acc: -0.08, range: 95, ideal: 30 },
+  marksman: { name: 'Longshot', model: 'marksman', burst: 1, gap: 0, rest: 2.0, dmgE: 42, dmgP: 22, acc: 0.1, range: 150, ideal: 55 },
+  breacher: { name: 'Sapper', model: 'shotgun', burst: 1, gap: 0, rest: 1.0, dmgE: 34, dmgP: 18, acc: 0.05, range: 50, ideal: 12, falloff: 40 },
   hacker: { name: 'Hacker', range: 100 },
 };
 const ROLES = Object.keys(MERC_KITS);
@@ -131,7 +131,7 @@ class Merc {
           const o = hit?.owner;
           if (o?.type === 'enemy') g.enemies.damage(o.ref, K.dmgE * fall, dir, hit.point, 'merc');
           else if (o?.type === 'core') g.mission?.hitCore(o.ref, K.dmgE * fall, 'merc');
-          else if (o && t.kind === 'player') g.damageOwner(o, K.dmgP * fall, `Shot by rebel ${this.name}`, { merc: true });
+          else if (o && t.kind === 'player') g.damageOwner(o, K.dmgP * fall, `Shot by yeoman ${this.name}`, { merc: true });
         }
       }
     }

@@ -72,7 +72,7 @@ export class Warfront {
   markers(pos) {
     const out = [];
     if (this.factory.distanceTo(pos) < 400) out.push({ pos: this.factory.clone().setY(this.factory.y + 24), label: `MACHINE FACTORY ${Math.round(this.factory.distanceTo(pos))}m`, color: '#ff4d5e', edge: false });
-    for (const c of this.camps) if (c.distanceTo(pos) < 250) out.push({ pos: c.clone().setY(c.y + 5.5), label: 'REBEL CAMP', color: '#e0b020' });
+    for (const c of this.camps) if (c.distanceTo(pos) < 250) out.push({ pos: c.clone().setY(c.y + 5.5), label: 'BASTION', color: '#e0b020' });
     return out;
   }
 
