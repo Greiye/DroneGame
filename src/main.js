@@ -480,7 +480,9 @@ const game = {
     game.mission?.dispose();
     $('#mission-end').hidden = true;
     input.enabled = !game.paused;
-    if (settings.nightRun) cfg.time = 'night';
+    // Time of day: the host's / solo player's menu choice overrides the mission's (clients get it in the cfg).
+    const tod = settings.timeOfDay || (settings.nightRun ? 'night' : 'random');
+    if ((!game.net || game.net.isHost) && tod !== 'random') cfg.time = tod;
     cfg.dark ??= settings.nightDark || 'dark'; // the host's choice travels with the mission
     game.missionCfg = cfg;
     game.world.setTime?.(cfg.time, cfg.dark);
@@ -540,7 +542,7 @@ function spawnHuman(intro = false) {
   if (fd) { const p = fd.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, 2 + Math.random() * 3)); p.y = game.world.groundAt(p.x, p.z) + 0.1; sp = { pos: p, yaw: Math.atan2(game.world.home.x - p.x, game.world.home.z - p.z) + Math.PI }; intro = false; }
   game.human = new Human(game, sp.pos, sp.yaw);
   game.human.money = game.money;
-  if ((game.missionCfg?.time === 'night' || settings.nightRun) && !game.human.machine) game.human.flashlight = true;
+  if (game.missionCfg?.time === 'night' && !game.human.machine) game.human.flashlight = true;
   if (game.human.machine && game.redVision === undefined) game.redVision = true;
   game.gogglesOn = false;
   setControl('human');
@@ -1147,9 +1149,12 @@ function showScoreboard(title, sub) {
 }
 requestAnimationFrame(frame);
 
-// Gamepad on the menu: A / Start = play or resume, B = resume.
+// Gamepad on the menu: A / Start = play or resume, B = resume, D-pad up/down = menu sections.
 function menuPad() {
   if ($('#menu').hidden || !$('#builder').hidden || !input.pad.connected) { game._padA = input.padPressed(0); return; }
+  const up = input.padPressed(12), dn = input.padPressed(13);
+  if ((up || dn) && !game._padUD) menuMD.step(up ? -1 : 1);
+  game._padUD = up || dn;
   const a = input.padPressed(0) && !game._padA;
   game._padA = input.padPressed(0);
   if (game.running && input.padPressed(1)) resume();
@@ -1628,7 +1633,7 @@ function syncMenu() {
   $('#city-size').value = settings.citySize || 'medium';
   $('#side').value = settings.side || 'human';
   $('#veg').value = settings.veg ?? 60; $('#veg-label').textContent = `${$('#veg').value}%`;
-  $('#opt-night').checked = !!settings.nightRun;
+  $('#opt-time').value = settings.timeOfDay || (settings.nightRun ? 'night' : 'random');
   $('#opt-dark').value = settings.nightDark || 'dark';
   $('#opt-hud').value = settings.hudStyle || 'diegetic';
   $('#opt-fog').checked = settings.fogOn !== false;
@@ -1656,7 +1661,7 @@ function readMenu() {
   game.side = $('#side').value; settings.side = game.side;
   settings.citySize = $('#city-size').value;
   settings.veg = +$('#veg').value;
-  settings.nightRun = $('#opt-night').checked;
+  settings.timeOfDay = $('#opt-time').value; delete settings.nightRun;
   settings.nightDark = $('#opt-dark').value;
   settings.hudStyle = $('#opt-hud').value;
   settings.fogOn = $('#opt-fog').checked;
@@ -1712,7 +1717,7 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#veg', '#opt-night', '#opt-dark', '#opt-hud', '#opt-fog', '#opt-bodycam', '#opt-crouch'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-fog', '#opt-bodycam', '#opt-crouch'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
 $('#btn-resume').addEventListener('click', resume);
@@ -1932,3 +1937,73 @@ setInterval(() => {
   el.hidden = !(game.running && w?.kind === 'google');
   if (!el.hidden) el.textContent = `Google${w.attributions() ? ' · ' + w.attributions() : ''}`;
 }, 1000);
+
+// ---------- main menu: vertical master-detail list with a fly-out pane and a sliding pointer ----------
+// Desktop: hovering a section (with a short intent delay) or clicking it flies its options out to the
+// right; the ▶ pointer follows the hovered item. Narrow screens: drill-down (list, then the section
+// with a back button). Keyboard: ↑/↓ choose, → / Enter go into the section, ← (or Back) returns.
+const menuMD = (() => {
+  const panel = document.querySelector('.menu-md'), nav = panel.querySelector('.md-nav'), ptr = panel.querySelector('.md-ptr');
+  const items = [...panel.querySelectorAll('.md-item')], panes = [...panel.querySelectorAll('.md-pane')];
+  const narrow = matchMedia('(max-width: 720px)');
+  let sel = items.some((i) => i.dataset.pane === settings.menuPane) ? settings.menuPane : 'mission', hoverT = 0;
+  const item = (k) => items.find((i) => i.dataset.pane === k);
+  const point = (it) => { if (it?.offsetParent) ptr.style.transform = `translateY(${it.offsetTop + it.offsetHeight / 2 - ptr.offsetHeight / 2}px)`; };
+  function show(k, drill = false) {
+    clearTimeout(hoverT);
+    sel = k; settings.menuPane = k;
+    for (const it of items) { const on = it.dataset.pane === k; it.setAttribute('aria-selected', String(on)); it.tabIndex = on ? 0 : -1; }
+    for (const p of panes) p.hidden = p.dataset.pane !== k;
+    if (drill && narrow.matches) { panel.classList.add('drill'); panel.querySelector('.md-detail').scrollTop = 0; }
+    requestAnimationFrame(() => point(item(k)));
+  }
+  const back = () => { panel.classList.remove('drill'); requestAnimationFrame(() => { point(item(sel)); item(sel).focus(); }); };
+  const enter = () => { show(sel, true); const f = panel.querySelector(`.md-pane[data-pane="${sel}"]`).querySelectorAll('input, select, button:not(.md-back), summary'); [...f].find((e) => e.offsetParent && !e.disabled)?.focus(); };
+  const step = (d) => { const i = (items.findIndex((x) => x.dataset.pane === sel) + d + items.length) % items.length; show(items[i].dataset.pane); items[i].focus(); };
+  for (const it of items) {
+    it.addEventListener('click', () => show(it.dataset.pane, true));
+    it.addEventListener('focus', () => point(it));
+    it.addEventListener('mouseenter', () => {
+      if (narrow.matches) return;
+      point(it);
+      clearTimeout(hoverT);
+      hoverT = setTimeout(() => show(it.dataset.pane), 160); // fly-out after a short hover intent
+    });
+    it.addEventListener('keydown', (e) => {
+      clearTimeout(hoverT);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); }
+      else if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); step(0); show(items[e.key === 'Home' ? 0 : items.length - 1].dataset.pane); item(sel).focus(); }
+    });
+  }
+  nav.addEventListener('mouseleave', () => { clearTimeout(hoverT); point(item(sel)); });
+  panel.querySelectorAll('.md-back').forEach((b) => b.addEventListener('click', back));
+  panel.querySelector('.md-detail').addEventListener('keydown', (e) => {
+    const t = e.target;
+    const typing = t.matches('input[type=text], input[type=password], input[type=range], select, textarea');
+    if (e.key === 'ArrowLeft' && !typing) { e.preventDefault(); back(); }
+  });
+  addEventListener('resize', () => point(item(sel)));
+  // One-line summaries under each section name.
+  const opt = (q) => { const el = $(q); return el?.selectedOptions?.[0]?.textContent.split(' — ')[0] || ''; };
+  const pressed = (q) => document.querySelector(`${q} button[aria-pressed=true]`)?.textContent || '';
+  function summaries() {
+    const set = (k, t) => { const el = document.getElementById('sum-' + k); if (el && el.textContent !== t) el.textContent = t; };
+    set('operator', `${$('#pilot').value || 'Pilot'} · ${$('#side').value === 'machine' ? 'Machines' : 'Resistance'}`);
+    set('drone', opt('#design-select') || 'Bot Builder');
+    set('mission', `${pressed('#mode-seg')} · ${opt('#mission-select').replace('Random every game', 'Random')} · ${opt('#opt-time').replace(' missions', '').replace('Mission decides (random)', 'Any time')}`);
+    set('world', settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')} · overgrowth ${$('#veg').value}%`);
+    set('machines', `${$('#enemy-count').value} · ${opt('#enemy-difficulty')} · ${opt('#enemy-behavior')}`);
+    set('mp', pressed('#mp-seg'));
+    set('settings', `${opt('#opt-hud')} HUD · ${opt('#flight-mode')}`);
+    set('graphics', opt('#perf-preset'));
+    set('controls', 'Keyboard · mouse · gamepad · touch');
+  }
+  panel.addEventListener('input', () => queueMicrotask(summaries));
+  panel.addEventListener('change', () => queueMicrotask(summaries));
+  panel.addEventListener('click', () => setTimeout(summaries, 0));
+  show(sel);
+  summaries();
+  new MutationObserver(() => { if (!$('#menu').hidden) { summaries(); point(item(sel)); } }).observe($('#menu'), { attributes: true, attributeFilter: ['hidden'] });
+  return { show, step, summaries };
+})();
