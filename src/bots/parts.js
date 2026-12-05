@@ -29,7 +29,8 @@ export const PARTS = {
     { id: 'bat-20', name: '20 mAh', mass: 0.3, capacity: 20, desc: 'Twice the energy, twice the weight.' },
   ],
   locomotion: [
-    { id: 'loco-quad', name: 'Quad Sparrow', type: 'quad', mass: 0.5, thrust: 85, cda: 0.045, propSpeed: 75, desc: '5" FPV power: ~7:1 thrust-to-weight on a light build.' },
+    { id: 'loco-sparrow', name: 'Iron Sparrow (6 ducted fans)', type: 'quad', shape: 'sparrow', mass: 0.58, thrust: 98, cda: 0.05, propSpeed: 75, desc: 'The Falconers\' own: six shrouded fans on a steel bird frame. Guarded props, steady hover, ~7:1 thrust.' },
+    { id: 'loco-quad', name: 'Open Quad', type: 'quad', mass: 0.5, thrust: 85, cda: 0.045, propSpeed: 75, desc: '5" FPV power: ~7:1 thrust-to-weight on a light build.' },
     { id: 'loco-wheels', name: '4 Wheels', type: 'wheels', mass: 0.6, engine: 40, topSpeed: 30, cda: 0.1, desc: 'All-wheel drive. Works on land and underwater.' },
     { id: 'loco-boat', name: 'Boat Propeller', type: 'boat', mass: 0.4, thrust: 24, float: 3.6, desc: 'Hull + prop. Needs water.' },
     { id: 'loco-wing', name: 'Fixed Wing + Propeller', type: 'wing', mass: 0.45, thrust: 34, wingArea: 0.5, float: 0.6, desc: 'Fast and efficient. Must keep airspeed.' },
@@ -70,7 +71,7 @@ const byId = new Map(Object.values(PARTS).flat().map((p) => [p.id, p]));
 export const part = (id) => byId.get(id);
 
 export const PRESETS = [
-  { id: 'preset-racer', name: 'Freestyle 5"', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-quad', camera: 'cam-analog', tools: [] } },
+  { id: 'preset-racer', name: 'Iron Sparrow', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-sparrow', camera: 'cam-analog', tools: [] } },
   { id: 'preset-bomber', name: 'Bomber Quad', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-analog-th', tools: ['tool-bomb'] } },
   { id: 'preset-gunship', name: 'Gunship Quad', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-digital-th', tools: ['tool-pistol'] } },
   { id: 'preset-spotter', name: 'Spotter (Target ID)', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-digital-th', tools: ['tool-target', 'tool-pistol'] } },

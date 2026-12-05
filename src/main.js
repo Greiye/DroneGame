@@ -462,7 +462,7 @@ const game = {
     silenceMotor();
     setControl('human');
     const n = game.hangar?.count ?? 0;
-    hud.poster({ k: 'Fallen from the sky', t: 'Sparrow Lost', s: reason, m: n ? `${n} Sparrow${n > 1 ? 's' : ''} left in your pack` : 'The mews is empty — build one at a forge', tone: 'lose', ms: 2600 });
+    hud.poster({ art: true, k: 'Fallen from the sky', t: 'Sparrow Lost', s: reason, m: n ? `${n} Sparrow${n > 1 ? 's' : ''} left in your pack` : 'The mews is empty — build one at a forge', tone: 'lose', ms: 2600 });
     input.rumble(0.8, 400);
   },
 
@@ -690,6 +690,11 @@ function launchDrone(swap = false) {
   game.chase = null;
   if (game.controlMode === 'drone') { setControl('drone'); hud.toast(`Launched ${kit.design.name || 'drone'}`, 1200); }
   else goggles('drone');
+  // First flight of the session in the Falconers' own airframe: a title plate with the concept art.
+  if (!game._aloftShown && resolve(kit.design).loco.shape === 'sparrow') {
+    game._aloftShown = true;
+    hud.poster({ k: 'The Falconer\'s bird', t: 'Sparrow Aloft', s: 'Six shrouded fans on a frame of iron. Fly it like a hawk, guard it like a child.', m: 'Launch again to cycle Sparrows  ·  Goggles to look up from the feed', art: true, ms: 3000 });
+  }
 }
 
 // Take control of the next drone in the air (the current one parks and holds position).

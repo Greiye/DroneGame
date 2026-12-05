@@ -416,11 +416,11 @@ export class Bot {
   partBroken(i) {
     const name = PART_NAME[this.type] || 'Prop';
     this.game.hud?.toast(`${name} ${this.parts.motors.length > 1 ? i + 1 : ''} destroyed!`, 1200);
-    if (this.mesh.props[i]) this.mesh.props[i].visible = false;
+    this.mesh.props.forEach((p, k) => { if ((p.userData.motor ?? k) === i) p.visible = false; });
     if (this.type === 'wheels' && this.mesh.wheels[i]) this.mesh.wheels[i].scale.setScalar(0.6);
   }
   partFixed(i) {
-    if (this.mesh.props[i]) this.mesh.props[i].visible = true;
+    this.mesh.props.forEach((p, k) => { if ((p.userData.motor ?? k) === i) p.visible = true; });
     if (this.mesh.wheels[i]) this.mesh.wheels[i].scale.setScalar(1);
   }
 

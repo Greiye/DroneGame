@@ -432,3 +432,30 @@ body.side-machine .menu-bg canvas, body.side-machine .menu-bg .mb-img { filter: 
 /* Let the painting read through the title panel. */
 #menu:has(> .menu-bg.on) > .menu-md { background: rgba(6,9,13,.74); }
 body.side-machine #menu:has(> .menu-bg.on) > .menu-md { background: rgba(8,1,2,.8); }
+
+/* ---------- Iron Sparrow concept art, reused: loading screen, Sparrow pane, workbench, poster plates ---------- */
+#loading { overflow: hidden; background: #05080c; }
+#loading > :not(.ld-art) { position: relative; z-index: 1; }
+#loading .ld-art { position: absolute; inset: -6% 0; z-index: 0;
+  background: url("../assets/sparrow-art.webp") center 40% / auto 118% no-repeat;
+  -webkit-mask: linear-gradient(90deg, transparent calc(50% - 47vh), #000 calc(50% - 30vh), #000 calc(50% + 30vh), transparent calc(50% + 47vh)); mask: linear-gradient(90deg, transparent calc(50% - 47vh), #000 calc(50% - 30vh), #000 calc(50% + 30vh), transparent calc(50% + 47vh));
+  filter: saturate(.85) brightness(.6); animation: ld-hover 6s ease-in-out infinite alternate; }
+#loading .ld-art::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 55%, rgba(5,8,12,.15), rgba(5,8,12,.85) 75%); }
+@keyframes ld-hover { from { transform: translateY(-1.5%) scale(1.02) rotate(-.4deg); } to { transform: translateY(1.5%) scale(1.05) rotate(.4deg); } }
+body.side-machine #loading .ld-art { filter: grayscale(1) sepia(1) hue-rotate(-40deg) saturate(3) brightness(.45); }
+
+.sparrow-hero { margin: 0 0 12px; height: clamp(90px, 22vh, 170px); position: relative; overflow: hidden;
+  border: 1px solid var(--line); background: url("../assets/sparrow-art.webp") center 36% / cover no-repeat; }
+.sparrow-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(5,8,12,.85)); }
+.sparrow-hero figcaption { position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 1;
+  font: 700 .62rem/1.2 var(--f-meta); letter-spacing: .28em; text-transform: uppercase; color: var(--gild); }
+body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40deg) saturate(2.6) brightness(.7); }
+
+#builder .b-side { position: relative; isolation: isolate; }
+#builder .b-side::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: url("../assets/sparrow-art.webp") center 30% / contain no-repeat; opacity: .14; filter: grayscale(.4); }
+
+#poster.art .poster-card { background-image: linear-gradient(rgba(6,9,13,.72), rgba(6,9,13,.9)), url("../assets/sparrow-art.webp");
+  background-size: cover; background-position: center 38%; padding-top: 120px; }
+@media (prefers-reduced-motion: reduce) { #loading .ld-art { animation: none; } }

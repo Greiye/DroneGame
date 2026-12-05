@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { resolve } from './parts.js';
 import { buildLocoMesh } from './locomeshes.js';
+import { buildSparrowFrame } from './sparrowMesh.js';
 
 const matCache = new Map();
 const mat = (color, opts = {}) => {
@@ -28,7 +29,10 @@ export function buildBotMesh(design, opts = {}) {
   // ---------- locomotion + frame ----------
   let top = 0.06, front = -0.22, bottom = -0.06, half;
   const t = P.loco.type;
-  if (t === 'quad') {
+  const sparrow = t === 'quad' && P.loco.shape === 'sparrow';
+  if (sparrow) {
+    ({ half, top, front, bottom } = buildSparrowFrame(body, out, { heavy }));
+  } else if (t === 'quad') {
     body.add(box(0.3, heavy ? 0.13 : 0.09, 0.42, frameCol));
     if (heavy) { body.add(at(box(0.34, 0.03, 0.46, '#454b3d'), 0, 0.075, 0)); body.add(at(box(0.36, 0.06, 0.08, '#454b3d'), 0, 0, -0.24)); }
     const arms = [[0.4, -0.4], [-0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]];
@@ -114,8 +118,9 @@ export function buildBotMesh(design, opts = {}) {
   // ---------- battery ----------
   const big = P.battery.capacity >= 20;
   const bat = box(0.14, big ? 0.08 : 0.055, big ? 0.26 : 0.18, big ? '#2563eb' : '#facc15');
-  bat.position.set(0, top + (big ? 0.04 : 0.028), 0.06);
+  bat.position.set(0, sparrow ? 0.045 : top + (big ? 0.04 : 0.028), sparrow ? 0.12 : 0.06); // Iron Sparrow: tucked into the spine
   bat.userData.heat = 0.85;
+  if (sparrow) bat.scale.set(0.55, 0.45, 0.7);
   body.add(bat);
 
   // ---------- controller antenna ----------
