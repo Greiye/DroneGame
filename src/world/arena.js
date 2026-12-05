@@ -565,6 +565,147 @@ export function createArena(ctx, opts = {}) {
     cars.push({ pos: new THREE.Vector3(p.x, y + 0.8, p.z) });
   }
 
+  // ---------- barricades and street dressing (war-torn downtown) ----------
+  // Sandbag walls, Czech hedgehogs, jersey barriers, shipping containers, rubble piles and traffic
+  // lights. All are static, block the nav grid and register as AI cover (containers as high cover,
+  // the rest low cover).
+  const lowCover = [], highCover = [];
+  const SAND = new THREE.Color('#a8956a'), JERSEY = new THREE.Color('#9d9b94'), RUST = ['#7a3b2a', '#2f5466', '#5d6b3a', '#8a6a2a', '#5a5a5e', '#6b2f2f'];
+  // A static box placed in the world with a yaw: geometry, collider and nav block.
+  function wbox(w, h, d, x, y, z, yaw, list, col, type = 'barricade', nav = true) {
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const g = new THREE.BoxGeometry(w, h, d); projUV(g, 2); g.userData.uvDone = true; g.applyQuaternion(q); g.translate(x, y, z);
+    list.push(tinted(g, col));
+    addStatic(R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z).setRotation(q), type);
+    if (nav) blocks.push(obbRect(frame(x, z, yaw), -w / 2, -d / 2, w / 2, d / 2));
+  }
+  // Sandbag wall along the local x axis of `yaw`, bowed toward local +z by `arc` (low cover).
+  function sandbags(x, z, yaw, len = 4 + r() * 4, arc = r() * 1.2) {
+    const n = Math.max(3, Math.round(len / 0.7)), y0 = heightAt(x, z), c = Math.cos(yaw), sn = Math.sin(yaw), A = arc * len * 0.5;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1) - 0.5, lx = t * len, lz = A * (0.25 - t * t);
+      const bx = x + lx * c + lz * sn, bz = z - lx * sn + lz * c, by = yaw + Math.atan(arc * t * 2);
+      for (let k = 0; k < 3; k++) {
+        const g = new THREE.BoxGeometry(0.72, 0.3, 0.42);
+        const ps = g.attributes.position; for (let v = 0; v < ps.count; v++) ps.setY(v, ps.getY(v) * (1 - 0.25 * Math.abs(ps.getX(v)) / 0.36));
+        g.rotateY(by + (k % 2) * 0.08); g.translate(bx, y0 + 0.15 + k * 0.28, bz);
+        concreteGeos.push(tinted(g, SAND.clone().multiplyScalar(0.85 + r() * 0.25)));
+      }
+      lowCover.push({ x: bx, z: bz, r: 0.45, low: true });
+    }
+    const L = len + 0.4, mz = A * 0.12;
+    const cq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    addStatic(R.ColliderDesc.cuboid(L / 2, 0.45, 0.35 + A * 0.13).setTranslation(x + mz * sn, y0 + 0.45, z + mz * c).setRotation(cq), 'barricade');
+    blocks.push(obbRect(frame(x, z, yaw), -L / 2, -0.5, L / 2, A * 0.25 + 0.5));
+  }
+  // Czech hedgehog: three crossed steel beams.
+  function hedgehog(x, z) {
+    const y0 = heightAt(x, z), yaw = r() * Math.PI;
+    for (const [rx, rz] of [[0.62, 0], [-0.62, 0], [0, 0.62]]) {
+      const g = new THREE.BoxGeometry(0.16, 1.9, 0.16); g.rotateZ(rx * 1.2); g.rotateX(rz * 1.2); g.rotateY(yaw + (rz ? Math.PI / 4 : 0)); g.translate(x, y0 + 0.62, z);
+      metalGeos.push(tinted(g, new THREE.Color('#4a4644')));
+    }
+    addStatic(R.ColliderDesc.cuboid(0.7, 0.62, 0.7).setTranslation(x, y0 + 0.62, z), 'barricade');
+    blocks.push(obbRect(frame(x, z, 0), -0.8, -0.8, 0.8, 0.8));
+  }
+  function jersey(x, z, yaw) {
+    const y0 = heightAt(x, z);
+    wbox(3, 0.35, 0.62, x, y0 + 0.175, z, yaw, concreteGeos, JERSEY, 'barricade', false);
+    wbox(3, 0.5, 0.3, x, y0 + 0.6, z, yaw, concreteGeos, JERSEY, 'barricade', false);
+    blocks.push(obbRect(frame(x, z, yaw), -1.6, -0.45, 1.6, 0.45));
+    lowCover.push({ x, z, r: 0.9, low: true });
+  }
+  // Shipping container (sometimes stacked or tipped on its side).
+  function container(x, z, yaw, stack = 1) {
+    const y0 = heightAt(x, z), col = new THREE.Color(RUST[Math.floor(r() * RUST.length)]);
+    for (let k = 0; k < stack; k++) {
+      const yk = yaw + (k ? (r() - 0.5) * 0.3 : 0);
+      wbox(2.44, 2.6, 6.06, x, y0 + 1.3 + k * 2.6, z, yk, metalGeos, col.clone().multiplyScalar(0.85 + r() * 0.3), 'container', k === 0);
+      // Corrugation ribs on the long sides.
+      for (let i = -2; i <= 2; i++) for (const sd of [-1, 1]) {
+        const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yk);
+        const o = new THREE.Vector3(sd * 1.24, 0, i * 1.15).applyQuaternion(q);
+        const g = new THREE.BoxGeometry(0.06, 2.4, 0.5); g.applyQuaternion(q); g.translate(x + o.x, y0 + 1.3 + k * 2.6, z + o.z);
+        detailMetal.push(tinted(g, col.clone().multiplyScalar(0.7)));
+      }
+    }
+    highCover.push({ cx: x, cz: z, hx: 1.22, hz: 3.03, c: Math.cos(yaw), s: Math.sin(yaw) });
+  }
+  // Checkpoints: barricade clusters on the arterials (and the odd street corner).
+  const nCheck = Math.round(9 * areaK);
+  for (let k = 0, made = 0; k < nCheck * 6 && made < nCheck; k++) {
+    const art = city.arterials[Math.floor(r() * city.arterials.length)];
+    if (!art) break;
+    const p = art.pts[Math.floor(r() * art.pts.length)];
+    if (!inCity(p.x, p.z) || isReserved(p.x, p.z, 12) || Math.hypot(p.x - (insertion?.pos?.x ?? 1e9), p.z - (insertion?.pos?.z ?? 1e9)) < 40) continue;
+    made++;
+    const nx = -Math.sin(p.a), nz = Math.cos(p.a), tx = Math.cos(p.a), tz = Math.sin(p.a);
+    const across = -p.a - Math.PI / 2; // yaw whose local x runs across the road (local z along it)
+    const hw = art.w / 2 - 1.5, kind = r();
+    if (kind < 0.4) {
+      // Staggered jersey barriers (a chicane) with sandbag nests at the ends.
+      for (const [o, t] of [[-hw * 0.45, -3], [hw * 0.45, 3]]) jersey(p.x + nx * o + tx * t, p.z + nz * o + tz * t, across);
+      sandbags(p.x + nx * hw * 0.7 + tx * 7, p.z + nz * hw * 0.7 + tz * 7, across, 4);
+    } else if (kind < 0.7) {
+      // Hedgehog line across the road with a gap.
+      const gap = (r() - 0.5) * hw;
+      for (let o = -hw; o <= hw; o += 2.2) if (Math.abs(o - gap) > 2) hedgehog(p.x + nx * o + (r() - 0.5) * 0.6, p.z + nz * o + (r() - 0.5) * 0.6);
+      sandbags(p.x + nx * gap + tx * 5, p.z + nz * gap + tz * 5, across, 3.5, 1.4);
+    } else {
+      // Container roadblock: two boxes leaving a lane, sandbags behind.
+      // (container's long side = local z; across + PI/2 puts it across the road)
+      container(p.x + nx * (hw - 3), p.z + nz * (hw - 3), across + Math.PI / 2, r() < 0.3 ? 2 : 1);
+      container(p.x - nx * (hw - 3.5) + tx * 4, p.z - nz * (hw - 3.5) + tz * 4, across + Math.PI / 2 + (r() - 0.5) * 0.4, 1);
+      sandbags(p.x + tx * 9, p.z + tz * 9, across, 5, 0.8);
+    }
+  }
+  // Loose containers in yards and plazas, and sandbag nests on street corners.
+  for (const lot of lotProps) if (r() < 0.6) { const q = lotPt(lot, (r() - 0.5) * lot.w * 0.4, (r() - 0.5) * lot.d * 0.4); container(q.x, q.z, lot.yaw + (r() < 0.5 ? Math.PI / 2 : 0) + (r() - 0.5) * 0.3, r() < 0.25 ? 2 : 1); }
+  for (let i = 0; i < Math.round(14 * areaK); i++) { const q = streetPoint(); if (q && !isReserved(q.x, q.z, 10)) sandbags(q.x, q.z, alongRoad(q), 3 + r() * 3, 0.6 + r() * 1.2); }
+  // Rubble piles (CC0 model, palette atlas) where facades came down.
+  const rubSpots = [];
+  for (let i = 0; i < Math.round(28 * areaK); i++) {
+    const b = buildings[Math.floor(r() * buildings.length)];
+    if (!b) break;
+    const q = b.toWorld((r() - 0.5) * b.w, -b.hz - 1.8);
+    if (inCity(q.x, q.z) && !isReserved(q.x, q.z, 8)) rubSpots.push({ x: q.x, z: q.z, yaw: r() * 6.28, s: 0.8 + r() * 0.9 });
+  }
+  if (rubSpots.length) {
+    const RS = propSize('rubblePile');
+    const rub = new THREE.InstancedMesh(propGeo('rubblePile'), paletteMaterial(), rubSpots.length);
+    rubSpots.forEach((q, i) => {
+      const qq2 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), q.yaw);
+      rub.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(q.x, heightAt(q.x, q.z) - 0.05, q.z), qq2, new THREE.Vector3(q.s, q.s, q.s)));
+      // A low wedge collider: climbable like the slab rubble.
+      addStatic(R.ColliderDesc.cuboid(RS[0] * q.s * 0.4, RS[1] * q.s * 0.35, RS[2] * q.s * 0.4).setTranslation(q.x, heightAt(q.x, q.z) + RS[1] * q.s * 0.3, q.z).setRotation(qq2), 'rubble');
+      lowCover.push({ x: q.x, z: q.z, r: RS[0] * q.s * 0.4, low: true });
+    });
+    rub.castShadow = rub.receiveShadow = true;
+    root.add(rub);
+  }
+  // Traffic lights on corners where streets cross the arterials.
+  for (const art of city.arterials) {
+    for (let i = 8; i < art.pts.length - 8; i += 5) {
+      const p = art.pts[i], nx = -Math.sin(p.a), nz = Math.cos(p.a), tx = Math.cos(p.a), tz = Math.sin(p.a), o = art.w / 2 + 5;
+      if (!city.isStreet(p.x + nx * o, p.z + nz * o) || !city.isStreet(p.x - nx * o, p.z - nz * o) || r() > 0.5) continue;
+      for (const sd of [1, -1]) {
+        const x = p.x + nx * sd * (art.w / 2 - 0.6) + tx * sd * 6, z = p.z + nz * sd * (art.w / 2 - 0.6) + tz * sd * 6;
+        if (!inCity(x, z) || city.occupied(x, z) || isReserved(x, z, 4)) continue;
+        const y0 = heightAt(x, z), fallen = r() < 0.15;
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -p.a + (sd > 0 ? Math.PI : 0), fallen ? 1.1 : 0, 'YXZ'));
+        const place = (g, ox, oy, oz) => { g.translate(ox, oy, oz); g.applyQuaternion(q); g.translate(x, y0, z); metalGeos.push(tinted(g, new THREE.Color('#33373a'))); };
+        place(new THREE.CylinderGeometry(0.09, 0.11, 5.2, 6), 0, 2.6, 0);
+        place(new THREE.BoxGeometry(0.1, 0.1, 3.2), 0, 5.1, -1.6);
+        place(new THREE.BoxGeometry(0.34, 1.0, 0.3), 0, 4.55, -3.0);
+        // Dead lamps: red / amber / green lenses.
+        ['#5a1410', '#5a4210', '#123a1a'].forEach((cc, k) => { const g = new THREE.CylinderGeometry(0.1, 0.1, 0.04, 8); g.rotateX(Math.PI / 2); g.translate(0, 4.85 - k * 0.3, -2.84); g.applyQuaternion(q); g.translate(x, y0, z); detailMetal.push(tinted(g, new THREE.Color(cc))); });
+        const up = new THREE.Vector3(0, 2.6, 0).applyQuaternion(q);
+        addStatic(R.ColliderDesc.cylinder(2.6, 0.12).setTranslation(x + up.x, y0 + up.y, z + up.z).setRotation(q), 'pole');
+      }
+      i += 30;
+    }
+  }
+
   // Boulders in the park and on the mountain edge.
   const boulderGeos = [];
   for (let i = 0; i < Math.round(60 * areaK); i++) {
@@ -996,8 +1137,8 @@ export function createArena(ctx, opts = {}) {
       const R0 = { bin: 0.75, crate: 0.5, barrel: 0.35 };
       const props2 = props.filter((p) => R0[p.kind]);
       return {
-        boxes: buildings.map((a) => ({ cx: a.cx, cz: a.cz, hx: a.hx, hz: a.hz, c: a.c, s: a.s })),
-        posts: trees.map((t) => ({ x: t.x, z: t.z, r: 0.35 * t.s })),
+        boxes: [...buildings.map((a) => ({ cx: a.cx, cz: a.cz, hx: a.hx, hz: a.hz, c: a.c, s: a.s })), ...highCover],
+        posts: [...trees.map((t) => ({ x: t.x, z: t.z, r: 0.35 * t.s })), ...lowCover],
         props: () => props2.map((p) => { const t = p.body.translation(); return { x: t.x, z: t.z, r: R0[p.kind], low: true }; }),
       };
     },
