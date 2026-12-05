@@ -210,15 +210,18 @@ export function createArena(ctx, opts = {}) {
   const buildings = [], lotProps = [], ladders = [], blocks = [];
   const STORY = 4, WHITE = new THREE.Color(1, 1, 1), METAL = new THREE.Color('#9aa0a4'), ROOFT = new THREE.Color(1, 1, 1);
   const padGeos = [], helipads = [];
+  const plasterGeos = [], woodGeos = [], interiorSpots = [];
+  const winInst = [], doorInst = []; // local instance matrices for the window / door models
   // Local frames: geometry made inside inFrame() is built around the origin and then moved/rotated into
   // place (colliders through addStatic, ladders, stair blocks and helipads too). `rise` tags the
   // geometry with its start time for the rising-buildings intro.
   const frame = (x, z, yaw, rise = 0) => ({ x, z, yaw, c: Math.cos(yaw), s: Math.sin(yaw), rise, q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), mat: new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z) });
   const setRise = (g, t) => { g.setAttribute('rise', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(t), 1)); return g; };
-  const LOCAL_UV = new Map([[roofGeos, 4], [concreteGeos, 2], [metalGeos, 2], [detailMetal, 2], [detailConcrete, 2]]); // box-projected UVs, computed before rotating
+  const LOCAL_UV = new Map([[roofGeos, 4], [concreteGeos, 2], [metalGeos, 2], [detailMetal, 2], [detailConcrete, 2], [plasterGeos, 3], [woodGeos, 1]]); // box-projected UVs, computed before rotating
   function inFrame(f, fn) {
-    const lists = [cityGeos, roofGeos, concreteGeos, metalGeos, ironGeos, railGeos, vineGeos, tuftGeos, detailMetal, detailConcrete, padGeos];
+    const lists = [cityGeos, roofGeos, concreteGeos, metalGeos, ironGeos, railGeos, vineGeos, tuftGeos, detailMetal, detailConcrete, padGeos, plasterGeos, woodGeos];
     const lens = lists.map((l) => l.length), nL = ladders.length, nB = blocks.length, nP = helipads.length;
+    const nW = winInst.length, nD = doorInst.length, nS = interiorSpots.length;
     FR = f;
     try { fn(); } finally { FR = null; }
     lists.forEach((l, i) => {
@@ -232,6 +235,9 @@ export function createArena(ctx, opts = {}) {
     for (let k = nL; k < ladders.length; k++) { const L = ladders[k]; L.base.applyMatrix4(f.mat); L.normal.transformDirection(f.mat); if (L.roof) L.roof.applyMatrix4(f.mat); }
     for (let k = nB; k < blocks.length; k++) blocks[k] = obbRect(f, blocks[k].x0, blocks[k].z0, blocks[k].x1, blocks[k].z1);
     for (let k = nP; k < helipads.length; k++) helipads[k].applyMatrix4(f.mat);
+    for (let k = nS; k < interiorSpots.length; k++) interiorSpots[k].applyMatrix4(f.mat);
+    for (let k = nW; k < winInst.length; k++) winInst[k].premultiply(f.mat);
+    for (let k = nD; k < doorInst.length; k++) doorInst[k].premultiply(f.mat);
   }
   // A local rectangle as an oriented box in the world (plus its world AABB for coarse tests).
   function obbRect(f, lx0, lz0, lx1, lz1) {
@@ -334,13 +340,133 @@ export function createArena(ctx, opts = {}) {
     if (Hp > topY) ladder(Lf - 1.1, topY, Hp, new THREE.Vector3(X(-1.4), Hp, Z(Lf - 1.1)));
   }
 
+  /* Hollow podium (interior rules after Random3Dcity, TU Delft, MIT): one wall thickness (0.2-0.4 m) and
+     one slab thickness (0.2-0.3 m) per building; each side has one window size and sill height
+     (1-1.5 m) and 1..max evenly spaced windows per storey (firstW = (L - max*w)/(max+1),
+     distW = (L - n*w - 2*firstW)/(n-1)); no ground-floor windows on the door side. Inside: slabs, a
+     scissor stair against the back wall (lanes divided, wells railed), and a partition with a doorway.
+     Frame (makeBuilding's): x = depth, the street face is x = ax; z runs along the frontage. */
+  function hollowPodium(ax, az, bx, bz, pod, capped, tint) {
+    const T = 0.2 + r() * 0.2, J = 0.2 + r() * 0.1, D = bx - ax, W = bz - az;
+    const inner = tint.clone().multiplyScalar(0.82);
+    const piece = (x0, y0, z0, x1, y1, z1, col = tint, list = plasterGeos, collide = true) => {
+      if (x1 - x0 < 0.01 || y1 - y0 < 0.01 || z1 - z0 < 0.01) return;
+      const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      list.push(tinted(g, col));
+      if (collide) addStatic(R.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), 'building');
+    };
+    // Faces: origin, tangent axis ('x' | 'z'), outward sign, length. F0 is the street (door) face.
+    const faces = [
+      { axis: 'z', at: ax, out: -1, s0: az + T, L: W - 2 * T, door: true },
+      { axis: 'z', at: bx, out: 1, s0: az + T, L: W - 2 * T, back: true },
+      { axis: 'x', at: az, out: -1, s0: ax, L: D },
+      { axis: 'x', at: bz, out: 1, s0: ax, L: D },
+    ];
+    // Wall box from s = a..b along the face, y = y0..y1.
+    const wallBox = (f, a, b, y0, y1) => {
+      const p0 = f.out < 0 ? f.at : f.at - T, p1 = p0 + T;
+      if (f.axis === 'z') piece(p0, y0, f.s0 + a, p1, y1, f.s0 + b); else piece(f.s0 + a, y0, p0, f.s0 + b, y1, p1);
+    };
+    const RUN = 4.8, laneW = 1.2, sx1 = bx - T, sx0 = sx1 - 2 * laneW, zs = az + T + 1.4;
+    for (const f of faces) {
+      const ww = 0.8 + r() * 0.6, wh = 1.2 + r() * 0.4, sill = Math.min(1 + r() * 0.5, STORY - J - wh - 0.3);
+      const max = Math.max(1, Math.floor((f.L - 0.6) / (ww + 0.9))), nW = 1 + Math.floor(r() * max);
+      const firstW = (f.L - max * ww) / (max + 1), distW = nW > 1 ? (f.L - nW * ww - 2 * firstW) / (nW - 1) : 0;
+      const wins = nW === 1 ? [(f.L - ww) / 2] : Array.from({ length: nW }, (_, i) => firstW + i * (ww + distW));
+      const doorS = f.door || (f.back && r() < 0.4) ? Math.min(f.L - 2.2, Math.max(0.4, f.L * (0.25 + r() * 0.5))) : -1;
+      for (let k = 0; k < pod; k++) {
+        const y0 = k * STORY, y1 = y0 + STORY, op = [];
+        if (k === 0 && doorS >= 0) op.push({ a: doorS, b: doorS + 1.8, lo: 0, hi: 2.4, door: true });
+        if (!(k === 0 && f.door)) for (const a of wins) if (!op.some((o) => a < o.b + 0.3 && a + ww > o.a - 0.3)) op.push({ a, b: a + ww, lo: sill, hi: sill + wh });
+        op.sort((p, q) => p.a - q.a);
+        let s = 0;
+        for (const o of op) {
+          wallBox(f, s, o.a, y0, y1);
+          if (o.lo > 0) wallBox(f, o.a, o.b, y0, y0 + o.lo);
+          wallBox(f, o.a, o.b, y0 + o.hi, y1);
+          s = o.b;
+          // Window frame / open door (CC0 models, instanced later).
+          const mid = f.s0 + (o.a + o.b) / 2, wc = f.out < 0 ? f.at + T / 2 : f.at - T / 2;
+          const m = new THREE.Matrix4();
+          if (o.door) {
+            // Door swung open inward against the jamb.
+            const hinge = f.s0 + o.a, inward = -f.out;
+            const pos = f.axis === 'z' ? new THREE.Vector3(wc + inward * 0.6, y0, hinge + 0.02) : new THREE.Vector3(hinge + 0.02, y0, wc + inward * 0.6);
+            m.compose(pos, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.axis === 'z' ? Math.PI / 2 : 0), new THREE.Vector3(0.6, 2.4 / 2.28, 1.2 / 1.19));
+            doorInst.push(m);
+          } else {
+            const pos = f.axis === 'z' ? new THREE.Vector3(wc, y0 + o.lo, mid) : new THREE.Vector3(mid, y0 + o.lo, wc);
+            m.compose(pos, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.axis === 'z' ? 0 : Math.PI / 2), new THREE.Vector3(Math.max(0.6, T / 0.183), (o.hi - o.lo) / 1.135, (o.b - o.a) / 1.123));
+            winInst.push(m);
+          }
+        }
+        wallBox(f, s, f.L, y0, y1);
+      }
+    }
+    // Slabs (with the stair well over the flight that arrives on that level) and the roof.
+    const ix0 = ax + T, ix1 = bx - T, iz0 = az + T, iz1 = bz - T;
+    for (let L = 1; L <= pod; L++) {
+      const y1 = L * STORY, y0 = y1 - J, laneA = (L - 1) % 2 === 0;
+      const roof = L === pod;
+      const hole = roof && capped ? null : { x0: laneA ? sx0 : sx0 + laneW, x1: laneA ? sx0 + laneW : sx1, z0: zs, z1: zs + RUN };
+      const col = roof ? tint : inner;
+      if (!hole) piece(ix0, y0, iz0, ix1, y1, iz1, col);
+      else {
+        piece(ix0, y0, iz0, hole.x0, y1, iz1, col);
+        piece(hole.x1, y0, iz0, ix1, y1, iz1, col);
+        piece(hole.x0, y0, iz0, hole.x1, y1, hole.z0, col);
+        piece(hole.x0, y0, hole.z1, hole.x1, y1, iz1, col);
+        // Railings round the well (the arrival end stays open).
+        const railZ = laneA ? hole.z0 : hole.z1;
+        piece(hole.x0, y1, railZ - 0.04, hole.x1, y1 + 1, railZ + 0.04, METAL, metalGeos);
+        if (laneA) piece(hole.x0 - 0.06, y1, hole.z0, hole.x0, y1 + 1, hole.z1, METAL, metalGeos);
+      }
+      if (roof) { const t = new THREE.PlaneGeometry(D, W); t.rotateX(-Math.PI / 2); t.translate((ax + bx) / 2, y1 + 0.01, (az + bz) / 2); if (!hole) roofGeos.push(tinted(t, ROOFT)); }
+    }
+    // Scissor stair: flight k climbs from floor k to k+1, lane A (+z) on even storeys, lane B (-z) on odd.
+    const flights = capped ? pod - 1 : pod;
+    for (let k = 0; k < flights; k++) {
+      const laneA = k % 2 === 0, lx = laneA ? sx0 + laneW / 2 : sx0 + laneW * 1.5, y0 = k * STORY;
+      const steps = 10, dz = RUN / steps, dy = STORY / steps;
+      for (let i = 0; i < steps; i++) {
+        const zc = laneA ? zs + (i + 0.5) * dz : zs + RUN - (i + 0.5) * dz;
+        mbox(laneW - 0.1, dy * 0.7, dz + 0.02, lx, y0 + (i + 1) * dy - dy * 0.35, zc, null, detailConcrete, inner);
+      }
+      const len = Math.hypot(RUN, STORY), ang = Math.atan2(STORY, RUN);
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(laneA ? -ang : ang, 0, 0));
+      rotBox(laneW - 0.1, 0.25, len, lx, y0 + STORY / 2 - 0.05, zs + RUN / 2, q, 'stairs');
+      // Lane divider for this storey.
+      piece(sx0 + laneW - 0.06, y0, zs, sx0 + laneW + 0.06, y0 + STORY, zs + RUN, inner);
+      interiorSpots.push(new THREE.Vector3(ix0 + (sx0 - ix0) * 0.22, y0 + 0.05, (iz0 + iz1) / 2));
+    }
+    if (flights < pod) interiorSpots.push(new THREE.Vector3(ix0 + (sx0 - ix0) * 0.22, (pod - 1) * STORY + 0.05, (iz0 + iz1) / 2));
+    // A partition per storey splitting the front room from the back, with a doorway.
+    if (sx0 - ix0 > 7) for (let k = 0; k < pod; k++) {
+      const px = ix0 + (sx0 - ix0) * (0.45 + r() * 0.15), y0 = k * STORY, gz = iz0 + 0.8 + r() * (iz1 - iz0 - 2.8);
+      piece(px - 0.06, y0, iz0, px + 0.06, y0 + STORY - J, gz, inner);
+      piece(px - 0.06, y0, gz + 1.2, px + 0.06, y0 + STORY - J, iz1, inner);
+      piece(px - 0.06, y0 + 2.2, gz, px + 0.06, y0 + STORY - J, gz + 1.2, inner);
+    }
+    return { T, J, zs, sx0, laneW, RUN };
+  }
+  // Solid buildings: a closed door with planks nailed across it on the street face.
+  function boardedDoor(ax, az, bz) {
+    const z = az + (bz - az) * (0.3 + r() * 0.4);
+    doorInst.push(new THREE.Matrix4().compose(new THREE.Vector3(ax - 0.12, 0, z), new THREE.Quaternion(), new THREE.Vector3(0.5, 1, 1)));
+    for (const a of [0.6, -0.6]) {
+      const g = new THREE.BoxGeometry(0.06, 0.18, 1.5); g.rotateX(a); g.translate(ax - 0.25, 1.1 + a * 0.3, z);
+      woodGeos.push(tinted(g, new THREE.Color('#9a7a55')));
+    }
+  }
+
   function makeBuilding(ax, az, bx2, bz2, h, n, tint, spec = {}) {
     const w = bx2 - ax, d = bz2 - az, cx = (ax + bx2) / 2, cz = (az + bz2) / 2;
     const floors = Math.max(2, Math.round(h / STORY));
     const pod = Math.min(3, floors), Hp = pod * STORY;
     const bd = { ax, az, bx: bx2, bz: bz2, cx, cz, w, d, h: Hp, hp: Hp };
-    boxWalls(ax, 0, az, bx2, Hp, bz2, tint);
-    for (let k = 1; k < pod; k++) mbox(w + 0.4, 0.3, d + 0.4, cx, k * STORY - 0.15, cz, null, detailConcrete, tint);
+    if (spec.hollow) bd.interior = hollowPodium(ax, az, bx2, bz2, pod, floors > pod, tint);
+    else { boxWalls(ax, 0, az, bx2, Hp, bz2, tint); boardedDoor(ax, az, bz2); }
+    if (!spec.hollow) for (let k = 1; k < pod; k++) mbox(w + 0.4, 0.3, d + 0.4, cx, k * STORY - 0.15, cz, null, detailConcrete, tint);
     let top = Hp;
     const tower = spec.style === 'tower';
     const inset = tower ? 0.8 + r() * 1.4 : 2.8;
@@ -400,7 +526,7 @@ export function createArena(ctx, opts = {}) {
       if (side) { const zz = mix(az + 1, bz2 - 1, r()), xx = r() < 0.5 ? ax - 0.04 : bx2 + 0.04; quadX(xx, Hp - l, Hp + 0.2, zz - 0.9, zz + 0.9, vineGeos, 1.2, l / 3, xx > cx ? 1 : -1); }
       else { const xx = mix(ax + 1, bx2 - 1, r()), zz = r() < 0.5 ? az - 0.04 : bz2 + 0.04; quadZ(zz, Hp - l, Hp + 0.2, xx - 0.9, xx + 0.9, vineGeos, 1.2, l / 3); }
     }
-    if (r() < (tower ? 0.45 : spec.style === 'old' ? 0.4 : 0.6)) climbRoute(bd, n, pod);
+    if (!spec.hollow && r() < (tower ? 0.45 : spec.style === 'old' ? 0.4 : 0.6)) climbRoute(bd, n, pod);
     bd.h = top;
     return bd;
   }
@@ -408,6 +534,7 @@ export function createArena(ctx, opts = {}) {
   // Buildings from the organic layout. makeBuilding works in a frame turned -90 deg from the building's own
   // (x along the frontage, local -z facing the street), so its outside stairs land on the street face.
   const down = city.centres[0];
+  const interiors = opts.interiors ?? 0.5, hr = rng(seed + 11);
   let riseEnd = 0;
   for (const spec of city.buildings) {
     if (isReserved(spec.cx, spec.cz, 6)) continue;
@@ -418,13 +545,15 @@ export function createArena(ctx, opts = {}) {
     // Rising intro: the city grows outward from downtown.
     const rise = 0.05 + (Math.hypot(cx - down.x, cz - down.z) / H) * 3.2 + r() * 0.4;
     riseEnd = Math.max(riseEnd, rise + 1.7);
+    // Interiors: a share of the low and mid-rise buildings are hollow (deterministic per seed and setting).
+    spec.hollow = spec.style !== 'tower' && w >= 10 && d >= 8.5 && hr() < interiors;
     const fb = frame(cx, cz, yaw - Math.PI / 2, rise), fn = frame(cx, cz, yaw, rise);
     let bd;
     inFrame(fb, () => { bd = makeBuilding(-d / 2, -w / 2, d / 2, w / 2, spec.h, -1, tint, spec); });
     const box = obbRect(fn, -w / 2, -d / 2, w / 2, d / 2);
     buildings.push({
       ax: box.x0, bx: box.x1, az: box.z0, bz: box.z1, cx, cz, w, d, hx: w / 2, hz: d / 2, yaw, c: fn.c, s: fn.s,
-      h: bd.h, hp: bd.hp, style: spec.style, frame: fn, rise,
+      h: bd.h, hp: bd.hp, style: spec.style, frame: fn, rise, hollow: spec.hollow, interior: bd.interior,
       // Building-local (x along the frontage, -z toward the street) -> world.
       toWorld: (lx, lz, y = 0) => new THREE.Vector3(cx + lx * fn.c + lz * fn.s, y, cz - lx * fn.s + lz * fn.c),
     });
@@ -995,6 +1124,17 @@ export function createArena(ctx, opts = {}) {
   addMerged(P8([...metalGeos, ...poleGeos], 2), metalMat);
   const detailMeshes = [...addMerged(P8(detailMetal, 2), metalMat), ...addMerged(P8(detailConcrete, 2), concreteMat)];
   const alphaMat = (map) => riseify(new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }));
+  addMerged(plasterGeos, pm(PT.concrete, { roughness: 0.92 }));
+  addMerged(woodGeos, pm(PT.crate, { roughness: 0.9 }));
+  // Window frames and doors (CC0 models, palette atlas), shown once the city has risen.
+  const modelInst = [];
+  for (const [name, list] of [['window', winInst], ['door', doorInst]]) {
+    if (!list.length) continue;
+    const im = new THREE.InstancedMesh(propGeo(name), paletteMaterial(), list.length);
+    list.forEach((m, i) => im.setMatrixAt(i, m));
+    im.castShadow = false; im.receiveShadow = true; im.visible = false;
+    root.add(im); modelInst.push(im);
+  }
   addMerged(padGeos, riseify(new THREE.MeshStandardMaterial({ map: helipadTexture(), vertexColors: true, roughness: 0.8, emissive: '#ffffff', emissiveMap: helipadTexture(), emissiveIntensity: 0.15 })), false);
   addMerged(ironGeos, alphaMat(PT.ladder), false);
   addMerged(railGeos, alphaMat(PT.railing), false);
@@ -1093,6 +1233,7 @@ export function createArena(ctx, opts = {}) {
     name: 'Arena', seed, size: opts.size || 'medium', root, home, sun, ammoPos, bounds: H, buildings, lots: lotProps, trees, city,
     // Helipads on downtown towers: drone charging pads.
     pads: helipads.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: 'helipad' })),
+    interiorSpots,
     gates, insertion, payphones, rings, ladders, vines, blocks, humvee: { pos: humveePos, group: humvee, doors, inward: insertion.inward.clone() },
     time: 'day',
     setTime(kind) {
@@ -1200,9 +1341,9 @@ export function createArena(ctx, opts = {}) {
     },
     update(dt, focus, camPos) {
       if (riseT.value < riseEnd) {
-        if (riseT.value === 0) { this._shadow = sun.castShadow; sun.castShadow = false; }
+        if (riseT.value === 0) { this._shadow = sun.castShadow; sun.castShadow = false; modelInst.forEach((m) => { m.visible = false; }); }
         riseT.value = Math.min(riseEnd, riseT.value + Math.min(dt, 0.05));
-        if (riseT.value >= riseEnd) sun.castShadow = this._shadow;
+        if (riseT.value >= riseEnd) { sun.castShadow = this._shadow; modelInst.forEach((m) => { m.visible = true; }); }
       }
       for (const p of props) {
         if (p.body.isSleeping()) continue;

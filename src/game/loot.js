@@ -51,6 +51,13 @@ export class Loot {
       const kind = roll < 0.4 ? 'body' : roll < 0.75 ? 'gear' : 'medkit';
       this.add(`s${i}`, kind, p, r);
     }
+    // Interiors: supplies left behind inside hollow buildings, upstairs included.
+    const spots = world.interiorSpots || [];
+    for (let i = 0; i < Math.min(spots.length, Math.round(n * 0.8)); i++) {
+      const p = spots[Math.floor(r() * spots.length)];
+      const roll = r();
+      this.add(`i${i}`, roll < 0.3 ? 'body' : roll < 0.7 ? 'gear' : 'medkit', p.clone(), r);
+    }
   }
 
   add(id, kind, pos, r = Math.random) {

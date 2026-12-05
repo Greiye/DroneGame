@@ -109,6 +109,8 @@ $('#btn-fire1').addEventListener('pointerup', () => input.touch.held.delete('fir
 $('#btn-fire2').addEventListener('pointerdown', () => input.touch.held.add('grenade'));
 $('#btn-fire2').addEventListener('pointerup', () => input.touch.held.delete('grenade'));
 if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+// Share of buildings with walk-in interiors (the host's value is used by everyone in multiplayer).
+const INTERIORS = matchMedia('(pointer: coarse)').matches ? 0.25 : 0.5;
 addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 
 const hud = new Hud();
@@ -1009,7 +1011,7 @@ async function buildZone(cfg) {
     applyPerf();
     await game.world.prepare((p) => loading(`Streaming ${cfg.place || 'the city'} — ${Math.round(p * 100)}%`));
     loading('Building world…');
-  } else game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry });
+  } else game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry, interiors: cfg.interiors ?? INTERIORS });
   applyPerf();
   game.cover = new CoverMap(game.world);
   game.gates = new Gates(game, game.world);
@@ -1049,7 +1051,7 @@ async function travel(seed, entry, remoteCfg) {
   game.traveling = true;
   loading('Crossing into the next zone…');
   await new Promise((r) => setTimeout(r, 50));
-  const cfg = remoteCfg || { kind: 'arena', seed, size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, entry, mapIndex: (game.mapIndex || 0) + 1 };
+  const cfg = remoteCfg || { kind: 'arena', seed, size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
   if (!remoteCfg) game.net?.send({ t: 'mapnext', cfg });
   teardownZone();
   await buildZone(cfg);
@@ -1442,7 +1444,7 @@ async function startGame() {
       game.mode = settings.mode || 'skirmish';
       worldConfig = settings.world === 'google'
         ? { kind: 'google', seed: Math.floor(Math.random() * 1e9), lat: settings.glat ?? PLACES[0].lat, lng: settings.glng ?? PLACES[0].lng, place: settings.gplace || '', mapIndex: 0, mode: game.mode }
-        : { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, mapIndex: 0, mode: game.mode };
+        : { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
     } else game.mode = worldConfig.mode || 'skirmish';
     game.money = 0;
     game.stats = { kills: 0, operatorDowns: 0, dronesLost: 0, start: performance.now(), damage: 0, ff: 0, style: 0, droneTime: 0, mercKills: 0 };
