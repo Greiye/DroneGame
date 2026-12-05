@@ -76,7 +76,7 @@ export class Loot {
       this.game.thermal.add(h.root, 0.25); // cold
     } else g = meshOf(kind);
     g.position.copy(pos);
-    g.position.y = this.world.groundAt(pos.x, pos.z) + 0.02;
+    g.position.y = Math.max(this.world.groundAt(pos.x, pos.z), pos.y) + 0.02; // upstairs spots keep their floor
     this.root.add(g);
     this.items.set(id, { id, kind, pos: g.position.clone(), g, seed: Math.floor(r() * 1e9) });
   }
@@ -92,6 +92,15 @@ export class Loot {
     this.add(`e${e.id}`, flyer ? 'dronescrap' : 'scrap', pos);
   }
   mercDown(m) { this.add(`m${m.id}`, 'body', m.pos.clone()); }
+
+  // A building came down: what was inside lands on the rubble.
+  settle(b) {
+    for (const it of this.items.values()) {
+      const dx = it.pos.x - b.cx, dz = it.pos.z - b.cz, lx = b.c * dx - b.s * dz, lz = b.s * dx + b.c * dz;
+      if (Math.abs(lx) > b.hx + 0.5 || Math.abs(lz) > b.hz + 0.5) continue;
+      it.pos.y = it.g.position.y = this.world.groundAt(it.pos.x, it.pos.z) + b.rubbleY(it.pos.x, it.pos.z) + 0.05;
+    }
+  }
 
   nearest(pos, r = 2.2) {
     let best = null, bd = r;

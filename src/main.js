@@ -328,6 +328,29 @@ const game = {
     if (t.local) game.applyLocalDamage(t.kind === 'human' ? 'h' : 'b', d, cause, opts);
     else game.net?.t.sendTo(t.id, { t: 'edmg', w: t.kind === 'human' ? 'h' : 'b', d, c: cause, p: opts.part });
   },
+  // A building's integrity ran out (decided by the host / solo player): bring it down everywhere.
+  wreckBuilding(i, instant = false) {
+    const b = game.world?.collapse?.(i, instant);
+    if (!b) return;
+    if (game.net?.isHost) game.net.send({ t: 'bwreck', i });
+    game.loot?.settle(b);
+    if (instant) return;
+    const cam = game.camera.position, dist = Math.hypot(cam.x - b.cx, cam.z - b.cz);
+    sfx.explosion(dist * 0.5);
+    game.input.rumble(Math.max(0.2, 1 - dist / 90), 900);
+    game.enemies?.noise(new THREE.Vector3(b.cx, 0, b.cz), 140);
+    const inside = (p) => { const dx = p.x - b.cx, dz = p.z - b.cz; return Math.abs(b.c * dx - b.s * dz) < b.hx + 0.4 && Math.abs(b.s * dx + b.c * dz) < b.hz + 0.4 && p.y < b.h + 2; };
+    const h = game.human;
+    if (h?.alive && !h.vehicle && inside(h.pos)) {
+      // Caught inside: badly hurt, and left on top of the rubble.
+      const y = game.world.groundAt(h.pos.x, h.pos.z) + b.rubbleY(h.pos.x, h.pos.z) + 0.3;
+      h.body.setTranslation({ x: h.pos.x, y: y + h.S.center + 0.1, z: h.pos.z }, true);
+      h.pos.y = y; h.vy = 0;
+      h.damage(65, 'Crushed by a collapsing building', { part: 'blast', from: new THREE.Vector3(b.cx, b.h, b.cz) });
+    }
+    const bot = game.bot;
+    if (bot?.alive && inside(bot.pos)) bot.damage(bot.maxHp * 0.7, 'Crushed');
+  },
   enemyBlast(pos, r, dmg, cause) {
     for (const t of game.machineTargets()) {
       const d = t.pos.distanceTo(pos);
@@ -1436,6 +1459,7 @@ async function startGame() {
         if (w.enemyCfg) game.enemyCfg = w.enemyCfg;
         game.friendlyFire = !!w.ff;
         for (const [id, s] of w.scores || []) game.scores.set(id, s);
+        game._wrecks = w.wrecks;
       } else game.friendlyFire = $('#ff').checked;
     } else game.selfId = 'local';
 
@@ -1449,6 +1473,8 @@ async function startGame() {
     game.money = 0;
     game.stats = { kills: 0, operatorDowns: 0, dronesLost: 0, start: performance.now(), damage: 0, ff: 0, style: 0, droneTime: 0, mercKills: 0 };
     await buildZone(worldConfig);
+    for (const i of game._wrecks || []) game.wreckBuilding(i, true); // late join: buildings already down
+    game._wrecks = null;
     const isAuthority = !game.net || game.net.isHost;
     game.scores.set(game.selfId, { name: game.pilotName, kills: game.scores.get(game.selfId)?.kills || 0 });
     if (isAuthority) {

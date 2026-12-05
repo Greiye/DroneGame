@@ -2,6 +2,7 @@
    Fully deterministic from (seed, size, vegetation) so every multiplayer peer builds the same world. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { R, phys, GROUPS, own, disown } from '../core/physics.js';
 import { pixelTextures, projUV } from './pixeltex.js';
 import { generateCity } from './citygen.js';
@@ -230,6 +231,7 @@ export function createArena(ctx, opts = {}) {
         if (tile) { projUV(g, tile); g.userData.uvDone = true; }
         g.applyMatrix4(f.mat);
         if (f.rise) setRise(g, f.rise);
+        if (f.bid) g.setAttribute('bid', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(f.bid), 1));
       }
     });
     for (let k = nL; k < ladders.length; k++) { const L = ladders[k]; L.base.applyMatrix4(f.mat); L.normal.transformDirection(f.mat); if (L.roof) L.roof.applyMatrix4(f.mat); }
@@ -548,12 +550,18 @@ export function createArena(ctx, opts = {}) {
     // Interiors: a share of the low and mid-rise buildings are hollow (deterministic per seed and setting).
     spec.hollow = spec.style !== 'tower' && w >= 10 && d >= 8.5 && hr() < interiors;
     const fb = frame(cx, cz, yaw - Math.PI / 2, rise), fn = frame(cx, cz, yaw, rise);
+    fb.bid = buildings.length + 1; // shader id for the collapse state
+    const r0 = { col: statics.length, lad: ladders.length, win: winInst.length, door: doorInst.length };
     let bd;
     inFrame(fb, () => { bd = makeBuilding(-d / 2, -w / 2, d / 2, w / 2, spec.h, -1, tint, spec); });
+    const parts = { cols: statics.slice(r0.col), lads: ladders.slice(r0.lad), window: [r0.win, winInst.length], door: [r0.door, doorInst.length] };
     const box = obbRect(fn, -w / 2, -d / 2, w / 2, d / 2);
     buildings.push({
       ax: box.x0, bx: box.x1, az: box.z0, bz: box.z1, cx, cz, w, d, hx: w / 2, hz: d / 2, yaw, c: fn.c, s: fn.s,
       h: bd.h, hp: bd.hp, style: spec.style, frame: fn, rise, hollow: spec.hollow, interior: bd.interior,
+      // Destruction: structural integrity (towers only lose facade chunks), the parts a collapse removes.
+      i: buildings.length, tint, parts, wrecked: false, canCollapse: spec.style !== 'tower',
+      integrity: 250 + w * d * Math.min(bd.hp, 12) * 0.35,
       // Building-local (x along the frontage, -z toward the street) -> world.
       toWorld: (lx, lz, y = 0) => new THREE.Vector3(cx + lx * fn.c + lz * fn.s, y, cz - lx * fn.s + lz * fn.c),
     });
@@ -1074,7 +1082,7 @@ export function createArena(ctx, opts = {}) {
     mesh.position.set(x, top - len / 2, z);
     mesh.rotation.y = b.yaw + (alongX ? Math.PI / 2 : 0);
     root.add(mesh);
-    const ref = { mesh, alive: true, pos: mesh.position.clone() };
+    const ref = { mesh, alive: true, pos: mesh.position.clone(), b: b.i };
     ref.collider = addStatic(R.ColliderDesc.cuboid(1.8, len / 2, 0.05).setTranslation(x, top - len / 2, z).setRotation(mesh.quaternion), 'vine', ref);
     vines.push(ref);
   }
@@ -1088,6 +1096,7 @@ export function createArena(ctx, opts = {}) {
     for (let g of geos) {
       if (g.index) g = g.toNonIndexed();
       if (!g.attributes.rise) setRise(g, 0);
+      if (!g.attributes.bid) g.setAttribute('bid', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
       g.computeBoundingSphere();
       const key = `${Math.floor(g.boundingSphere.center.x / TILE)},${Math.floor(g.boundingSphere.center.z / TILE)}`;
       (buckets.get(key) || buckets.set(key, []).get(key)).push(g);
@@ -1096,6 +1105,7 @@ export function createArena(ctx, opts = {}) {
     for (const list of buckets.values()) {
       const m = new THREE.Mesh(mergeGeometries(list), mat);
       m.castShadow = shadow; m.receiveShadow = true;
+      if (shadow) m.customDepthMaterial = depthMat; // shadows follow the rise / collapse too
       root.add(m);
       out.push(m);
       list.forEach((g) => g.dispose());
@@ -1105,16 +1115,34 @@ export function createArena(ctx, opts = {}) {
   const P8 = (list, tile) => list.map((g) => (g.userData.uvDone ? g : projUV(g.index ? g.toNonIndexed() : g, tile)));
   // Rising intro: vertices tagged with a start time grow up out of the ground (visual only).
   const riseT = { value: 0 };
+  // Collapse state per building (64 per row): r = progress 0..1, g/b = topple direction.
+  const WRECK_W = 64, WRECK_H = Math.max(1, Math.ceil((buildings.length + 1) / WRECK_W));
+  const wreckData = new Float32Array(WRECK_W * WRECK_H * 4);
+  const wreckTex = new THREE.DataTexture(wreckData, WRECK_W, WRECK_H, THREE.RGBAFormat, THREE.FloatType);
+  wreckTex.needsUpdate = true;
+  const wreckU = { value: wreckTex };
   const riseify = (m) => {
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uRiseT = riseT;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float rise; uniform float uRiseT;')
+      sh.uniforms.uRiseT = riseT; sh.uniforms.uWreck = wreckU;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+        attribute float rise; attribute float bid; uniform float uRiseT; uniform sampler2D uWreck;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-        if (rise > 0.0) { float rk = clamp((uRiseT - rise) / 1.6, 0.0, 1.0); rk = 1.0 - pow(1.0 - rk, 3.0); transformed.y *= rk; if (rk <= 0.0) transformed.y -= 500.0; }`);
+        if (rise > 0.0) { float rk = clamp((uRiseT - rise) / 1.6, 0.0, 1.0); rk = 1.0 - pow(1.0 - rk, 3.0); transformed.y *= rk; if (rk <= 0.0) transformed.y -= 500.0; }
+        if (bid > 0.5) {
+          float wid = bid - 1.0;
+          vec4 wk = texture2D(uWreck, vec2((mod(wid, ${WRECK_W}.0) + 0.5) / ${WRECK_W}.0, (floor(wid / ${WRECK_W}.0) + 0.5) / ${WRECK_H}.0));
+          if (wk.r > 0.0) {
+            float y0 = transformed.y, hn = fract(sin(dot(transformed.xz, vec2(12.9898, 78.233))) * 43758.5453);
+            transformed.y = y0 * (1.0 - 0.9 * wk.r) + (hn - 0.5) * 1.5 * wk.r * step(0.5, y0);
+            transformed.xz += wk.gb * min(y0, 14.0) * 0.12 * wk.r;
+            if (wk.r > 0.995) transformed.y -= 500.0;
+          }
+        }`);
     };
     m.customProgramCacheKey = () => 'rise';
     return m;
   };
+  const depthMat = riseify(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   const pixelMats = []; // [material, its pixel texture]
   const pm = (map, o) => { const m = riseify(new THREE.MeshStandardMaterial({ map, vertexColors: true, ...o })); pixelMats.push([m, map]); return m; };
   const concreteMat = pm(PT.concrete, { roughness: 0.9 }), metalMat = pm(PT.metal, { roughness: 0.6, metalness: 0.4 });
@@ -1133,8 +1161,118 @@ export function createArena(ctx, opts = {}) {
     const im = new THREE.InstancedMesh(propGeo(name), paletteMaterial(), list.length);
     list.forEach((m, i) => im.setMatrixAt(i, m));
     im.castShadow = false; im.receiveShadow = true; im.visible = false;
-    root.add(im); modelInst.push(im);
+    root.add(im); modelInst.push(im); im.userData.kind = name;
   }
+  // ---------- destruction ----------
+  // Explosions chip facades (debris and scorch marks, on every peer); the authority (host or solo)
+  // tracks structural integrity, and low/mid-rise buildings that run out collapse into a rubble mound.
+  // The collapse is a per-building state in the shader (no geometry rebuild), plus a seeded rubble mesh
+  // and a convex-hull collider, so every peer builds the same wreck from just the building index.
+  const scorchTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(10,8,6,0.95)'); gr.addColorStop(0.45, 'rgba(25,20,16,0.7)'); gr.addColorStop(1, 'rgba(30,25,20,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(15,12,10,${0.3 + Math.random() * 0.4})`; const a = Math.random() * 6.28, d = Math.random() * 26; g.fillRect(32 + Math.cos(a) * d, 32 + Math.sin(a) * d, 2 + Math.random() * 3, 2 + Math.random() * 3); }
+    return new THREE.CanvasTexture(cv);
+  })();
+  const SCORCH_N = 160;
+  const scorch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), SCORCH_N);
+  scorch.count = 0; scorch.frustumCulled = false; scorch.userData.noHeat = true;
+  root.add(scorch);
+  let scorchI = 0;
+  const _m4 = new THREE.Matrix4(), _q4 = new THREE.Quaternion(), _e4 = new THREE.Euler(0, 0, 0, 'YXZ'), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+  const chunkGeos = [0.25, 0.4, 0.6].map((k) => new THREE.BoxGeometry(k * 1.4, k * 0.6, k));
+  const wrecking = [];
+  function facadeHit(b, lx, lz, y, k, inside) {
+    // Nearest wall (from inside: the closest face; from outside: the face the blast is in front of).
+    const ax = Math.abs(lx) - b.hx, az = Math.abs(lz) - b.hz;
+    const sideX = inside ? ax > az : ax > az;
+    const nx = sideX ? Math.sign(lx) || 1 : 0, nz = sideX ? 0 : Math.sign(lz) || 1;
+    const px = sideX ? nx * b.hx : THREE.MathUtils.clamp(lx, -b.hx + 0.3, b.hx - 0.3);
+    const pz = sideX ? THREE.MathUtils.clamp(lz, -b.hz + 0.3, b.hz - 0.3) : nz * b.hz;
+    const py = THREE.MathUtils.clamp(y, 0.4, b.h - 0.3);
+    const wn = new THREE.Vector3(nx * b.c + nz * b.s, 0, -nx * b.s + nz * b.c);
+    const at = b.toWorld(px, pz, py);
+    if (py < b.hp - 0.2) { // scorch on the podium walls (upper tiers are set back)
+      const sz = Math.min(5.5, 1.6 + k / 70) * (0.8 + Math.random() * 0.4);
+      _e4.set(0, Math.atan2(wn.x, wn.z), Math.random() * 6.28);
+      _m4.compose(at.clone().addScaledVector(wn, inside ? -0.05 : 0.05), _q4.setFromEuler(_e4), new THREE.Vector3(sz, sz, 1));
+      scorch.setMatrixAt(scorchI, _m4); (b.scorch ||= []).push(scorchI); scorchI = (scorchI + 1) % SCORCH_N;
+      scorch.count = Math.max(scorch.count, scorchI || SCORCH_N); scorch.instanceMatrix.needsUpdate = true;
+    }
+    if (ctx.fxOn === false || !ctx.combat) return;
+    b.chunkMat ||= new THREE.MeshStandardMaterial({ color: b.tint.clone().multiplyScalar(0.62), map: PT.concrete, roughness: 0.95 });
+    const meshes = [];
+    for (let n = Math.min(7, 2 + Math.floor(k / 45)), j = 0; j < n; j++) {
+      const m = new THREE.Mesh(chunkGeos[Math.floor(Math.random() * 3)], b.chunkMat);
+      m.position.copy(at).addScaledVector(wn, inside ? -0.4 : 0.4).add(new THREE.Vector3((Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2));
+      m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      m.castShadow = true;
+      meshes.push(m);
+    }
+    ctx.combat.spawnDebris(meshes, at.clone().addScaledVector(wn, inside ? 1 : -1), 3 + k / 60, 0.3);
+  }
+  // Rubble mound: a convex hull (visual base and collider) with seeded slabs scattered over it.
+  function rubbleMound(b) {
+    const rr = rng(seed * 31 + b.i * 7919 + 1);
+    const H0 = THREE.MathUtils.clamp(1.1 + Math.min(b.hp, 12) * 0.12 + (b.h - b.hp) * 0.03, 1.4, 3.2);
+    b.rubH = H0;
+    const pts = [];
+    const ring = (sx, sz, y, nPts) => { for (let k = 0; k < nPts; k++) { const a = (k / nPts) * Math.PI * 2 + rr() * 0.3; const ux = Math.cos(a), uz = Math.sin(a), m = 1 / Math.max(Math.abs(ux), Math.abs(uz)); pts.push(new THREE.Vector3(ux * m * b.hx * sx * (0.92 + rr() * 0.16), y, uz * m * b.hz * sz * (0.92 + rr() * 0.16))); } };
+    ring(1.12, 1.12, 0, 12); ring(0.8, 0.8, H0 * (0.6 + rr() * 0.15), 10); ring(0.4, 0.4, H0 * (0.9 + rr() * 0.1), 6);
+    const L = b.frame.mat;
+    const hull = new ConvexGeometry(pts);
+    hull.applyMatrix4(L);
+    const dark = b.tint.clone().multiplyScalar(0.62);
+    const geos = [projUV(tinted(hull, dark), 2)];
+    const n = THREE.MathUtils.clamp(Math.round((b.w * b.d) / 3.5), 30, 120);
+    const surf = (e) => (e < 0.4 ? 0.95 : e < 0.8 ? 0.95 - (e - 0.4) * 0.7 : Math.max(0, 0.67 * (1.12 - e) / 0.32)) * H0;
+    for (let k = 0; k < n; k++) {
+      const lx = (rr() - 0.5) * b.w * 1.1, lz = (rr() - 0.5) * b.d * 1.1;
+      const e = Math.max(Math.abs(lx) / b.hx, Math.abs(lz) / b.hz);
+      const sz = 0.4 + rr() * 1.5, beam = rr() < 0.12;
+      const g = beam ? new THREE.BoxGeometry(0.18, 0.18, 2.5 + rr() * 3) : new THREE.BoxGeometry(sz * (1 + rr() * 1.5), sz * (0.3 + rr() * 0.4), sz);
+      g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((rr() - 0.5) * (beam ? 1.6 : 0.9), rr() * 6, (rr() - 0.5) * 0.9)));
+      g.translate(lx, surf(e) + (beam ? 0.3 : sz * 0.12), lz);
+      g.applyMatrix4(L);
+      geos.push(projUV(tinted(g, beam ? new THREE.Color('#5a4a3e') : b.tint.clone().multiplyScalar(0.45 + rr() * 0.45)), 2));
+    }
+    const merged = mergeGeometries(geos.map((g) => { const q = g.index ? g.toNonIndexed() : g; for (const a of Object.keys(q.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(a)) q.deleteAttribute(a); if (!q.attributes.normal) q.computeVertexNormals(); setRise(q, 0); q.setAttribute('bid', new THREE.BufferAttribute(new Float32Array(q.attributes.position.count), 1)); return q; }));
+    const mesh = new THREE.Mesh(merged, concreteMat);
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.customDepthMaterial = depthMat;
+    root.add(mesh);
+    const wp = new Float32Array(pts.length * 3);
+    pts.forEach((p, k) => { const v = p.clone().applyMatrix4(L); wp.set([v.x, v.y, v.z], k * 3); });
+    const desc = R.ColliderDesc.convexHull(wp);
+    if (desc) b.rubbleCol = addStatic(desc.setFriction(0.9), 'rubble');
+    // Mound surface height (approximate) for things that land on it.
+    b.rubbleY = (x, z) => { const dx = x - b.cx, dz = z - b.cz, lx = b.c * dx - b.s * dz, lz = b.s * dx + b.c * dz; const e = Math.max(Math.abs(lx) / b.hx, Math.abs(lz) / b.hz); return e > 1.12 ? 0 : H0 * Math.min(1, Math.max(0, (1.12 - e) / 0.75)); };
+  }
+  function collapse(i, instant = false) {
+    const b = buildings[i];
+    if (!b || b.wrecked) return null;
+    b.wrecked = true; b.integrity = 0;
+    for (const c of b.parts.cols) { disown(c); world.removeCollider(c, false); }
+    for (const L of b.parts.lads) { const k = ladders.indexOf(L); if (k >= 0) ladders.splice(k, 1); }
+    for (const im of modelInst) { const [a, z] = b.parts[im.userData.kind]; for (let j = a; j < z; j++) im.setMatrixAt(j, ZERO); im.instanceMatrix.needsUpdate = true; }
+    for (const v of vines) if (v.b === i) api.removeVine(v);
+    for (const j of b.scorch || []) scorch.setMatrixAt(j, ZERO);
+    scorch.instanceMatrix.needsUpdate = true;
+    rubbleMound(b);
+    const a = Math.random() * Math.PI * 2, o = i * 4;
+    wreckData[o + 1] = Math.cos(a) * 0.6; wreckData[o + 2] = Math.sin(a) * 0.6;
+    if (instant) { wreckData[o] = 1; wreckTex.needsUpdate = true; }
+    else {
+      wrecking.push({ b, t: 0 });
+      if (ctx.combat && ctx.fxOn !== false) for (let k = 0; k < 16; k++) {
+        const p = b.toWorld((Math.random() - 0.5) * b.w * 1.2, (Math.random() - 0.5) * b.d * 1.2, Math.random() * Math.min(b.h, 14));
+        ctx.combat.dust?.(p, 3 + Math.random() * Math.min(8, b.w * 0.4), 4 + Math.random() * 4);
+      }
+    }
+    return b;
+  }
+
   addMerged(padGeos, riseify(new THREE.MeshStandardMaterial({ map: helipadTexture(), vertexColors: true, roughness: 0.8, emissive: '#ffffff', emissiveMap: helipadTexture(), emissiveIntensity: 0.15 })), false);
   addMerged(ironGeos, alphaMat(PT.ladder), false);
   addMerged(railGeos, alphaMat(PT.railing), false);
@@ -1285,6 +1423,24 @@ export function createArena(ctx, opts = {}) {
     },
     inCity,
     isStreet: (x, z) => inCity(x, z) && city.isStreet(x, z),
+    // Destruction (see the destruction section above).
+    blastBuildings(pos, radius, dmg, authority) {
+      const down = [];
+      for (const b of buildings) {
+        if (b.wrecked || pos.x < b.ax - radius || pos.x > b.bx + radius || pos.z < b.az - radius || pos.z > b.bz + radius) continue;
+        const dx = pos.x - b.cx, dz = pos.z - b.cz, lx = b.c * dx - b.s * dz, lz = b.s * dx + b.c * dz;
+        const qx = Math.max(Math.abs(lx) - b.hx, 0), qz = Math.max(Math.abs(lz) - b.hz, 0), qy = Math.max(pos.y - b.h, 0);
+        const dist = Math.hypot(qx, qy, qz);
+        if (dist > radius) continue;
+        const inside = qx === 0 && qz === 0 && pos.y < b.h;
+        const k = dmg * (1 - dist / radius) * (inside ? 1.6 : 1);
+        if (qy <= Math.max(qx, qz) || inside) facadeHit(b, lx, lz, pos.y, k, inside);
+        if (authority && b.canCollapse) { b.integrity -= k; if (b.integrity <= 0) down.push(b.i); }
+      }
+      return down;
+    },
+    collapse,
+    wrecked: () => buildings.filter((b) => b.wrecked).map((b) => b.i),
     replayRise() { if (riseT.value >= riseEnd) { riseT.value = 0; } },
     // 0..1 concealment at a point: bushes and tall grass.
     coverAt(p) {
@@ -1340,6 +1496,16 @@ export function createArena(ctx, opts = {}) {
       return new THREE.Vector3(30, heightAt(30, 20), 20);
     },
     update(dt, focus, camPos) {
+      if (wrecking.length) {
+        for (let k = wrecking.length - 1; k >= 0; k--) {
+          const w = wrecking[k];
+          w.t += dt;
+          const p = Math.min(1, w.t / 1.6);
+          wreckData[w.b.i * 4] = p * p; // accelerating, like falling
+          if (p >= 1) wrecking.splice(k, 1);
+        }
+        wreckTex.needsUpdate = true;
+      }
       if (riseT.value < riseEnd) {
         if (riseT.value === 0) { this._shadow = sun.castShadow; sun.castShadow = false; modelInst.forEach((m) => { m.visible = false; }); }
         riseT.value = Math.min(riseEnd, riseT.value + Math.min(dt, 0.05));

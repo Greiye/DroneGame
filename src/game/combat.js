@@ -183,6 +183,9 @@ export class Combat {
       return true;
     });
     if (this.game.bot) this.game.bot.blastT = 0.4;
+    // Buildings: facade damage everywhere, integrity on the authority (which announces collapses).
+    const net = this.game.net;
+    for (const i of this.game.world?.blastBuildings?.(pos, radius, power, !net || net.isHost) || []) this.game.wreckBuilding?.(i);
   }
 
   // ---------- explosions (player weapons) ----------
@@ -382,6 +385,13 @@ export class Combat {
     this.flashLight(pos, '#7dd3fc', 30, radius * 4, 0.4);
     this.fx.push({ obj: ball, life: 0.6, max: 0.6, kind: 'ball', size: radius });
     sfx.beep();
+  }
+  // Big slow dust cloud (collapsing buildings).
+  dust(pos, size = 5, life = 5) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, transparent: true, depthWrite: false, color: '#b9ad9a' }));
+    s.position.copy(pos); s.userData.rise = 0.6 + Math.random() * 0.8;
+    this.scene.add(s);
+    this.fx.push({ obj: s, life, max: life, kind: 'smoke', size });
   }
   puff(pos) {
     if (this.game.fxOn === false) return;
