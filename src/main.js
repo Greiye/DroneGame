@@ -30,6 +30,7 @@ import { Warfront } from './game/warfront.js';
 import { HackDeck } from './game/hacking.js';
 import { Vehicles } from './game/vehicles.js';
 import { Hud } from './ui/hud.js';
+import { initMenuBg } from './ui/menuBg.js';
 
 const $ = (s) => document.querySelector(s);
 const FIXED = 1 / 60;
@@ -2212,6 +2213,7 @@ const menuMD = (() => {
   new MutationObserver(() => { if (!$('#menu').hidden) { summaries(); point(item(sel)); } }).observe($('#menu'), { attributes: true, attributeFilter: ['hidden'] });
   return { show, step, summaries };
 })();
+initMenuBg(() => !$('#menu').hidden && !game.running);
 
 // ---- faction theme: Free Folk (slate/steel/blue-green) vs Iron Host (black/crimson/bone pixel terminal)
 function applySide(side) {

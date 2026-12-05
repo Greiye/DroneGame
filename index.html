@@ -10,7 +10,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="description" content="Iron Sparrow — Sword of the Sky. Falconers and their drones against the Iron Host in the Unending Burgh. Solo or multiplayer.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%9C%A3%3C/text%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Cinzel:wght@500;700;900&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
@@ -130,6 +132,7 @@
 
   <!-- ===================== MAIN MENU ===================== -->
   <div id="menu" class="overlay">
+    <div class="menu-bg" aria-hidden="true"><div class="mb-img"></div><canvas id="menu-fx"></canvas></div>
     <div class="panel menu-md">
       <div class="md-brand"><h1>IRON <span>SPARROW</span></h1>
       <p class="tag"><b class="subtitle">Sword of the Sky</b> · Falconers on foot, Sparrows in the air, the Iron Host in the streets of the Unending Burgh.</p></div>

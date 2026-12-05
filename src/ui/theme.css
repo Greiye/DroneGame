@@ -419,3 +419,16 @@ body.touch.diegetic.mode-human #watch { transform: translateY(-60px) rotate(8deg
 body.touch.diegetic.mode-human #watch.show { transform: none; }
 body.touch #watch { top: 38vh; }
 body.touch #exit-chip { top: calc(46px + env(safe-area-inset-top)); }
+
+/* ---------- title-menu backdrop (painting + animated clouds/smoke, src/ui/menuBg.js) ---------- */
+#menu > .menu-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .8s; }
+#menu > .menu-bg.on { opacity: 1; }
+.menu-bg .mb-img, .menu-bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.menu-bg .mb-img { background: center 45% / cover no-repeat; }
+.menu-bg::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 62% 40%, transparent 30%, rgba(3,5,8,.55) 75%, rgba(3,5,8,.85)),
+              linear-gradient(90deg, rgba(3,5,8,.55), transparent 45%); }
+body.side-machine .menu-bg canvas, body.side-machine .menu-bg .mb-img { filter: grayscale(1) sepia(1) hue-rotate(-40deg) saturate(3.2) brightness(.62) contrast(1.15); }
+/* Let the painting read through the title panel. */
+#menu:has(> .menu-bg.on) > .menu-md { background: rgba(6,9,13,.74); }
+body.side-machine #menu:has(> .menu-bg.on) > .menu-md { background: rgba(8,1,2,.8); }
