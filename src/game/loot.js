@@ -59,7 +59,7 @@ export class Loot {
     if (kind === 'body') {
       // A fallen soldier, face down, with gear beside them.
       g = new THREE.Group();
-      const h = buildHumanoid('soldier');
+      const h = buildHumanoid('soldier', { kit: ['rifle', 'gunner', 'marksman', 'breacher'][Math.floor(r() * 4)], jitter: -0.06 });
       h.root.rotation.set(-Math.PI / 2 + 0.05, r() * 6, 0, 'YXZ');
       h.root.position.y = 0.18;
       poseHumanoid(h, { phase: 0, move: 0, aim: 0 });

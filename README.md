@@ -44,6 +44,7 @@ Build RC bots from parts, then hunt terminator robots in an offline arena — so
 - **Redesign in the field**: hold the deploy button (T / Tab / View / ⇄) to open the Bot Builder mid-game. If you change the design, the deployed drone is recalled.
 - **Camera feed**: optional analog radio static (gets worse toward the edge of controller range), digital breakup/freeze, toggleable white-hot / black-hot heat vision.
 - **Multiplayer**: P2P rooms (PeerJS, no server). Host simulates enemies; everyone sees each other, kills are shared.
+- **Characters & rifle**: mercenaries, survivors, other players and loot bodies use a rigged soldier model, with a different suit colour for each NPC weapon type (rifle, gunner, marksman, breacher, hacker, survivor). The first-person rifle is a detailed model painted black/grey; the magazine drops out and a fresh one goes in on reload, and the trigger moves when you fire.
 - Keyboard, mouse, gamepad (Mode 2) and touch controls.
 
 ## Develop
@@ -52,6 +53,8 @@ npm install
 npm run dev       # http://localhost:5173
 npm run build     # outputs dist/
 ```
+Models: source FBX/textures live in `assets-src/`; `node tools/convert-models.mjs` bakes them into quantized, embedded JS modules in `src/assets/` (no loaders at runtime). Textures are served from `public/models/`.
+
 Pushes to `main` or the working branch are built and published to the `gh-pages` branch by `.github/workflows/deploy.yml`.
 
 ## Multiplayer backends
@@ -62,3 +65,6 @@ The game talks to `src/net/transport.js`. Implementations live in `src/net/trans
 
 ## Google 3D (Real world mode)
 `src/world/google.js` streams Google Photorealistic 3D Tiles with trimesh colliders near the player, scans the play area into street/blocked cells (`navMask`, `coverSources`, `campGates`) and adds a heightfield under the streets. Menu: World → Real world.
+
+## Credits
+- Soldier character ("Modern Rebel Soldier"), rifle ("Weapon_3") and street props (building, door, window, lamp post, rubble, palette texture): free CC0 asset packs.

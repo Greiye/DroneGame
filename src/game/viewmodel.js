@@ -2,6 +2,7 @@
    recoil, look sway, walk/sprint bob, landing dip, reload and swap.
    Model space: -Z is forward, the sight line runs along x = 0, y = SIGHT[kind].y. */
 import * as THREE from 'three';
+import { loadRifle } from './models.js';
 
 const DEG = Math.PI / 180;
 
@@ -50,8 +51,10 @@ function hands(g, grip, support) {
   if (support) hand(support, 0.35);
 }
 
-function buildRifle() {
-  const g = new THREE.Group();
+function buildRifle(tint = 1) {
+  const root = new THREE.Group();
+  // Procedural receiver/barrel; swapped for the detailed model once it has streamed in.
+  let g = new THREE.Group(); root.add(g);
   const s = SIGHT.rifle.y;
   // Upper / lower receiver.
   add(g, box(0.05, 0.05, 0.27), M.metal(), 0, 0.012, -0.04);
@@ -77,6 +80,7 @@ function buildRifle() {
   add(g, cyl(0.016, 0.16, 10), M.dark(), 0, 0.0, 0.17);
   add(g, box(0.042, 0.075, 0.14), M.poly(), 0, -0.012, 0.25);
   add(g, box(0.044, 0.09, 0.02), M.dark(), 0, -0.02, 0.325);
+  const proc = g; g = root;
   // Reflex sight: mount, hood (open tube), tinted lens, red dot on the sight line.
   add(g, box(0.016, 0.018, 0.03), M.dark(), 0, 0.056, 0.0);
   const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.045, 24, 1, true).rotateX(Math.PI / 2), mat('hood', '#1b1d20', { side: THREE.DoubleSide, metalness: 0.6, roughness: 0.4 }));
@@ -93,7 +97,36 @@ function buildRifle() {
   hands(g, new THREE.Vector3(0.0, -0.085, 0.085), new THREE.Vector3(-0.02, -0.035, -0.3));
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.005, -0.7); g.add(muzzle);
   g.userData.muzzle = muzzle;
+  loadRifle().then((parts) => attachRifleModel(root, proc, parts, tint)).catch(() => {});
   return g;
+}
+
+/* Detailed rifle (CC0 "Weapon_3", painted black/grey). Shifted so its top rail meets the reflex mount
+   and its grip sits in the hand; the magazine and trigger stay separate parts for reload and fire. */
+const RIFLE_OFFSET = new THREE.Vector3(0, -0.059, -0.075);
+const RIFLE_MATS = { Body: 'metal', Grip: 'poly', Stock: 'poly', Magazine: 'dark', Trigger: 'dark', Attach_1: 'dark', Attach_3: 'dark', Attach_4: 'slide', Attach_5: 'dark', Attach_6: 'dark' };
+function attachRifleModel(root, proc, parts, tint) {
+  const model = new THREE.Group();
+  model.position.copy(RIFLE_OFFSET);
+  for (const [k, geo] of Object.entries(parts)) {
+    if (!RIFLE_MATS[k]) continue; // Attach_2: flip-up rear sight, folded away under the reflex sight
+    let m = M[RIFLE_MATS[k]]();
+    if (tint !== 1) { m = m.clone(); m.color.multiplyScalar(tint); }
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.userData.heat = 0.5;
+    if (k === 'Trigger') {
+      // Pivot at the top of the trigger so a pull swings the blade back.
+      const piv = new THREE.Group(); piv.position.set(-0.0145, 0.005, 0.074);
+      mesh.position.set(0.0145, -0.005, -0.074); piv.add(mesh); model.add(piv);
+      root.userData.trigger = piv;
+    } else if (k === 'Magazine') {
+      const mg = new THREE.Group(); mg.add(mesh); model.add(mg);
+      root.userData.mag = mg;
+    } else model.add(mesh);
+  }
+  root.add(model);
+  proc.visible = false;
+  root.userData.muzzle.position.set(0, 0.071 + RIFLE_OFFSET.y, -0.434 + RIFLE_OFFSET.z); // barrel tip
 }
 
 function buildPistol() {
@@ -175,7 +208,7 @@ function buildHack() {
 
 // Plasma rifle: the rifle body in gunmetal with a glowing red coil.
 function buildPlasma() {
-  const g = buildRifle();
+  const g = buildRifle(0.55);
   g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color?.multiplyScalar(0.55); } });
   const coil = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.3), new THREE.MeshBasicMaterial({ color: '#ff2a3d' }));
   coil.position.set(0.026, 0.03, -0.25); g.add(coil);
@@ -213,6 +246,7 @@ export class ViewModelAnimator {
 
   fire(kind, scale = 1) {
     const R = RECOIL[kind];
+    this.triggerT = 0.07;
     const r = () => Math.random() - 0.5;
     this.back.kick(R.back * scale);
     this.rx.kick(R.up * scale);
@@ -270,6 +304,20 @@ export class ViewModelAnimator {
       const k = this.pumpT > 0.3 ? 0 : this.pumpT > 0 ? Math.sin(((0.3 - this.pumpT) / 0.3) * Math.PI) : 0;
       vm.userData.pump.position.z = -0.32 + k * 0.09;
       rotZ += k * 0.08;
+    }
+    // Trigger pull, and the magazine dropping out and a fresh one going in during a reload.
+    const U = vm.userData;
+    this.triggerT = Math.max(0, (this.triggerT || 0) - dt);
+    if (U.trigger) U.trigger.rotation.x = this.triggerT > 0 ? -0.35 : 0;
+    if (U.mag) {
+      const r = s.reload;
+      let drop = 0;
+      if (r >= 0.12 && r < 0.42) drop = ((r - 0.12) / 0.3) ** 2;      // falls away, accelerating
+      else if (r >= 0.42 && r < 0.62) drop = 1;                         // out of view
+      else if (r >= 0.62 && r < 0.85) drop = 1 - (r - 0.62) / 0.23;     // pushed back up into the well
+      U.mag.position.set(0, -0.35 * drop, 0.04 * drop);
+      U.mag.rotation.x = 0.4 * drop;
+      U.mag.visible = drop < 0.98;
     }
     vm.rotation.set(rotX, rotY, rotZ);
   }

@@ -13,9 +13,6 @@ export const MERC_BOUNTY = 60;
 export const MERC_AMMO = 90;   // rounds carried; resupply at camp
 const MAX_HIT = 0.75;          // NPC-vs-machine fights: never better than 75% accuracy
 const RESPAWN_S = 20;
-const vestMat = new THREE.MeshStandardMaterial({ color: '#7a2f22', roughness: 0.85 });
-const fabricMat = new THREE.MeshStandardMaterial({ color: '#6b5a44', roughness: 0.9 });
-const hackerVest = new THREE.MeshStandardMaterial({ color: '#2f5f4a', roughness: 0.85 });
 
 // A hacker's kit: a rugged laptop held open in front, with a directional antenna.
 function hackKit() {
@@ -55,8 +52,7 @@ class Merc {
     this.ammo = MERC_AMMO; this.cover = null; this.coverT = 0; this.peekT = 0; this.peek = true;
     this.target = null; this.hostile = new Set(); this.buffer = [];
     this.anim = { phase: Math.random() * 6, move: 0, aim: 0, run: false };
-    this.model = buildHumanoid('soldier');
-    this.model.root.traverse((o) => { if (o.isMesh && o.material === HMATS.vest) o.material = role === 'hacker' ? hackerVest : vestMat; else if (o.isMesh && o.material === HMATS.fabric) o.material = fabricMat; });
+    this.model = buildHumanoid('soldier', { kit: this.role, jitter: Math.round((Math.random() - 0.5) * 4) * 0.03 });
     if (this.role === 'hacker') this.model.chest.add(hackKit()); else this.model.hand.add(buildWeapon(this.kit.model));
     mgr.game.scene.add(this.model.root);
     mgr.game.thermal.add(this.model.root, 0.92);

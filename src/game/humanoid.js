@@ -2,6 +2,7 @@
    material so a whole figure is ~20 meshes, which lets terminators be drawn with GPU instancing. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { soldierGeo, soldierJoint, soldierMaterial } from './models.js';
 
 const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
 export const HMATS = {
@@ -32,7 +33,30 @@ const STYLES = {
   soldier: { body: 'fabric', joint: 'fabric', limb: 0.065, torso: [0.42, 0.42, 0.24], shoulder: 0.27, soldier: true },
 };
 
-export function buildHumanoid(style = 'terminator') {
+// Human soldiers use the Modern Rebel Soldier model (assets-src, CC0), baked onto the same pivot
+// skeleton as the procedural figures so poseHumanoid drives both. opts.kit picks the suit colours.
+function buildSoldier(opts) {
+  const mat = soldierMaterial(opts.kit || 'rifle', opts.jitter || 0);
+  const root = new THREE.Group(), parts = [];
+  const piv = (name, parent) => {
+    const g = new THREE.Group(); g.position.fromArray(soldierJoint(name)); parent.add(g);
+    const mesh = new THREE.Mesh(soldierGeo(name), mat);
+    mesh.castShadow = true; mesh.userData.heat = HEAT.fabric; mesh.userData.matKey = 'fabric';
+    g.add(mesh); parts.push({ mesh, pivot: g, mat: 'fabric' });
+    return g;
+  };
+  const pelvis = piv('pelvis', root), chest = piv('chest', pelvis), head = piv('head', chest);
+  const arms = [], legs = [];
+  for (const [side, t] of [[1, 'r'], [-1, 'l']]) {
+    const sh = piv('sh' + t, chest), el = piv('el' + t, sh);
+    const hip = piv('hip' + t, pelvis), kn = piv('kn' + t, hip);
+    arms.push({ sh, el, side }); legs.push({ hip, kn, side });
+  }
+  return { root, pelvis, chest, head, arms, legs, parts, hand: arms[0].el, soldier: true };
+}
+
+export function buildHumanoid(style = 'terminator', opts = {}) {
+  if (style === 'soldier') return buildSoldier(opts);
   const st = STYLES[style] || STYLES.terminator;
   const root = new THREE.Group();
   const pieces = new Map(); // pivot -> Map(mat -> geos[])
@@ -134,6 +158,7 @@ export function buildWeapon(kind) {
   else if (kind === 'shotgun') { m(B(0.06, 0.09, 0.55), 'gun', 0, 0, -0.15); m(C(0.022, 0.5), 'gun', 0, 0.03, -0.4, Math.PI / 2); m(C(0.026, 0.22), 'dark', 0, -0.03, -0.4, Math.PI / 2); }
   else if (kind === 'rifle') { m(B(0.06, 0.1, 0.62), 'gun', 0, 0, -0.18); m(B(0.04, 0.14, 0.06), 'gun', 0, -0.1, -0.1); m(C(0.012, 0.25), 'gun', 0, 0.02, -0.58, Math.PI / 2); m(B(0.05, 0.06, 0.14), 'glass', 0, 0.08, -0.12); }
   g.position.set(0, -0.32, -0.05);
+  g.userData.weapon = true;
   return g;
 }
 
@@ -160,4 +185,7 @@ export function poseHumanoid(h, a) {
   h.pelvis.position.y = 0.98 + Math.abs(Math.cos(a.phase)) * 0.03 * k - (a.crouch ? 0.35 : 0);
   h.chest.rotation.x = a.crouch ? 0.3 : 0;
   h.head.rotation.y = a.look || 0;
+  // Keep a held gun level: undo the pitch the shoulder, elbow and torso give the hand.
+  const arm = h.arms[0];
+  for (const w of h.hand.children) if (w.userData.weapon) w.rotation.x = -(arm.sh.rotation.x + arm.el.rotation.x + h.chest.rotation.x) * (a.pilot ? 0 : 1);
 }
