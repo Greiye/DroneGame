@@ -931,7 +931,7 @@ export function createArena(ctx, opts = {}) {
 
   // Drone rings and slot walls (style points).
   const rings = [];
-  const ringMat = new THREE.MeshStandardMaterial({ color: '#ffb020', emissive: '#ff9500', emissiveIntensity: 0.8, metalness: 0.4 });
+  const ringMat = new THREE.MeshStandardMaterial({ color: '#ffb020', emissive: '#ff9500', emissiveIntensity: 0.8, metalness: 0.4, transparent: true, opacity: 0.55, depthWrite: false });
   for (let i = 0; i < Math.round(26 * Math.sqrt(areaK)); i++) {
     const p = i % 2 ? streetPoint() : parkPoint();
     if (!p) continue;

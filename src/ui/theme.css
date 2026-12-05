@@ -387,3 +387,35 @@ body.touch #exit-chip { top: calc(4px + env(safe-area-inset-top)); font-size: .6
 #objectives .ob-meta { color: var(--muted); font-size: .9em; }
 #objectives .ob-exit { color: var(--accent); font-weight: 700; }
 body.mode-drone #exit-chip { top: 64px; }
+
+/* ---------- wrist watch compass ---------- */
+#watch { position: absolute; left: 16px; bottom: 96px; width: 150px; pointer-events: none; transform-origin: 30% 120%; transition: transform .35s cubic-bezier(.2, 1.2, .4, 1), opacity .3s; }
+#watch .w-strap { position: absolute; left: 34px; right: 34px; top: -26px; bottom: -26px; border-radius: 10px; background: repeating-linear-gradient(0deg, #1b1f22 0 5px, #24292d 5px 7px); box-shadow: inset 0 0 0 1px #000; }
+#watch .w-case { position: relative; padding: 9px; border-radius: 18px; background: linear-gradient(145deg, #4a5157, #1c2024 60%, #2c3136); box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.25), 0 8px 18px rgba(0,0,0,.55); }
+#watch .w-btn { position: absolute; right: -4px; width: 5px; height: 14px; border-radius: 2px; background: #555c62; box-shadow: inset 0 0 0 1px #000; }
+#watch .w-btn.a { top: 22px; } #watch .w-btn.b { bottom: 22px; }
+#watch .w-lcd { padding: 4px 6px 5px; border-radius: 8px; background: linear-gradient(180deg, #a9b8a0, #8fa086); color: #16200f; font: 700 11px/1.1 ui-monospace, Menlo, Consolas, monospace; box-shadow: inset 0 2px 5px rgba(0,0,0,.45); }
+#watch .w-row { display: flex; justify-content: space-between; align-items: baseline; }
+#watch .w-row.big { justify-content: center; gap: 8px; }
+#watch .w-card { font-size: 20px; letter-spacing: .02em; }
+#watch .w-deg { font-size: 13px; }
+#watch .w-mode { font-size: 8px; opacity: .7; }
+#watch .w-tape { position: relative; height: 16px; margin: 3px 0 2px; border-top: 1px solid rgba(22,32,15,.5); border-bottom: 1px solid rgba(22,32,15,.5); overflow: hidden; }
+#watch .w-tape::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #16200f; }
+#watch .w-tape b, #watch .w-tape i, #watch .w-tape u { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+#watch .w-tape b { font-size: 9px; }
+#watch .w-tape i { width: 1px; height: 5px; background: rgba(22,32,15,.6); }
+#watch .w-tape u { text-decoration: none; font-size: 9px; top: 2px; transform: translate(-50%, 0); color: #5a0d0d; }
+#watch .w-sub { font-size: 9px; text-align: center; letter-spacing: .04em; }
+body.mode-drone #watch, #hud:not(:has(#human-hud)) #watch { display: none; }
+body.diegetic.mode-human #watch { opacity: 0; transform: translateY(70px) rotate(-12deg); }
+body.diegetic.mode-human #watch.show { opacity: 1; transform: none; }
+body.side-machine #watch .w-lcd { background: linear-gradient(180deg, #3a0507, #200203); color: #ff3b30; text-shadow: 0 0 4px rgba(255,40,40,.6); }
+body.side-machine #watch .w-tape b, body.side-machine #watch .w-tape u { color: #ffd2c4; }
+body.side-machine #watch .w-tape i, body.side-machine #watch .w-tape::after { background: #ff3b30; }
+body.touch #watch { width: 118px; left: calc(8px + env(safe-area-inset-left)); bottom: auto; top: calc(96px + env(safe-area-inset-top)); transform-origin: 30% -20%; }
+body.touch #watch .w-card { font-size: 16px; }
+body.touch.diegetic.mode-human #watch { transform: translateY(-60px) rotate(8deg); }
+body.touch.diegetic.mode-human #watch.show { transform: none; }
+body.touch #watch { top: 38vh; }
+body.touch #exit-chip { top: calc(46px + env(safe-area-inset-top)); }

@@ -180,6 +180,46 @@ export class Hud {
     $('#warn').hidden = !this.incoming(game, bot);
   }
 
+  /* Wrist watch: LCD time + compass tape with cardinal points; points at the open postern.
+     Diegetic HUD: raised when you check (I / ◔) or when the postern opens; otherwise always on. */
+  watch(game, h, visible) {
+    if (!visible) return;
+    const now = performance.now();
+    if (now - (this._watchDraw || 0) < 66) return;
+    this._watchDraw = now;
+    const el = this._w ||= { lcd: $('#watch .w-tape'), card: $('#watch .w-card'), deg: $('#watch .w-deg'), time: $('#watch .w-time'), sub: $('#watch .w-sub') };
+    const hd = ((-h.yaw * 180 / Math.PI) % 360 + 360) % 360; // north = -z, bearings clockwise
+    const names = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const card = names[Math.round(hd / 45) % 8];
+    const rel = (b) => ((b - hd + 540) % 360) - 180;
+    let tape = '';
+    for (let b = 0; b < 360; b += 15) {
+      const d = rel(b);
+      if (Math.abs(d) > 62) continue;
+      const x = 50 + (d / 62) * 50;
+      tape += b % 45 === 0 ? `<b style="left:${x.toFixed(1)}%">${names[b / 45]}</b>` : `<i style="left:${x.toFixed(1)}%"></i>`;
+    }
+    let sub = `WARD ${(game.mapIndex || 0) + 1}/5`;
+    const gate = game.exitOpen && game.world?.gates?.find((g) => g.side === game.exitSide);
+    if (gate) {
+      const brg = ((Math.atan2(gate.pos.x - h.pos.x, -(gate.pos.z - h.pos.z)) * 180 / Math.PI) + 360) % 360;
+      const d = rel(brg), dist = Math.round(Math.hypot(gate.pos.x - h.pos.x, gate.pos.z - h.pos.z));
+      tape += `<u style="left:${(50 + Math.max(-1, Math.min(1, d / 62)) * 50).toFixed(1)}%">${Math.abs(d) > 62 ? (d < 0 ? '◄' : '►') : '▼'}</u>`;
+      const left = Math.max(0, (game.exitUntil - now) / 1000);
+      sub = `${game.huntOn ? 'HUNT' : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`} ${names[Math.round(brg / 45) % 8]} ${dist}m`;
+    }
+    // In-world clock: the hour follows the mission's light, minutes tick with mission time.
+    const base = { day: 10, dusk: 19, night: 1, fog: 6 }[game.world?.time] ?? 12;
+    const mins = Math.floor((now - (game.stats?.start || now)) / 1000); // one game-minute per second
+    const hh = (base + Math.floor(mins / 60)) % 24, mm = mins % 60;
+    const t = `${String(hh).padStart(2, '0')}${Math.floor(now / 500) % 2 ? ':' : ' '}${String(mm).padStart(2, '0')}`;
+    el.lcd.innerHTML = tape;
+    if (el.card.textContent !== card) el.card.textContent = card;
+    el.deg.textContent = `${String(Math.round(hd) % 360).padStart(3, '0')}°`;
+    el.time.textContent = t;
+    if (el.sub.textContent !== sub) el.sub.textContent = sub;
+  }
+
   humanReadouts(game, h) {
     const W = HUMAN_WEAPONS[h.weapon], a = h.ammo[h.weapon];
     $('#hh-weapon').textContent = W.name.toUpperCase();
@@ -188,7 +228,9 @@ export class Hud {
     // check (I), reload or switch weapons; the body diagram when you check, get hit or patch up.
     const wk = h.weapon + (h.reloading > 0 ? 'r' : '');
     if (wk !== this._wk) { if (this._wk !== undefined) this.ammoT = now + 2600; this._wk = wk; }
-    if (game.checkT && game.checkT !== this._checkT) { this._checkT = game.checkT; this.ammoT = this.bodyT = this.objT = now + 4000; }
+    if (game.checkT && game.checkT !== this._checkT) { this._checkT = game.checkT; this.ammoT = this.bodyT = this.objT = this.watchT = now + 4500; }
+    const ex = `${!!game.exitOpen}${!!game.huntOn}`;
+    if (ex !== this._ex) { if (this._ex !== undefined && game.exitOpen) this.watchT = now + 5000; this._ex = ex; }
     if (h.medkits !== this._med) { if (this._med !== undefined) this.bodyT = now + 2500; this._med = h.medkits; }
     if (game.money !== this._money) { if (this._money !== undefined) this.moneyT = now + 2500; this._money = game.money; }
     let ammo;
@@ -208,6 +250,8 @@ export class Hud {
     show('#body-hud', now < (this.bodyT || 0));
     show('#objectives', now < (this.objT || 0));
     show('#money', now < (this.moneyT || 0));
+    show('#watch', now < (this.watchT || 0));
+    this.watch(game, h, !dg || now < (this.watchT || 0));
     $('#hh-gren').textContent = '● '.repeat(h.grenades).trim() || '—';
     $('#bar-hp').style.width = `${Math.max(0, h.hp)}%`;
     $('#bar-bat').parentElement.hidden = true;

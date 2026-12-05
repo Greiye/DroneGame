@@ -50,6 +50,9 @@ const canvas = $('#view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 // Fetching shader info logs forces a synchronous wait on every compile; only worth it while developing.
 renderer.debug.checkShaderErrors = !!import.meta.env.DEV;
+// If the GPU drops the context (phones under memory pressure), say so instead of freezing silently.
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.getElementById('loading').hidden = false; document.getElementById('loading-msg').textContent = 'Graphics context lost — restoring… (try a lower Graphics preset)'; });
+canvas.addEventListener('webglcontextrestored', () => { location.reload(); });
 const BASE_PR = Math.min(1.75, devicePixelRatio);
 renderer.setPixelRatio(BASE_PR);
 renderer.setSize(innerWidth, innerHeight);
@@ -1169,13 +1172,15 @@ async function buildZone(cfg) {
 async function warmShaders() {
   const t0 = performance.now();
   const hidden = [];
-  scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  // Phones: compile only what is visible (keeps peak GPU memory and the stall down).
+  const lite = document.body.classList.contains('touch') || perf().preset === 'low';
+  if (!lite) scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
   const extra = new THREE.Scene();
   for (const m of [feed.pass.material, hackCam.mat, droneCam.quad.material]) extra.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
   try {
     await Promise.race([
       Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(extra, camera)]),
-      new Promise((r) => setTimeout(r, 8000)), // never hold the loading screen hostage
+      new Promise((r) => setTimeout(r, lite ? 3000 : 6000)), // never hold the loading screen hostage
     ]);
   } catch (err) { console.warn('shader warm-up', err); }
   for (const o of hidden) o.visible = false;
@@ -1190,8 +1195,16 @@ async function travel(seed, entry, remoteCfg) {
   await new Promise((r) => setTimeout(r, 50));
   const cfg = remoteCfg || { kind: 'arena', seed, size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
   if (!remoteCfg) game.net?.send({ t: 'mapnext', cfg });
-  teardownZone();
-  await buildZone(cfg);
+  game.exitOpen = false; game.huntOn = false; // the hunt must not tick against a torn-down zone
+  try {
+    teardownZone();
+    await buildZone(cfg);
+  } catch (err) {
+    console.error('travel failed', err);
+    loading(null); game.traveling = false;
+    hud.toast('The road to the next ward collapsed — try the gate again, or lower Graphics', 4000);
+    return;
+  }
   if (!game.net || game.net.isHost) game.newMission();
   if (game.mode === 'campaign') {
     const fresh = CAMPAIGN_UNLOCKS[Math.min(game.mapIndex, CAMPAIGN_UNLOCKS.length - 1)];
@@ -1203,7 +1216,28 @@ async function travel(seed, entry, remoteCfg) {
   if (game.pendingMission) { game.startMission(game.pendingMission); game.pendingMission = null; }
 }
 
+// Collect every GPU resource the scene graph references (geometry, materials, their textures).
+function sceneResources(root) {
+  const geos = new Set(), mats = new Set(), texs = new Set();
+  root.traverse((o) => {
+    if (o.geometry) geos.add(o.geometry);
+    const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of ms) {
+      mats.add(m);
+      for (const v of Object.values(m)) if (v?.isTexture) texs.add(v);
+      if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u?.value?.isTexture) texs.add(u.value);
+    }
+    for (const k of ['customDepthMaterial', 'customDistanceMaterial']) if (o[k]) mats.add(o[k]);
+  });
+  return { geos, mats, texs };
+}
+
 function teardownZone() {
+  // Sweep: everything the old ward put on the GPU is freed after the modules tear down. Shared assets
+  // (atlases, cached materials) simply re-upload / recompile on next use. Without this, each ward
+  // leaked ~700 geometries and ~16 textures, and phones lost the WebGL context a few wards in.
+  const res = sceneResources(scene);
+  const keep = new Set([hackCam.rt.texture, droneCam.rt.texture]);
   game.bot?.dispose(); game.bot = null;
   game.human?.dispose(); game.human = null;
   game.mission?.dispose(); game.mission = null;
@@ -1222,6 +1256,13 @@ function teardownZone() {
   game.world?.dispose(); game.world = null; game.cover = null;
   game.thermal.set(false); game.heatOn = false;
   game.thermal.items.clear();
+  // Anything still parented to the scene that belonged to the zone (stray effects, decals) goes too.
+  for (const o of [...scene.children]) if (!o.userData.persistent && !o.isLight && !o.isCamera && o !== camera) scene.remove(o);
+  const still = sceneResources(scene);
+  for (const g of res.geos) if (!still.geos.has(g)) g.dispose();
+  for (const m of res.mats) if (!still.mats.has(m)) m.dispose();
+  for (const t of res.texs) if (!still.texs.has(t) && !keep.has(t) && !t.isRenderTargetTexture) t.dispose();
+  renderer.renderLists.dispose();
 }
 
 // ---------- scoreboard & awards ----------
