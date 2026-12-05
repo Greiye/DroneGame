@@ -120,7 +120,7 @@ export class Mission {
         this.root.add(grp);
         g.thermal.add(core, 1);
         const body = phys.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(pos.x, pos.y + 1.5, pos.z));
-        const ref = { i, hp: 600, max: 600, pos: pos.clone().setY(pos.y + 1.5), grp, core, body };
+        const ref = { i, hp: 600, max: 600, pos: pos.clone().setY(pos.y + 1.5), grp, core, body, seen: false };
         own(phys.world.createCollider(R.ColliderDesc.cylinder(1.5, 1.0).setCollisionGroups(GROUPS.static), body), 'core', ref);
         this.cores.push(ref);
         if (this.isHost) for (let k = 0; k < 3; k++) g.enemies.spawn(k === 0 && Math.random() < 0.5 ? 'heavy' : 'walker', pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 14, 0.3, (Math.random() - 0.5) * 14)), { anchor: pos.clone() });
@@ -132,9 +132,9 @@ export class Mission {
         const pos = this.point(100, 330, 90);
         const col = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 140, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#3ddc97', transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
         col.position.copy(pos).setY(pos.y + 70);
-        col.userData.noHeat = true;
+        col.userData.noHeat = true; col.visible = false; // the light column rises once someone finds the beacon
         this.root.add(col);
-        this.beacons.push({ pos, col, prog: 0 });
+        this.beacons.push({ pos, col, prog: 0, seen: false });
       }
       this.returning = false;
     }
@@ -158,9 +158,9 @@ export class Mission {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.6), new THREE.MeshStandardMaterial({ color: '#4d6b3a', emissive: '#ffd166', emissiveIntensity: 0.15 }));
         mesh.position.copy(pos).setY(pos.y + 0.25);
         const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 30, 6, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd166', transparent: true, opacity: 0.3, depthWrite: false }));
-        beam.position.copy(pos).setY(pos.y + 15); beam.userData.noHeat = true;
+        beam.position.copy(pos).setY(pos.y + 15); beam.userData.noHeat = true; beam.visible = false;
         this.root.add(mesh, beam);
-        this.crates.push({ home: pos.clone(), mesh, beam, state: 0, carrier: null });
+        this.crates.push({ home: pos.clone(), pos: pos.clone(), mesh, beam, state: 0, carrier: null, seen: false });
       }
     }
     if (t === 'rescue') {
@@ -174,7 +174,7 @@ export class Mission {
         this.root.add(h.root);
         g.thermal.add(h.root, 0.95);
         const flare = new THREE.PointLight('#ff4d5e', 6, 12); flare.position.copy(pos).setY(pos.y + 0.5); this.root.add(flare);
-        this.survivors.push({ pos, model: h, prog: 0, freed: false, flare });
+        this.survivors.push({ pos, model: h, prog: 0, freed: false, flare, seen: false });
         if (this.isHost) for (let k = 0; k < 2; k++) g.enemies.spawn('walker', pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 20, 0.3, (Math.random() - 0.5) * 20)), { anchor: pos.clone() });
       }
     }
@@ -322,18 +322,39 @@ export class Mission {
     this.game.net?.send({ t: 'mend', win, text });
   }
 
+  // ---------- discovery ----------
+  // Objectives start unknown: they appear on the HUD (and their light beams rise) once a Falconer or
+  // a Sparrow gets close. Sparrows see farther: scouting is their job. obs = [{ pos, r }].
+  discover(obs) {
+    const groups = [['survivors', 'Smallfolk spotted'], ['crates', 'Provisions spotted'], ['cores', 'Power core spotted'], ['beacons', 'Beacon spotted']];
+    for (const [key, msg] of groups) {
+      for (const it of this[key] || []) {
+        if (it.seen) continue;
+        const p = it.pos || it.home;
+        if (!obs.some((o) => o.pos && o.pos.distanceTo(p) < o.r)) continue;
+        it.seen = true;
+        if (it.beam) it.beam.visible = true;
+        if (it.col) it.col.visible = true;
+        this.game.hud?.toast(msg, 1600);
+        this.game.hud?.reveal?.();
+      }
+    }
+  }
+  foundOf(key) { const a = this[key] || []; return a.filter((x) => x.seen || x.freed || x.prog > 0 || x.state > 0 || x.hp <= 0).length; }
+
   // ---------- UI ----------
   lines() {
     const t = this.cfg.type, p = this.p, L = [];
     if (t === 'exterminate') L.push(`Machines destroyed: ${Math.min(this.kills, p.n)} / ${p.n}`, `Mercenaries: ${this.mercKills} / ${p.n}`);
     if (t === 'commander') L.push(this.found ? 'Destroy the Iron Margrave' : 'Search the marked area for the Iron Margrave');
-    if (t === 'sabotage') L.push(`Power cores: ${this.cores.filter((c) => c.hp <= 0).length} / ${p.n} destroyed`);
-    if (t === 'recon') L.push(this.returning ? 'Return a Sparrow to a Falconer' : `Beacons scanned: ${this.beacons.filter((b) => b.prog >= 3).length} / ${p.n}`);
+    const hunt = (key, noun) => { const f = this.foundOf(key); return f < p.n ? ` · ${f} of ${p.n} ${noun} found — explore, or scout with a Sparrow` : ''; };
+    if (t === 'sabotage') L.push(`Power cores: ${this.cores.filter((c) => c.hp <= 0).length} / ${p.n} destroyed${hunt('cores', 'cores')}`);
+    if (t === 'recon') L.push(this.returning ? 'Return a Sparrow to a Falconer' : `Beacons scanned: ${this.beacons.filter((b) => b.prog >= 3).length} / ${p.n}${hunt('beacons', 'beacons')}`);
     if (t === 'uplink') L.push(`Uplink: ${Math.floor(this.hold)} / ${p.hold} s${this.hold > 0 ? '' : ' — get into the zone'}`);
     if (t === 'survive') L.push(`Survive: ${Math.max(0, Math.ceil(p.time - this.elapsed))} s · wave ${this.wave}`);
-    if (t === 'supply') L.push(`Crates delivered: ${this.crates.filter((c) => c.state === 2).length} / ${p.n}`);
+    if (t === 'supply') L.push(`Crates delivered: ${this.crates.filter((c) => c.state === 2).length} / ${p.n}${hunt('crates', 'crates')}`);
     if (t === 'purge') L.push(`Free Folk cut down: ${Math.min(this.kills, p.n)} / ${p.n}`);
-    if (t === 'rescue') L.push(`Smallfolk freed: ${this.survivors.filter((s) => s.freed).length} / ${p.n}`);
+    if (t === 'rescue') L.push(`Smallfolk freed: ${this.survivors.filter((s) => s.freed).length} / ${p.n}${hunt('survivors', 'smallfolk')}`);
     return L;
   }
 
@@ -343,12 +364,12 @@ export class Mission {
       if (this.found && this.commander?.alive !== false) M.push({ pos: (this.commander?.position || this.cmdPos).clone().setY((this.commander?.position || this.cmdPos).y + 4), label: 'T-COMMANDER', color: '#ff4d5e' });
       else if (!this.found) M.push({ pos: this.searchCenter.clone().setY(this.searchCenter.y + 2), label: 'HUNTING GROUND', color: Y });
     }
-    for (const c of this.cores || []) if (c.hp > 0) M.push({ pos: c.pos.clone().setY(c.pos.y + 2.5), label: `CORE ${Math.ceil((c.hp / c.max) * 100)}%`, color: Y });
-    for (const b of this.beacons || []) if (b.prog < 3) M.push({ pos: b.pos.clone().setY(b.pos.y + 3), label: b.prog > 0 ? `SCAN ${Math.round((b.prog / 3) * 100)}%` : 'SCAN', color: '#3ddc97' });
+    for (const c of this.cores || []) if (c.hp > 0 && c.seen) M.push({ pos: c.pos.clone().setY(c.pos.y + 2.5), label: `CORE ${Math.ceil((c.hp / c.max) * 100)}%`, color: Y });
+    for (const b of this.beacons || []) if (b.prog < 3 && (b.seen || b.prog > 0)) M.push({ pos: b.pos.clone().setY(b.pos.y + 3), label: b.prog > 0 ? `SCAN ${Math.round((b.prog / 3) * 100)}%` : 'SCAN', color: '#3ddc97' });
     if (this.zone) M.push({ pos: this.zone.clone().setY(this.zone.y + 3), label: 'BEACON', color: Y });
-    for (const c of this.crates || []) if (c.state === 0) M.push({ pos: c.mesh.position.clone().setY(c.mesh.position.y + 1.5), label: 'PROVISIONS', color: Y });
+    for (const c of this.crates || []) if (c.state === 0 && c.seen) M.push({ pos: c.mesh.position.clone().setY(c.mesh.position.y + 1.5), label: 'PROVISIONS', color: Y });
     for (const s of this.survivors || []) if (s.npc && !s.npc.extracted) M.push({ pos: s.npc.pos.clone().setY(s.npc.pos.y + 2), label: 'ESCORT', color: '#3ddc97' });
-    for (const s of this.survivors || []) if (!s.freed) M.push({ pos: s.pos.clone().setY(s.pos.y + 2), label: s.prog > 0 ? `FREEING ${Math.round((s.prog / 4) * 100)}%` : 'SMALLFOLK', color: Y });
+    for (const s of this.survivors || []) if (!s.freed && (s.seen || s.prog > 0)) M.push({ pos: s.pos.clone().setY(s.pos.y + 2), label: s.prog > 0 ? `FREEING ${Math.round((s.prog / 4) * 100)}%` : 'SMALLFOLK', color: Y });
     return M;
   }
 

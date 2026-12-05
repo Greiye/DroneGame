@@ -364,6 +364,8 @@ export class Hud {
     return false;
   }
 
+  reveal(ms = 3500) { this.revealT = performance.now() + ms; }
+
   // Screen-space markers: enemies (Target Identifier), team, objectives, operator.
   markers(game) {
     const cam = game.camera, w = innerWidth, h = innerHeight;
@@ -391,15 +393,15 @@ export class Hud {
     for (const g of game.world?.gates || []) {
       if (game.exitOpen && g.side === game.exitSide) marks.push({ p: g.pos.clone().setY(g.pos.y + 12), label: `POSTERN ${Math.round(g.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: '#7cf3ff', edge: true });
     }
-    for (const p of game.world?.payphones || []) if (p.pos.distanceTo(cam.position) < 120) marks.push({ p: p.pos.clone().setY(p.pos.y + 2.8), label: '☎ BELL-POST · 150 silver', cls: 'mk obj', color: '#9fd0ff' });
+    for (const p of game.world?.payphones || []) if (p.pos.distanceTo(cam.position) < 40) marks.push({ p: p.pos.clone().setY(p.pos.y + 2.8), label: '☎ BELL-POST · 150 silver', cls: 'mk obj', color: '#9fd0ff' });
     if (!drone && game.human) {
       for (const m of [...(game.loot?.markers(game.human.pos) || []), ...(game.benches?.markers(game.human.pos) || []), ...(game.vehicles?.markers(game.human.pos) || [])]) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
       for (const s of game.strays || []) if (s.alive) marks.push({ p: s.pos.clone().setY(s.pos.y + 0.6), label: `${s.deadBattery ? 'DEAD SPARROW' : 'PARKED SPARROW'} ${Math.round(s.pos.distanceTo(cam.position))}m`, cls: 'mk op', edge: true });
     }
     for (const e of game.enemies?.list || []) {
-      if (e.lostT > 0 && e.position.distanceTo(cam.position) < 120) marks.push({ p: e.center.setY(e.position.y + 2.3 * (e.T.scale || 1)), label: '?', cls: 'mk obj', color: '#ffd166' });
+      if (e.lostT > 0 && e.position.distanceTo(cam.position) < 40) marks.push({ p: e.center.setY(e.position.y + 2.3 * (e.T.scale || 1)), label: '?', cls: 'mk obj', color: '#ffd166' });
       if (e.hackedT > 0) marks.push({ p: e.center.setY(e.position.y + 2.4 * (e.T.scale || 1)), label: 'HACKED · ALLY', cls: 'mk team', color: '#6bff9a' });
-      else if (e.beaconT > 0) marks.push({ p: e.center.setY(e.position.y + 2.4 * (e.T.scale || 1)), label: `BEACON ${e.T.name} ${Math.round(e.position.distanceTo(cam.position))}m`, cls: 'mk obj', color: '#ff6b6b', edge: true });
+      else if (e.beaconT > 0) marks.push({ p: e.center.setY(e.position.y + 2.4 * (e.T.scale || 1)), label: `BEACON ${e.T.name} ${Math.round(e.position.distanceTo(cam.position))}m`, cls: 'mk obj', color: '#ff6b6b', edge: true, urgent: true });
     }
     if (!drone && game.human) for (const m of game.warfront?.markers(game.human.pos) || []) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
     for (const m of game.gates?.markers() || []) marks.push({ p: m.pos, label: `${m.label} ${Math.round(m.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: m.color, edge: true });
@@ -413,6 +415,17 @@ export class Hud {
         const m = marks[k];
         if (m.keep || m.cls.includes('team') || m.cls.includes('op') || m.cls === 'tgt') continue;
         if (m.p.distanceTo(cam.position) > 25) marks.splice(k, 1);
+      }
+    }
+
+    // Far objectives, gates and pinned edge markers only show nearby, unless you check (I) or something
+    // was just found. The wrist watch still points at the postern.
+    if (performance.now() > (this.objT || 0) && performance.now() > (this.revealT || 0)) {
+      const R = drone ? 90 : 45;
+      for (let k = marks.length - 1; k >= 0; k--) {
+        const m = marks[k];
+        if (!(m.keep || m.edge) || m.urgent || m.cls.includes('team') || m.cls.includes('op')) continue;
+        if (m.p.distanceTo(cam.position) > R) marks.splice(k, 1);
       }
     }
 

@@ -792,6 +792,14 @@ function frame(now) {
     }
     if (steps === 4) acc = 0;
     game.mission?.update(dt);
+    if (game.mission && h) {
+      const obs = [];
+      if (h.alive) obs.push({ pos: h.pos, r: 30 });
+      for (const b of [game.bot, ...(game.strays || [])]) if (b?.alive && !b.deadBattery) obs.push({ pos: b.pos, r: 60 });
+      for (const r of game.net?.humans?.values() || []) if (r.alive) obs.push({ pos: r.position, r: 30 });
+      for (const r of game.net?.remotes?.values() || []) if (r.alive) obs.push({ pos: r.position, r: 60 });
+      game.mission.discover?.(obs);
+    }
     if (h?.alive && game.hangar) {
       const B = game.gates?.base;
       const inBase = !!B && Math.abs(h.pos.clone().sub(B.center).dot(B.side)) < B.half && Math.abs(h.pos.clone().sub(B.center).dot(B.inward)) < B.half;
