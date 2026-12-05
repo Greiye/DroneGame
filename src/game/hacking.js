@@ -151,6 +151,7 @@ export class HackDeck {
       }
     } else if (s.stage === 'payload' && s.t >= s.dur) {
       this.game.applyHack(e, s.payload.id);
+      if (s.payload.id === 'iff') this.game.hackCam = { e, until: performance.now() + 25000 };
       s.lines.push(`[+] payload delivered. ${{ iff: 'Target now treats machines as hostile.', halt: 'Target shutting down.', beacon: 'Beacon live.' }[s.payload.id]}`);
       s.lines.push('logout');
       this.render(true);

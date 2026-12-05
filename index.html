@@ -13,7 +13,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%9C%A3%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Cinzel:wght@500;700;900&family=UnifrakturMaguntia&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Cinzel:wght@500;700;900&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -31,6 +31,7 @@
     <div id="score"></div>
     <div id="pip-frame" hidden><span>UNDERCARRIAGE</span></div>
     <div id="dronecam" hidden><span>SPARROW CAM</span><i></i></div>
+    <div id="hackcam" hidden><span>TURNED</span></div>
     <div id="objectives" hidden></div>
     <div id="drone-chip"></div>
     <div id="warn" hidden>⚠ INCOMING FIRE</div>
@@ -328,6 +329,10 @@
         <div class="row"><select id="opt-crouch"><option value="hold">Hold to crouch</option><option value="toggle">Toggle crouch</option></select></div>
         <label for="opt-sens">Look sensitivity</label>
         <input id="opt-sens" type="range" min="0.3" max="3" step="0.1" value="1">
+        <label for="opt-adssens">Aim-down-sights look speed <small id="adssens-label">150%</small></label>
+        <input id="opt-adssens" type="range" min="0.5" max="2" step="0.05" value="1.5">
+        <label for="opt-adsmode">Aim down sights</label>
+        <div class="row"><select id="opt-adsmode"><option value="hold">Hold to aim</option><option value="toggle">Toggle aim</option></select></div>
         <label class="check"><input type="checkbox" id="opt-invert"> Invert look Y</label>
         <label class="check"><input type="checkbox" id="opt-fs"> Full screen when playing</label>
         <label for="net-kind">Network</label>
@@ -371,7 +376,7 @@
           <label class="check"><input type="checkbox" id="perf-fires" checked> Fire lighting at night</label>
           <label class="check"><input type="checkbox" id="perf-pip" checked> Sparrow-cam viewport while on foot</label>
           <label class="check"><input type="checkbox" id="opt-dof"> Distance blur</label>
-          <label class="check"><input type="checkbox" id="opt-mvdither" checked> Iron Host vision: pixel dither (4-colour)</label>
+          <label class="check"><input type="checkbox" id="opt-mvdither" checked> Turned-machine POV: pixel dither (4-colour)</label>
           <label for="opt-grade">World grade</label>
           <div class="row"><select id="opt-grade">
             <option value="0">Off — natural</option>

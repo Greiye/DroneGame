@@ -25,7 +25,7 @@ const FeedShader = {
     camDamage: { value: 0 },
     redVision: { value: 0 },
     hurt: { value: 0 },
-    mvDither: { value: 1 },
+    mvDither: { value: 0 },
     pxSize: { value: 3 },
     grade: { value: 0 },
   },
@@ -58,7 +58,7 @@ const FeedShader = {
         vec2 cells = res / mix(1.0, 48.0, pixelate);
         uv = (floor(uv * cells) + 0.5) / cells;
       }
-      if (redVision > 0.5 && mvDither > 0.5) {
+      if (mvDither > 0.5) {
         // Machine vision samples a coarse grid: chunky pixels.
         vec2 cells = res / pxSize;
         uv = (floor(uv * cells) + 0.5) / cells;
@@ -121,7 +121,11 @@ const FeedShader = {
         l = pow(clamp(l * 1.35, 0.0, 1.0), 0.85);
         col = vec3(0.10 + l * 1.05, l * l * 0.35, l * l * 0.25);
         col *= 0.92 + 0.08 * sin(uv.y * res.y * 1.3 + time * 4.0);
-        if (mvDither > 0.5) {
+      }
+      if (mvDither > 0.5) {
+        {
+          float l = dot(col, vec3(0.299, 0.587, 0.114));
+          l = pow(clamp(l * 1.35, 0.0, 1.0), 0.85);
           // 4-colour terminal palette (black, oxblood, crimson, bone) with ordered Bayer dither.
           float d = bayer4(gl_FragCoord.xy / pxSize) - 0.5;
           float v = clamp(l * 3.0 + d * 0.95, 0.0, 3.0);
@@ -129,7 +133,7 @@ const FeedShader = {
           vec3 c0 = vec3(0.02, 0.004, 0.008), c1 = vec3(0.29, 0.04, 0.055), c2 = vec3(0.89, 0.15, 0.18), c3 = vec3(0.92, 0.87, 0.78);
           col = k < 0.5 ? c0 : k < 1.5 ? c1 : k < 2.5 ? c2 : c3;
         }
-      } else if (grade > 0.5 && thermal < 0.5) {
+      } else if (redVision < 0.5 && grade > 0.5 && thermal < 0.5) {
         // World poster grade. 1 = lite (tone curve + split tone + grain), 2 = riso poster (3 inks + halftone).
         float l = dot(col, vec3(0.299, 0.587, 0.114));
         vec3 sh = vec3(0.06, 0.09, 0.13), hi = vec3(0.95, 0.91, 0.82);
@@ -199,7 +203,7 @@ export class Feed {
     // Skip the feed pass (one full-screen shader) when no effect is showing.
     const u = this.u;
     this.pass.enabled = u.analog.value > 0.5 || u.pixelate.value > 0.001 || u.thermal.value > 0.5 || u.underwater.value > 0.5 || u.damage.value > 0.01
-      || u.bodycam.value > 0.5 || u.dof.value > 0.5 || u.camDamage.value > 0.01 || u.redVision.value > 0.5 || u.hurt.value > 0.01 || u.grade.value > 0.5 || this.vignette;
+      || u.bodycam.value > 0.5 || u.dof.value > 0.5 || u.camDamage.value > 0.01 || u.redVision.value > 0.5 || u.mvDither.value > 0.5 || u.hurt.value > 0.01 || u.grade.value > 0.5 || this.vignette;
     this.composer.render();
   }
 }

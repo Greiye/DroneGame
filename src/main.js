@@ -70,6 +70,35 @@ droneCam.quadScene = new THREE.Scene();
 droneCam.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 droneCam.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: droneCam.rt.texture }));
 droneCam.quadScene.add(droneCam.quad);
+// Turned-machine POV: what a hacked (IFF-rewritten) machine sees, through its own coarse optics —
+// low-res target, nearest upscale, 4-colour terminal palette with ordered dither.
+const hackCam = {
+  cam: new THREE.PerspectiveCamera(75, 16 / 9, 0.3, 700),
+  rt: new THREE.WebGLRenderTarget(192, 108, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }),
+  t: 0,
+};
+hackCam.quadScene = new THREE.Scene();
+hackCam.mat = new THREE.ShaderMaterial({
+  uniforms: { map: { value: hackCam.rt.texture }, res: { value: new THREE.Vector2(192, 108) }, dither: { value: 1 }, time: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `uniform sampler2D map; uniform vec2 res; uniform float dither, time; varying vec2 vUv;
+    float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+    float b4(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }
+    void main(){
+      vec2 px = floor(vUv * res);
+      vec3 c = texture2D(map, (px + 0.5) / res).rgb;
+      float l = pow(clamp(dot(c, vec3(0.299, 0.587, 0.114)) * 1.5, 0.0, 1.0), 0.8);
+      vec3 col;
+      if (dither > 0.5) {
+        float k = floor(clamp(l * 3.0 + (b4(px) - 0.5) * 0.95, 0.0, 3.0) + 0.5);
+        col = k < 0.5 ? vec3(0.02, 0.004, 0.008) : k < 1.5 ? vec3(0.29, 0.04, 0.055) : k < 2.5 ? vec3(0.89, 0.15, 0.18) : vec3(0.92, 0.87, 0.78);
+      } else col = vec3(0.1 + l, l * l * 0.35, l * l * 0.25);
+      col *= 0.9 + 0.1 * step(0.5, fract(px.y * 0.5 + time * 0.0));
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+hackCam.quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), hackCam.mat));
 const feed = new Feed(renderer, scene, camera);
 feed.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
 function applySize() {
@@ -763,6 +792,7 @@ function frame(now) {
   feed.render(now / 1000, camera);
   renderPip();
   renderDroneCam(dt);
+  renderHackCam(dt);
 }
 
 // ---------- goggles: feel the operator's body while piloting ----------
@@ -1380,7 +1410,11 @@ function updateFeed(now) {
   // Diegetic health: vision greys out, narrows and pulses as the operator weakens.
   u.hurt.value = !drone && h?.alive && game.diegetic ? clamp((60 - h.hp) / 50, 0, 1) : 0;
   u.redVision.value = !drone && h?.alive && h.machine && game.redVision ? 1 : 0;
-  u.mvDither.value = settings.mvDither !== false ? 1 : 0;
+  u.mvDither.value = 0; // the chunky dither lives in the turned-machine POV window only (renderHackCam)
+  if (game._ringsWorld !== game.world || game._ringsVis !== !!drone) {
+    game._ringsWorld = game.world; game._ringsVis = !!drone;
+    for (const r of game.world?.rings || []) if (r.mesh) r.mesh.visible = !!drone;
+  }
   u.pxSize.value = Math.max(2, Math.round(innerHeight / 260));
   u.grade.value = !drone || !fpv ? settings.grade || 0 : 0;
   feed.vignette = !!drone;
@@ -1418,6 +1452,41 @@ function renderDroneCam(dt) {
   renderer.setViewport(r.left, innerHeight - r.bottom, r.width, r.height);
   renderer.setScissor(r.left, innerHeight - r.bottom, r.width, r.height);
   renderer.render(droneCam.quadScene, droneCam.quadCam);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, innerWidth, innerHeight);
+}
+
+function renderHackCam(dt) {
+  const el = $('#hackcam');
+  const hc = game.hackCam, e = hc?.e, h = game.human;
+  // The window lasts only while the machine fights for the hacker: IFF timer, alive, and (host) still turned.
+  const turned = !!e && e.alive && performance.now() < hc.until && (!(game.net && !game.net.isHost) ? (e.hackedT ?? 1) > 0 : true);
+  if (hc && !turned) { game.hackCam = null; if (e) hud.toast(e.alive ? 'Turned machine slipped its leash — POV lost' : 'Turned machine destroyed — POV lost', 1600); }
+  const show = turned && game.running && h?.alive && game.controlMode !== 'drone' && !game.paused;
+  if (el.hidden === !!show) el.hidden = !show;
+  if (!show) return;
+  const r = el.getBoundingClientRect();
+  if (r.width < 10) return;
+  const label = `TURNED · ${e.T.name.toUpperCase()} · ${Math.round(e.position.distanceTo(h.pos))} m · IFF ${Math.max(0, Math.ceil((hc.until - performance.now()) / 1000))}s`;
+  if (el.firstChild.textContent !== label) el.firstChild.textContent = label;
+  if ((hackCam.t -= dt) <= 0) {
+    hackCam.t = 1 / 12;
+    const c = hackCam.cam;
+    c.position.copy(e.eye).addScaledVector(e.forward, 0.45);
+    c.lookAt(c.position.clone().add(e.forward));
+    c.aspect = r.width / r.height; c.updateProjectionMatrix();
+    const m = e.mesh || e.model?.root, mv = m?.visible;
+    if (m) m.visible = false;
+    renderer.setRenderTarget(hackCam.rt);
+    renderer.render(scene, c);
+    renderer.setRenderTarget(null);
+    if (m) m.visible = mv;
+  }
+  hackCam.mat.uniforms.dither.value = settings.mvDither !== false ? 1 : 0;
+  renderer.setScissorTest(true);
+  renderer.setViewport(r.left, innerHeight - r.bottom, r.width, r.height);
+  renderer.setScissor(r.left, innerHeight - r.bottom, r.width, r.height);
+  renderer.render(hackCam.quadScene, droneCam.quadCam);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
 }
@@ -1664,6 +1733,8 @@ function syncMenu() {
   $('#opt-bodycam').checked = !!settings.bodycam;
   $('#opt-dof').checked = !!settings.dof;
   $('#opt-crouch').value = settings.crouchMode || 'hold';
+  $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
+  $('#opt-adsmode').value = settings.adsMode || 'hold';
   $('#net-kind').value = settings.netKind || 'peerjs';
   $('#ws-url').value = settings.wsUrl || '';
   $('#ws-url').hidden = $('#net-kind').value !== 'websocket';
@@ -1694,6 +1765,8 @@ function readMenu() {
   settings.bodycam = $('#opt-bodycam').checked;
   settings.dof = $('#opt-dof').checked;
   settings.crouchMode = $('#opt-crouch').value; game.crouchMode = settings.crouchMode;
+  settings.adsSens = +$('#opt-adssens').value; game.adsSens = settings.adsSens; $('#adssens-label').textContent = `${Math.round(settings.adsSens * 100)}%`;
+  settings.adsMode = $('#opt-adsmode').value; game.adsMode = settings.adsMode;
   game.world?.setFog?.(settings.fogOn, settings.fogMult);
   settings.netKind = $('#net-kind').value;
   settings.wsUrl = $('#ws-url').value.trim();
@@ -1742,7 +1815,8 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-crouch'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-crouch', '#opt-adsmode', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
+$('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
 $('#btn-resume').addEventListener('click', resume);

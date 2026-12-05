@@ -277,7 +277,9 @@ export class Human {
     if (active) {
       // Aiming down sights narrows the FOV 75° -> 45°: scale look speed to match so the view
       // does not swim and overshoot while zoomed.
-      const zoom = 1 + (Math.tan(22.5 * DEG) / Math.tan(37.5 * DEG) - 1) * this.ads;
+      // adsSens scales the FOV-matched speed (1 = exact match); default 1.5 feels livelier.
+      const adsK = Math.min(1.6, (Math.tan(22.5 * DEG) / Math.tan(37.5 * DEG)) * (g.adsSens ?? 1.5));
+      const zoom = 1 + (adsK - 1) * this.ads;
       this.yaw -= inp.lookX * zoom;
       this.pitch = clamp(this.pitch - inp.lookY * zoom, -85 * DEG, 85 * DEG);
       // Stance: crouch hold/toggle, prone toggle, slide from a sprint.
@@ -350,7 +352,10 @@ export class Human {
     this.cool -= dt; this.swapT -= dt;
     this.bloom = Math.max(0, this.bloom - dt * 4);
     this.recoilKick = Math.max(0, this.recoilKick - dt * 10);
-    this.ads += ((active && inp.aim && !this.sprinting && this.slideT <= 0 && this.reloading <= 0 ? 1 : 0) - this.ads) * Math.min(1, 14 * dt);
+    if (g.adsMode === 'toggle') { if (inp.aim && !this._aimPrev) this.aimLatch = !this.aimLatch; if (this.sprinting || this.reloading > 0 || !active) this.aimLatch = false; }
+    this._aimPrev = inp.aim;
+    const aimWant = g.adsMode === 'toggle' ? this.aimLatch : inp.aim;
+    this.ads += ((active && aimWant && !this.sprinting && this.slideT <= 0 && this.reloading <= 0 ? 1 : 0) - this.ads) * Math.min(1, 14 * dt);
     if (this.reloading > 0) {
       this.reloading -= dt;
       if (this.reloading > 0 && this.reloadMax) this.reloadP = 1 - this.reloading / this.reloadMax; else this.reloadP = -1;
