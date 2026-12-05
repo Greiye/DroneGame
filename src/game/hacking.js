@@ -14,6 +14,9 @@ import * as THREE from 'three';
 import { raycast, groups, GROUP } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
 
+const LINK = 90;  // m: deck radio range once a session is open
+const RELAY = 60; // m: a flying Sparrow within this of the target relays the link
+
 export const EXPLOITS = {
   'default-creds': { name: 'Default credentials (admin:admin)', time: 1.6, svc: ['telnet', 'http'] },
   'weak-key': { name: 'Crack weak SSH key (512-bit RSA)', time: 3.6, svc: ['ssh'] },
@@ -64,7 +67,7 @@ export class HackDeck {
   }
   get active() { return !!this.s; }
 
-  // Aim check: a machine near the crosshair within range and line of sight.
+  // Aim check: a machine near the crosshair; within 30 m no sight is needed.
   pick(origin, dir, range = 55) {
     let best = null, bestA = 0.12;
     for (const e of this.game.enemies?.list || []) {
@@ -72,7 +75,8 @@ export class HackDeck {
       const to = e.center.sub(origin), d = to.length();
       if (d > range) continue;
       const a = to.normalize().angleTo(dir);
-      if (a < bestA && this.see(origin, e.center, d)) { bestA = a; best = e; }
+      // Close machines can be sniffed through walls; farther ones need sight to acquire.
+      if (a < bestA && (d < 30 || this.see(origin, e.center, d))) { bestA = a; best = e; }
     }
     return best;
   }
@@ -129,9 +133,12 @@ export class HackDeck {
     if (!s) return;
     const e = s.e;
     if (!e.alive) return this.abort('Connection closed: target destroyed.');
-    // Keep the link: line of sight and range.
+    // Keep the link: radio range only, no sight needed once connected. A Sparrow in the air relays it.
+    const relay = [this.game.bot, ...(this.game.strays || [])].filter((b) => b?.alive && !b.deadBattery && b.pos)
+      .reduce((m, b) => Math.min(m, b.pos.distanceTo(e.center)), Infinity);
     const d = e.center.distanceTo(h.eye);
-    if (d > 70 || !this.see(h.eye, e.center, d)) { if ((s.lostT += dt) > 2) return this.abort('Connection lost (no line of sight).'); }
+    s.relay = d > LINK && relay < RELAY;
+    if (d > LINK && relay >= RELAY) { if ((s.lostT += dt) > 3) return this.abort('Connection lost (out of radio range — fly a Sparrow closer to relay).'); }
     else s.lostT = 0;
     if (h.weapon !== 'hack') return this.abort('Session closed.');
     s.trace += s.prof.trace * dt * (s.stage.startsWith('pick') ? 0.15 : 0.5); // time to read and choose
@@ -323,13 +330,14 @@ export class HackDeck {
     const bar = (k) => `<i style="width:${Math.min(100, k * 100).toFixed(0)}%"></i>`;
     const stage = { recon: 'RECON', 'pick-exploit': 'EXPLOIT', exploit: 'EXPLOIT', 'pick-payload': 'PAYLOAD', payload: 'PAYLOAD' }[S.stage] || 'IDLE';
     let html = `<div class="hk-head"><b>${S.e ? `${S.e.T.name} · ${ip(S.e.id)}` : aim ? `aimed: ${aim.T.name} · ${PROFILES[aim.type] ? ip(aim.id) : 'air-gapped'}` : 'no target'}</b><span>${stage}</span></div>`;
-    const lines = s ? s.lines.slice(-6) : (this.lastLines || ['$ _', 'Aim the slate at a machine within 55 m and press Fire to breach.']);
+    const lines = s ? s.lines.slice(-6) : (this.lastLines || ['$ _', 'Aim the slate at a machine within 55 m (30 m through walls) and press Fire. Once in, no sight needed: the link holds to 90 m, farther via a Sparrow.']);
     html += `<pre>${lines.join('\n')}</pre>`;
     if (S.stage && !S.stage.startsWith('pick') && S.dur) html += `<div class="hk-bar">${bar(S.t / S.dur)}</div>`;
     const pad = this.input?.device === 'pad', touch = this.input?.device === 'touch';
     const keyName = (i) => (pad ? ['X', 'Y', 'B'][i] : String(i + 1));
     if (S.choices) html += `<div class="hk-choices">${S.choices.map((c, i) => `<button type="button" data-c="${i + 1}">${touch ? '' : `<kbd${pad ? ` class="pad pad-${keyName(i).toLowerCase()}"` : ''}>${keyName(i)}</kbd>`} ${EXPLOITS[c]?.name || PAYLOADS.find((p) => p.id === c).name}</button>`).join('')}</div>`;
     if (s) html += `<div class="hk-trace"><span>TRACE</span><div class="hk-bar bad">${bar((S.trace || 0) / 100)}</div></div>`;
+    if (s) html += `<div class="hk-trace"><span>LINK</span><small>${s.lostT > 0 ? 'SIGNAL LOST ' + (3 - s.lostT).toFixed(1) + 's' : s.relay ? 'RELAY via Sparrow' : 'direct radio'}</small></div>`;
     q('.sl-term').innerHTML = html;
   }
 }

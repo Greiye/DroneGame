@@ -26,8 +26,8 @@ export const TYPE_IDS = Object.keys(ENEMY_TYPES);
 export const TETHER_MASS = { swarmer: 1, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 };
 
 export const ENEMY_WEAPONS = {
-  plasma: { name: 'Wyrmfire', range: 120, gap: 0.14, burst: 3, pause: 1.7, dmg: 9, speed: 75, proj: 'bolt' },
-  minigun: { name: 'Hailguns', range: 95, gap: 0.07, burst: 22, pause: 2.4, dmg: 3.2, proj: 'hitscan', spread: 3.5 },
+  plasma: { name: 'Wyrmfire', range: 120, gap: 0.18, burst: 2, pause: 2.6, dmg: 12, speed: 75, proj: 'bolt' },
+  minigun: { name: 'Hailguns', range: 95, gap: 0.11, burst: 6, pause: 3.2, dmg: 7, proj: 'hitscan', spread: 2.6 },
   rocket: { name: 'Fire-arrows', range: 170, gap: 0, burst: 1, pause: 4, dmg: 70, splash: 5, speed: 32, proj: 'rocket', homing: 1.1 },
   railgun: { name: 'Ballistae', range: 280, gap: 0, burst: 1, pause: 4.5, charge: 1.4, dmg: 80, proj: 'rail' },
   emp: { name: 'Hex-bursts', range: 30, gap: 0, burst: 1, pause: 7, splash: 7, speed: 17, proj: 'emp' },
@@ -36,7 +36,8 @@ export const ENEMY_WEAPONS = {
 };
 
 // Rounds per weapon before a machine has to go back to the factory to rearm.
-const AMMO = { bolt: 60, hitscan: 220, rocket: 6, rail: 10, emp: 4 };
+// Small magazines: machines fire sparingly and must walk back to a factory to rearm.
+const AMMO = { bolt: 20, hitscan: 36, rocket: 3, rail: 5, emp: 2 };
 
 export const DIFFICULTY = {
   recruit: { name: 'Squire', spread: 6, dmg: 0.6, react: 0.9, lead: 0.3 },
@@ -336,7 +337,7 @@ class Enemy {
     else this.patrol();
     if (this.T.hacker) this.hackDrones(dt);
     // Support gunners keep the target's head down: fire at the last sighting when they can't see it.
-    if (this.role === 'support' && this.target && !this.visible && this.lastSeen && this.seenT < 5 && !this.needAmmo && this.moraleT <= 0) {
+    if (this.role === 'support' && this.target && !this.visible && this.lastSeen && this.seenT < 2.5 && !this.needAmmo && this.moraleT <= 0) {
       o.face = this.lastSeen; this.anim.aim = 1;
       this.engage({ pos: this.lastSeen.clone().add(new THREE.Vector3(0, 0.6, 0)), vel: new THREE.Vector3(), kind: 'point', alive: true }, this.lastSeen.distanceTo(this.position), dt);
     }
