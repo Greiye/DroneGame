@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { R, phys, GROUPS, own, disown } from '../core/physics.js';
 import { pixelTextures, projUV } from './pixeltex.js';
+import { generateCity } from './citygen.js';
+import { propGeo, propSize, paletteMaterial } from '../game/models.js';
 
 export function rng(seed) {
   return () => {
@@ -29,6 +31,19 @@ const tinted = (geo, tint) => {
   return g;
 };
 
+// Helipad marking: yellow ring and a white H.
+let padTex = null;
+function helipadTexture() {
+  if (padTex) return padTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#3a3d40'; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = '#f2c230'; g.lineWidth = 8; g.beginPath(); g.arc(64, 64, 54, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#f4f4f4'; g.fillRect(40, 32, 12, 64); g.fillRect(76, 32, 12, 64); g.fillRect(40, 58, 48, 12);
+  padTex = new THREE.CanvasTexture(cv); padTex.colorSpace = THREE.SRGBColorSpace; padTex.magFilter = THREE.NearestFilter;
+  return padTex;
+}
+
 export function createArena(ctx, opts = {}) {
   const { scene } = ctx;
   const world = phys.world;
@@ -47,13 +62,15 @@ export function createArena(ctx, opts = {}) {
   const RUNWAY = { x: 0.8 * H, half: 12, z0: -0.7 * H, z1: 0.7 * H };
   const pondD = (x, z) => Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz);
   const inCity = (x, z) => x >= CITY.x0 && x <= CITY.x1 && z >= CITY.z0 && z <= CITY.z1;
-  const inCityBlock = (x, z) => {
-    if (!inCity(x, z)) return false;
-    const lx = ((x - CITY.x0) % CITY.pitch + CITY.pitch) % CITY.pitch;
-    const lz = ((z - CITY.z0) % CITY.pitch + CITY.pitch) % CITY.pitch;
-    const s = CITY.street / 2;
-    return lx > s && lx < CITY.pitch - s && lz > s && lz < CITY.pitch - s;
-  };
+  // Organic street network + building footprints (see citygen.js). Gate approaches stay clear.
+  const GATE_RES = [[-H + 16, 0], [-4, -H + 16], [-4, H - 16]];
+  const city = generateCity({
+    r: rng(seed + 7), x0: CITY.x0, x1: CITY.x1, z0: CITY.z0, z1: CITY.z1,
+    gates: [{ x: -H + 16, z: 0 }, { x: -4, z: -H + 16 }, { x: -4, z: H - 16 }, { x: CITY.x1, z: 0 }],
+    reserved: (x, z, p) => GATE_RES.some(([a, b]) => Math.hypot(x - a, z - b) < 22 + p),
+  });
+  // "Block" = city ground that is not street (sidewalks, yards, building footprints).
+  const inCityBlock = (x, z) => inCity(x, z) && !city.isStreet(x, z);
   const onPath = (x, z) => Math.abs(pondD(x, z) - 1.28) < 0.035 || (Math.abs(z) < 2.2 && x > 10 && x < POND.x) || (Math.abs(x - 0.15 * H) < 2 && Math.abs(z) < H - 20);
 
   function heightAt(x, z) {
@@ -90,7 +107,16 @@ export function createArena(ctx, opts = {}) {
 
   // ---------- physics helpers ----------
   const statics = [];
+  // While building inside a local frame (rotated buildings, bridges), colliders are moved into the world.
+  let FR = null;
+  const _fq = new THREE.Quaternion();
   const addStatic = (desc, type = 'static', ref = null) => {
+    if (FR) {
+      const t = desc.translation, x = t.x, z = t.z, q = desc.rotation;
+      desc.setTranslation(FR.x + x * FR.c + z * FR.s, t.y, FR.z - x * FR.s + z * FR.c);
+      _fq.set(q.x, q.y, q.z, q.w).premultiply(FR.q);
+      desc.setRotation({ x: _fq.x, y: _fq.y, z: _fq.z, w: _fq.w });
+    }
     const c = world.createCollider(desc.setCollisionGroups(GROUPS.static));
     own(c, type, ref);
     statics.push(c);
@@ -183,6 +209,37 @@ export function createArena(ctx, opts = {}) {
   const ironGeos = [], railGeos = [], vineGeos = [], tuftGeos = [], detailMetal = [], detailConcrete = [];
   const buildings = [], lotProps = [], ladders = [], blocks = [];
   const STORY = 4, WHITE = new THREE.Color(1, 1, 1), METAL = new THREE.Color('#9aa0a4'), ROOFT = new THREE.Color(1, 1, 1);
+  const padGeos = [], helipads = [];
+  // Local frames: geometry made inside inFrame() is built around the origin and then moved/rotated into
+  // place (colliders through addStatic, ladders, stair blocks and helipads too). `rise` tags the
+  // geometry with its start time for the rising-buildings intro.
+  const frame = (x, z, yaw, rise = 0) => ({ x, z, yaw, c: Math.cos(yaw), s: Math.sin(yaw), rise, q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), mat: new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z) });
+  const setRise = (g, t) => { g.setAttribute('rise', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(t), 1)); return g; };
+  const LOCAL_UV = new Map([[roofGeos, 4], [concreteGeos, 2], [metalGeos, 2], [detailMetal, 2], [detailConcrete, 2]]); // box-projected UVs, computed before rotating
+  function inFrame(f, fn) {
+    const lists = [cityGeos, roofGeos, concreteGeos, metalGeos, ironGeos, railGeos, vineGeos, tuftGeos, detailMetal, detailConcrete, padGeos];
+    const lens = lists.map((l) => l.length), nL = ladders.length, nB = blocks.length, nP = helipads.length;
+    FR = f;
+    try { fn(); } finally { FR = null; }
+    lists.forEach((l, i) => {
+      for (let k = lens[i]; k < l.length; k++) {
+        const g = l[k], tile = LOCAL_UV.get(l);
+        if (tile) { projUV(g, tile); g.userData.uvDone = true; }
+        g.applyMatrix4(f.mat);
+        if (f.rise) setRise(g, f.rise);
+      }
+    });
+    for (let k = nL; k < ladders.length; k++) { const L = ladders[k]; L.base.applyMatrix4(f.mat); L.normal.transformDirection(f.mat); if (L.roof) L.roof.applyMatrix4(f.mat); }
+    for (let k = nB; k < blocks.length; k++) blocks[k] = obbRect(f, blocks[k].x0, blocks[k].z0, blocks[k].x1, blocks[k].z1);
+    for (let k = nP; k < helipads.length; k++) helipads[k].applyMatrix4(f.mat);
+  }
+  // A local rectangle as an oriented box in the world (plus its world AABB for coarse tests).
+  function obbRect(f, lx0, lz0, lx1, lz1) {
+    const lcx = (lx0 + lx1) / 2, lcz = (lz0 + lz1) / 2, hx = Math.abs(lx1 - lx0) / 2, hz = Math.abs(lz1 - lz0) / 2;
+    const cx = f.x + lcx * f.c + lcz * f.s, cz = f.z - lcx * f.s + lcz * f.c;
+    const ex = Math.abs(f.c) * hx + Math.abs(f.s) * hz, ez = Math.abs(f.s) * hx + Math.abs(f.c) * hz;
+    return { cx, cz, hx, hz, c: f.c, s: f.s, x0: cx - ex, x1: cx + ex, z0: cz - ez, z1: cz + ez };
+  }
   function sidesBox(w, h, d) {
     const bx = new THREE.BoxGeometry(w, h, d).toNonIndexed();
     const P = bx.attributes.position.array, N = bx.attributes.normal.array, pp = [], nn = [];
@@ -277,7 +334,7 @@ export function createArena(ctx, opts = {}) {
     if (Hp > topY) ladder(Lf - 1.1, topY, Hp, new THREE.Vector3(X(-1.4), Hp, Z(Lf - 1.1)));
   }
 
-  function makeBuilding(ax, az, bx2, bz2, h, n, tint) {
+  function makeBuilding(ax, az, bx2, bz2, h, n, tint, spec = {}) {
     const w = bx2 - ax, d = bz2 - az, cx = (ax + bx2) / 2, cz = (az + bz2) / 2;
     const floors = Math.max(2, Math.round(h / STORY));
     const pod = Math.min(3, floors), Hp = pod * STORY;
@@ -285,27 +342,47 @@ export function createArena(ctx, opts = {}) {
     boxWalls(ax, 0, az, bx2, Hp, bz2, tint);
     for (let k = 1; k < pod; k++) mbox(w + 0.4, 0.3, d + 0.4, cx, k * STORY - 0.15, cz, null, detailConcrete, tint);
     let top = Hp;
-    const inset = 2.8, tw = w - 2 * inset, td = d - 2 * inset;
+    const tower = spec.style === 'tower';
+    const inset = tower ? 0.8 + r() * 1.4 : 2.8;
+    // Asymmetric set-back: the upper part sits off-centre on the podium.
+    const ix0 = inset * (0.4 + r() * 1.2), ix1 = inset * (0.4 + r() * 1.2), iz0 = inset * (0.4 + r() * 1.2), iz1 = inset * (0.4 + r() * 1.2);
+    const tw = w - ix0 - ix1, td = d - iz0 - iz1, tcx = (ax + ix0 + bx2 - ix1) / 2, tcz = (az + iz0 + bz2 - iz1) / 2;
+    let roofTerrace = true;
     if (floors > pod && tw > 4 && td > 4) {
       const th = (floors - pod) * STORY;
-      if (r() < 0.4) {
+      if (!tower && r() < 0.35) {
         const rad = Math.min(tw, td) / 2;
-        cylWalls(cx, cz, rad, Hp, Hp + th, tint);
+        cylWalls(tcx, tcz, rad, Hp, Hp + th, tint);
         top = Hp + th;
-        if (r() < 0.5) { const ch = rad * 0.9, cg = new THREE.ConeGeometry(rad * 1.04, ch, 16); cg.translate(cx, top + ch / 2, cz); metalGeos.push(tinted(cg, METAL)); addStatic(R.ColliderDesc.cone(ch / 2, rad).setTranslation(cx, top + ch / 2, cz), 'building'); top += ch; }
+        if (r() < 0.5) { const ch = rad * 0.9, cg = new THREE.ConeGeometry(rad * 1.04, ch, 16); cg.translate(tcx, top + ch / 2, tcz); metalGeos.push(tinted(cg, METAL)); addStatic(R.ColliderDesc.cone(ch / 2, rad).setTranslation(tcx, top + ch / 2, tcz), 'building'); top += ch; }
       } else {
-        const tiers = th > 20 && r() < 0.6 ? 2 : 1;
-        let x0 = ax + inset, x1 = bx2 - inset, z0 = az + inset, z1 = bz2 - inset, y = Hp;
+        const tiers = th > 20 && r() < (tower ? 0.75 : 0.6) ? (tower && th > 48 && r() < 0.5 ? 3 : 2) : 1;
+        let x0 = ax + ix0, x1 = bx2 - ix1, z0 = az + iz0, z1 = bz2 - iz1, y = Hp;
+        const per = Math.max(1, Math.round(th / STORY / tiers));
         for (let t = 0; t < tiers; t++) {
-          const hh = tiers === 2 ? (t === 0 ? Math.round(th / STORY / 2) * STORY : th - Math.round(th / STORY / 2) * STORY) : th;
+          const hh = t < tiers - 1 ? per * STORY : th - per * STORY * (tiers - 1);
+          if (hh <= 0) break;
           boxWalls(x0, y, z0, x1, y + hh, z1, tint);
           y += hh;
-          if (t === 0 && tiers === 2) { const k = Math.min((x1 - x0) * 0.18, (z1 - z0) * 0.18, 3); x0 += k; x1 -= k; z0 += k; z1 -= k; }
+          // Step back unevenly for the next tier.
+          if (t < tiers - 1) { const k = Math.min((x1 - x0) * 0.2, (z1 - z0) * 0.2, 3.5); x0 += k * r() * 1.6; x1 -= k * r() * 1.6; z0 += k * r() * 1.6; z1 -= k * r() * 1.6; }
         }
         top = y;
-        if (r() < 0.35) { const rh = Math.min(x1 - x0, z1 - z0) * 0.35; gable(x0, z0, x1, z1, top, rh); top += rh; }
-        else if (r() < 0.5) { const tr = 1.3; const tg = new THREE.CylinderGeometry(tr, tr, 2.2, 12); tg.translate(cx, top + 2.4, cz); metalGeos.push(tinted(tg, METAL)); for (const [lx, lz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) mbox(0.15, 1.3, 0.15, cx + lx * 0.9, top + 0.65, cz + lz * 0.9, null, detailMetal); addStatic(R.ColliderDesc.cylinder(1.75, tr).setTranslation(cx, top + 1.75, cz), 'building'); top += 3.5; }
+        const roofW = Math.min(x1 - x0, z1 - z0), px = (x0 + x1) / 2, pz = (z0 + z1) / 2;
+        if (tower && roofW > 6 && r() < 0.8) {
+          // Helipad: doubles as a drone charging pad.
+          const pr = Math.min(roofW * 0.42, 6.5);
+          const pc = new THREE.CylinderGeometry(pr, pr, 0.25, 24); pc.translate(px, top + 0.125, pz); concreteGeos.push(tinted(pc, new THREE.Color('#5d6063')));
+          addStatic(R.ColliderDesc.cylinder(0.125, pr).setTranslation(px, top + 0.125, pz), 'building');
+          const dg = new THREE.CircleGeometry(pr * 0.96, 24); dg.rotateX(-Math.PI / 2); dg.translate(px, top + 0.27, pz); padGeos.push(tinted(dg, WHITE));
+          helipads.push(new THREE.Vector3(px, top + 0.27, pz));
+        } else if (!tower && r() < 0.35) { const rh = roofW * 0.35; gable(x0, z0, x1, z1, top, rh); top += rh; }
+        else if (r() < 0.5) { const tr = 1.3; const tg = new THREE.CylinderGeometry(tr, tr, 2.2, 12); tg.translate(px, top + 2.4, pz); metalGeos.push(tinted(tg, METAL)); for (const [lx, lz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) mbox(0.15, 1.3, 0.15, px + lx * 0.9, top + 0.65, pz + lz * 0.9, null, detailMetal); addStatic(R.ColliderDesc.cylinder(1.75, tr).setTranslation(px, top + 1.75, pz), 'building'); top += 3.5; }
       }
+    } else if (spec.style === 'old' && r() < 0.55) {
+      // Old quarter: pitched roofs.
+      const rh = Math.min(w, d) * (0.22 + r() * 0.14);
+      gable(ax, az, bx2, bz2, Hp, rh); top = Hp + rh; roofTerrace = false;
     } else {
       // Low building: a walkable roof with a vent or a water tank to hide behind.
       if (r() < 0.6) { const vx = cx + (r() - 0.5) * w * 0.4, vz = cz + (r() - 0.5) * d * 0.4; mbox(1.4, 1.1, 1.4, vx, Hp + 0.55, vz); addStatic(R.ColliderDesc.cuboid(0.7, 0.55, 0.7).setTranslation(vx, Hp + 0.55, vz), 'building'); }
@@ -317,56 +394,64 @@ export function createArena(ctx, opts = {}) {
       const vg = new THREE.CylinderGeometry(pr, pr, py, 8); vg.translate(px, py / 2, cz + d * 0.42); detailMetal.push(tinted(vg, METAL));
     }
     // Overgrowth: tufts on the roof terrace, vines cascading off the roof edge.
-    for (let k = 0; k < Math.round(4 * veg); k++) tuftAt(mix(ax + 0.6, ax + inset - 0.3, r()), Hp, mix(az + 0.6, bz2 - 0.6, r()));
+    if (roofTerrace) for (let k = 0; k < Math.round(4 * veg); k++) tuftAt(mix(ax + 0.6, ax + Math.max(0.9, ix0) - 0.3, r()), Hp, mix(az + 0.6, bz2 - 0.6, r()));
     for (let k = 0; k < Math.round(1 + 2 * veg); k++) {
       const l = 2 + r() * Math.min(7, Hp - 1), side = r() < 0.5;
       if (side) { const zz = mix(az + 1, bz2 - 1, r()), xx = r() < 0.5 ? ax - 0.04 : bx2 + 0.04; quadX(xx, Hp - l, Hp + 0.2, zz - 0.9, zz + 0.9, vineGeos, 1.2, l / 3, xx > cx ? 1 : -1); }
       else { const xx = mix(ax + 1, bx2 - 1, r()), zz = r() < 0.5 ? az - 0.04 : bz2 + 0.04; quadZ(zz, Hp - l, Hp + 0.2, xx - 0.9, xx + 0.9, vineGeos, 1.2, l / 3); }
     }
-    climbRoute(bd, n, pod);
+    if (r() < (tower ? 0.45 : spec.style === 'old' ? 0.4 : 0.6)) climbRoute(bd, n, pod);
     bd.h = top;
     return bd;
   }
 
-  for (let bx = CITY.x0; bx < CITY.x1 - 20; bx += CITY.pitch) {
-    for (let bz = CITY.z0; bz < CITY.z1 - 20; bz += CITY.pitch) {
-      const s = CITY.street / 2, size = CITY.pitch - CITY.street, alley = 3.5;
-      const x0 = bx + s, z0 = bz + s;
-      const splitsX = [0, mix(0.35, 0.65, r()), 1];
-      const splitsZ = r() < 0.5 ? [0, mix(0.35, 0.65, r()), 1] : [0, mix(0.25, 0.4, r()), mix(0.6, 0.75, r()), 1];
-      for (let i = 0; i < splitsX.length - 1; i++) for (let j = 0; j < splitsZ.length - 1; j++) {
-        const ax = x0 + splitsX[i] * size + (i > 0 ? alley / 2 : 0);
-        const ax2 = x0 + splitsX[i + 1] * size - (i < splitsX.length - 2 ? alley / 2 : 0);
-        const az = z0 + splitsZ[j] * size + (j > 0 ? alley / 2 : 0);
-        const az2 = z0 + splitsZ[j + 1] * size - (j < splitsZ.length - 2 ? alley / 2 : 0);
-        const w = ax2 - ax, d = az2 - az, cx = (ax + ax2) / 2, cz = (az + az2) / 2;
-        if (isReserved(cx, cz, 10) || r() < 0.08) { lotProps.push({ x: cx, z: cz, w, d }); continue; }
-        const centre = Math.exp(-((cx + H / 2) ** 2 + cz ** 2) / ((H * 0.5) ** 2));
-        const h = 8 + r() * 18 + centre * 55 * r();
-        const tint = new THREE.Color().setHSL(0.08 + r() * 0.14, 0.04 + r() * 0.1, 0.74 + r() * 0.2);
-        // Stairs go on the face that fronts a street (the outer x side of the lot).
-        buildings.push(makeBuilding(ax, az, ax2, az2, h, i === 0 ? -1 : 1, tint));
-      }
-    }
+  // Buildings from the organic layout. makeBuilding works in a frame turned -90 deg from the building's own
+  // (x along the frontage, local -z facing the street), so its outside stairs land on the street face.
+  const down = city.centres[0];
+  let riseEnd = 0;
+  for (const spec of city.buildings) {
+    if (isReserved(spec.cx, spec.cz, 6)) continue;
+    const { cx, cz, w, d, yaw } = spec;
+    const tint = spec.style === 'tower' ? new THREE.Color().setHSL(0.55 + r() * 0.08, 0.05 + r() * 0.08, 0.72 + r() * 0.16)
+      : spec.style === 'old' ? new THREE.Color().setHSL(0.02 + r() * 0.11, 0.18 + r() * 0.22, 0.7 + r() * 0.16)
+        : new THREE.Color().setHSL(0.08 + r() * 0.14, 0.04 + r() * 0.1, 0.74 + r() * 0.2);
+    // Rising intro: the city grows outward from downtown.
+    const rise = 0.05 + (Math.hypot(cx - down.x, cz - down.z) / H) * 3.2 + r() * 0.4;
+    riseEnd = Math.max(riseEnd, rise + 1.7);
+    const fb = frame(cx, cz, yaw - Math.PI / 2, rise), fn = frame(cx, cz, yaw, rise);
+    let bd;
+    inFrame(fb, () => { bd = makeBuilding(-d / 2, -w / 2, d / 2, w / 2, spec.h, -1, tint, spec); });
+    const box = obbRect(fn, -w / 2, -d / 2, w / 2, d / 2);
+    buildings.push({
+      ax: box.x0, bx: box.x1, az: box.z0, bz: box.z1, cx, cz, w, d, hx: w / 2, hz: d / 2, yaw, c: fn.c, s: fn.s,
+      h: bd.h, hp: bd.hp, style: spec.style, frame: fn, rise,
+      // Building-local (x along the frontage, -z toward the street) -> world.
+      toWorld: (lx, lz, y = 0) => new THREE.Vector3(cx + lx * fn.c + lz * fn.s, y, cz - lx * fn.s + lz * fn.c),
+    });
   }
+  for (const lot of city.lots) if (!isReserved(lot.x, lot.z, 6)) lotProps.push(lot);
+  const lotPt = (lot, u, v) => ({ x: lot.x + u * Math.cos(lot.yaw) + v * Math.sin(lot.yaw), z: lot.z - u * Math.sin(lot.yaw) + v * Math.cos(lot.yaw) });
 
   // Collapsed buildings leaning across streets at 30/45/60 degrees.
   const leanAngles = [30, 45, 60];
   const nLean = Math.max(2, Math.round(buildings.length * 0.035));
   for (let k = 0; k < (buildings.length ? nLean : 0); k++) {
     const b = buildings[Math.floor(r() * buildings.length)];
+    if (b.style === 'tower') continue;
     const angle = leanAngles[Math.floor(r() * 3)] * DEG;
-    const dir = r() < 0.5 ? 1 : -1; // lean toward +x or -x street
-    const baseX = dir > 0 ? b.bx + 1 : b.ax - 1;
-    const len = 18 + r() * 18, wid = 6 + r() * 4, thick = 5;
-    // Rotate about the base edge: centre is half-way up the tilted slab.
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -dir * angle));
-    const cx = baseX + dir * Math.sin(angle) * len / 2, cy = Math.cos(angle) * len / 2;
-    const g = new THREE.BoxGeometry(thick, len, wid);
-    g.applyQuaternion(q); g.translate(cx, cy, b.cz);
-    cityGeos.push(projUV(tinted(g, new THREE.Color().setHSL(0.08, 0.06, 0.62)), 8));
-    rotBox(thick, len, wid, cx, cy, b.cz, q, 'building');
-    rubbleAt(baseX + dir * 3, b.cz, 5);
+    const len = 18 + r() * 18, wid = Math.min(b.w - 1, 6 + r() * 4), thick = 5;
+    const lx = (r() - 0.5) * (b.w - wid), lz0 = -b.hz - 1;
+    // Tip the slab over the street (toward local -z), pivoting on its base edge.
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-angle, 0, 0));
+    const ly = Math.cos(angle) * len / 2, lz = lz0 - Math.sin(angle) * len / 2;
+    inFrame({ ...b.frame, rise: b.rise }, () => {
+      const g = new THREE.BoxGeometry(wid, len, thick);
+      g.applyQuaternion(q); g.translate(lx, ly, lz);
+      cityGeos.push(projUV(tinted(g, new THREE.Color().setHSL(0.08, 0.06, 0.62)), 8));
+      rotBox(wid, len, thick, lx, ly, lz, q, 'building');
+    });
+    const rb = b.toWorld(lx, lz0 - 3);
+    rubbleAt(rb.x, rb.z, 5);
   }
 
   // ---------- generic clutter helpers ----------
@@ -419,28 +504,46 @@ export function createArena(ctx, opts = {}) {
     const sup = new THREE.BoxGeometry(wid, sh, 0.4); sup.applyMatrix4(new THREE.Matrix4().makeRotationY(yaw)); sup.translate(x + hi.x, y0 + sh / 2, z + hi.z);
     rampMat.push(tinted(sup, new THREE.Color('#3d3f42')));
   }
-  for (let i = 0; i < Math.round(14 * areaK); i++) { const p = streetPoint(); if (p) ramp(p.x, p.z, Math.round(r() * 4) * Math.PI / 2, 7 + r() * 5, 4, 12 + r() * 12); }
+  const alongRoad = (p) => Math.PI / 2 - city.roadDir(p.x, p.z) + (r() < 0.5 ? Math.PI : 0); // yaw whose local +z runs along the street
+  for (let i = 0; i < Math.round(14 * areaK); i++) { const p = streetPoint(); if (p) ramp(p.x, p.z, alongRoad(p), 7 + r() * 5, 4, 12 + r() * 12); }
   for (let i = 0; i < Math.round(10 * areaK); i++) { const p = parkPoint(); if (p) ramp(p.x, p.z, r() * Math.PI * 2, 6 + r() * 6, 3.5, 14 + r() * 14); }
   for (let i = 0; i < 4; i++) ramp(RUNWAY.x, mix(RUNWAY.z0 + 60, RUNWAY.z1 - 60, i / 3), Math.PI, 10, 6, 18);
 
-  // Overpasses: elevated roads over city streets with ramps at both ends.
+  // Overpasses: elevated decks along straight stretches of the arterials, ramps at both ends.
   const nBridges = Math.max(1, Math.round(2 * Math.sqrt(areaK)));
-  for (let k = 0; k < nBridges; k++) {
-    const bz = CITY.z0 + CITY.pitch * (1 + Math.floor(r() * ((CITY.z1 - CITY.z0) / CITY.pitch - 1)));
-    const x0 = CITY.x0 + 40 + r() * (CITY.x1 - CITY.x0 - 200), len = 90 + r() * 60, hgt = 8.5, wid = 9;
-    const deck = new THREE.BoxGeometry(len, 0.8, wid); deck.translate(x0 + len / 2, hgt, bz);
-    concreteGeos.push(tinted(deck, new THREE.Color('#6d6f70')));
-    addStatic(R.ColliderDesc.cuboid(len / 2, 0.4, wid / 2).setTranslation(x0 + len / 2, hgt, bz), 'bridge');
-    for (const side of [-1, 1]) { const rail = new THREE.BoxGeometry(len, 0.9, 0.3); rail.translate(x0 + len / 2, hgt + 0.85, bz + side * (wid / 2 - 0.15)); concreteGeos.push(tinted(rail, new THREE.Color('#7a7c7d'))); addStatic(R.ColliderDesc.cuboid(len / 2, 0.45, 0.15).setTranslation(x0 + len / 2, hgt + 0.85, bz + side * (wid / 2 - 0.15)), 'bridge'); }
-    for (let px = x0 + 12; px < x0 + len - 6; px += 22) { const pil = new THREE.CylinderGeometry(0.9, 1.1, hgt, 10); pil.translate(px, hgt / 2, bz); concreteGeos.push(tinted(pil, new THREE.Color('#5f6162'))); addStatic(R.ColliderDesc.cylinder(hgt / 2, 1).setTranslation(px, hgt / 2, bz), 'bridge'); }
-    for (const end of [0, 1]) {
-      const rl = hgt / Math.sin(14 * DEG);
-      const dir = end ? 1 : -1;
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -dir * 14 * DEG));
-      const ex = (end ? x0 + len : x0) + dir * Math.cos(14 * DEG) * rl / 2;
-      const g = new THREE.BoxGeometry(rl, 0.8, wid); g.applyQuaternion(q); g.translate(ex, hgt / 2, bz);
-      concreteGeos.push(tinted(g, new THREE.Color('#6d6f70')));
-      rotBox(rl, 0.8, wid, ex, hgt / 2, bz, q, 'bridge');
+  let bridgesMade = 0;
+  for (const art of [...city.arterials].sort((a, b) => b.straight - a.straight)) {
+    if (bridgesMade >= nBridges) break;
+    const P = art.pts, hgt = 8.5, wid = 9, rl = hgt / Math.sin(14 * DEG), rx = Math.cos(14 * DEG) * rl;
+    const len = 80 + r() * 50, span = Math.ceil(len + 2 * rx + 6);
+    for (let i = 20; i + span < P.length - 20; i += 7) {
+      const A = P[i], B = P[i + span];
+      const a = Math.atan2(B.z - A.z, B.x - A.x);
+      let ok = Math.hypot(B.x - A.x, B.z - A.z) > span * 0.97;
+      for (let k = i; ok && k <= i + span; k += 3) {
+        const p = P[k];
+        ok = inCity(p.x, p.z) && !isReserved(p.x, p.z, 8) && Math.abs(Math.atan2(Math.sin(p.a - a), Math.cos(p.a - a))) < 0.08 && city.isStreet(p.x, p.z);
+      }
+      if (!ok) continue;
+      // Local frame: +x runs along the road from A, z across it.
+      inFrame(frame(A.x, A.z, -a), () => {
+        const x0 = rx + 3;
+        const deck = new THREE.BoxGeometry(len, 0.8, wid); deck.translate(x0 + len / 2, hgt, 0);
+        concreteGeos.push(tinted(deck, new THREE.Color('#6d6f70')));
+        addStatic(R.ColliderDesc.cuboid(len / 2, 0.4, wid / 2).setTranslation(x0 + len / 2, hgt, 0), 'bridge');
+        for (const side of [-1, 1]) { const rail = new THREE.BoxGeometry(len, 0.9, 0.3); rail.translate(x0 + len / 2, hgt + 0.85, side * (wid / 2 - 0.15)); concreteGeos.push(tinted(rail, new THREE.Color('#7a7c7d'))); addStatic(R.ColliderDesc.cuboid(len / 2, 0.45, 0.15).setTranslation(x0 + len / 2, hgt + 0.85, side * (wid / 2 - 0.15)), 'bridge'); }
+        for (let px = x0 + 12; px < x0 + len - 6; px += 22) { const pil = new THREE.CylinderGeometry(0.9, 1.1, hgt, 10); pil.translate(px, hgt / 2, 0); concreteGeos.push(tinted(pil, new THREE.Color('#5f6162'))); addStatic(R.ColliderDesc.cylinder(hgt / 2, 1).setTranslation(px, hgt / 2, 0), 'bridge'); }
+        for (const end of [0, 1]) {
+          const dir = end ? 1 : -1;
+          const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -dir * 14 * DEG));
+          const ex = (end ? x0 + len : x0) + dir * rx / 2;
+          const g = new THREE.BoxGeometry(rl, 0.8, wid); g.applyQuaternion(q); g.translate(ex, hgt / 2, 0);
+          concreteGeos.push(tinted(g, new THREE.Color('#6d6f70')));
+          rotBox(rl, 0.8, wid, ex, hgt / 2, 0, q, 'bridge');
+        }
+      });
+      bridgesMade++;
+      break;
     }
   }
 
@@ -450,7 +553,7 @@ export function createArena(ctx, opts = {}) {
   for (let i = 0; i < Math.round(45 * areaK); i++) {
     const p = i % 5 === 4 ? parkPoint() : streetPoint();
     if (!p) continue;
-    const yaw = r() < 0.7 ? Math.round(r() * 2) * Math.PI / 2 + (r() - 0.5) * 0.4 : r() * Math.PI * 2;
+    const yaw = r() < 0.7 ? (i % 5 === 4 ? Math.round(r() * 2) * Math.PI / 2 : alongRoad(p)) + (r() - 0.5) * 0.4 : r() * Math.PI * 2;
     const roll = r() < 0.15 ? Math.PI / 2 : r() < 0.08 ? Math.PI : 0;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, roll, 'YXZ'));
     const col = new THREE.Color(carColors[Math.floor(r() * carColors.length)]).multiplyScalar(0.7 + r() * 0.3);
@@ -477,23 +580,36 @@ export function createArena(ctx, opts = {}) {
     addStatic(R.ColliderDesc.ball(s * 0.8).setTranslation(p.x, p.y + s * 0.3, p.z), 'boulder');
   }
 
-  // Street lamps and power poles; some fallen at 30/45/60 degrees.
+  // Street lamps (CC0 lamp-post model, palette atlas): along the arterials and in front of buildings,
+  // facing the street; some knocked over at 30/45/60 degrees.
   const poleGeos = [];
-  for (let i = 0; i < Math.round(70 * areaK); i++) {
-    const p = streetPoint();
-    if (!p) continue;
-    const hgt = 7 + r() * 3;
-    const fallen = r() < 0.3;
-    const ang = fallen ? leanAngles[Math.floor(r() * 3)] * DEG : 0;
-    const yaw = r() * Math.PI * 2;
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, -ang, 'YXZ'));
-    const up = new THREE.Vector3(0, hgt / 2, 0).applyQuaternion(q);
-    const g = new THREE.CylinderGeometry(0.12, 0.16, hgt, 6); g.applyQuaternion(q); g.translate(p.x + up.x, up.y, p.z + up.z);
-    poleGeos.push(tinted(g, new THREE.Color('#3a3c3e')));
-    const arm = new THREE.BoxGeometry(1.6, 0.12, 0.2); arm.translate(0.7, hgt / 2 - 0.1, 0); arm.applyQuaternion(q); arm.translate(p.x + up.x, up.y, p.z + up.z);
-    poleGeos.push(tinted(arm, new THREE.Color('#3a3c3e')));
-    addStatic(R.ColliderDesc.cylinder(hgt / 2, 0.16).setTranslation(p.x + up.x, up.y, p.z + up.z).setRotation(q), 'pole');
+  const lampSpots = [];
+  const LAMP = propSize('lampPost'), lampH = LAMP[1];
+  for (const art of city.arterials) {
+    for (let i = 10, side = 1; i < art.pts.length; i += 26, side = -side) {
+      const p = art.pts[i], off = art.w / 2 - 0.7;
+      const x = p.x - Math.sin(p.a) * off * side, z = p.z + Math.cos(p.a) * off * side;
+      if (!inCity(x, z) || isReserved(x, z, 2) || city.occupied(x, z)) continue;
+      lampSpots.push({ x, z, face: Math.atan2(Math.cos(p.a) * side, Math.sin(p.a) * side) }); // arm (model +x) over the road
+    }
   }
+  for (const b of buildings) {
+    if (r() > 0.28) continue;
+    const p = b.toWorld((r() - 0.5) * b.w * 0.8, -b.hz - 1.6);
+    if (!inCity(p.x, p.z) || isReserved(p.x, p.z, 2)) continue;
+    lampSpots.push({ x: p.x, z: p.z, face: b.yaw + Math.PI / 2 });
+  }
+  const lampMesh = new THREE.InstancedMesh(propGeo('lampPost'), paletteMaterial(), Math.max(1, lampSpots.length));
+  lampSpots.forEach((L, i) => {
+    const fallen = r() < 0.12;
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, L.face, fallen ? leanAngles[Math.floor(r() * 3)] * DEG : 0, 'YXZ'));
+    lampMesh.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(L.x, heightAt(L.x, L.z), L.z), q, new THREE.Vector3(1, 1, 1)));
+    const up = new THREE.Vector3(0, lampH / 2, 0).applyQuaternion(q);
+    addStatic(R.ColliderDesc.cylinder(lampH / 2, 0.14).setTranslation(L.x + up.x, heightAt(L.x, L.z) + up.y, L.z + up.z).setRotation(q), 'pole');
+  });
+  lampMesh.count = lampSpots.length;
+  lampMesh.castShadow = true;
+  root.add(lampMesh);
 
   // Gates on every side: two towers and an arch spanning a glowing gate field.
   const gates = [];
@@ -589,9 +705,15 @@ export function createArena(ctx, opts = {}) {
   const trees = [];
   const nPark = Math.round(220 * areaK * (0.4 + veg));
   for (let i = 0; i < nPark; i++) { const p = parkPoint(); if (p) trees.push({ x: p.x, z: p.z, s: 0.7 + r() * 0.8, y: p.y }); }
-  const nCity = Math.round(buildings.length * 1.6 * veg);
+  // Boulevard trees along the arterials, between the lamps.
+  for (const art of city.arterials) for (let i = 23, side = -1; i < art.pts.length; i += 26, side = -side) {
+    const p = art.pts[i], off = art.w / 2 - 1.1;
+    const x = p.x - Math.sin(p.a) * off * side, z = p.z + Math.cos(p.a) * off * side;
+    if (inCity(x, z) && !isReserved(x, z, 3) && !city.occupied(x, z) && r() < 0.35 + veg * 0.6) trees.push({ x, z, s: 0.55 + r() * 0.4, y: 0, city: true });
+  }
+  const nCity = Math.round(buildings.length * 0.9 * veg);
   for (let i = 0; i < nCity; i++) { const p = streetPoint(); if (p && Math.hypot(p.x - humveePos.x, p.z - humveePos.z) > 12) trees.push({ x: p.x, z: p.z, s: 0.6 + r() * 0.7, y: 0, city: true }); }
-  for (const lot of lotProps) for (let i = 0; i < Math.round(3 * veg); i++) trees.push({ x: lot.x + (r() - 0.5) * lot.w * 0.7, z: lot.z + (r() - 0.5) * lot.d * 0.7, s: 0.8 + r() * 0.9, y: 0, city: true });
+  for (const lot of lotProps) for (let i = 0; i < Math.round(3 * veg); i++) { const p = lotPt(lot, (r() - 0.5) * lot.w * 0.7, (r() - 0.5) * lot.d * 0.7); trees.push({ x: p.x, z: p.z, s: 0.8 + r() * 0.9, y: 0, city: true }); }
   const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 4, 6); trunkGeo.translate(0, 2, 0);
   // Foliage: crossed pixel-art quads plus a flat one on top (so it still reads from a drone overhead).
   const foliage = (w, hgt, y, top = true) => {
@@ -627,7 +749,7 @@ export function createArena(ctx, opts = {}) {
     if (!p) continue;
     if (city) { // hug building edges
       const b = buildings[Math.floor(r() * buildings.length)];
-      if (b && r() < 0.6) { p.x = r() < 0.5 ? b.ax - 0.8 : b.bx + 0.8; p.z = mix(b.az, b.bz, r()); }
+      if (b && r() < 0.6) { const side = r() < 0.5 ? -1 : 1, q = b.toWorld(side * (b.hx + 0.8), (r() - 0.5) * b.d); p.x = q.x; p.z = q.z; }
     }
     p.y = heightAt(p.x, p.z);
     if (pondD(p.x, p.z) < 1.02 || Math.hypot(p.x - humveePos.x, p.z - humveePos.z) < 10) continue;
@@ -656,12 +778,12 @@ export function createArena(ctx, opts = {}) {
       const pp = g.attributes.position, uvv = g.attributes.uv;
       for (let v = 0; v < pp.count; v++) { pp.setX(v, pp.getX(v) * (0.6 + 0.4 * Math.sin(pp.getY(v) * 2 + k))); uvv.setXY(v, uvv.getX(v) * w / 1.5, 1 - (1 - uvv.getY(v)) * hgt / 3); }
       let x, z, ry;
-      if (face === 0) { x = b.bx + 0.05; z = mix(b.az + w / 2, b.bz - w / 2, r()); ry = Math.PI / 2; }
-      else if (face === 1) { x = b.ax - 0.05; z = mix(b.az + w / 2, b.bz - w / 2, r()); ry = -Math.PI / 2; }
-      else if (face === 2) { z = b.bz + 0.05; x = mix(b.ax + w / 2, b.bx - w / 2, r()); ry = 0; }
-      else { z = b.az - 0.05; x = mix(b.ax + w / 2, b.bx - w / 2, r()); ry = Math.PI; }
-      g.rotateY(ry); g.translate(x, hgt / 2, z);
-      vineGeos.push(tinted(g, new THREE.Color().setHSL(0.25, 0.25, 0.7 + r() * 0.3)));
+      if (face === 0) { x = b.hx + 0.05; z = mix(-b.hz + w / 2, b.hz - w / 2, r()); ry = Math.PI / 2; }
+      else if (face === 1) { x = -b.hx - 0.05; z = mix(-b.hz + w / 2, b.hz - w / 2, r()); ry = -Math.PI / 2; }
+      else if (face === 2) { z = b.hz + 0.05; x = mix(-b.hx + w / 2, b.hx - w / 2, r()); ry = 0; }
+      else { z = -b.hz - 0.05; x = mix(-b.hx + w / 2, b.hx - w / 2, r()); ry = Math.PI; }
+      g.rotateY(ry); g.translate(x, hgt / 2, z); g.applyMatrix4(b.frame.mat);
+      vineGeos.push(setRise(tinted(g, new THREE.Color().setHSL(0.25, 0.25, 0.7 + r() * 0.3)), b.rise));
     }
   }
   const vines = [];
@@ -669,9 +791,9 @@ export function createArena(ctx, opts = {}) {
   for (let i = 0; i < Math.round(60 * areaK * veg); i++) {
     const b = buildings[Math.floor(r() * buildings.length)];
     if (!b) continue;
-    const alongX = r() < 0.5;
-    const x = alongX ? mix(b.ax, b.bx, r()) : (r() < 0.5 ? b.ax - 1.75 : b.bx + 1.75);
-    const z = alongX ? (r() < 0.5 ? b.az - 1.75 : b.bz + 1.75) : mix(b.az, b.bz, r());
+    const alongX = r() < 0.5; // building-local: curtain parallel to a side face (true) or the front/back
+    const lp = alongX ? b.toWorld(r() < 0.5 ? -b.hx - 1.75 : b.hx + 1.75, (r() - 0.5) * b.d) : b.toWorld((r() - 0.5) * b.w, r() < 0.5 ? -b.hz - 1.75 : b.hz + 1.75);
+    const x = lp.x, z = lp.z;
     const top = Math.min(b.hp, 6 + r() * 10), len = 3 + r() * (top - 2);
     const g = new THREE.PlaneGeometry(3.6, len, 6, 4);
     { const uvv = g.attributes.uv; for (let v = 0; v < uvv.count; v++) uvv.setXY(v, uvv.getX(v) * 2.4, 1 - (1 - uvv.getY(v)) * len / 3); }
@@ -680,35 +802,62 @@ export function createArena(ctx, opts = {}) {
     g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, vineMat);
     mesh.position.set(x, top - len / 2, z);
-    mesh.rotation.y = alongX ? Math.PI / 2 : 0;
+    mesh.rotation.y = b.yaw + (alongX ? Math.PI / 2 : 0);
     root.add(mesh);
     const ref = { mesh, alive: true, pos: mesh.position.clone() };
-    ref.collider = addStatic(R.ColliderDesc.cuboid(alongX ? 0.05 : 1.8, len / 2, alongX ? 1.8 : 0.05).setTranslation(x, top - len / 2, z), 'vine', ref);
+    ref.collider = addStatic(R.ColliderDesc.cuboid(1.8, len / 2, 0.05).setTranslation(x, top - len / 2, z).setRotation(mesh.quaternion), 'vine', ref);
     vines.push(ref);
   }
 
   // ---------- merge static geometry ----------
+  // Static geometry is merged per material and per 128 m tile, so off-screen parts of the city are culled.
+  const TILE = 128;
   const addMerged = (geos, mat, shadow = true) => {
-    if (!geos.length) return null;
-    const m = new THREE.Mesh(mergeGeometries(geos.map((g) => (g.index ? g.toNonIndexed() : g))), mat);
-    m.castShadow = shadow; m.receiveShadow = true;
-    root.add(m);
-    geos.forEach((g) => g.dispose());
+    if (!geos.length) return [];
+    const buckets = new Map();
+    for (let g of geos) {
+      if (g.index) g = g.toNonIndexed();
+      if (!g.attributes.rise) setRise(g, 0);
+      g.computeBoundingSphere();
+      const key = `${Math.floor(g.boundingSphere.center.x / TILE)},${Math.floor(g.boundingSphere.center.z / TILE)}`;
+      (buckets.get(key) || buckets.set(key, []).get(key)).push(g);
+    }
+    const out = [];
+    for (const list of buckets.values()) {
+      const m = new THREE.Mesh(mergeGeometries(list), mat);
+      m.castShadow = shadow; m.receiveShadow = true;
+      root.add(m);
+      out.push(m);
+      list.forEach((g) => g.dispose());
+    }
+    return out;
+  };
+  const P8 = (list, tile) => list.map((g) => (g.userData.uvDone ? g : projUV(g.index ? g.toNonIndexed() : g, tile)));
+  // Rising intro: vertices tagged with a start time grow up out of the ground (visual only).
+  const riseT = { value: 0 };
+  const riseify = (m) => {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uRiseT = riseT;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float rise; uniform float uRiseT;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+        if (rise > 0.0) { float rk = clamp((uRiseT - rise) / 1.6, 0.0, 1.0); rk = 1.0 - pow(1.0 - rk, 3.0); transformed.y *= rk; if (rk <= 0.0) transformed.y -= 500.0; }`);
+    };
+    m.customProgramCacheKey = () => 'rise';
     return m;
   };
-  const P8 = (list, tile) => list.map((g) => projUV(g.index ? g.toNonIndexed() : g, tile));
   const pixelMats = []; // [material, its pixel texture]
-  const pm = (map, o) => { const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, ...o }); pixelMats.push([m, map]); return m; };
+  const pm = (map, o) => { const m = riseify(new THREE.MeshStandardMaterial({ map, vertexColors: true, ...o })); pixelMats.push([m, map]); return m; };
   const concreteMat = pm(PT.concrete, { roughness: 0.9 }), metalMat = pm(PT.metal, { roughness: 0.6, metalness: 0.4 });
   addMerged(cityGeos, pm(PT.facade, { roughness: 0.85 }));
   addMerged(P8(roofGeos, 4), pm(PT.roof, { roughness: 0.95, side: THREE.DoubleSide }));
   addMerged(P8([...concreteGeos, ...boulderGeos, ...rampMat], 2), concreteMat);
   addMerged(P8([...metalGeos, ...poleGeos], 2), metalMat);
-  const detailMeshes = [addMerged(P8(detailMetal, 2), metalMat), addMerged(P8(detailConcrete, 2), concreteMat)].filter(Boolean);
-  const alphaMat = (map) => new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
+  const detailMeshes = [...addMerged(P8(detailMetal, 2), metalMat), ...addMerged(P8(detailConcrete, 2), concreteMat)];
+  const alphaMat = (map) => riseify(new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }));
+  addMerged(padGeos, riseify(new THREE.MeshStandardMaterial({ map: helipadTexture(), vertexColors: true, roughness: 0.8, emissive: '#ffffff', emissiveMap: helipadTexture(), emissiveIntensity: 0.15 })), false);
   addMerged(ironGeos, alphaMat(PT.ladder), false);
   addMerged(railGeos, alphaMat(PT.railing), false);
-  const growMeshes = [addMerged(vineGeos, alphaMat(PT.vine), false), addMerged(tuftGeos, alphaMat(PT.tuft), false)].filter(Boolean);
+  const growMeshes = [...addMerged(vineGeos, alphaMat(PT.vine), false), ...addMerged(tuftGeos, alphaMat(PT.tuft), false)];
 
   // ---------- grass field that follows the camera ----------
   const GRASS_R = 40, GRASS_N = Math.round(9000 * veg + 2000);
@@ -765,15 +914,15 @@ export function createArena(ctx, opts = {}) {
   for (let i = 0; i < Math.round(40 * areaK); i++) {
     const b = buildings[Math.floor(r() * buildings.length)];
     if (!b) continue;
-    const side = r() < 0.5;
-    addProp(r() < 0.3 ? 'bin' : r() < 0.6 ? 'crate' : 'barrel', side ? b.bx + 1.75 : mix(b.ax, b.bx, r()), side ? mix(b.az, b.bz, r()) : b.bz + 1.75);
+    const p = r() < 0.5 ? b.toWorld(b.hx + 1.75, (r() - 0.5) * b.d) : b.toWorld((r() - 0.5) * b.w, -b.hz - 1.75);
+    addProp(r() < 0.3 ? 'bin' : r() < 0.6 ? 'crate' : 'barrel', p.x, p.z);
   }
-  for (const lot of lotProps) if (!isReserved(lot.x, lot.z)) for (let i = 0; i < 5; i++) addProp(r() < 0.5 ? 'crate' : 'barrel', lot.x + (r() - 0.5) * lot.w * 0.6, lot.z + (r() - 0.5) * lot.d * 0.6, (i % 2) * 1);
+  for (const lot of lotProps) if (!isReserved(lot.x, lot.z)) for (let i = 0; i < 5; i++) { const p = lotPt(lot, (r() - 0.5) * lot.w * 0.6, (r() - 0.5) * lot.d * 0.6); addProp(r() < 0.5 ? 'crate' : 'barrel', p.x, p.z, (i % 2) * 1); }
   for (let i = 0; i < 8; i++) addProp(r() < 0.5 ? 'crate' : 'barrel', humveePos.x + (r() - 0.5) * 16 + insertion.inward.x * 8, humveePos.z + (r() - 0.5) * 16 + insertion.inward.z * 8);
 
   // ---------- fires (night) ----------
   const fireSpots = [...cars.filter(() => r() < 0.35).map((cc) => cc.pos.clone()), ...barrels.filter(() => r() < 0.3)];
-  for (const b of buildings) if (r() < 0.05) fireSpots.push(new THREE.Vector3(r() < 0.5 ? b.ax - 0.3 : b.bx + 0.3, 3 + r() * Math.max(1, b.hp - 4), mix(b.az, b.bz, r())));
+  for (const b of buildings) if (r() < 0.05) fireSpots.push(b.toWorld(r() < 0.5 ? -b.hx - 0.3 : b.hx + 0.3, (r() - 0.5) * b.d, 3 + r() * Math.max(1, b.hp - 4)));
   const fireTex = (() => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
     const g = cv.getContext('2d'); const grd = g.createRadialGradient(32, 40, 2, 32, 34, 30);
@@ -800,7 +949,9 @@ export function createArena(ctx, opts = {}) {
   let sunOffset = new THREE.Vector3(120, 200, 80);
   let fogCfg = { on: true, mult: 1 };
   const api = {
-    name: 'Arena', seed, size: opts.size || 'medium', root, home, pads: [], sun, ammoPos, bounds: H, buildings, lots: lotProps, trees,
+    name: 'Arena', seed, size: opts.size || 'medium', root, home, sun, ammoPos, bounds: H, buildings, lots: lotProps, trees, city,
+    // Helipads on downtown towers: drone charging pads.
+    pads: helipads.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: 'helipad' })),
     gates, insertion, payphones, rings, ladders, vines, blocks, humvee: { pos: humveePos, group: humvee, doors, inward: insertion.inward.clone() },
     time: 'day',
     setTime(kind) {
@@ -845,12 +996,14 @@ export function createArena(ctx, opts = {}) {
       const R0 = { bin: 0.75, crate: 0.5, barrel: 0.35 };
       const props2 = props.filter((p) => R0[p.kind]);
       return {
-        boxes: buildings.map((a) => ({ cx: (a.ax + a.bx) / 2, cz: (a.az + a.bz) / 2, hx: (a.bx - a.ax) / 2, hz: (a.bz - a.az) / 2 })),
+        boxes: buildings.map((a) => ({ cx: a.cx, cz: a.cz, hx: a.hx, hz: a.hz, c: a.c, s: a.s })),
         posts: trees.map((t) => ({ x: t.x, z: t.z, r: 0.35 * t.s })),
         props: () => props2.map((p) => { const t = p.body.translation(); return { x: t.x, z: t.z, r: R0[p.kind], low: true }; }),
       };
     },
     inCity,
+    isStreet: (x, z) => inCity(x, z) && city.isStreet(x, z),
+    replayRise() { if (riseT.value >= riseEnd) { riseT.value = 0; } },
     // 0..1 concealment at a point: bushes and tall grass.
     coverAt(p) {
       let best = 0;
@@ -905,6 +1058,11 @@ export function createArena(ctx, opts = {}) {
       return new THREE.Vector3(30, heightAt(30, 20), 20);
     },
     update(dt, focus, camPos) {
+      if (riseT.value < riseEnd) {
+        if (riseT.value === 0) { this._shadow = sun.castShadow; sun.castShadow = false; }
+        riseT.value = Math.min(riseEnd, riseT.value + Math.min(dt, 0.05));
+        if (riseT.value >= riseEnd) sun.castShadow = this._shadow;
+      }
       for (const p of props) {
         if (p.body.isSleeping()) continue;
         const t = p.body.translation(), rq = p.body.rotation();

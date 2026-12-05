@@ -61,7 +61,12 @@ export class Gates {
   }
   ground(x, z) { return this.world.groundAt(x, z); }
   insideBuilding(x, z, pad = 0.5) {
-    for (const b of this.world.buildings || []) if (x > b.ax - pad && x < b.bx + pad && z > b.az - pad && z < b.bz + pad) return true;
+    for (const b of this.world.buildings || []) {
+      if (x < b.ax - pad || x > b.bx + pad || z < b.az - pad || z > b.bz + pad) continue;
+      if (b.c === undefined) return true;
+      const dx = x - b.cx, dz = z - b.cz;
+      if (Math.abs(dx * b.c - dz * b.s) < b.hx + pad && Math.abs(dx * b.s + dz * b.c) < b.hz + pad) return true;
+    }
     return false;
   }
 
@@ -133,30 +138,43 @@ export class Gates {
     const r = this.r, B = this.world.buildings || [], bounds = this.world.bounds || 330;
     let made = 0;
     const near = (x, z) => this.base && Math.hypot(x - this.base.center.x, z - this.base.center.z) < 30;
-    // Alley mouths: two buildings in a block separated by a ~3.5 m gap.
+    // Alley mouths: two neighbouring buildings with the same orientation separated by a ~3.5 m gap.
+    // Worked out in the first building's frame (x along its frontage), so rotated blocks work too.
+    const frameOf = (p) => ({ c: p.c ?? 1, s: p.s ?? 0, cx: p.cx ?? (p.ax + p.bx) / 2, cz: p.cz ?? (p.az + p.bz) / 2 });
     for (let i = 0; i < B.length && made < 22; i++) {
+      const p = B[i], F = frameOf(p);
+      const toL = (x, z) => { const dx = x - F.cx, dz = z - F.cz; return [dx * F.c - dz * F.s, dx * F.s + dz * F.c]; };
+      const toW = (lx, lz) => new THREE.Vector3(F.cx + lx * F.c + lz * F.s, 0, F.cz - lx * F.s + lz * F.c);
+      const P = { ax: -(p.hx ?? (p.bx - p.ax) / 2), bx: p.hx ?? (p.bx - p.ax) / 2, az: -(p.hz ?? (p.bz - p.az) / 2), bz: p.hz ?? (p.bz - p.az) / 2 };
       for (let j = 0; j < B.length && made < 22; j++) {
         if (i === j) continue;
-        const p = B[i], q = B[j];
-        // Gap along x (alley runs along z).
-        const gx = q.ax - p.bx;
+        const q = B[j], G = frameOf(q);
+        if (Math.abs(G.cx - F.cx) > 45 || Math.abs(G.cz - F.cz) > 45) continue;
+        if (Math.abs(G.c * F.s - G.s * F.c) > 0.03 && Math.abs(G.c * F.c + G.s * F.s) > 0.03) continue; // not parallel
+        // q's corners in p's frame -> AABB there.
+        const qhx = q.hx ?? (q.bx - q.ax) / 2, qhz = q.hz ?? (q.bz - q.az) / 2;
+        const cs = [[-qhx, -qhz], [qhx, -qhz], [qhx, qhz], [-qhx, qhz]].map(([a, b]) => toL(G.cx + a * G.c + b * G.s, G.cz - a * G.s + b * G.c));
+        const Q = { ax: Math.min(...cs.map((v) => v[0])), bx: Math.max(...cs.map((v) => v[0])), az: Math.min(...cs.map((v) => v[1])), bz: Math.max(...cs.map((v) => v[1])) };
+        // Gap along local x (alley runs along local z).
+        const gx = Q.ax - P.bx;
         if (gx > 2.5 && gx < 5) {
-          const z0 = Math.max(p.az, q.az), z1 = Math.min(p.bz, q.bz);
+          const z0 = Math.max(P.az, Q.az), z1 = Math.min(P.bz, Q.bz);
           if (z1 - z0 < 6 || r() > 0.3) continue;
           const zEnd = r() < 0.5 ? z0 : z1;
-          const x0 = p.bx, x1 = q.ax;
-          if (near((x0 + x1) / 2, zEnd) || Math.abs(zEnd) > bounds - 5) continue;
-          this.addGate(new THREE.Vector3(x0, 0, zEnd), new THREE.Vector3(x1, 0, zEnd), 'city');
+          const a = toW(P.bx, zEnd), b = toW(Q.ax, zEnd);
+          if (near((a.x + b.x) / 2, (a.z + b.z) / 2) || Math.max(Math.abs(a.x), Math.abs(a.z)) > bounds - 5) continue;
+          this.addGate(a, b, 'city');
           made++;
         }
-        // Gap along z (alley runs along x).
-        const gz = q.az - p.bz;
+        // Gap along local z (alley runs along local x).
+        const gz = Q.az - P.bz;
         if (gz > 2.5 && gz < 5) {
-          const x0 = Math.max(p.ax, q.ax), x1 = Math.min(p.bx, q.bx);
+          const x0 = Math.max(P.ax, Q.ax), x1 = Math.min(P.bx, Q.bx);
           if (x1 - x0 < 6 || r() > 0.3) continue;
           const xEnd = r() < 0.5 ? x0 : x1;
-          if (near(xEnd, (p.bz + q.az) / 2) || Math.abs(xEnd) > bounds - 5) continue;
-          this.addGate(new THREE.Vector3(xEnd, 0, p.bz), new THREE.Vector3(xEnd, 0, q.az), 'city');
+          const a = toW(xEnd, P.bz), b = toW(xEnd, Q.az);
+          if (near((a.x + b.x) / 2, (a.z + b.z) / 2) || Math.max(Math.abs(a.x), Math.abs(a.z)) > bounds - 5) continue;
+          this.addGate(a, b, 'city');
           made++;
         }
       }
@@ -165,7 +183,8 @@ export class Gates {
     for (const lot of (this.world.lots || []).slice(0, 10)) {
       if (near(lot.x, lot.z) || lot.w < 8 || lot.d < 8) continue;
       const hx = lot.w / 2 - 0.6, hz = lot.d / 2 - 0.6;
-      const P = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([x, z]) => new THREE.Vector3(lot.x + x, 0, lot.z + z));
+      const c = Math.cos(lot.yaw || 0), s = Math.sin(lot.yaw || 0);
+      const P = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([x, z]) => new THREE.Vector3(lot.x + x * c + z * s, 0, lot.z - x * s + z * c));
       const gateSide = Math.floor(r() * 4);
       for (let k = 0; k < 4; k++) {
         const a = P[k], b = P[(k + 1) % 4];

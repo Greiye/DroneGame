@@ -163,6 +163,8 @@ const game = {
     const pts = [];
     if (game.human?.alive) pts.push({ pos: game.human.center, r: AURA_RADIUS + 0.5 });
     for (const h of game.net?.humans.values() || []) if (h.alive) pts.push({ pos: h.center, r: AURA_RADIUS + 0.5 });
+    // Rooftop helipads charge drones (no repairs or ammo).
+    for (const p of game.world?.pads || []) if (p.kind === 'helipad') pts.push({ pos: (p.v ||= new THREE.Vector3(p.x, p.y + 0.8, p.z)), r: 4.5, chargeOnly: true });
     return pts;
   },
 

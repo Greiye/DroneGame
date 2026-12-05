@@ -31,29 +31,36 @@ export class CoverMap {
     const d0 = Math.floor((z - r) / CELL), d1 = Math.floor((z + r) / CELL);
     for (let i = c0; i <= c1; i++) for (let j = d0; j <= d1; j++) for (const n of this.grid.get(`${i},${j}`) || []) fn(n);
   }
+  // Boxes may be oriented: c/s = cos/sin of yaw, local -> world x = cx + c*lx + s*lz, z = cz - s*lx + c*lz.
   insideBox(x, z, pad = 0.4) {
-    for (const b of this.boxes) if (Math.abs(x - b.cx) < b.hx + pad && Math.abs(z - b.cz) < b.hz + pad) return true;
+    for (const b of this.boxes) {
+      const dx = x - b.cx, dz = z - b.cz, c = b.c ?? 1, s = b.s ?? 0;
+      if (Math.abs(dx * c - dz * s) < b.hx + pad && Math.abs(dx * s + dz * c) < b.hz + pad) return true;
+    }
     return false;
   }
 
   addBox(b) {
     if (b.hx < 1.2 || b.hz < 1.2) return;
-    const out = 0.9, inset = 1.2, past = 1.1;
+    const out = 0.9, inset = 1.2, past = 1.1, c = b.c ?? 1, s = b.s ?? 0;
     let n = 0;
-    const add = (x, z, nx, nz, px, pz) => {
+    // Arguments in box-local coordinates; stored in the world.
+    const add = (lx, lz, lnx, lnz, lpx, lpz) => {
+      const x = b.cx + lx * c + lz * s, z = b.cz - lx * s + lz * c;
+      const px = lpx === undefined ? undefined : b.cx + lpx * c + lpz * s, pz = lpx === undefined ? undefined : b.cz - lpx * s + lpz * c;
       if (this.insideBox(x, z) || (px !== undefined && this.insideBox(px, pz))) return;
-      this.insert({ key: `b${b.cx.toFixed(0)},${b.cz.toFixed(0)}:${n++}`, x, z, nx, nz, peek: px === undefined ? null : new THREE.Vector2(px, pz) });
+      this.insert({ key: `b${b.cx.toFixed(0)},${b.cz.toFixed(0)}:${n++}`, x, z, nx: lnx * c + lnz * s, nz: -lnx * s + lnz * c, peek: px === undefined ? null : new THREE.Vector2(px, pz) });
     };
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       // On the x-facing wall, just short of the corner; peek steps past the corner.
-      add(b.cx + sx * (b.hx + out), b.cz + sz * (b.hz - inset), sx, 0, b.cx + sx * (b.hx + out), b.cz + sz * (b.hz + past));
+      add(sx * (b.hx + out), sz * (b.hz - inset), sx, 0, sx * (b.hx + out), sz * (b.hz + past));
       // On the z-facing wall.
-      add(b.cx + sx * (b.hx - inset), b.cz + sz * (b.hz + out), 0, sz, b.cx + sx * (b.hx + past), b.cz + sz * (b.hz + out));
+      add(sx * (b.hx - inset), sz * (b.hz + out), 0, sz, sx * (b.hx + past), sz * (b.hz + out));
     }
     // Hide spots along long walls (no peek: used to fall back and repair).
-    for (const s of [-1, 1]) {
-      for (let t = -b.hz + 6; t < b.hz - 6; t += 10) add(b.cx + s * (b.hx + out), b.cz + t, s, 0);
-      for (let t = -b.hx + 6; t < b.hx - 6; t += 10) add(b.cx + t, b.cz + s * (b.hz + out), 0, s);
+    for (const k of [-1, 1]) {
+      for (let t = -b.hz + 6; t < b.hz - 6; t += 10) add(k * (b.hx + out), t, k, 0);
+      for (let t = -b.hx + 6; t < b.hx - 6; t += 10) add(t, k * (b.hz + out), 0, k);
     }
   }
 

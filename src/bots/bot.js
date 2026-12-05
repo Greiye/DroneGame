@@ -354,7 +354,7 @@ export class Bot {
       if (!this.deadBattery && this.pos.distanceTo(p.pos) < p.r && sp < 4) {
         this.charging = true;
         this.energy = Math.min(this.stats.energy, this.energy + this.stats.energy * 0.15 * dt);
-        this.tools.forEach((t) => t.refill && t.refill());
+        if (!p.chargeOnly) this.tools.forEach((t) => t.refill && t.refill());
         break;
       }
     }

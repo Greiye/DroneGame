@@ -33,6 +33,19 @@ export class NavGrid {
     const j0 = Math.max(0, Math.floor((z0 + this.H) / CELL)), j1 = Math.min(this.n - 1, Math.floor((z1 + this.H) / CELL));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * this.n + i; if (v === 255 || this.cost[k] !== 255) this.cost[k] = Math.max(this.cost[k], v); }
   }
+  // Oriented box: centre, half extents, and the rotation (c = cos yaw, s = sin yaw; local -> world x = c*lx + s*lz).
+  blockBox(cx, cz, hx, hz, c, s, v = 255) {
+    const ex = Math.abs(c) * hx + Math.abs(s) * hz, ez = Math.abs(s) * hx + Math.abs(c) * hz;
+    const i0 = Math.max(0, Math.floor((cx - ex + this.H) / CELL)), i1 = Math.min(this.n - 1, Math.floor((cx + ex + this.H) / CELL));
+    const j0 = Math.max(0, Math.floor((cz - ez + this.H) / CELL)), j1 = Math.min(this.n - 1, Math.floor((cz + ez + this.H) / CELL));
+    const m = CELL * 0.5; // a cell is blocked if its centre is within the box grown by half a cell
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const dx = -this.H + (i + 0.5) * CELL - cx, dz = -this.H + (j + 0.5) * CELL - cz;
+      const lx = dx * c - dz * s, lz = dx * s + dz * c;
+      if (Math.abs(lx) <= hx + m && Math.abs(lz) <= hz + m) this.cost[j * this.n + i] = Math.max(this.cost[j * this.n + i], v);
+    }
+  }
+
   blockLine(a, b, v = 255) {
     const len = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.max(1, Math.ceil(len / 0.5));
     for (let s = 0; s <= steps; s++) { const x = a.x + (b.x - a.x) * (s / steps), z = a.z + (b.z - a.z) * (s / steps); const k = this.idx(x, z); if (k >= 0 && (v === 255 || this.cost[k] !== 255)) this.cost[k] = v; }
@@ -45,9 +58,9 @@ export class NavGrid {
       const x = -this.H + (i + 0.5) * CELL, z = -this.H + (j + 0.5) * CELL;
       if (Math.abs(x) > this.H - 8 || Math.abs(z) > this.H - 8 || world.waterLevelAt(x, z) > -Infinity) this.cost[j * n + i] = 255;
     }
-    for (const b of world.buildings || []) this.blockRect(b.ax - 0.6, b.az - 0.6, b.bx + 0.6, b.bz + 0.6);
+    for (const b of world.buildings || []) if (b.c !== undefined) this.blockBox(b.cx, b.cz, b.hx + 0.6, b.hz + 0.6, b.c, b.s); else this.blockRect(b.ax - 0.6, b.az - 0.6, b.bx + 0.6, b.bz + 0.6);
     for (const t of world.trees || []) this.blockRect(t.x - 0.5, t.z - 0.5, t.x + 0.5, t.z + 0.5);
-    for (const b of world.blocks || []) this.blockRect(b.x0, b.z0, b.x1, b.z1);
+    for (const b of world.blocks || []) if (b.c !== undefined) this.blockBox(b.cx, b.cz, b.hx, b.hz, b.c, b.s); else this.blockRect(b.x0, b.z0, b.x1, b.z1);
     world.navMask?.(this);
     for (const s of gates?.fenceSegs || []) this.blockLine(s.a, s.b);
     for (const g of gates?.gates || []) this.blockLine(g.center.clone().addScaledVector(g.dir, -g.width / 2 + 0.3), g.center.clone().addScaledVector(g.dir, g.width / 2 - 0.3), 6);
