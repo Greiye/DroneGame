@@ -719,7 +719,7 @@ function frame(now) {
       h.update(dt, introOn ? { moveX: 0, moveY: 0, lookX: 0, lookY: 0 } : hin, !droneCtl && !game.paused && !introOn, !droneCtl && !game.thirdPerson && !introOn);
       const crate = h.machine && game.warfront ? h.pos.distanceTo(game.warfront.factoryDoor) < 7 : game.world.ammoPos && h.pos.distanceTo(game.world.ammoPos) < 3;
       if (h.alive && crate) { h.resupply(dt); if (game.deck) game.deck.battery = Math.min(100, game.deck.battery + 30 * dt); }
-      if (h.alive) game.deck?.update(dt, h); else if (game.deck?.active) game.deck.abort('Falconer down.');
+      if (h.alive) game.deck?.update(dt, h); else { if (game.deck?.active) game.deck.abort('Falconer down.'); game.deck?.idleTick(dt, h); }
       if (h.alive && !droneCtl) interactions(dt, hin); else $('#prompt').hidden = true;
     }
     game.mercs?.update(dt);
