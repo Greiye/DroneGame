@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP } from './core/physics.js';
 import { Input } from './core/input.js';
 import { Feed, Thermal } from './core/effects.js';
-import { initAudio, sfx, motorSound, silenceMotor } from './core/audio.js';
+import { initAudio, sfx, motorSound, silenceMotor, setListener } from './core/audio.js';
 import { createArena } from './world/arena.js';
 import { createGoogleWorld, PLACES } from './world/google.js';
 import { Mercs } from './game/mercs.js';
@@ -63,6 +63,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.03, 4000);
+setListener(camera);
 scene.add(camera); // the operator's view model and flashlight hang off the camera
 const pipCam = new THREE.PerspectiveCamera(60, 4 / 3, 0.05, 600);
 // Drone-cam viewport shown while on foot: rendered small into a texture a few times a second,

@@ -127,7 +127,7 @@ class Merc {
           const end = hit ? hit.point : this.eye.addScaledVector(dir, 200);
           g.combat.tracer(this.eye, end);
           g.net?.fx({ t: 'shot', a: this.eye.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)) });
-          if (Math.random() < 0.3) sfx.shot(false);
+          if (Math.random() < 0.5) sfx.shot(false, this.eye);
           const o = hit?.owner;
           if (o?.type === 'enemy') g.enemies.damage(o.ref, K.dmgE * fall, dir, hit.point, 'merc');
           else if (o?.type === 'core') g.mission?.hitCore(o.ref, K.dmgE * fall, 'merc');
