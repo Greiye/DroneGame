@@ -377,14 +377,14 @@ const game = {
     sfx.explosion(dist * 0.5);
     game.input.rumble(Math.max(0.2, 1 - dist / 90), 900);
     game.enemies?.noise(new THREE.Vector3(b.cx, 0, b.cz), 140);
-    const inside = (p) => { const dx = p.x - b.cx, dz = p.z - b.cz; return Math.abs(b.c * dx - b.s * dz) < b.hx + 0.4 && Math.abs(b.s * dx + b.c * dz) < b.hz + 0.4 && p.y < b.h + 2; };
+    const inside = (p) => { const dx = p.x - b.cx, dz = p.z - b.cz; return Math.abs(b.c * dx - b.s * dz) < b.hx + 0.4 && Math.abs(b.s * dx + b.c * dz) < b.hz + 0.4 && p.y < (b.y0 || 0) + b.h + 2; };
     const h = game.human;
     if (h?.alive && !h.vehicle && inside(h.pos)) {
       // Caught inside: badly hurt, and left on top of the rubble.
       const y = game.world.groundAt(h.pos.x, h.pos.z) + b.rubbleY(h.pos.x, h.pos.z) + 0.3;
       h.body.setTranslation({ x: h.pos.x, y: y + h.S.center + 0.1, z: h.pos.z }, true);
       h.pos.y = y; h.vy = 0;
-      h.damage(65, 'Crushed by a collapsing building', { part: 'blast', from: new THREE.Vector3(b.cx, b.h, b.cz) });
+      h.damage(65, 'Crushed by a collapsing building', { part: 'blast', from: new THREE.Vector3(b.cx, (b.y0 || 0) + b.h, b.cz) });
     }
     const bot = game.bot;
     if (bot?.alive && inside(bot.pos)) bot.damage(bot.maxHp * 0.7, 'Crushed');

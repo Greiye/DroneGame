@@ -201,7 +201,7 @@ export class Mission {
       const d = Math.hypot(b.cx - near.x, b.cz - near.z);
       if (d > 10 && d < 110 && d < bd) { bd = d; best = b; }
     }
-    const pos = best ? new THREE.Vector3(best.cx, w.groundAt(best.cx, best.cz) + best.h + 1.6, best.cz)
+    const pos = best ? new THREE.Vector3(best.cx, (best.y0 ?? w.groundAt(best.cx, best.cz)) + best.h + 1.6, best.cz)
       : near.clone().add(new THREE.Vector3((this.r() - 0.5) * 30, 18 + this.r() * 8, (this.r() - 0.5) * 30));
     const grp = new THREE.Group(); grp.position.copy(pos);
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), SEAL_GLOW); gem.userData.heat = 1;

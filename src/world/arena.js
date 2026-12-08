@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { R, phys, GROUPS, own, disown } from '../core/physics.js';
-import { pixelTextures, projUV } from './pixeltex.js';
+import { pixelTextures, projUV, skylineAtlas } from './pixeltex.js';
 import { generateCity } from './citygen.js';
 import { propGeo, propSize, paletteMaterial } from '../game/models.js';
 
@@ -74,8 +74,15 @@ export function createArena(ctx, opts = {}) {
   const inCityBlock = (x, z) => inCity(x, z) && !city.isStreet(x, z);
   const onPath = (x, z) => Math.abs(pondD(x, z) - 1.28) < 0.035 || (Math.abs(z) < 2.2 && x > 10 && x < POND.x) || (Math.abs(x - 0.15 * H) < 2 && Math.abs(z) < H - 20);
 
+  // The city rolls over hills (0..~11 m): long gentle swells plus a cross-ridge, fading out toward the park.
+  const cityW = (x) => 1 - smooth(-30, 12, x);
+  function cityHill(x, z) {
+    const a = 0.5 + 0.5 * Math.sin(x * 0.024 + seed * 0.37) * Math.cos(z * 0.0285 + seed * 0.21);
+    const b = 0.5 + 0.5 * Math.sin((x + z) * 0.031 + seed * 1.3);
+    return 8 * a + 3 * b;
+  }
   function heightAt(x, z) {
-    let h = 0;
+    let h = x < 12 ? cityHill(x, z) * cityW(x) : 0;
     if (x > 20) {
       const k = smooth(20, 60, x);
       h = k * (1.6 * Math.sin(x * 0.021 + seed) * Math.cos(z * 0.017) + 0.8 * Math.sin(x * 0.05 + z * 0.03) + 0.6);
@@ -114,7 +121,7 @@ export function createArena(ctx, opts = {}) {
   const addStatic = (desc, type = 'static', ref = null) => {
     if (FR) {
       const t = desc.translation, x = t.x, z = t.z, q = desc.rotation;
-      desc.setTranslation(FR.x + x * FR.c + z * FR.s, t.y, FR.z - x * FR.s + z * FR.c);
+      desc.setTranslation(FR.x + x * FR.c + z * FR.s, t.y + (FR.y || 0), FR.z - x * FR.s + z * FR.c);
       _fq.set(q.x, q.y, q.z, q.w).premultiply(FR.q);
       desc.setRotation({ x: _fq.x, y: _fq.y, z: _fq.z, w: _fq.w });
     }
@@ -182,6 +189,41 @@ export function createArena(ctx, opts = {}) {
   for (let col = 0; col <= CELLS; col++) for (let row = 0; row <= CELLS; row++) heights[col * (CELLS + 1) + row] = heightAt(-TS / 2 + col * STEP, -TS / 2 + row * STEP);
   addStatic(R.ColliderDesc.heightfield(CELLS, CELLS, heights, { x: TS, y: 1, z: TS }).setFriction(0.9), 'terrain');
 
+  // ---------- skyline: the Unending Burgh beyond the walls ----------
+  // Flat cards of tall ruined towers in three rows up the mountain slopes, all facing the centre and
+  // merged into one mesh. A second, additive copy carries the lit windows for dusk and night.
+  const sky = skylineAtlas(seed);
+  const skyGeos = [];
+  {
+    const sr = rng(seed + 41);
+    const rows = [{ e: H + 48, w: [26, 46], h: [70, 130] }, { e: H + 84, w: [34, 60], h: [110, 190] }, { e: H + 122, w: [44, 78], h: [160, 280] }];
+    for (const row of rows) {
+      const side = row.e * 2;
+      for (let face = 0; face < 4; face++) {
+        for (let t = -row.e; t < row.e; ) {
+          const w = mix(row.w[0], row.w[1], sr()), hgt = mix(row.h[0], row.h[1], sr());
+          const u = t + w / 2 + (sr() - 0.5) * 6, off = (sr() - 0.5) * 16;
+          t += w * (0.7 + sr() * 0.5);
+          const [x, z] = face === 0 ? [u, -row.e - off] : face === 1 ? [row.e + off, u] : face === 2 ? [-u, row.e + off] : [-row.e - off, -u];
+          const v = Math.floor(sr() * 8);
+          const g = new THREE.PlaneGeometry(w, hgt);
+          const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (v + uv.getX(i)) / 8);
+          g.translate(0, hgt / 2, 0);
+          g.rotateY(Math.atan2(-x, -z) + (sr() - 0.5) * 0.25);
+          g.translate(x, heightAt(x, z) - 6, z);
+          skyGeos.push(g);
+        }
+        void side;
+      }
+    }
+  }
+  const skyGeo = mergeGeometries(skyGeos); skyGeos.forEach((g) => g.dispose());
+  const skyMat = new THREE.MeshBasicMaterial({ map: sky.day, alphaTest: 0.5, side: THREE.DoubleSide, color: '#9aa5ad' });
+  const skyLitMat = new THREE.MeshBasicMaterial({ map: sky.lit, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, opacity: 0 });
+  const skyline = new THREE.Mesh(skyGeo, skyMat), skylineLit = new THREE.Mesh(skyGeo, skyLitMat);
+  for (const m of [skyline, skylineLit]) { m.userData.noHeat = true; m.frustumCulled = false; m.renderOrder = -1; root.add(m); }
+  skylineLit.visible = false;
+
   // ---------- water ----------
   const waterGeo = new THREE.CircleGeometry(1, 64);
   waterGeo.rotateX(-Math.PI / 2);
@@ -228,7 +270,9 @@ export function createArena(ctx, opts = {}) {
   // Local frames: geometry made inside inFrame() is built around the origin and then moved/rotated into
   // place (colliders through addStatic, ladders, stair blocks and helipads too). `rise` tags the
   // geometry with its start time for the rising-buildings intro.
-  const frame = (x, z, yaw, rise = 0) => ({ x, z, yaw, c: Math.cos(yaw), s: Math.sin(yaw), rise, q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), mat: new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z) });
+  const frame = (x, z, yaw, rise = 0, y = 0) => ({ x, y, z, yaw, c: Math.cos(yaw), s: Math.sin(yaw), rise, q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), mat: new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z) });
+  // Base height of the frame, so the rise intro and collapses work relative to a building's own footing.
+  const setBy = (g, y) => { g.setAttribute('by', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(y), 1)); return g; };
   const setRise = (g, t) => { g.setAttribute('rise', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(t), 1)); return g; };
   const LOCAL_UV = new Map([[roofGeos, 4], [concreteGeos, 2], [metalGeos, 2], [detailMetal, 2], [detailConcrete, 2], [plasterGeos, 3], [woodGeos, 1]]); // box-projected UVs, computed before rotating
   function inFrame(f, fn) {
@@ -243,6 +287,7 @@ export function createArena(ctx, opts = {}) {
         if (tile) { projUV(g, tile); g.userData.uvDone = true; }
         g.applyMatrix4(f.mat);
         if (f.rise) setRise(g, f.rise);
+        if (f.y) setBy(g, f.y);
         if (f.bid) g.setAttribute('bid', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(f.bid), 1));
       }
     });
@@ -638,6 +683,52 @@ export function createArena(ctx, opts = {}) {
 
   // Buildings from the organic layout. makeBuilding works in a frame turned -90 deg from the building's own
   // (x along the frontage, local -z facing the street), so its outside stairs land on the street face.
+  const STONE = new THREE.Color('#8f877a'), STONE_D = new THREE.Color('#7a7368');
+  // Ground under a building (makeBuilding frame: x = depth with the street face at -d/2, z along the frontage).
+  function footing(cx, cz, yaw, d, w) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), G = (lx, lz) => heightAt(cx + lx * c + lz * s, cz - lx * s + lz * c);
+    let maxG = -Infinity, minG = Infinity;
+    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { const g = G(-d / 2 + (d * i) / 4, -w / 2 + (w * j) / 4); maxG = Math.max(maxG, g); minG = Math.min(minG, g); }
+    let gS = Infinity;
+    for (const t of [-0.35, 0, 0.35]) gS = Math.min(gS, G(-d / 2 - 3, w * t));
+    const base = maxG + 0.08, drop = Math.max(0, base - gS);
+    const T = drop > 0.45 ? 2.6 : 0;
+    return { base, minG, drop, T, plinth: base - Math.min(minG, gS) > 0.2, G };
+  }
+  function buildFooting(d, w, ft) {
+    const { base, T, drop } = ft;
+    const yb = Math.min(ft.minG, base - drop) - base - 0.6; // down into the ground everywhere
+    const x0 = -d / 2 - T, x1 = d / 2 + 0.25, z0 = -w / 2 - 0.25, z1 = w / 2 + 0.25;
+    const g = new THREE.BoxGeometry(x1 - x0, -yb, z1 - z0); g.translate((x0 + x1) / 2, yb / 2, 0);
+    concreteGeos.push(tinted(g, STONE));
+    addStatic(R.ColliderDesc.cuboid((x1 - x0) / 2, -yb / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, yb / 2, 0), 'building');
+    // Coping along the terrace edge.
+    if (T) { const cg = new THREE.BoxGeometry(0.35, 0.12, z1 - z0); cg.translate(x0 + 0.17, 0.06, 0); concreteGeos.push(tinted(cg, STONE_D)); }
+    if (T) blocks.push({ x0, z0, x1: -d / 2, z1 });
+    if (!T && drop > 0.12) { // a single kerb step along the frontage
+      const sg = new THREE.BoxGeometry(0.45, drop / 2 + 0.3, z1 - z0); sg.translate(x0 - 0.22, (-drop / 2 + (-drop - 0.3)) / 2, 0);
+      concreteGeos.push(tinted(sg, STONE_D));
+      return;
+    }
+    if (!T) return;
+    // Stair flights from the terrace down to the street, at right angles to the facade.
+    const n = Math.max(2, Math.ceil(drop / 0.27)), rise = drop / n, run = 0.32, L = n * run, sw = 3.2;
+    for (const zc of w > 18 ? [-w / 4, w / 4] : [0]) {
+      for (let i = 0; i < n; i++) {
+        const top = -(i + 1) * rise, xa = x0 - (i + 1) * run, xb = x0 - i * run, bot = -drop - 0.5;
+        const sg = new THREE.BoxGeometry(xb - xa, top - bot, sw); sg.translate((xa + xb) / 2, (top + bot) / 2, zc);
+        concreteGeos.push(tinted(sg, i % 2 ? STONE : STONE_D));
+      }
+      const th = Math.atan2(drop, L), len = Math.hypot(drop, L);
+      for (const side of [-1, 1]) { // sloped cheek walls
+        const cw = new THREE.BoxGeometry(len, 0.55, 0.25); cw.rotateZ(th); cw.translate(x0 - L / 2, -drop / 2 + 0.2, zc + side * (sw / 2 + 0.12));
+        concreteGeos.push(tinted(cw, STONE_D));
+      }
+      // One smooth ramp collider so walkers and wheels glide up the steps.
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), th);
+      addStatic(R.ColliderDesc.cuboid(len / 2, 0.1, sw / 2).setTranslation(x0 - L / 2 + 0.1 * Math.sin(th), -drop / 2 - 0.1 * Math.cos(th), zc).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }), 'stairs');
+    }
+  }
   const down = city.centres[0];
   const interiors = opts.interiors ?? 0.5, hr = rng(seed + 11);
   let riseEnd = 0;
@@ -654,7 +745,12 @@ export function createArena(ctx, opts = {}) {
     spec.hollow = spec.style !== 'tower' && w >= 10 && d >= 8.5 && hr() < interiors;
     const fl = FACADES[spec.style] || FACADES.mid;
     FV = fl[Math.floor(vr() * fl.length)]; WEAR = 0.2 + vr() * 0.8;
-    const fb = frame(cx, cz, yaw - Math.PI / 2, rise), fn = frame(cx, cz, yaw, rise);
+    // Footing on the hills: the ground floor sits at the highest ground under the footprint; a stone
+    // plinth fills in below it, and where the street falls away a terrace with steps leads up to it.
+    const ft = footing(cx, cz, yaw - Math.PI / 2, d, w);
+    const base = ft.base;
+    if (ft.plinth) inFrame(frame(cx, cz, yaw - Math.PI / 2, rise, base), () => buildFooting(d, w, ft));
+    const fb = frame(cx, cz, yaw - Math.PI / 2, rise, base), fn = frame(cx, cz, yaw, rise, base);
     fb.bid = buildings.length + 1; // shader id for the collapse state
     const r0 = { col: statics.length, lad: ladders.length, win: winInst.length, door: doorInst.length };
     let bd;
@@ -663,12 +759,12 @@ export function createArena(ctx, opts = {}) {
     const box = obbRect(fn, -w / 2, -d / 2, w / 2, d / 2);
     buildings.push({
       ax: box.x0, bx: box.x1, az: box.z0, bz: box.z1, cx, cz, w, d, hx: w / 2, hz: d / 2, yaw, c: fn.c, s: fn.s,
-      h: bd.h, hp: bd.hp, style: spec.style, frame: fn, rise, hollow: spec.hollow, interior: bd.interior,
+      h: bd.h, hp: bd.hp, y0: base, front: ft.T, style: spec.style, frame: fn, rise, hollow: spec.hollow, interior: bd.interior,
       // Destruction: structural integrity (towers only lose facade chunks), the parts a collapse removes.
       i: buildings.length, tint, parts, wrecked: false, canCollapse: spec.style !== 'tower',
       integrity: 250 + w * d * Math.min(bd.hp, 12) * 0.35,
       // Building-local (x along the frontage, -z toward the street) -> world.
-      toWorld: (lx, lz, y = 0) => new THREE.Vector3(cx + lx * fn.c + lz * fn.s, y, cz - lx * fn.s + lz * fn.c),
+      toWorld: (lx, lz, y = 0) => new THREE.Vector3(cx + lx * fn.c + lz * fn.s, y + base, cz - lx * fn.s + lz * fn.c),
     });
   }
   for (const lot of city.lots) if (!isReserved(lot.x, lot.z, 6)) lotProps.push(lot);
@@ -752,8 +848,65 @@ export function createArena(ctx, opts = {}) {
   for (let i = 0; i < Math.round(10 * areaK); i++) { const p = parkPoint(); if (p) ramp(p.x, p.z, r() * Math.PI * 2, 6 + r() * 6, 3.5, 14 + r() * 14); }
   for (let i = 0; i < 4; i++) ramp(RUNWAY.x, mix(RUNWAY.z0 + 60, RUNWAY.z1 - 60, i / 3), Math.PI, 10, 6, 18);
 
+  // Skybridges: walkways between the podium roofs of neighbours across a street (sloped when the roofs
+  // differ, up to ~13 deg), with railings. They make a second, elevated street level over the hills.
+  {
+    const exitT = (b, ox, oz, dx, dz) => { // distance along the ray from inside b's footprint to its wall
+      const lx = b.c * (ox - b.cx) - b.s * (oz - b.cz), lz = b.s * (ox - b.cx) + b.c * (oz - b.cz);
+      const ldx = b.c * dx - b.s * dz, ldz = b.s * dx + b.c * dz;
+      const tx = ldx ? (Math.sign(ldx) * b.hx - lx) / ldx : Infinity, tz = ldz ? (Math.sign(ldz) * b.hz - lz) / ldz : Infinity;
+      return Math.min(tx, tz);
+    };
+    const want = Math.round(8 * areaK), used = new Set();
+    let made = 0;
+    const cand = buildings.filter((b) => !b.hollow && b.hp >= 8 && !isReserved(b.cx, b.cz, 10));
+    for (let tries = 0; tries < want * 30 && made < want && cand.length > 1; tries++) {
+      const A = cand[Math.floor(r() * cand.length)];
+      if (used.has(A.i)) continue;
+      let best = null, bd2 = Infinity;
+      for (const B of cand) {
+        if (B === A || used.has(B.i)) continue;
+        const dd = Math.hypot(B.cx - A.cx, B.cz - A.cz);
+        if (dd < bd2 && dd > 12) { bd2 = dd; best = B; }
+      }
+      if (!best || bd2 > 46) continue;
+      const B = best, dx = (B.cx - A.cx) / bd2, dz = (B.cz - A.cz) / bd2;
+      const ta = exitT(A, A.cx, A.cz, dx, dz), tb = exitT(B, B.cx, B.cz, -dx, -dz);
+      const gap = bd2 - ta - tb;
+      if (!(gap > 6 && gap < 30)) continue;
+      const pa = { x: A.cx + dx * (ta - 0.6), z: A.cz + dz * (ta - 0.6) }, pb = { x: B.cx - dx * (tb - 0.6), z: B.cz - dz * (tb - 0.6) };
+      const ya = A.y0 + A.hp, yb = B.y0 + B.hp, run = gap + 1.2;
+      if (Math.abs(yb - ya) / run > 0.23) continue;
+      // Must cross open ground (a street), not clip a third building.
+      let clear = true;
+      for (let k = 1; k < 8 && clear; k++) {
+        const t = k / 8, x = mix(pa.x, pb.x, t), z = mix(pa.z, pb.z, t);
+        if (buildings.some((o) => o !== A && o !== B && Math.abs(o.c * (x - o.cx) - o.s * (z - o.cz)) < o.hx + 1.5 && Math.abs(o.s * (x - o.cx) + o.c * (z - o.cz)) < o.hz + 1.5 && o.y0 + o.h > Math.min(ya, yb) - 1)) clear = false;
+      }
+      if (!clear) continue;
+      used.add(A.i); used.add(B.i); made++;
+      const yaw = Math.atan2(-(pb.z - pa.z), pb.x - pa.x), mx = (pa.x + pb.x) / 2, mz = (pa.z + pb.z) / 2;
+      inFrame(frame(mx, mz, yaw), () => {
+        const tilt = Math.atan2(yb - ya, run), L = Math.hypot(run, yb - ya), ym = (ya + yb) / 2, W = 2.6;
+        const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), tilt);
+        const deck = new THREE.BoxGeometry(L, 0.3, W); deck.applyQuaternion(q); deck.translate(0, ym - 0.15, 0);
+        concreteGeos.push(tinted(deck, new THREE.Color('#77797a')));
+        rotBox(L, 0.3, W, 0, ym - 0.15, 0, q, 'bridge');
+        for (const side of [-1, 1]) {
+          const rg = new THREE.PlaneGeometry(L, 1.05); rg.applyQuaternion(q); rg.translate(0, ym + 0.52, side * W / 2);
+          const uv = rg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * L, uv.getY(i));
+          railGeos.push(tinted(rg, WHITE));
+          rotBox(L, 1.05, 0.08, 0, ym + 0.52, side * W / 2, q, 'bridge');
+        }
+        // A steel truss under the span.
+        const tr = new THREE.BoxGeometry(L, 0.5, 0.18);
+        for (const side of [-1, 1]) { const g = tr.clone(); g.applyQuaternion(q); g.translate(0, ym - 0.55, side * (W / 2 - 0.2)); metalGeos.push(tinted(g, METAL)); }
+      });
+    }
+  }
+
   // Overpasses: elevated decks along straight stretches of the arterials, ramps at both ends.
-  const nBridges = Math.max(1, Math.round(2 * Math.sqrt(areaK)));
+  const nBridges = Math.max(2, Math.round(3 * Math.sqrt(areaK)));
   let bridgesMade = 0;
   for (const art of [...city.arterials].sort((a, b) => b.straight - a.straight)) {
     if (bridgesMade >= nBridges) break;
@@ -768,21 +921,33 @@ export function createArena(ctx, opts = {}) {
         ok = inCity(p.x, p.z) && !isReserved(p.x, p.z, 8) && Math.abs(Math.atan2(Math.sin(p.a - a), Math.cos(p.a - a))) < 0.08 && city.isStreet(p.x, p.z);
       }
       if (!ok) continue;
-      // Local frame: +x runs along the road from A, z across it.
-      inFrame(frame(A.x, A.z, -a), () => {
-        const x0 = rx + 3;
-        const deck = new THREE.BoxGeometry(len, 0.8, wid); deck.translate(x0 + len / 2, hgt, 0);
+      // Local frame: +x runs along the road from A, z across it. On the hills the deck stays level at
+      // 8.5 m over the highest ground it crosses, so across a dip it becomes a viaduct on tall piers.
+      const F = frame(A.x, A.z, -a);
+      const gl = (x) => heightAt(F.x + x * F.c, F.z - x * F.s);
+      const x0 = rx + 3;
+      let top = -Infinity;
+      for (let x = x0; x <= x0 + len; x += 4) top = Math.max(top, gl(x));
+      const hd = top + hgt, ends = [gl(x0 - rx), gl(x0 + len + rx)];
+      if (ends.some((g) => Math.atan2(hd - g, rx) > 20 * DEG)) continue;
+      inFrame(F, () => {
+        const deck = new THREE.BoxGeometry(len, 0.8, wid); deck.translate(x0 + len / 2, hd, 0);
         concreteGeos.push(tinted(deck, new THREE.Color('#6d6f70')));
-        addStatic(R.ColliderDesc.cuboid(len / 2, 0.4, wid / 2).setTranslation(x0 + len / 2, hgt, 0), 'bridge');
-        for (const side of [-1, 1]) { const rail = new THREE.BoxGeometry(len, 0.9, 0.3); rail.translate(x0 + len / 2, hgt + 0.85, side * (wid / 2 - 0.15)); concreteGeos.push(tinted(rail, new THREE.Color('#7a7c7d'))); addStatic(R.ColliderDesc.cuboid(len / 2, 0.45, 0.15).setTranslation(x0 + len / 2, hgt + 0.85, side * (wid / 2 - 0.15)), 'bridge'); }
-        for (let px = x0 + 12; px < x0 + len - 6; px += 22) { const pil = new THREE.CylinderGeometry(0.9, 1.1, hgt, 10); pil.translate(px, hgt / 2, 0); concreteGeos.push(tinted(pil, new THREE.Color('#5f6162'))); addStatic(R.ColliderDesc.cylinder(hgt / 2, 1).setTranslation(px, hgt / 2, 0), 'bridge'); }
+        addStatic(R.ColliderDesc.cuboid(len / 2, 0.4, wid / 2).setTranslation(x0 + len / 2, hd, 0), 'bridge');
+        for (const side of [-1, 1]) { const rail = new THREE.BoxGeometry(len, 0.9, 0.3); rail.translate(x0 + len / 2, hd + 0.85, side * (wid / 2 - 0.15)); concreteGeos.push(tinted(rail, new THREE.Color('#7a7c7d'))); addStatic(R.ColliderDesc.cuboid(len / 2, 0.45, 0.15).setTranslation(x0 + len / 2, hd + 0.85, side * (wid / 2 - 0.15)), 'bridge'); }
+        for (let px = x0 + 12; px < x0 + len - 6; px += 22) {
+          const g0 = gl(px) - 1, ph = hd - g0;
+          const pil = new THREE.CylinderGeometry(0.9, 1.1 + ph * 0.012, ph, 10); pil.translate(px, g0 + ph / 2, 0); concreteGeos.push(tinted(pil, new THREE.Color('#5f6162')));
+          addStatic(R.ColliderDesc.cylinder(ph / 2, 1).setTranslation(px, g0 + ph / 2, 0), 'bridge');
+        }
         for (const end of [0, 1]) {
-          const dir = end ? 1 : -1;
-          const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -dir * 14 * DEG));
+          const dir = end ? 1 : -1, g = ends[end], dh = hd - g;
+          const ang = Math.atan2(dh, rx), rl2 = Math.hypot(dh, rx);
+          const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -dir * ang));
           const ex = (end ? x0 + len : x0) + dir * rx / 2;
-          const g = new THREE.BoxGeometry(rl, 0.8, wid); g.applyQuaternion(q); g.translate(ex, hgt / 2, 0);
-          concreteGeos.push(tinted(g, new THREE.Color('#6d6f70')));
-          rotBox(rl, 0.8, wid, ex, hgt / 2, 0, q, 'bridge');
+          const rg = new THREE.BoxGeometry(rl2, 0.8, wid); rg.applyQuaternion(q); rg.translate(ex, g + dh / 2, 0);
+          concreteGeos.push(tinted(rg, new THREE.Color('#6d6f70')));
+          rotBox(rl2, 0.8, wid, ex, g + dh / 2, 0, q, 'bridge');
         }
       });
       bridgesMade++;
@@ -910,7 +1075,7 @@ export function createArena(ctx, opts = {}) {
   for (let i = 0; i < Math.round(28 * areaK); i++) {
     const b = buildings[Math.floor(r() * buildings.length)];
     if (!b) break;
-    const q = b.toWorld((r() - 0.5) * b.w, -b.hz - 1.8);
+    const q = b.toWorld((r() - 0.5) * b.w, -b.hz - b.front - 1.8);
     if (inCity(q.x, q.z) && !isReserved(q.x, q.z, 8)) rubSpots.push({ x: q.x, z: q.z, yaw: r() * 6.28, s: 0.8 + r() * 0.9 });
   }
   if (rubSpots.length) {
@@ -979,7 +1144,7 @@ export function createArena(ctx, opts = {}) {
   }
   for (const b of buildings) {
     if (r() > 0.28) continue;
-    const p = b.toWorld((r() - 0.5) * b.w * 0.8, -b.hz - 1.6);
+    const p = b.toWorld((r() - 0.5) * b.w * 0.8, -b.hz - (b.front ? b.front + 3.2 : 1.6));
     if (!inCity(p.x, p.z) || isReserved(p.x, p.z, 2)) continue;
     lampSpots.push({ x: p.x, z: p.z, face: b.yaw + Math.PI / 2 });
   }
@@ -1167,7 +1332,7 @@ export function createArena(ctx, opts = {}) {
       else if (face === 2) { z = b.hz + 0.05; x = mix(-b.hx + w / 2, b.hx - w / 2, r()); ry = 0; }
       else { z = -b.hz - 0.05; x = mix(-b.hx + w / 2, b.hx - w / 2, r()); ry = Math.PI; }
       g.rotateY(ry); g.translate(x, hgt / 2, z); g.applyMatrix4(b.frame.mat);
-      vineGeos.push(setRise(tinted(g, new THREE.Color().setHSL(0.25, 0.25, 0.7 + r() * 0.3)), b.rise));
+      vineGeos.push(setBy(setRise(tinted(g, new THREE.Color().setHSL(0.25, 0.25, 0.7 + r() * 0.3)), b.rise), b.y0));
     }
   }
   const vines = [];
@@ -1176,7 +1341,7 @@ export function createArena(ctx, opts = {}) {
     const b = buildings[Math.floor(r() * buildings.length)];
     if (!b) continue;
     const alongX = r() < 0.5; // building-local: curtain parallel to a side face (true) or the front/back
-    const lp = alongX ? b.toWorld(r() < 0.5 ? -b.hx - 1.75 : b.hx + 1.75, (r() - 0.5) * b.d) : b.toWorld((r() - 0.5) * b.w, r() < 0.5 ? -b.hz - 1.75 : b.hz + 1.75);
+    const lp = alongX ? b.toWorld(r() < 0.5 ? -b.hx - 1.75 : b.hx + 1.75, (r() - 0.5) * b.d) : b.toWorld((r() - 0.5) * b.w, r() < 0.5 ? -b.hz - b.front - 1.75 : b.hz + 1.75);
     const x = lp.x, z = lp.z;
     const top = Math.min(b.hp, 6 + r() * 10), len = 3 + r() * (top - 2);
     const g = new THREE.PlaneGeometry(3.6, len, 6, 4);
@@ -1185,7 +1350,7 @@ export function createArena(ctx, opts = {}) {
     for (let v = 0; v < pp.count; v++) { const yy = pp.getY(v); pp.setZ(v, Math.sin(pp.getX(v) * 3 + yy) * 0.15); if (yy < -len / 2 + 0.01) pp.setY(v, yy + (Math.sin(pp.getX(v) * 4) * 0.6)); }
     g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, vineMat);
-    mesh.position.set(x, top - len / 2, z);
+    mesh.position.set(x, b.y0 + top - len / 2, z);
     mesh.rotation.y = b.yaw + (alongX ? Math.PI / 2 : 0);
     root.add(mesh);
     const ref = { mesh, alive: true, pos: mesh.position.clone(), b: b.i };
@@ -1202,6 +1367,7 @@ export function createArena(ctx, opts = {}) {
     for (let g of geos) {
       if (g.index) g = g.toNonIndexed();
       if (!g.attributes.rise) setRise(g, 0);
+      if (!g.attributes.by) setBy(g, 0);
       if (!g.attributes.bid) g.setAttribute('bid', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
       g.computeBoundingSphere();
       const key = `${Math.floor(g.boundingSphere.center.x / TILE)},${Math.floor(g.boundingSphere.center.z / TILE)}`;
@@ -1231,15 +1397,15 @@ export function createArena(ctx, opts = {}) {
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uRiseT = riseT; sh.uniforms.uWreck = wreckU;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-        attribute float rise; attribute float bid; uniform float uRiseT; uniform sampler2D uWreck;`)
+        attribute float rise; attribute float bid; attribute float by; uniform float uRiseT; uniform sampler2D uWreck;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-        if (rise > 0.0) { float rk = clamp((uRiseT - rise) / 1.6, 0.0, 1.0); rk = 1.0 - pow(1.0 - rk, 3.0); transformed.y *= rk; if (rk <= 0.0) transformed.y -= 500.0; }
+        if (rise > 0.0) { float rk = clamp((uRiseT - rise) / 1.6, 0.0, 1.0); rk = 1.0 - pow(1.0 - rk, 3.0); transformed.y = by + (transformed.y - by) * rk; if (rk <= 0.0) transformed.y -= 500.0; }
         if (bid > 0.5) {
           float wid = bid - 1.0;
           vec4 wk = texture2D(uWreck, vec2((mod(wid, ${WRECK_W}.0) + 0.5) / ${WRECK_W}.0, (floor(wid / ${WRECK_W}.0) + 0.5) / ${WRECK_H}.0));
           if (wk.r > 0.0) {
-            float y0 = transformed.y, hn = fract(sin(dot(transformed.xz, vec2(12.9898, 78.233))) * 43758.5453);
-            transformed.y = y0 * (1.0 - 0.9 * wk.r) + (hn - 0.5) * 1.5 * wk.r * step(0.5, y0);
+            float y0 = transformed.y - by, hn = fract(sin(dot(transformed.xz, vec2(12.9898, 78.233))) * 43758.5453);
+            transformed.y = by + y0 * (1.0 - 0.9 * wk.r) + (hn - 0.5) * 1.5 * wk.r * step(0.5, y0);
             transformed.xz += wk.gb * min(y0, 14.0) * 0.12 * wk.r;
             if (wk.r > 0.995) transformed.y -= 500.0;
           }
@@ -1388,7 +1554,7 @@ export function createArena(ctx, opts = {}) {
     const desc = R.ColliderDesc.convexHull(wp);
     if (desc) b.rubbleCol = addStatic(desc.setFriction(0.9), 'rubble');
     // Mound surface height (approximate) for things that land on it.
-    b.rubbleY = (x, z) => { const dx = x - b.cx, dz = z - b.cz, lx = b.c * dx - b.s * dz, lz = b.s * dx + b.c * dz; const e = Math.max(Math.abs(lx) / b.hx, Math.abs(lz) / b.hz); return e > 1.12 ? 0 : H0 * Math.min(1, Math.max(0, (1.12 - e) / 0.75)); };
+    b.rubbleY = (x, z) => { const dx = x - b.cx, dz = z - b.cz, lx = b.c * dx - b.s * dz, lz = b.s * dx + b.c * dz; const e = Math.max(Math.abs(lx) / b.hx, Math.abs(lz) / b.hz); return e > 1.12 ? 0 : Math.max(0, b.y0 - heightAt(x, z)) + H0 * Math.min(1, Math.max(0, (1.12 - e) / 0.75)); }; // above the ground (the mound sits on the plinth)
   }
   function collapse(i, instant = false) {
     const b = buildings[i];
@@ -1474,7 +1640,7 @@ export function createArena(ctx, opts = {}) {
   for (let i = 0; i < Math.round(40 * areaK); i++) {
     const b = buildings[Math.floor(r() * buildings.length)];
     if (!b) continue;
-    const p = r() < 0.5 ? b.toWorld(b.hx + 1.75, (r() - 0.5) * b.d) : b.toWorld((r() - 0.5) * b.w, -b.hz - 1.75);
+    const p = r() < 0.5 ? b.toWorld(b.hx + 1.75, (r() - 0.5) * b.d) : b.toWorld((r() - 0.5) * b.w, -b.hz - b.front - 1.75);
     addProp(r() < 0.3 ? 'bin' : r() < 0.6 ? 'crate' : 'barrel', p.x, p.z);
   }
   for (const lot of lotProps) if (!isReserved(lot.x, lot.z)) for (let i = 0; i < 5; i++) { const p = lotPt(lot, (r() - 0.5) * lot.w * 0.6, (r() - 0.5) * lot.d * 0.6); addProp(r() < 0.5 ? 'crate' : 'barrel', p.x, p.z, (i % 2) * 1); }
@@ -1537,6 +1703,8 @@ export function createArena(ctx, opts = {}) {
       moonGlow.visible = !!t.moon;
       moonGlow.position.set(-900, 700, 800);
       firesOn = kind === 'night';
+      skyMat.color.set(kind === 'night' ? '#202838' : kind === 'dusk' ? '#8a6e66' : kind === 'fog' ? '#a9afb4' : '#9aa5ad');
+      skyLitMat.opacity = kind === 'night' ? 1 : kind === 'dusk' ? 0.45 : 0; skylineLit.visible = skyLitMat.opacity > 0;
       for (const f of fires) f.sprite.visible = firesOn;
     },
     setFog(on, mult) { fogCfg = { on, mult }; this.applyFog(); },
@@ -1579,12 +1747,12 @@ export function createArena(ctx, opts = {}) {
       for (const b of buildings) {
         if (b.wrecked || pos.x < b.ax - radius || pos.x > b.bx + radius || pos.z < b.az - radius || pos.z > b.bz + radius) continue;
         const dx = pos.x - b.cx, dz = pos.z - b.cz, lx = b.c * dx - b.s * dz, lz = b.s * dx + b.c * dz;
-        const qx = Math.max(Math.abs(lx) - b.hx, 0), qz = Math.max(Math.abs(lz) - b.hz, 0), qy = Math.max(pos.y - b.h, 0);
+        const ly = pos.y - b.y0, qx = Math.max(Math.abs(lx) - b.hx, 0), qz = Math.max(Math.abs(lz) - b.hz, 0), qy = Math.max(ly - b.h, 0);
         const dist = Math.hypot(qx, qy, qz);
         if (dist > radius) continue;
-        const inside = qx === 0 && qz === 0 && pos.y < b.h;
+        const inside = qx === 0 && qz === 0 && ly < b.h && ly > -0.5;
         const k = dmg * (1 - dist / radius) * (inside ? 1.6 : 1);
-        if (qy <= Math.max(qx, qz) || inside) facadeHit(b, lx, lz, pos.y, k, inside);
+        if (qy <= Math.max(qx, qz) || inside) facadeHit(b, lx, lz, ly, k, inside);
         if (authority && b.canCollapse) { b.integrity -= k; if (b.integrity <= 0) down.push(b.i); }
       }
       return down;

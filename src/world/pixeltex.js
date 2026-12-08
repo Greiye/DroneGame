@@ -354,3 +354,49 @@ export function projUV(g, tile) {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
+
+/* ---------- skyline cards ----------
+   The Unending Burgh beyond the walls: 8 tall-building silhouettes side by side in a 1024x512 atlas
+   (128 px columns). Returns { day, lit }: the silhouettes (alpha cut-out) and a matching lit-window
+   layer for dusk and night. Many tops are broken off: it is a ruined city. */
+export function skylineAtlas(seed = 5) {
+  const W = 1024, Hh = 512, CW = 128;
+  const [c, g] = canvas(W, Hh), [cl, gl] = canvas(W, Hh), r = rng(seed);
+  for (let v = 0; v < 8; v++) {
+    const ox = v * CW, n = 2 + Math.floor(r() * 3);
+    const towers = [];
+    for (let k = 0; k < n; k++) {
+      const w = 22 + Math.floor(r() * 46), x = ox + 2 + Math.floor(r() * (CW - w - 4));
+      const h = 140 + Math.floor(r() * 330);
+      towers.push({ x, w, h, shade: 58 + Math.floor(r() * 40), k });
+    }
+    towers.sort((a, b) => b.h - a.h); // tall ones behind
+    for (const t of towers) {
+      const y0 = Hh - t.h, base = t.shade;
+      const col = (d) => `rgb(${base + d},${base + d + 4},${base + d + 10})`;
+      g.fillStyle = col(0); g.fillRect(t.x, y0, t.w, t.h);
+      // Setbacks and crown.
+      const kind = r();
+      if (kind < 0.3) { const sw = Math.max(6, t.w * 0.6), sh = 20 + r() * 50; g.fillRect(t.x + (t.w - sw) / 2, y0 - sh, sw, sh); g.fillRect(t.x + t.w / 2 - 1, y0 - sh - 30 - r() * 40, 2, 70); }
+      else if (kind < 0.5) { for (let s = 0; s < 4; s++) { const sw = t.w * (0.8 - s * 0.18); g.fillRect(t.x + (t.w - sw) / 2, y0 - (s + 1) * 9, sw, 9); } }
+      else if (kind < 0.65) { g.beginPath(); g.moveTo(t.x, y0); g.lineTo(t.x + t.w / 2, y0 - t.w * 1.2); g.lineTo(t.x + t.w, y0); g.fill(); } // gothic spire
+      else { // broken top: jagged bite out of the crown
+        g.clearRect(t.x, y0, t.w, 6);
+        let yy = y0 + 4;
+        for (let x = t.x; x < t.x + t.w; x += 3) { yy = Math.max(y0, Math.min(y0 + 40, yy + (r() - 0.45) * 14)); g.clearRect(x, y0 - 1, 3, yy - y0); }
+      }
+      // Edge shading and window grid.
+      g.fillStyle = col(-14); g.fillRect(t.x + t.w - 3, y0, 3, t.h);
+      const ww = 2 + Math.floor(r() * 2), gapx = ww + 2 + Math.floor(r() * 2), gapy = 6 + Math.floor(r() * 3);
+      for (let y = y0 + 8; y < Hh - 6; y += gapy) for (let x = t.x + 3; x < t.x + t.w - 4; x += gapx) {
+        const q = r();
+        g.fillStyle = q < 0.15 ? col(-26) : col(14); g.fillRect(x, y, ww, 3);
+        if (q > 0.93) { gl.fillStyle = r() < 0.8 ? '#ffb45a' : '#ffe2a8'; gl.fillRect(x, y, ww, 3); }
+      }
+      // Fires in a few broken floors.
+      if (r() < 0.3) { const fy = y0 + 20 + r() * t.h * 0.5; gl.fillStyle = '#ff7a2a'; gl.fillRect(t.x + 2, fy, t.w - 4, 4); }
+    }
+  }
+  const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  return { day: mk(c), lit: mk(cl) };
+}
