@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HEAT } from '../game/humanoid.js';
 import { EnemyFire } from './fire.js';
+import { freeTree } from '../core/dispose.js';
 import { sel, seq, cond, act, SUCCESS, FAILURE, RUNNING } from '../ai/bt.js';
 import { Blackboard } from '../ai/blackboard.js';
 import { navSteer } from '../ai/nav.js';
@@ -56,7 +57,7 @@ export const BEHAVIORS = {
 };
 
 // ---------- non-humanoid meshes ----------
-const m = (geo, color, opts = {}) => { const o = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, metalness: 0.7, roughness: 0.4, ...opts })); o.castShadow = true; return o; };
+const m = (geo, color, opts = {}) => { const o = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, metalness: 0.7, roughness: 0.4, ...opts })); o.castShadow = true; o.userData.ownMat = true; return o; };
 const eyeMat = { emissive: '#ff0000', emissiveIntensity: 4 };
 function buildCrawler() {
   const g = new THREE.Group();
@@ -905,7 +906,7 @@ class Enemy {
   }
 
   remove() {
-    if (this.mesh) { this.mgr.game.thermal.remove(this.mesh); this.mgr.game.scene.remove(this.mesh); }
+    if (this.mesh) { this.mgr.game.thermal.remove(this.mesh); this.mgr.game.scene.remove(this.mesh); freeTree(this.mesh); }
     removeBody(this.body);
   }
 }

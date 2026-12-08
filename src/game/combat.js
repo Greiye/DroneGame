@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { R, phys, GROUPS, own, removeBody, raycast, v3 } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
+import { freeTree } from '../core/dispose.js';
 
 function radialTexture(inner, outer) {
   const c = document.createElement('canvas');
@@ -317,6 +318,7 @@ export class Combat {
   removeDebris(d) {
     this.game.thermal.remove(d.mesh);
     this.scene.remove(d.mesh);
+    freeTree(d.mesh);
     removeBody(d.body);
   }
 
@@ -427,6 +429,7 @@ export class Combat {
         if (!r.remote) this.explode(at, r.radius, r.dmg, r.owner);
         this.game.thermal.remove(r.mesh);
         this.scene.remove(r.mesh, r.flame);
+        freeTree(r.mesh, true); r.flame.material.dispose();
         this.rockets.splice(i, 1);
         continue;
       }
@@ -440,7 +443,7 @@ export class Combat {
       g.t += dt;
       if (!g.done && g.t >= g.fuse) { g.done = true; if (!g.remote) this.explode(v3(g.body.translation()), 7, 220, g.owner); }
       if (g.done || g.t > g.fuse + 1) {
-        this.game.thermal.remove(g.mesh); this.scene.remove(g.mesh); removeBody(g.body);
+        this.game.thermal.remove(g.mesh); this.scene.remove(g.mesh); freeTree(g.mesh, true); removeBody(g.body);
         this.grenades.splice(i, 1);
         continue;
       }
@@ -477,6 +480,7 @@ export class Combat {
       if (b.done) {
         this.game.thermal.remove(b.mesh);
         this.scene.remove(b.mesh);
+        freeTree(b.mesh, true);
         removeBody(b.body);
         this.bombs.splice(i, 1);
         continue;

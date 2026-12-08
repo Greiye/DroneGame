@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { rng } from '../world/arena.js';
 import { buildHumanoid, poseHumanoid } from './humanoid.js';
 import { HUMAN_WEAPONS } from './human.js';
+import { freeTree } from '../core/dispose.js';
 
 export const MEDKIT_MAX = 3;
 const mat = (c, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, metalness: 0.1, ...extra });
@@ -141,6 +142,7 @@ export class Loot {
     if (!it) return;
     this.game.thermal.remove(it.g);
     this.root.remove(it.g);
+    freeTree(it.g);
     this.items.delete(id);
   }
 

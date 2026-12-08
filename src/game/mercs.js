@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HMATS } from './humanoid.js';
 import { sfx } from '../core/audio.js';
+import { freeTree } from '../core/dispose.js';
 import { npcHackPlan } from './hacking.js';
 import { navSteer } from '../ai/nav.js';
 
@@ -243,6 +244,7 @@ class Merc {
   remove() {
     this.mgr.game.thermal.remove(this.model.root);
     this.mgr.game.scene.remove(this.model.root);
+    freeTree(this.model.root);
     removeBody(this.body);
   }
 }

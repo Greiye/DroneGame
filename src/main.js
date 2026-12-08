@@ -754,6 +754,40 @@ function frame(now) {
   input.poll();
   menuPad();
   if (!game.running) return;
+  try { simStep(dt); } catch (e) { loopError('update', e); }
+  // Rendering runs even if a system above threw, so one bad update can't freeze the picture.
+  try {
+    updateCamera(dt);
+    if (!game.paused) updateDynamicResolution(dt);
+    game.enemies.render(camera.position);
+    updateFeed(now);
+    goggleFx(dt);
+    hud.update(game);
+    feed.render(now / 1000, camera);
+    renderPip();
+    renderDroneCam(dt);
+    renderHackCam(dt);
+  } catch (e) { loopError('render', e); }
+}
+
+// Errors inside the loop are caught, logged (window.__errLog) and shown in the pause menu, once per message.
+const errLog = window.__errLog = [];
+function loopError(where, e) {
+  const msgText = `${where}: ${e?.message || e}`;
+  const top = (e?.stack || '').split('\n').slice(1, 3).map((x) => x.trim()).join(' | ');
+  const last = errLog[errLog.length - 1];
+  if (last && last.msg === msgText) { last.n++; return; }
+  errLog.push({ msg: msgText, top, t: Math.round(performance.now() / 1000), n: 1 });
+  if (errLog.length > 20) errLog.shift();
+  console.error('[loop]', e);
+  hud?.toast?.('Recovered from an error — details in the pause menu', 1500);
+  const el = document.getElementById('err-report');
+  if (el) { el.hidden = false; el.textContent = errLog.slice(-3).map((x) => `[${x.t}s ×${x.n}] ${x.msg} — ${x.top}`).join('\n'); }
+}
+addEventListener('error', (ev) => loopError('window', ev.error || ev.message));
+addEventListener('unhandledrejection', (ev) => loopError('promise', ev.reason));
+
+function simStep(dt) {
   handleActions(dt);
 
   const simulate = !game.paused || game.net;
@@ -844,16 +878,6 @@ function frame(now) {
     }
     motorSound(game.paused ? 0 : lvl * mk, game.bot.type, game.bot.tools.some((t) => t.on) && mk > 0.05, pan);
   }
-  updateCamera(dt);
-  if (!game.paused) updateDynamicResolution(dt);
-  game.enemies.render(camera.position);
-  updateFeed(now);
-  goggleFx(dt);
-  hud.update(game);
-  feed.render(now / 1000, camera);
-  renderPip();
-  renderDroneCam(dt);
-  renderHackCam(dt);
 }
 
 // ---------- goggles: feel the operator's body while piloting ----------
