@@ -22,12 +22,30 @@ A city with no outer wall. Walk out of any gate and the streets go on: new wards
 | Skirmish | **Sally** |
 | Day · Dusk · Night · Fog | **Lauds · Vespers · Compline · the Murk** |
 
+## The Tether (why Falconers go down into the ruins)
+- **The Vow.** The Iron Host needs no link: every machine thinks for itself. That is the sin that made them; the
+  first Host was an untethered drone. So the Free Folk fly only **tethered** Sparrows, by oath. An untethered
+  Sparrow is heresy, and autopilot is a last resort that Falconers fear. Because the machines carry their own
+  minds, walls and water do not blind them; they blind only the Falconers' links.
+- **The last mile.** Signal-Lanterns can relay a tether, but every hop adds lag and jitter. A Sparrow can be
+  flown through one or two hops, never ten. Lanterns are heavy, need power, glow warm, and the Host hunts them.
+  Relays stretch the last stretch; the body still has to come close. Hence the Descent and the Field-Blind.
+- **No long cables.** Fibre runs only short distances (vault to buoy, blind to lantern). Cable is fragile, the
+  flood drags debris that cuts it, and the Host follows a cable like a scent trail to whoever is at the end.
+- **The Crown-Web runs on stolen power.** The drowned city's cameras, speakers, doors and pumps still work
+  because the Host's **heart-forges** feed the old grid. A Loom-Weaver's Hexes steal the enemy's power, which is
+  why the Host guards its wiring (Black-ICE). Quenching a forge darkens the web around it, so it costs the
+  Weaver tools as well.
+- **The Eyries.** The high keeps are safe, but not for ever: the Host raids an Eyrie roughly once every five
+  years. Between raids the Free Folk live high and fight low.
+
 ## The humans: the Free Folk
 | Game thing | Term |
 |---|---|
 | Human faction | **The Free Folk** |
 | Player operator | **Falconer** |
-| Drone (generic) | **Sparrow** |
+| Drone (generic) | **Sparrow** (generic term still open) |
+| Fast aerial drone | **Iron Sparrow** (also the game's title) |
 | Quad · wing · wheels · legs/spider | **Sparrow · Swift · Cart · Weaver** |
 | FPV goggles | **The hood** ("hood up" to fly) |
 | Bot Builder | **The Mews** |

@@ -61,6 +61,10 @@ any feed to cast quickhacks (Hexes).
   real security door shut.
 
 ---
+## Canon fixes (adopted)
+See LORE.md, "The Tether": the Vow (the Host is autonomous, humans tethered by oath), the last mile (relay lag),
+no long cables, the Crown-Web runs on stolen heart-forge power, and Eyries are raided about every five years.
+
 ## Implementation map
 **Already in the game**
 - Signal range measured from the operator's body.
