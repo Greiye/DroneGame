@@ -28,5 +28,8 @@ Decisions: flooding on **every map** (varying amount), **humans swim**, **boat c
    - *Rules:* the nav grid already blocks these for walkers; no crawl or prone for humans (the opening is too low to stand up in, by design); machine crawlers (Testudo) may follow drones in as a threat.
 9. **Pockets, not levels** — flooded metro or underpass tunnels joining parts of the map; flooded hollow interiors.
 
+## The Tether (Field-Blinds, Relay Chain, Loom-Weaver)
+See [TETHER.md](TETHER.md), phases T1-T8. Suggested order: T1, T2, T4 (Cold-Drop, tripwires), T3, T5, then T6 Loom and T7 Longships after the water work.
+
 ## Investigations
 - **Freeze after ~20 min play** — loop now survives exceptions (`simStep`/render try/catch) and logs to the pause-menu error box; geometry leak fixed. Need the error box contents from a freeze to find the root cause.
