@@ -19,24 +19,24 @@ Scout on foot first (light carbines or crossbows: fine against strays, near-usel
   vibration and outboard heat must be masked.
 
 ## 2. Rigging the Blind (30-60 s co-op ritual)
-- **Shrouding**: Mylar ghillie-tarps and wet moss netting over windows and doorways. Reapers hunt by infrared and
+- **Shrouding**: ghillie-shrouds and wet moss netting over windows and doorways. Reapers hunt by infrared and
   movement; unshrouded body heat or generator exhaust draws a patrol.
 - **Barricades and chokepoints**: rebar and furniture; **Warden-Bane Stakes** (tripwire arc-mines, acoustic
   decoys) seal stairwells and halls.
 - **Sparrow rack**: the pack-mule (Tortoise) or Longship carries folded Sparrows (Hollow Men, Brachet hounds,
-  True Sparrows). Unfold them, snap in batteries, and set a Signal-Lantern tripod at a window for line of sight.
+  True Sparrows). Unfold them, snap in wind-cells, and set a Signal-Lantern tripod at a window for line of sight.
 
 ## 3. Split-Watch
-Under the visor, bodies slump blind and deaf except for telemetry alarms.
+Under the hood, bodies slump blind and deaf except for telemetry alarms.
 | Layer | Gameplay |
 |---|---|
 | Sentry-Sparrow | A cheap True Sparrow or wall camera watches the blind; the pilot flicks to it every 10-15 s. |
-| Tripwires | An amber strobe and buzzer in every visor HUD gives 5-10 s of warning before a breach. |
-| Cold-Drop | A quick-release key rips the visor off: instant first-person control (weapon, EMP flare, drag a teammate). |
+| Tripwires | An amber strobe and buzzer in every hood HUD gives 5-10 s of warning before a breach. |
+| Cold-Drop | A quick-release key rips the hood off: instant first-person control (weapon, EMP flare, drag a teammate). |
 | Mimic-Beacons | Planted ~50 m away; fake telemetry chatter baits Reapers into an empty ruin. |
 
 ## 4. Compromised Blind
-HUD static and a proximity claxon (**PHYSICAL PROXIMITY BREACH**); pull out of the visor in a dark, smoky room as
+HUD static and a proximity claxon (**PHYSICAL PROXIMITY BREACH**); pull off the hood in a dark, smoky room as
 claws tear at the barricade. Fighting a Warden toe-to-toe is usually fatal: blow the doorway arc-mines, rappel out
 a back window into the water, or run for the fallback Longship while the Sparrows cover on autopilot.
 
@@ -55,7 +55,7 @@ any feed to cast quickhacks (Hexes).
 - **Breaching and pathing**: magnetic blast doors, fire escapes, hydraulic bollards for cover, draining bulkheads.
 - **Hexes**: *Arc-Surge* (overload a submerged junction under a wading Warden), *Lure / False Ping* (PA speakers,
   car alarms), *Warden Blind / Scramble* (5 s of optic static).
-- **Counter-intrusion**: Black-ICE / Digital Wardens patrol deep zones (the Dead Grid, the Deep Foundry); a trace
+- **Counter-intrusion**: Black Thorns patrol deep zones (the Dead Grid, the Deep Foundry); a trace
   leads back toward the blind, so the Weaver must sever the link or defend the terminal.
 - **Watch role**: from the wireframe the Weaver often sees a Warden climbing the stairs first, and can slam a
   real security door shut.
@@ -82,11 +82,11 @@ no long cables, the Crown-Web runs on stolen heart-forge power, and Eyries are r
 - **T2 Signal-Lanterns**: placeable repeaters and buoys forming a chain back to the body; machines can find and
   destroy them. Fibre cable for vaults.
 - **T3 Field-Blinds**: claimable roost spots; a rigging ritual (shroud, barricade, rack); heat and visibility
-  model for bodies under the visor; generator heat.
+  model for bodies under the hood; generator heat.
 - **T4 Split-Watch**: Sentry-Sparrow / guard-body order, tripwires and HUD claxon, Cold-Drop key, Mimic-Beacons.
 - **T5 Breach**: claxon, smoke, doorway arc-mines, rappel escape, autopilot cover.
 - **T6 Loom-Weaver**: wireframe Loom view, camera nodes, Hexes tied to world objects (doors, junctions, alarms),
-  Black-ICE trace.
+  Black Thorns trace.
 - **T7 Longships**: depends on the water plan (W1-W3).
 - **T8 Naming pass**: drone classes and machine names; see the open questions below.
 

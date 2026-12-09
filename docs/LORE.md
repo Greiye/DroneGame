@@ -34,10 +34,31 @@ A city with no outer wall. Walk out of any gate and the streets go on: new wards
   flood drags debris that cuts it, and the Host follows a cable like a scent trail to whoever is at the end.
 - **The Crown-Web runs on stolen power.** The drowned city's cameras, speakers, doors and pumps still work
   because the Host's **heart-forges** feed the old grid. A Loom-Weaver's Hexes steal the enemy's power, which is
-  why the Host guards its wiring (Black-ICE). Quenching a forge darkens the web around it, so it costs the
+  why the Host guards its wiring (Black Thorns). Quenching a forge darkens the web around it, so it costs the
   Weaver tools as well.
 - **The Eyries.** The high keeps are safe, but not for ever: the Host raids an Eyrie roughly once every five
   years. Between raids the Free Folk live high and fight low.
+
+- **The hood takes the senses.** A tether with lag only flies if the Falconer gives it everything: the hood
+  mutes the body's own eyes and ears so the Sparrow's feed fits through. Only alarms (tripwires, claxons, a
+  squadmate's call) break through. That is why bodies in a blind are blind and deaf.
+- **The Host rarely jams.** Jamming would blind the Host's own signal-hunters and shout where the jammer stands,
+  so it jams only in short, deliberate bursts: **Witch-static**.
+- **The Fog of Iron has two causes.** *Matter*: wet concrete, deep water and canopy swallow the tether (constant,
+  physical; it is why you go down). *Malice*: Witch-static, the Host's bursts of jamming (rare, local, a ward
+  modifier).
+- **Crossbows.** Falconers carry firearms, but bolts are silent, retrievable and cheap. A crossbow kills
+  vermin and stray machines without the gunshot that brings the Host, so it is the scout's weapon on the way in.
+
+## House style for new words
+Old words for people, places, machines and gear; firearms keep their names. Swaps for modern words:
+| Modern | Term |
+|---|---|
+| VR visor / headset | **hood** |
+| LiPo battery | **wind-cell** |
+| Mylar / thermal tarp | **ghillie-shroud** |
+| Black-ICE / defensive programs | **Black Thorns** |
+| Quickhacks | **Hexes** |
 
 ## The humans: the Free Folk
 | Game thing | Term |
