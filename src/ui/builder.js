@@ -41,8 +41,9 @@ export class Builder {
     $('#b-close').addEventListener('click', () => this.close());
     $('#b-save').addEventListener('click', () => this.save(false));
     $('#b-saveas').addEventListener('click', () => this.save(true));
+    $('#b-retrofit').addEventListener('click', () => this.retrofitNow());
     $('#b-delete').addEventListener('click', () => this.remove());
-    $('#b-name').addEventListener('input', (e) => { this.design.name = e.target.value; });
+    $('#b-name').addEventListener('input', (e) => { this.design.name = e.target.value; this.status(); });
   }
 
   initPreview() {
@@ -58,22 +59,47 @@ export class Builder {
     this.turn = 0;
   }
 
-  open(design, { onSave, onClose }) {
+  // retrofit: { label, run(design) } when in a game: rebuilds the carried Familiars to this design.
+  open(design, { onSave, onClose, retrofit = null }) {
     this.initPreview();
-    this.onSave = onSave; this.onClose = onClose;
+    this.onSave = onSave; this.onClose = onClose; this.retrofit = retrofit;
     this.original = design;
     this.design = clone(design);
     if (this.design.builtin) { this.design.name = `${this.design.name} (custom)`; }
+    this.snap = this.key();
     this.el.hidden = false;
     $('#b-name').value = this.design.name;
-    $('#b-delete').hidden = !!design.builtin;
+    $('#b-retrofit').hidden = !retrofit;
+    if (retrofit) $('#b-retrofit').textContent = retrofit.label;
     this.renderSlots();
     this.refresh();
     const loop = () => { if (this.el.hidden) return; this.drawPreview(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
 
+  key() { return JSON.stringify([this.design.name, this.design.parts]); }
+  get dirty() { return this.key() !== this.snap; }
+  // Buttons and the status line follow the design's state: a preset can only be saved as a copy,
+  // Save lights up only with unsaved changes, Delete only for your own saved designs.
+  status() {
+    const d = this.design, builtin = !!d.builtin, dirty = this.dirty;
+    const st = $('#b-status');
+    st.textContent = builtin ? 'Preset: changes are kept as a copy (Save copy or Retrofit).' : dirty ? '● Unsaved changes' : 'Saved.';
+    st.classList.toggle('dirty', dirty && !builtin);
+    $('#b-save').hidden = builtin;
+    $('#b-save').disabled = !dirty;
+    $('#b-delete').hidden = builtin;
+  }
+
   close() {
+    if (this.dirty && !confirm('Close without saving? Your changes to this design will be lost.')) return;
+    this.el.hidden = true;
+    this.onClose && this.onClose();
+  }
+
+  retrofitNow() {
+    if (this.design.builtin || this.dirty) this.save(!!this.design.builtin);
+    this.retrofit?.run(clone(this.design));
     this.el.hidden = true;
     this.onClose && this.onClose();
   }
@@ -82,6 +108,7 @@ export class Builder {
     const wrap = $('#b-slots');
     wrap.innerHTML = '';
     for (const slot of SLOTS) {
+      if (slot.id === 'locomotion2') continue; // shown compactly under Locomotion
       const sec = document.createElement('div');
       sec.className = 'slot';
       sec.innerHTML = `<h3>${slot.name}${slot.multi ? ` <small>pick up to ${slot.multi}</small>` : ''}</h3>`;
@@ -99,10 +126,31 @@ export class Builder {
         cards.appendChild(b);
       }
       sec.appendChild(cards);
+      if (slot.id === 'locomotion') { const tf = document.createElement('div'); tf.id = 'b-transform'; tf.className = 'b-transform'; sec.appendChild(tf); }
       if (slot.multi) { const tc = document.createElement('div'); tc.id = 'b-toolcams'; tc.className = 'checks'; sec.appendChild(tc); }
       wrap.appendChild(sec);
     }
     this.syncCards();
+  }
+
+  // Transform: a single "add a second form" chip; the form list appears only once it is added.
+  renderTransform() {
+    const tf = $('#b-transform');
+    if (!tf) return;
+    const p = this.design.parts;
+    if (p.locomotion2 === p.locomotion) delete p.locomotion2;
+    if (!p.locomotion2 && !this.tfOpen) {
+      tf.innerHTML = '<button type="button" class="tfchip add">⇄ Add a second form (transform)</button>';
+      tf.firstChild.addEventListener('click', () => { this.tfOpen = true; this.renderTransform(); });
+      return;
+    }
+    tf.innerHTML = '<span>Transforms into:</span>' + PARTS.locomotion.filter((l) => l.id !== p.locomotion)
+      .map((l) => `<button type="button" class="tfchip" data-id="${l.id}" aria-pressed="${p.locomotion2 === l.id}" title="${l.desc.replace(/"/g, '&quot;')}">${l.name}</button>`).join('')
+      + '<button type="button" class="tfchip" data-id="">✕ Remove</button>';
+    tf.querySelectorAll('.tfchip').forEach((c) => c.addEventListener('click', () => {
+      if (c.dataset.id) p.locomotion2 = c.dataset.id; else { delete p.locomotion2; this.tfOpen = false; }
+      this.renderTransform(); this.refresh();
+    }));
   }
 
   pick(slot, id) {
@@ -120,6 +168,7 @@ export class Builder {
   }
 
   syncCards() {
+    this.renderTransform();
     const p = this.design.parts;
     document.querySelectorAll('#b-slots .card').forEach((c) => {
       const id = c.dataset.id, v = p[c.dataset.slot];
@@ -141,6 +190,7 @@ export class Builder {
         this.refresh();
       }));
     }
+    this.status();
     const s = computeStats(this.design);
     const type = part(this.design.parts.locomotion)?.type;
     const rows = [
@@ -189,15 +239,18 @@ export class Builder {
     else list.splice(list.findIndex((x) => x.id === d.id), 1, d);
     saveCustom(list);
     this.original = clone(d);
-    $('#b-delete').hidden = false;
+    $('#b-name').value = d.name;
+    this.snap = this.key();
+    this.status();
     this.onSave && this.onSave(clone(d));
   }
 
   remove() {
-    if (this.design.builtin) return;
+    if (this.design.builtin || !confirm(`Delete “${this.design.name}”?`)) return;
     const list = loadDesigns().filter((x) => x.id !== this.design.id);
     saveCustom(list);
     this.onSave && this.onSave(clone(PRESETS[0]));
+    this.snap = this.key();
     this.close();
   }
 }

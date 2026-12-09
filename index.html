@@ -490,11 +490,13 @@
         <h2>BOT <span>BUILDER</span></h2>
         <div class="row">
           <input id="b-name" type="text" maxlength="24" placeholder="Design name">
-          <button id="b-save" class="primary" type="button">Save</button>
-          <button id="b-saveas" class="ghost" type="button">Save as new</button>
-          <button id="b-delete" class="ghost" type="button">Delete</button>
-          <button id="b-close" class="ghost" type="button">Done</button>
+          <button id="b-save" class="primary" type="button" title="Overwrite this design">Save</button>
+          <button id="b-saveas" class="ghost" type="button" title="Keep the original and save these changes as a new design">Save copy</button>
+          <button id="b-retrofit" class="primary" type="button" hidden title="Save, then rebuild the Familiars you carry to this design">Retrofit</button>
+          <button id="b-delete" class="ghost" type="button" title="Delete this design">Delete</button>
+          <button id="b-close" class="ghost" type="button" title="Close the builder">Close</button>
         </div>
+        <p id="b-status" class="b-status"></p>
       </header>
       <div class="b-body">
         <div id="b-slots"></div>

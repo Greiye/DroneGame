@@ -721,15 +721,14 @@ function openRedesign(atBench = false) {
   input.enabled = false;
   document.exitPointerLock?.();
   silenceMotor();
+  void before;
   builder.open(currentDesign(), {
-    onSave: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); hud.toast(`Saved “${d.name}”`, 1200); },
+    onSave: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); hud.toast(`Saved “${d.name}” — new Sparrows use it; Retrofit rebuilds the ones you carry`, 2200); },
+    // Retrofit: rebuild the carried drones to this design (quick at a forge, slow in the field).
+    // A drone already out keeps flying as it is; Launch sends out a refitted one.
+    retrofit: { label: atBench ? 'Retrofit (forge, quick)' : 'Retrofit (field, slow)', run: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); if (!game.hangar?.startRefit(game.design, atBench)) hud.toast('No Sparrows carried — new ones will be built to this design', 2000); } },
     onClose: () => {
       syncDesigns();
-      // Carried drones are refitted to the new design: slow in the field, quick at a workbench.
-      // A drone already out keeps flying as it is; Launch sends out a refitted one.
-      if (JSON.stringify(game.design) !== before) {
-        if (!game.hangar?.startRefit(game.design, atBench)) hud.toast('Design saved — Sparrows you build next will use it', 2000);
-      }
       game.net?.announce();
       game.paused = false;
       input.enabled = $('#mission-end').hidden;
@@ -1961,10 +1960,10 @@ $('#btn-builder').addEventListener('click', () => {
   $('#menu').hidden = true;
   builder.open(currentDesign(), {
     onSave: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); msg(`Saved “${d.name}”.`); },
+    retrofit: game.running ? { label: game.atBench ? 'Retrofit (forge, quick)' : 'Retrofit (field, slow)', run: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); game.hangar?.startRefit(game.design, !!game.atBench); } } : null,
     onClose: () => {
       $('#menu').hidden = false;
       syncDesigns();
-      if (game.running && JSON.stringify(game.design) !== game._menuDesign) game.hangar?.startRefit(game.design, !!game.atBench);
       if (game.running) game.net?.announce();
     },
   });

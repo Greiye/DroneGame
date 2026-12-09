@@ -94,6 +94,14 @@ details summary { cursor: pointer; color: var(--ink); margin-bottom: 8px; }
 .card b { font-size: .92rem; }
 .card span { font-size: .76rem; color: var(--muted); line-height: 1.35; }
 .card em { font-style: normal; font-size: .72rem; color: var(--accent); }
+.b-status { margin: 6px 0 0; font-size: .76rem; color: var(--muted); min-height: 1em; }
+.b-status.dirty { color: var(--accent); }
+.b-transform { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.b-transform > span { font-size: .76rem; color: var(--muted); margin-right: 4px; }
+.tfchip { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: .78rem; cursor: pointer; }
+.tfchip:hover { border-color: var(--ink); }
+.tfchip[aria-pressed=true] { border-color: var(--accent); background: rgba(255,176,32,.12); }
+.tfchip.add { border-style: dashed; color: var(--muted); }
 .b-side { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
 #b-preview { width: 100%; height: 260px; display: block; background: radial-gradient(circle at 50% 40%, #1d2a3a, #0b0f14); }
 #b-stats { padding: 14px 18px 18px; }
