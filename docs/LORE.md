@@ -50,6 +50,42 @@ A city with no outer wall. Walk out of any gate and the streets go on: new wards
 - **Crossbows.** Falconers carry firearms, but bolts are silent, retrievable and cheap. A crossbow kills
   vermin and stray machines without the gunshot that brings the Host, so it is the scout's weapon on the way in.
 
+## How the Host hunts (machine senses)
+Six senses; each is beaten by a Field-Blind defence.
+| Sense | Detects | Beaten by |
+|---|---|---|
+| **Sight** | movement and silhouettes in line of sight | cover, darkness, staying still |
+| **Ember sight** (heat) | body heat, generator exhaust, warm lanterns, hot barrels | ghillie-shrouds, cold vaults, water |
+| **Hearing** | gunshots, footsteps, motors, voices | crossbows, crouching, Mimic-Beacons |
+| **Tremor** | vibration through floors and water: hulls, running, generators | lying still, rubber matting, mooring off walls |
+| **Signal-scent** | tether radio, lanterns, fibre cable | short hood sessions, Mimic-Beacons, cutting the link |
+| **Song** | machines sharing sightings over short range (machine to machine, not control) | killing the Margrave, scrambling Hexes |
+
+S sharp, M medium, — none.
+| Machine | Sight | Ember | Hearing | Tremor | Signal | Climbs ladders | Water | Role |
+|---|---|---|---|---|---|---|---|---|
+| **Ironclad** | M | M | M | — | — | stairs only | wades shallow water | standard patrol; can't reach ladder perches |
+| **Reaver** | M | — | S | — | — | ✓ climbs and vaults | — | flushes high perches; why barricades and tripwires matter |
+| **Siegebreaker** | short | — | — | S | — | — | walks the bottom underwater | breaks walls, ambushes from canals; vaults aren't safe |
+| **Arbalist** | S (long range) | S | — | — | — | stairs only | — | sits on high ground; spots exposed masts and rooftop blinds |
+| **Changeling** | M | — | M | — | S | ✓ | swims | blind-finder: follows the tether to your body; fooled by Mimic-Beacons |
+| **Iron Margrave** | M | M | M | — | M | — | — | spreads sightings to every machine nearby; calls raids |
+| **Testudo** | short | — | M | S | — | crawls in anywhere | swims | follows Sparrows into crawlspaces; canal hunter |
+| **Wyvern** | S | S (from above) | — | — | — | flies | flies | spots rooftop blinds, generator heat and Longship wakes; can't enter buildings |
+| **Hornet** | short | — | — | — | S | flies | flies | homes on tether and lantern signals through windows; punishes long hood sessions |
+
+What this does to each Roost:
+- **High perch**: safe from Ironclads and Siegebreakers; exposed to Reavers, Arbalists, Wyverns and Hornets.
+- **Flooded vault**: invisible to Ember sight; vulnerable to Siegebreakers, Testudos and Changelings following
+  the fibre to the buoy.
+- **Longship**: moves fast; betrayed by tremor and by Wyverns spotting its wake.
+
+No roost is safe from everything; each has two or three counters to plan around.
+
+**Wardens and Iron Reapers are roles, not new machines.** A **Warden** is any machine on patrol (mostly
+Ironclads). An **Iron Reaper** is the elite body-hunter sent once a blind's trace builds up: a heavier Changeling
+with Ember sight and tremor.
+
 ## House style for new words
 Old words for people, places, machines and gear; firearms keep their names. Swaps for modern words:
 | Modern | Term |
