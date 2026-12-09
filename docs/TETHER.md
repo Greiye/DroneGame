@@ -60,6 +60,81 @@ any feed to cast quickhacks (Hexes).
 - **Watch role**: from the wireframe the Weaver often sees a Warden climbing the stairs first, and can slam a
   real security door shut.
 
+### The Loom's look (art direction)
+Reference: `ref/loom-pointcloud.png`. **A point cloud, not a wireframe.** The drowned city is a haze of cold
+cyan-blue dust.
+- **Shapes:** points gather densest on edges and corners and thin out across flat walls, so the architecture reads
+  as ghostly silhouettes.
+- **Depth:** points fade into black with distance; there is no sky, just void.
+- **Colour code:**
+  - Host machines and their wiring: **ember red** (the same red as their Ember sight).
+  - Falconers and Familiars: **amber**.
+  - Live Crown-Web nodes (cameras, junctions, doors, speakers): bright **cyan sparks** you can fly to.
+  - Black Thorns: jagged **black-red shards** that eat the points around them.
+- **Signal artefacts:** vertical light-streak tears, a slow upward drift of loose points, flicker and chromatic
+  smear when a Thorn is near or the trace is rising.
+- **Sound:** muffled; the real world comes through only as low hum and the squad's voices.
+- **Build note:** sample points across the city's merged geometry once at build time (weighted to edges), draw them
+  as additive GL points with depth fade, and use a separate red point layer for machine bodies. It runs as a camera
+  mode, so the Loom never needs its own level.
+
+### The Loom-Weaver's craft
+**Names and ranks.** **Loom-Weaver** is the formal title and **Spinner** is squad slang. Ranks follow the cloth
+trade: **Carder → Spinner → Weaver → Master of the Loom**; each rank unlocks a tier of Hexes.
+
+**The Loom shows only what has power or senses.** There is no free wallhack:
+- unpowered districts are black void;
+- machines show only near live cameras or wiring, or when they **Song** (a red flash);
+- quenching a heart-forge darkens the Loom around it, so the Weaver and the strikers argue about targets.
+
+**Moving through the Loom.**
+- Fast along conduits and cables, slow drift through open void; the wiring is the road map.
+- Water carries current, so the Sunken Keeps are fast for a Weaver.
+- The Weaver needs a **live junction** at the blind, so the Weaver chooses the Roost: high perches rarely have
+  one, while vaults and culverts do.
+
+**Costs.**
+- **Thread** is a refilling pool that pays for Hexes.
+- **Trace** builds with every Hex. As it rises, Black Thorns grow along the wires toward you; past a threshold the
+  Host sends a Changeling, then an Iron Reaper, to the physical blind.
+- **Cutting the thread**: sever the wire behind you to stop the Thorns, which also cuts your route.
+
+**Hexes by school.**
+| School | Hexes |
+|---|---|
+| **Eye** | camera-hop; borrow a dormant Familiar's optics; tap a machine's Song to see what it sees for a few seconds |
+| **Path** | doors, fire escapes, bollards; **pumps flood or drain a channel** (opens Familiar routes, strands walkers) |
+| **Harm** | Arc-Surge through water; overload Perches and transformers |
+| **Guile** | Lure / False Ping (speakers, car alarms); fake Familiar signals that pull signal-hunters away |
+| **Veil** | optic scramble (5 s); **Song-break** cuts machine-to-machine sharing; mute the Margrave |
+| **Wire-relay** | carry a Falconer's tether through Crown-Web cable to extend range past walls; leaves signal-scent on the wire for Changelings |
+
+**Hollowing (forbidden).** Ride a machine directly, e.g. puppet a Testudo for 10 s. Tethering yourself to a Host
+mind brushes against the Vow: overuse costs squad standing, and Thorns follow you between wards. It is a moral
+line players choose to cross, not a stat bonus.
+
+**Decks.**
+- **Spindle**: large thread pool, slow flight.
+- **Shuttle**: fast flight, small thread pool.
+- **Distaff**: absorbs trace; the stealth deck.
+
+**Co-op.** The Weaver is overwatch: marks show in every Falconer's hood. From the Loom they are usually first to
+see a Warden on the stairs, and can slam a real door shut. In the squad's split watch they guard the bodies.
+
+**Solo.** The Loom is a mode, not a fifth body: run the Loom or fly a Familiar, not both. Switching takes about 2 s
+of hood transition, so Hexes cannot be chained into Familiar kills for free.
+
+**The Dead Grid.** An optional deep dive from a junction near a forge.
+- *Reward*: knowledge (every forge in the ward, the Margrave's route, sealed-vault codes).
+- *Risk*: Black Thorns at full strength; being caught there trips the body-hunters' trace at once.
+
+**The machine side's mirror: the Thornwright.** The Revenant's hacker lays Black Thorns along the wiring and traps
+junctions: hacker against hacker in the Loom.
+
+**How it fits the game now.** The current hack deck becomes the **pocket loom** (short-range Hexes used in
+person); the full Loom needs a junction. Cunning-men (NPC hackers) and the machine hacker robots become lesser
+Weavers and Thornwrights.
+
 ---
 ## Canon fixes (adopted)
 See LORE.md, "The Tether": the Vow (the Host is autonomous, humans tethered by oath), the last mile (relay lag),
