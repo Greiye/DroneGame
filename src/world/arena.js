@@ -6,7 +6,7 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { R, phys, GROUPS, own, disown } from '../core/physics.js';
 import { pixelTextures, projUV, skylineAtlas } from './pixeltex.js';
 import { generateCity } from './citygen.js';
-import { propGeo, propSize, paletteMaterial } from '../game/models.js';
+import { propGeo, propSize, paletteMaterial, kitGeo, kitSize, kitTexture } from '../game/models.js';
 
 export function rng(seed) {
   return () => {
@@ -253,7 +253,7 @@ export function createArena(ctx, opts = {}) {
   const buildings = [], lotProps = [], ladders = [], blocks = [];
   const STORY = 4, WHITE = new THREE.Color(1, 1, 1), METAL = new THREE.Color('#9aa0a4'), ROOFT = new THREE.Color(1, 1, 1);
   const padGeos = [], helipads = [];
-  const plasterGeos = [], woodGeos = [], interiorSpots = [];
+  const plasterGeos = [], woodGeos = [], interiorSpots = [], kitGeos = [];
   // Facade variant (layer of the facade texture array) and weathering, set per building before its walls
   // are built. Their own rng stream so street-level dressing doesn't reshuffle the city layout.
   const vr = rng(seed + 23);
@@ -276,7 +276,7 @@ export function createArena(ctx, opts = {}) {
   const setRise = (g, t) => { g.setAttribute('rise', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(t), 1)); return g; };
   const LOCAL_UV = new Map([[roofGeos, 4], [concreteGeos, 2], [metalGeos, 2], [detailMetal, 2], [detailConcrete, 2], [plasterGeos, 3], [woodGeos, 1]]); // box-projected UVs, computed before rotating
   function inFrame(f, fn) {
-    const lists = [cityGeos, roofGeos, concreteGeos, metalGeos, ironGeos, railGeos, vineGeos, tuftGeos, detailMetal, detailConcrete, padGeos, plasterGeos, woodGeos];
+    const lists = [cityGeos, roofGeos, concreteGeos, metalGeos, ironGeos, railGeos, vineGeos, tuftGeos, detailMetal, detailConcrete, padGeos, plasterGeos, woodGeos, kitGeos];
     const lens = lists.map((l) => l.length), nL = ladders.length, nB = blocks.length, nP = helipads.length;
     const nW = winInst.length, nD = doorInst.length, nS = interiorSpots.length;
     FR = f;
@@ -729,6 +729,47 @@ export function createArena(ctx, opts = {}) {
       addStatic(R.ColliderDesc.cuboid(len / 2, 0.1, sw / 2).setTranslation(x0 - L / 2 + 0.1 * Math.sin(th), -drop / 2 - 0.1 * Math.cos(th), zc).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }), 'stairs');
     }
   }
+  // Hand-made buildings (headless-Blender cut of a low-poly kit) mixed in with the generated ones: a share
+  // of the low lots get one at the street front, scaled to fit, with a yard of containers and fences behind.
+  const KIT_BLD = ['house01', 'house02', 'house03', 'barn01', 'barn03', 'barrack04', 'barrack02', 'barrack03', 'barrack01'];
+  const KIT_YARD = ['container02', 'container03', 'container01', 'trailer01', 'trailer02', 'generator01', 'cable_reel01', 'watertank01', 'utilitybox03', 'truck01'];
+  const kr = rng(seed + 57), KIT_SHARE = 0.22;
+  const kitFit = (w, d) => {
+    const c = [];
+    for (const n of KIT_BLD) { const [sx, , sz] = kitSize(n), s = Math.min(1.3, (w - 1) / sx, (d - 1.5) / sz); if (s >= 0.9) c.push({ n, s }); }
+    if (!c.length) return null;
+    c.sort((a, b) => kitSize(b.n)[0] * kitSize(b.n)[2] - kitSize(a.n)[0] * kitSize(a.n)[2]);
+    return c[Math.floor(kr() * Math.min(3, c.length))]; // one of the three largest that fit
+  };
+  const kitTint = () => new THREE.Color().setHSL(0.08, 0.05 + kr() * 0.1, 0.82 + kr() * 0.18);
+  // A kit piece in the current frame at local (x, z), yaw 0/90/180/270, standing at local height y.
+  function kitPiece(n, s, x, y, z, rot = 0, collide = 'building') {
+    const g = kitGeo(n).clone(); g.scale(s, s, s); if (rot) g.rotateY(rot); g.translate(x, y, z);
+    kitGeos.push(tinted(g, kitTint()));
+    const hull = R.ColliderDesc.convexHull(g.attributes.position.array);
+    if (hull) addStatic(hull, collide);
+    else { const [sx, sy, sz] = kitSize(n); addStatic(R.ColliderDesc.cuboid(sx * s / 2, sy * s / 2, sz * s / 2).setTranslation(x, y + sy * s / 2, z), collide); }
+  }
+  // Yard behind a kit building: props on their own ground (building-frame z from z0 to z1, x from x0 to x1).
+  function kitYard(F, base, x0, x1, z0, z1) {
+    const taken = [];
+    const groundY = (lx, lz) => heightAt(F.x + lx * F.c + lz * F.s, F.z - lx * F.s + lz * F.c) - base;
+    if (z1 - z0 > 2.5 && kr() < 0.65) { // a fence along the back line, with a gap
+      const fw = kitSize('fence01')[0], gap = Math.floor(kr() * 8);
+      for (let i = 0, x = x0 + fw / 2; x + fw / 2 <= x1; i++, x += fw) if (i !== gap) kitPiece(kr() < 0.5 ? 'fence01' : 'fence02', 1, x, groundY(x, z1 - 0.2), z1 - 0.2, 0, 'static');
+    }
+    const n = Math.floor(1 + kr() * 3);
+    for (let k = 0; k < n * 3 && taken.length < n; k++) {
+      const p = KIT_YARD[Math.floor(kr() * KIT_YARD.length)], [sx, , sz] = kitSize(p), turn = kr() < 0.5;
+      const hx = (turn ? sz : sx) / 2 + 0.3, hz = (turn ? sx : sz) / 2 + 0.3;
+      if (x1 - x0 < hx * 2 || z1 - 0.6 - z0 < hz * 2) continue;
+      const x = mix(x0 + hx, x1 - hx, kr()), z = mix(z0 + hz, z1 - 0.6 - hz, kr());
+      if (taken.some((t) => Math.abs(t.x - x) < t.hx + hx && Math.abs(t.z - z) < t.hz + hz)) continue;
+      taken.push({ x, z, hx, hz });
+      const ys = [groundY(x - hx, z - hz), groundY(x + hx, z - hz), groundY(x - hx, z + hz), groundY(x + hx, z + hz)];
+      kitPiece(p, 1, x, Math.min(...ys), z, turn ? Math.PI / 2 : 0, 'static');
+    }
+  }
   const down = city.centres[0];
   const interiors = opts.interiors ?? 0.5, hr = rng(seed + 11);
   let riseEnd = 0;
@@ -743,6 +784,28 @@ export function createArena(ctx, opts = {}) {
     riseEnd = Math.max(riseEnd, rise + 1.7);
     // Interiors: a share of the low and mid-rise buildings are hollow (deterministic per seed and setting).
     spec.hollow = spec.style !== 'tower' && w >= 10 && d >= 8.5 && hr() < interiors;
+    const kit = spec.style !== 'tower' && kr() < KIT_SHARE ? kitFit(w, d) : null;
+    if (kit) {
+      const [sx, sy, sz] = kitSize(kit.n), kw = sx * kit.s, kd = sz * kit.s;
+      const fl0 = frame(cx, cz, yaw), lx = (kr() - 0.5) * Math.max(0, w - kw - 1), lz = -d / 2 + kd / 2 + 0.6;
+      const kx = cx + lx * fl0.c + lz * fl0.s, kz = cz - lx * fl0.s + lz * fl0.c;
+      const ft = footing(kx, kz, yaw - Math.PI / 2, kd, kw), base = ft.base;
+      if (ft.plinth) inFrame(frame(kx, kz, yaw - Math.PI / 2, rise, base), () => buildFooting(kd, kw, ft));
+      const fk = frame(kx, kz, yaw, rise, base);
+      fk.bid = buildings.length + 1;
+      const r0 = { col: statics.length, lad: ladders.length };
+      inFrame(fk, () => { kitPiece(kit.n, kit.s, 0, 0, 0); });
+      const parts = { cols: statics.slice(r0.col), lads: [], window: [winInst.length, winInst.length], door: [doorInst.length, doorInst.length] };
+      inFrame(frame(kx, kz, yaw, rise, base), () => kitYard(fk, base, -w / 2 - lx + 0.3, w / 2 - lx - 0.3, kd / 2 + 0.4, d / 2 - lz - 0.2));
+      const fn = frame(kx, kz, yaw, rise, base), box = obbRect(fn, -kw / 2, -kd / 2, kw / 2, kd / 2), kh = sy * kit.s;
+      buildings.push({
+        ax: box.x0, bx: box.x1, az: box.z0, bz: box.z1, cx: kx, cz: kz, w: kw, d: kd, hx: kw / 2, hz: kd / 2, yaw, c: fn.c, s: fn.s,
+        h: kh, hp: kh * 0.6, y0: base, front: ft.T, style: spec.style, kit: kit.n, frame: fn, rise, hollow: false,
+        i: buildings.length, tint, parts, wrecked: false, canCollapse: true, integrity: 150 + kw * kd * 2,
+        toWorld: (x, z, y = 0) => new THREE.Vector3(kx + x * fn.c + z * fn.s, y + base, kz - x * fn.s + z * fn.c),
+      });
+      continue;
+    }
     const fl = FACADES[spec.style] || FACADES.mid;
     FV = fl[Math.floor(vr() * fl.length)]; WEAR = 0.2 + vr() * 0.8;
     // Footing on the hills: the ground floor sits at the highest ground under the footprint; a stone
@@ -775,7 +838,7 @@ export function createArena(ctx, opts = {}) {
   const nLean = Math.max(2, Math.round(buildings.length * 0.035));
   for (let k = 0; k < (buildings.length ? nLean : 0); k++) {
     const b = buildings[Math.floor(r() * buildings.length)];
-    if (b.style === 'tower') continue;
+    if (b.style === 'tower' || b.kit) continue;
     const angle = leanAngles[Math.floor(r() * 3)] * DEG;
     const len = 18 + r() * 18, wid = Math.min(b.w - 1, 6 + r() * 4), thick = 5;
     const lx = (r() - 0.5) * (b.w - wid), lz0 = -b.hz - 1;
@@ -1461,6 +1524,7 @@ export function createArena(ctx, opts = {}) {
   const alphaMat = (map) => riseify(new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }));
   addMerged(plasterGeos, pm(PT.concrete, { roughness: 0.92 }));
   addMerged(woodGeos, pm(PT.crate, { roughness: 0.9 }));
+  addMerged(kitGeos, riseify(new THREE.MeshStandardMaterial({ map: kitTexture(), vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })));
   // Window frames and doors (CC0 models, palette atlas), shown once the city has risen.
   const modelInst = [];
   for (const [name, list] of [['window', winInst], ['door', doorInst]]) {

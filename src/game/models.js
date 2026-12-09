@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import SOLDIER from '../assets/soldierModel.js';
 import PROPS from '../assets/propModels.js';
+import KIT from '../assets/kitModels.js';
 
 const BASE = import.meta.env?.BASE_URL ?? '/';
 const raw = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
@@ -88,6 +89,13 @@ export function paletteMaterial() {
 const propGeos = {};
 export function propGeo(name) { return (propGeos[name] ||= decodeGeo(PROPS[name].g)); }
 export const propSize = (name) => PROPS[name].size;
+
+// ---------- hand-made building kit (tools/cut-kit.py; one texture atlas) ----------
+const kitGeos = {};
+export const KIT_NAMES = Object.keys(KIT);
+export function kitGeo(name) { return (kitGeos[name] ||= decodeGeo(KIT[name].g)); }
+export const kitSize = (name) => KIT[name].size; // [x (frontage), y (height), z (depth)], door faces -z
+export const kitTexture = () => modelTexture('kit.webp');
 
 // ---------- first-person rifle (lazy: ~190 KB of geometry) ----------
 let riflePromise = null;

@@ -84,4 +84,5 @@ The game talks to `src/net/transport.js`. Implementations live in `src/net/trans
 
 ## Credits
 - Soldier character ("Modern Rebel Soldier"), rifle ("Weapon_3") and street props (building, door, window, lamp post, rubble, palette texture): free CC0 asset packs.
+- Hand-made buildings and yard props: ["Lowpoly Buildings"](https://sketchfab.com/3d-models/lowpoly-buildings-eccb92b88be04334a8aefd3751612800) by l0wpoly, Sketchfab Standard licence. Cut into pieces with headless Blender: `python3 tools/cut-kit.py -- assets-src/models/lowpoly_buildings.glb src/assets/kitModels.js public/models/kit.webp` (needs `pip install bpy`).
 - Building interior rules (window spacing per storey, wall and slab thickness) follow [Random3Dcity](https://github.com/tudelft3d/Random3Dcity) by the TU Delft 3D geoinformation group (MIT).
