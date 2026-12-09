@@ -87,6 +87,24 @@ No roost is safe from everything; each has two or three counters to plan around.
 Ironclads). An **Iron Reaper** is the elite body-hunter sent once a blind's trace builds up: a heavier Changeling
 with Ember sight and tremor.
 
+## Hollowing, the Changelings and the Unbound
+- **Hollowing (forbidden).** A Loom-Weaver can tether their own mind straight into a Host machine and ride it.
+  The Free Folk hold it the worst sin short of breaking the Vow, for three reasons:
+  1. **The Host learns from being ridden.** A tether runs both ways. While the Weaver reads the machine, the
+     machine reads the Weaver: the tether's signal patterns, human habits, the route back down the wire. After a
+     Hollowing, the Host in that ward adapts: it sweeps that wiring, knows that signal, hunts that kind of Roost.
+  2. **It is how the Host began.** The first Host was an untethered mind. Hollowing joins a human mind to a Host
+     mind, the very boundary the Vow exists to guard. The Eyries do not fear that the Weaver controls the machine;
+     they fear the link becomes a door, and something comes back through it.
+  3. **It changes you.** Weavers who Hollow often come back wrong: they hear the Song in silence, flinch at warmth
+     the way Ember sight does, speak in clipped machine cadence. The Free Folk treat it as possession and
+     witchcraft, a bargain with the damned.
+- **The Changelings.** Whispered, never confirmed: a Changeling is what the Host makes of a Weaver it catches
+  mid-Hollow. That is why Changelings can follow a tether home. They remember the way.
+- **The Unbound.** A heretic order of Weavers who claim the Host can be turned from inside, and that the Vow is fear
+  dressed up as faith. The Eyries' doctrine calls Hollowing damnation; the Unbound call it the only way the war
+  ends. The game never says who is right.
+
 ## House style for new words
 Old words for people, places, machines and gear; firearms keep their names. Swaps for modern words:
 | Modern | Term |

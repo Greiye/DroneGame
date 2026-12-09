@@ -109,9 +109,14 @@ trade: **Carder → Spinner → Weaver → Master of the Loom**; each rank unloc
 | **Veil** | optic scramble (5 s); **Song-break** cuts machine-to-machine sharing; mute the Margrave |
 | **Wire-relay** | carry a Falconer's tether through Crown-Web cable to extend range past walls; leaves signal-scent on the wire for Changelings |
 
-**Hollowing (forbidden).** Ride a machine directly, e.g. puppet a Testudo for 10 s. Tethering yourself to a Host
-mind brushes against the Vow: overuse costs squad standing, and Thorns follow you between wards. It is a moral
-line players choose to cross, not a stat bonus.
+**Hollowing (forbidden).** Ride a machine directly, e.g. puppet a Testudo for 10 s. Lore (why it is a sin, the
+Changelings, the Unbound): see LORE.md. It is a moral line players choose to cross, not a stat bonus. Costs:
+- **Trace spike**: the trace meter jumps the moment you ride a machine.
+- **The ward adapts**: the Host learns your patterns (hooks into adaptive spawning).
+- **Black Thorns follow you** between wards: the door stays open.
+- **Standing drops** with the squad and the Eyrie.
+- **Hollow-taint** at high use: you start to hear the Song (brief flashes of machine positions). Useful, so it is
+  tempting, and it is the slide toward becoming what you hunt.
 
 **Decks.**
 - **Spindle**: large thread pool, slow flight.
