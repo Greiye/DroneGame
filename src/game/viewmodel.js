@@ -81,19 +81,19 @@ function buildRifle(tint = 1) {
   add(g, box(0.042, 0.075, 0.14), M.poly(), 0, -0.012, 0.25);
   add(g, box(0.044, 0.09, 0.02), M.dark(), 0, -0.02, 0.325);
   const proc = g; g = root;
-  // Reflex sight: mount, hood (open tube), tinted lens, red dot on the sight line.
-  add(g, box(0.016, 0.018, 0.03), M.dark(), 0, 0.056, 0.0);
-  const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.045, 24, 1, true).rotateX(Math.PI / 2), mat('hood', '#1b1d20', { side: THREE.DoubleSide, metalness: 0.6, roughness: 0.4 }));
-  hood.position.set(0, s, 0.0);
-  g.add(hood);
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.025, 24), new THREE.MeshBasicMaterial({ color: '#7fb4ff', transparent: true, opacity: 0.12, depthWrite: false }));
-  lens.position.set(0, s, -0.024);
-  g.add(lens);
-  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0013, 10), new THREE.MeshBasicMaterial({ color: '#ff2a2a', depthTest: false, transparent: true }));
-  dot.position.set(0, s, -0.023);
-  dot.renderOrder = 10;
-  g.add(dot);
-  g.userData.dot = dot;
+  // Iron sights: flip-up rear aperture (ring centred on the sight line) and an A-frame front post whose
+  // tip sits on the sight line. No glowing dot: you line the post up in the ring.
+  const sm = mat('sight', '#17191b', { metalness: 0.5, roughness: 0.5 });
+  add(g, box(0.022, 0.012, 0.03), sm, 0, 0.052, 0.02); // rear base on the rail
+  add(g, box(0.006, s - 0.058, 0.008), sm, -0.009, (s + 0.058) / 2 - 0.004, 0.02); // aperture ears
+  add(g, box(0.006, s - 0.058, 0.008), sm, 0.009, (s + 0.058) / 2 - 0.004, 0.02);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0062, 0.0026, 8, 20), sm);
+  ring.position.set(0, s, 0.02); g.add(ring);
+  add(g, box(0.02, 0.012, 0.028), sm, 0, 0.052, -0.42); // front base
+  add(g, box(0.012, s - 0.062, 0.014), sm, 0, (s + 0.058) / 2 - 0.006, -0.42, 0); // A-frame
+  add(g, box(0.003, 0.012, 0.004), sm, 0, s - 0.006, -0.42); // post, tip on the sight line
+  add(g, box(0.003, 0.02, 0.008), sm, -0.0085, s - 0.004, -0.42); // protective wings
+  add(g, box(0.003, 0.02, 0.008), sm, 0.0085, s - 0.004, -0.42);
   hands(g, new THREE.Vector3(0.0, -0.085, 0.085), new THREE.Vector3(-0.02, -0.035, -0.3));
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.005, -0.7); g.add(muzzle);
   g.userData.muzzle = muzzle;
@@ -109,7 +109,7 @@ function attachRifleModel(root, proc, parts, tint) {
   const model = new THREE.Group();
   model.position.copy(RIFLE_OFFSET);
   for (const [k, geo] of Object.entries(parts)) {
-    if (!RIFLE_MATS[k]) continue; // Attach_2: flip-up rear sight, folded away under the reflex sight
+    if (!RIFLE_MATS[k]) continue; // Attach_2: the model's own rear sight (replaced by the procedural iron sights)
     let m = M[RIFLE_MATS[k]]();
     if (tint !== 1) { m = m.clone(); m.color.multiplyScalar(tint); }
     const mesh = new THREE.Mesh(geo, m);
