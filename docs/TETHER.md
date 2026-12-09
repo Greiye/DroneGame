@@ -23,14 +23,14 @@ Scout on foot first (light carbines or crossbows: fine against strays, near-usel
   movement; unshrouded body heat or generator exhaust draws a patrol.
 - **Barricades and chokepoints**: rebar and furniture; **Warden-Bane Stakes** (tripwire arc-mines, acoustic
   decoys) seal stairwells and halls.
-- **Sparrow rack**: the pack-mule (Tortoise) or Longship carries folded Sparrows (Hollow Men, Brachet hounds,
-  True Sparrows). Unfold them, snap in wind-cells, and set a Signal-Lantern tripod at a window for line of sight.
+- **Familiar rack**: the pack-mule (Sumpter) or Longship carries folded Familiars (Hollow Men, Brachet hounds,
+  Iron Sparrows). Unfold them, snap in wind-cells, and set a Signal-Lantern tripod at a window for line of sight.
 
 ## 3. Split-Watch
 Under the hood, bodies slump blind and deaf except for telemetry alarms.
 | Layer | Gameplay |
 |---|---|
-| Sentry-Sparrow | A cheap True Sparrow or wall camera watches the blind; the pilot flicks to it every 10-15 s. |
+| Watch-bird | A cheap flyer or wall camera watches the blind; the pilot flicks to it every 10-15 s. |
 | Tripwires | An amber strobe and buzzer in every hood HUD gives 5-10 s of warning before a breach. |
 | Cold-Drop | A quick-release key rips the hood off: instant first-person control (weapon, EMP flare, drag a teammate). |
 | Mimic-Beacons | Planted ~50 m away; fake telemetry chatter baits Reapers into an empty ruin. |
@@ -55,7 +55,7 @@ any feed to cast quickhacks (Hexes).
 - **Breaching and pathing**: magnetic blast doors, fire escapes, hydraulic bollards for cover, draining bulkheads.
 - **Hexes**: *Arc-Surge* (overload a submerged junction under a wading Warden), *Lure / False Ping* (PA speakers,
   car alarms), *Warden Blind / Scramble* (5 s of optic static).
-- **Counter-intrusion**: Black Thorns patrol deep zones (the Dead Grid, the Deep Foundry); a trace
+- **Counter-intrusion**: Black Thorns patrol deep zones (the Under-Forge, and the Dead Grid in the Loom); a trace
   leads back toward the blind, so the Weaver must sever the link or defend the terminal.
 - **Watch role**: from the wireframe the Weaver often sees a Warden climbing the stairs first, and can slam a
   real security door shut.
@@ -90,8 +90,4 @@ no long cables, the Crown-Web runs on stolen heart-forge power, and Eyries are r
 - **T7 Longships**: depends on the water plan (W1-W3).
 - **T8 Naming pass**: drone classes and machine names; see the open questions below.
 
-**Open naming questions**
-1. Do Hollow Man, Brachet, Tortoise and True Sparrow replace Sparrow, Swift, Cart and Weaver?
-2. Tortoise (drone) vs Testudo (machine crawler): rename one.
-3. Eyrie as the high keep: rename the rooftop pad (e.g. Perch)?
-4. Wardens and Iron Reapers: new machines, or names for Ironclad and Reaver?
+**Naming**: settled in LORE.md (Familiars, Sumpter, Perch, ward types, death and casting rules). T8 applies it to the game's UI.

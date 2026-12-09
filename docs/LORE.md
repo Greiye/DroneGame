@@ -15,7 +15,8 @@ A city with no outer wall. Walk out of any gate and the streets go on: new wards
 | Walk-in building | **Hall** |
 | Collapsed building | **Ruin** |
 | Rebel base camp | **Bastion** |
-| Rooftop helipad (drone charging) | **Eyrie** |
+| Rooftop helipad (drone charging) | **Perch** |
+| The Falconers' high keep | **Eyrie** |
 | Payphone | **Herald's bell** |
 | Supply drop / crate | **Provisions** |
 | Campaign | **The Long March** |
@@ -101,9 +102,9 @@ Old words for people, places, machines and gear; firearms keep their names. Swap
 |---|---|
 | Human faction | **The Free Folk** |
 | Player operator | **Falconer** |
-| Drone (generic) | **Sparrow** (generic term still open) |
-| Fast aerial drone | **Iron Sparrow** (also the game's title) |
-| Quad · wing · wheels · legs/spider | **Sparrow · Swift · Cart · Weaver** |
+| Drone (generic) | **Familiar** (bound to its master by oath); "bird" is slang for flyers |
+| Drone on guard over the blind | **watch-bird** |
+| Rack-keeper | **Austringer** (keeper of hawks; casts spares) |
 | FPV goggles | **The hood** ("hood up" to fly) |
 | Bot Builder | **The Mews** |
 | Workbench | **Forge** |
@@ -113,6 +114,39 @@ Old words for people, places, machines and gear; firearms keep their names. Swap
 | Rifleman · gunner · marksman · breacher · hacker | **Yeoman · handgunner · longshot · sapper · cunning-man** |
 | Mercenaries | **The Free Company** (sellswords) |
 | Survivors | **Smallfolk** |
+
+### Familiars (one name per locomotion)
+| Locomotion | Name | | Locomotion | Name |
+|---|---|---|---|---|
+| 6 ducted fans (fast aerial) | **Iron Sparrow** | | 8-leg spider | **Weaver** |
+| Open quad | **Kestrel** | | Scorpion | **Manticore** |
+| Fixed wing | **Swift** | | Centipede | **Hundredfoot** |
+| Avian wings | **Raven** | | Boat | **Skiff** (the human boat is the **Longship**) |
+| Wheels | **Cart** | | Hovercraft | **Wherry** |
+| Tank treads (pack-mule) | **Sumpter** | | Rolling ball | **Bowl** |
+| Motorcycle | **Courser** | | Snake | **Adder** |
+| Bipedal legs | **Hollow Man** | | Pogo hopper | **Jack** |
+| 4-legged animal | **Brachet** | | | |
+
+### Casting a spare (the Vow applied)
+A Familiar never launches itself: it is **cast** by hand from the rack in the blind, then the tether takes it.
+Solo, you sit at your own rack: casting costs a ~2 s lift of the hood edge, a moment of real exposure. In a
+squad, the **Austringer** (rack-keeper) casts for you instantly while keeping watch. Racks carried on a Sumpter or
+Longship work only while it is near the blind.
+
+### When a Falconer falls
+At zero vigour you are **downed** (about 45 s to bleed out). A squadmate revives you with Physick or drags you to
+the blind. Bleed out and you are dead for this ward; a fresh Falconer comes down from the Eyrie at the next ward
+and inherits your silver, less a **burial tithe**. The mission ends in real blood if every Falconer is down at
+once. Solo, being downed with no one to revive you ends the mission.
+
+## The wards of the deep
+| Ward type | What it is |
+|---|---|
+| **The Sunken Keeps** | flooded districts: Longships and water Familiars; Siegebreakers and Testudos hunt the canals |
+| **The Whispering Spires** | tall towers and high perches; Arbalists and Wyverns rule the sky; Witch-static whispers through the towers |
+| **The Under-Forge** | underground, where heart-forges crowd together; the Crown-Web is strongest and most dangerous (the Deep Foundry is part of it) |
+| **The Dead Grid** | not a ward: the deepest layer of the Loom, where the Black Thorns nest; only Loom-Weavers go there |
 
 ## The machines: the Iron Host
 | Game thing | Term |
