@@ -19,9 +19,13 @@ export const PARTS = {
   controller: [
     { id: 'ctl-basic', name: 'Basic 2.4 GHz', mass: 0.05, range: 400, desc: 'Light radio. Signal fades past 400 m.' },
     { id: 'ctl-lr', name: 'Long Range 900 MHz', mass: 0.12, range: 1500, desc: 'Tall antenna, 1.5 km range.' },
+    { id: 'ctl-lantern', name: 'Lantern-link', mass: 0.07, range: 250, lanternLink: true, desc: 'Short reach on its own, but hops through up to 4 Signal-Lanterns (each relays 220 m).' },
+    { id: 'ctl-fibre', name: 'Fibre Spool', mass: 0.25, range: 350, fibre: true, desc: 'Glass thread to the operator: no static, no Witch-static, cannot be hacked. 350 m and not a step further — and the thread leaves a trail machines can follow.' },
   ],
   frame: [
     { id: 'frame-light', name: 'Light', mass: 0.45, hp: 60, armor: 0, ram: 0.8, scale: 1, handling: 1.15, float: 1.2, desc: 'Carbon plates. Fast and fragile.' },
+    { id: 'frame-cold', name: 'Cold Frame', mass: 0.5, hp: 45, armor: 0, ram: 0.7, scale: 1, handling: 1.1, float: 1.1, heat: 0.12, cold: true, desc: 'Insulated, heat-sunk shell: barely shows on thermal and machines notice it late. Fragile.' },
+    { id: 'frame-sealed', name: 'Sealed Hull', mass: 0.9, hp: 90, armor: 0.15, ram: 1.2, scale: 1.05, handling: 0.95, float: 0.8, sealed: true, desc: 'Gasketed and potted: survives diving. Unsealed flyers drown underwater.' },
     { id: 'frame-heavy', name: 'Heavy', mass: 1.4, hp: 160, armor: 0.35, ram: 1.7, scale: 1.15, handling: 0.8, float: 1.6, desc: 'Armoured steel. Rams hard, takes hits.' },
   ],
   battery: [
@@ -42,6 +46,8 @@ export const PARTS = {
     { id: 'loco-spider', name: '8-Leg Spider', type: 'spider', ground: true, wall: true, mass: 0.7, speed: 4.5, turn: 3.2, accel: 10, ride: 0.2, power: 24, parts: 8, desc: 'Crawls up walls and across ceilings: walk into a wall to climb it.' },
     { id: 'loco-scorpion', name: 'Scorpion', type: 'scorpion', ground: true, mass: 0.85, speed: 5, turn: 3, accel: 10, ride: 0.2, sting: 70, power: 24, parts: 8, desc: 'Eight legs and a stinger: action stabs whatever is in front.' },
     { id: 'loco-centipede', name: 'Centipede', type: 'centipede', ground: true, wall: true, mass: 0.75, speed: 5.5, turn: 2.6, accel: 9, ride: 0.11, power: 22, parts: 8, desc: 'Long, low and creepy. Climbs walls, slips under gaps.' },
+    { id: 'loco-sub', name: 'Sub Thrusters', type: 'sub', sealed: true, mass: 0.55, thrust: 26, parts: 2, desc: 'True submarine: ballast holds depth, Space rises, C/Ctrl dives. Useless on land.' },
+    { id: 'loco-cable', name: 'Cable-crawler', type: 'cable', ground: true, wall: true, wallSpeed: 1, quiet: true, mass: 0.45, speed: 9, turn: 2.8, accel: 12, ride: 0.1, power: 18, parts: 8, desc: 'Gripper feet for cables, pipes and walls: full speed up a wall, almost silent.' },
     { id: 'loco-avian', name: 'Avian Wings', type: 'avian', air: true, mass: 0.4, thrust: 30, wingArea: 0.45, float: 0.5, parts: 2, desc: 'Flapping wings: quiet, glides, weaker than props.' },
     { id: 'loco-hover', name: 'Hovercraft Skirt', type: 'hover', ground: true, hover: true, mass: 0.6, speed: 18, turn: 2, accel: 8, grip: 0.12, ride: 0.32, stiff: 40, power: 34, float: 3, parts: 1, desc: 'Floats on an air cushion over land and water. Drifts like ice.' },
     { id: 'loco-ball', name: 'Rolling Ball', type: 'ball', ground: true, mass: 0.55, speed: 12, turn: 3.4, accel: 10, grip: 0.8, ride: 0.26, reverse: 0.8, power: 16, parts: 1, desc: 'A drive pod inside a rolling shell. Efficient and hard to tip over.' },
@@ -53,6 +59,8 @@ export const PARTS = {
     { id: 'cam-analog-th', name: 'Analog + Thermal', mass: 0.05, analog: true, thermal: true, fov: 100, desc: 'Analog feed with thermal.' },
     { id: 'cam-digital', name: 'Digital HD', mass: 0.04, analog: false, thermal: false, fov: 90, desc: 'Clean picture, freezes when signal drops.' },
     { id: 'cam-digital-th', name: 'Digital + Thermal', mass: 0.07, analog: false, thermal: true, fov: 90, desc: 'HD feed with thermal.' },
+    { id: 'cam-sonar', name: 'Sonar', mass: 0.08, analog: false, thermal: false, fov: 90, sonar: true, desc: 'Clear picture underwater and in murk; pings reveal machines within 60 m.' },
+    { id: 'cam-periscope', name: 'Periscope Stalk', mass: 0.06, analog: true, thermal: false, fov: 95, periscope: true, desc: 'Camera on a 0.9 m stalk: peek over cover or out of the water while the body stays hidden.' },
   ],
   tools: [
     { id: 'tool-target', name: 'Target Identifier', mass: 0.08, kind: 'target', special: true, desc: 'Special: marks enemies through walls, warns of incoming fire, locks on and gives aim assist.' },
@@ -63,6 +71,9 @@ export const PARTS = {
     { id: 'tool-rocket', name: 'Rocket Pod', mass: 0.8, kind: 'rocket', ammo: 4, damage: 220, radius: 6, recoil: 9, desc: '4 rockets. Huge blast — and the kick sends your Sparrow reeling.' },
     { id: 'tool-emp', name: 'EMP Emitter', mass: 0.55, kind: 'emp', radius: 13, stun: 5, cooldown: 12, drain: 0.12, desc: 'Pulse stuns machines for 5 s and fries Hornets. Costs 12% battery.' },
     { id: 'tool-lasso', name: 'Tether Lasso', mass: 0.35, kind: 'lasso', range: 30, desc: 'Rope a machine, drag it around, lift and drop it. Press again to release.' },
+    { id: 'tool-lantern', name: 'Lantern Dropper', mass: 0.4, kind: 'lantern', ammo: 2, desc: 'Sets down a Signal-Lantern relay (Lantern-link controllers hop through it). 2 per sortie.' },
+    { id: 'tool-physick', name: 'Physick Drop', mass: 0.3, kind: 'physick', ammo: 2, desc: 'Drops a physick kit for whoever is below. 2 per sortie.' },
+    { id: 'tool-grapple', name: 'Grapple Claw', mass: 0.35, kind: 'grapple', range: 3, desc: 'Grab loot or a body within 3 m and carry or drag it. Press again to let go.' },
     { id: 'tool-c4', name: 'Adhered C4 Proximity Charge', mass: 0.5, kind: 'c4', radius: 9, damage: 400, trigger: 2.8, desc: 'Detonates near enemies. One use.' },
   ],
 };
@@ -147,6 +158,10 @@ export function computeStats(design, activeLoco) {
     out.topSpeed = Math.sqrt(r.loco.thrust / (0.5 * RHO_AIR * r.loco.wingArea * 0.035));
     out.endurance = energy / (r.loco.thrust * 0.6 * 3 + 3) / 60;
     if (out.stallSpeed > 13) out.warnings.push('High stall speed — hard to keep airborne.');
+  } else if (t === 'sub') {
+    out.topSpeed = Math.sqrt(r.loco.thrust / (mass * 0.12)) * 1.8;
+    out.endurance = energy / (r.loco.thrust * 2.2 + 4) / 60;
+    out.notes = 'Holds depth on ballast. Space rises, C dives.';
   } else if (t === 'avian') {
     out.twr = r.loco.thrust / W;
     out.topSpeed = 18 * Math.min(1.2, out.twr / 2);
@@ -160,6 +175,9 @@ export function computeStats(design, activeLoco) {
     if (r.loco.wall) out.notes = 'Climbs walls.';
   }
   out.speedK ??= 1;
+  out.sealed = !!(r.frame.sealed || r.loco.sealed);
+  if (r.controller.fibre) out.notes = (out.notes ? out.notes + ' ' : '') + `Fibre: hard ${r.controller.range} m leash.`;
+  if (r.camera.periscope && t === 'wing') out.warnings.push('A periscope on a wing is all drag.');
   if (r.loco2) {
     out.endurance *= TRANSFORM_ENDURANCE;
     out.energy *= TRANSFORM_ENDURANCE;

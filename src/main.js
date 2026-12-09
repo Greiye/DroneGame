@@ -196,6 +196,26 @@ const game = {
   ownerOf: (c) => (c ? phys.owners.get(c.handle) : null),
   getFocus: () => (game.controlMode === 'drone' && game.bot ? game.bot.pos : game.human ? game.human.pos : game.lastPos),
   toast: (m, ms) => hud.toast(m, ms),
+  lanterns: [],
+  // Signal-Lantern relay: a brass lamp on a tripod. Lantern-link controllers hop through these.
+  placeLantern(pos) {
+    const g = new THREE.Group();
+    const brass = new THREE.MeshStandardMaterial({ color: '#8a6a2a', metalness: 0.6, roughness: 0.4 });
+    for (let k = 0; k < 3; k++) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.05, 5), brass);
+      const a = (k * Math.PI * 2) / 3; leg.position.set(Math.cos(a) * 0.18, 0.5, Math.sin(a) * 0.18); leg.rotation.set(Math.sin(a) * 0.17, 0, -Math.cos(a) * 0.17);
+      g.add(leg);
+    }
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.16), new THREE.MeshStandardMaterial({ color: '#ffcf7a', emissive: '#ff9a1f', emissiveIntensity: 2.2 }));
+    lamp.position.y = 1.1; g.add(lamp);
+    g.position.copy(pos);
+    scene.add(g);
+    game.thermal?.add(g, 0.7);
+    const l = { pos: pos.clone().setY(pos.y + 1.1), g, lamp, t: 0 };
+    game.lanterns.push(l);
+    hud.toast(`Signal-Lantern set (${game.lanterns.length})`, 1000);
+    return l;
+  },
   operatorPos: () => (game.human?.alive ? game.human.pos : game.world.home),
 
   supplyPoints() {
@@ -217,7 +237,9 @@ const game = {
     if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility(), noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : stepNoise(h.moved || 0, h.stance, h.sprinting), side: game.side });
     if (b?.alive) {
       const sp = b.preVel.length(), lvl = b.loco.level || 0;
-      T.push({ id: game.selfId, kind: 'bot', local: true, alive: true, pos: b.pos.clone(), vel: b.preVel, vis: Math.min(1.4, 0.35 + lvl * 0.6 + sp / 40), noise: b.tools.some((t) => t.cool > 0 && t.kind === 'gun'), noiseR: b.powered ? (b.air ? 10 + lvl * 35 : 3 + lvl * 12) : 0, side: game.side });
+      // Cold frames are seen late; cable-crawlers are near silent; fibre has no radio to hack.
+      const cold = b.P.frame.cold ? 0.6 : 1, quiet = b.P.loco.quiet ? 0.3 : 1;
+      T.push({ id: game.selfId, kind: 'bot', local: true, alive: true, pos: b.pos.clone(), vel: b.preVel, vis: Math.min(1.4, 0.35 + lvl * 0.6 + sp / 40) * cold, noise: b.tools.some((t) => t.cool > 0 && t.kind === 'gun'), noiseR: b.powered ? (b.air ? 10 + lvl * 35 : 3 + lvl * 12) * quiet : 0, side: game.side, wired: !!b.P.controller.fibre });
     }
     for (const [id, rh] of game.net?.humans || []) if (rh.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: rh.center, vel: rh.vel, vis: rh.stance === 'prone' ? 0.3 : rh.stance === 'crouch' ? 0.6 : 0.9, noiseR: stepNoise(rh.vel.length(), rh.stance, rh.vel.length() > 7), side: rh.side });
     for (const [id, r] of game.net?.remotes || []) if (r.alive) T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3(), vis: 0.8, side: game.net.humans.get(id)?.side });
@@ -795,7 +817,7 @@ function simStep(dt) {
   if (simulate) {
     input.hackMode = !!(game.human?.weapon === 'hack' && game.deck?.s?.choices);
     const hin = !droneCtl ? input.human(dt) : { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
-    const axes = droneCtl ? input.axes(bot.air ? (bot.type === 'wing' ? 'wing' : 'quad') : 'ground') : null;
+    const axes = droneCtl ? input.axes(bot.air ? (bot.type === 'wing' ? 'wing' : 'quad') : bot.type === 'sub' ? 'sub' : 'ground') : null;
     game.enemies.targets = game.machineTargets();
     if (game.nav) game.nav.budget = 5; // A* searches allowed this frame
     if (h) {
@@ -1117,6 +1139,16 @@ function spotEnemies(dt) {
       e.spottedT = SPOT_TIME;
     }
   }
+  // Sonar: a ping every 2.5 s marks every machine within 60 m — through walls, water and murk.
+  const son = game.bot;
+  if (son?.alive && son.P.camera.sonar && son.powered && (game.sonarT = (game.sonarT || 0) - 0.2) <= 0) {
+    game.sonarT = 2.5;
+    for (const e of game.enemies.list) {
+      if (!e.alive || e.hackedT > 0 || e.center.distanceTo(son.pos) > 60) continue;
+      if (!(e.spottedT > 0)) fresh++;
+      e.spottedT = Math.max(e.spottedT || 0, 4);
+    }
+  }
   if (fresh && performance.now() > (game.spotToastT || 0)) { game.spotToastT = performance.now() + 4000; hud.toast(`Sparrow marked ${fresh} machine${fresh > 1 ? 's' : ''}`, 1200); }
 }
 
@@ -1316,6 +1348,8 @@ function teardownZone() {
   game.gates?.dispose(); game.gates = null; game.nav = null;
   game.warfront?.dispose(); game.warfront = null;
   game.loot?.dispose(); game.loot = null;
+  for (const l of game.lanterns || []) { scene.remove(l.g); l.light?.dispose?.(); }
+  game.lanterns = [];
   game.vehicles?.dispose(); game.vehicles = null;
   game.benches?.dispose(); game.benches = null;
   for (const s of game.strays || []) s.dispose();
@@ -1578,7 +1612,7 @@ function updateFeed(now) {
   u.thermal.value = game.heatOn && drone ? 1 : 0;
   u.blackHot.value = game.blackHot ? 1 : 0;
   const wl = game.world ? game.world.waterLevelAt(camera.position.x, camera.position.z) : -Infinity;
-  u.underwater.value = camera.position.y < wl ? 1 : 0;
+  u.underwater.value = camera.position.y < wl && !(fpv && cam.sonar) ? 1 : 0;
   u.damage.value = drone ? bot.flash : h ? h.flash : 0;
   // Diegetic health: vision greys out, narrows and pulses as the operator weakens.
   u.hurt.value = !drone && h?.alive && game.diegetic ? clamp((60 - h.hp) / 50, 0, 1) : 0;

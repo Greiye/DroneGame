@@ -244,6 +244,13 @@ export class Input {
         thrStick: pick(-p.ly, -t.l.y),
         stickActive: p.connected || t.l.x !== 0 || t.l.y !== 0,
       };
+    } else if (type === 'sub') {
+      out = {
+        throttle: pick(k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), p.rt - p.lt, -p.ry, -t.r.y),
+        steer: pick(k('KeyD') + k('ArrowRight') + k('KeyE') - k('KeyA') - k('ArrowLeft') - k('KeyQ'), p.lx, t.l.x),
+        dive: pick(k('Space') - k('KeyC') - k('ControlLeft'), (p.a ? 1 : 0) - (p.b ? 1 : 0), t.held.has('action') ? 1 : 0, -p.ly),
+        action: false,
+      };
     } else {
       out = {
         throttle: pick(k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), p.rt - p.lt, -p.ry, -t.r.y),

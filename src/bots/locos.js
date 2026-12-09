@@ -74,7 +74,7 @@ export class Rider {
     const fT = fwd.clone().addScaledVector(nrm, -fwd.dot(nrm)).normalize();
     const rT = fT.clone().cross(nrm).normalize();
     const vT = v.clone().addScaledVector(nrm, -v.dot(nrm));
-    const top = (L.speed || 6) * bot.stats.speedK * (inp.boost ? 1.35 : 1) * (0.35 + 0.65 * eff) * (onWall ? 0.6 : 1);
+    const top = (L.speed || 6) * bot.stats.speedK * (inp.boost ? 1.35 : 1) * (0.35 + 0.65 * eff) * (onWall ? L.wallSpeed ?? 0.6 : 1);
     let thr = bot.powered ? clamp(inp.throttle, -1, 1) : 0;
     // Hopper moves in bounds; a ball/snake can't reverse quickly.
     const want = fT.clone().multiplyScalar(thr * top * (thr < 0 ? (L.reverse ?? 0.5) : 1));

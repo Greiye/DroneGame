@@ -200,5 +200,77 @@ class Lasso extends Tool {
   dispose() { if (this.target) this.game.releaseTether(this.target); this.game.scene.remove(this.line); }
 }
 
-const TOOLS = { target: Target, bomb: BombBay, gun: Gun, saw: Saw, c4: C4, rocket: Rocket, emp: Emp, lasso: Lasso };
+// Signal-Lantern relay: set down on the ground below, stays for the rest of the sortie.
+class LanternDrop extends Tool {
+  constructor(...a) { super(...a); this.ammo = this.part.ammo; this.cool = 0; }
+  update(dt) {
+    this.cool -= dt;
+    if (this.input.pressed(this.key) && this.ammo > 0 && this.cool <= 0 && this.bot.alive) {
+      const w = this.game.world, p = this.bot.pos.clone();
+      p.y = Math.max(w.groundAt(p.x, p.z), w.waterLevelAt(p.x, p.z));
+      if (this.bot.pos.y - p.y > 40) { this.game.hud?.toast('Too high to set a lantern down', 1000); return 0; }
+      this.ammo--; this.cool = 0.6;
+      this.game.placeLantern(p);
+      this.sync();
+      sfx.beep();
+    }
+    return 0;
+  }
+  sync() { (this.info.lamps || []).forEach((l, i) => { l.visible = i < this.ammo; }); }
+  refill() { this.ammo = this.part.ammo; this.sync(); }
+  hud() { return `${this.ammo}/${this.part.ammo}`; }
+}
+
+// Physick drop: lets a kit fall for whoever is below.
+class PhysickDrop extends Tool {
+  constructor(...a) { super(...a); this.ammo = this.part.ammo; this.cool = 0; this.n = 0; }
+  update(dt) {
+    this.cool -= dt;
+    if (this.input.pressed(this.key) && this.ammo > 0 && this.cool <= 0 && this.bot.alive && this.game.loot) {
+      this.ammo--; this.cool = 0.5;
+      const p = this.bot.pos.clone(); p.y -= 0.2;
+      this.game.loot.add(`ph${this.game.selfId}-${Date.now()}-${this.n++}`, 'medkit', p);
+      this.sync();
+      this.game.hud?.toast('Physick kit dropped', 900);
+    }
+    return 0;
+  }
+  sync() { (this.info.kits || []).forEach((k, i) => { k.visible = i < this.ammo; }); }
+  refill() { this.ammo = this.part.ammo; this.sync(); }
+  hud() { return `${this.ammo}/${this.part.ammo}`; }
+}
+
+// Grapple claw: grab the nearest loot (or body) and carry it; bodies drag along the ground.
+class Grapple extends Tool {
+  constructor(...a) { super(...a); this.held = null; this.close = 0; }
+  update(dt) {
+    const bot = this.bot, loot = this.game.loot;
+    if (this.input.pressed(this.key) && bot.alive) {
+      if (this.held) this.drop();
+      else if (loot) {
+        const it = loot.nearest(bot.pos, this.part.range);
+        if (it) { this.held = it; sfx.beep(); } else this.game.hud?.toast('Nothing in reach of the claw', 800);
+      }
+    }
+    const it = this.held;
+    if (it && (!loot?.items.has(it.id) || !bot.alive)) { this.held = null; }
+    if (this.held) {
+      const w = this.game.world, p = bot.pos.clone();
+      const gy = w.groundAt(p.x, p.z);
+      // Heavy things (bodies) drag; light kit hangs under the claw.
+      p.y = it.kind === 'body' ? Math.max(gy, Math.min(p.y - 0.6, gy + 0.3)) : Math.max(gy + 0.02, p.y - 0.35);
+      if (it.kind === 'body') p.addScaledVector(bot.forward, -0.6);
+      it.g.position.copy(p); it.pos.copy(p);
+      if (it.kind === 'body') bot.body.applyImpulse(bot.preVel.clone().multiplyScalar(-bot.mass * 1.5 * dt), true);
+    }
+    this.close += ((this.held ? 1 : 0) - this.close) * Math.min(1, 10 * dt);
+    return this.held ? (it.kind === 'body' ? 14 : 5) : 0;
+  }
+  drop() { this.held = null; }
+  visual() { this.info.claw?.children.forEach((p) => { p.children[0].rotation.z = 0.5 - this.close * 0.6; }); }
+  hud() { return this.held ? 'HOLDING' : 'OPEN'; }
+  dispose() { this.held = null; }
+}
+
+const TOOLS = { target: Target, bomb: BombBay, gun: Gun, saw: Saw, c4: C4, rocket: Rocket, emp: Emp, lasso: Lasso, lantern: LanternDrop, physick: PhysickDrop, grapple: Grapple };
 export function createTool(bot, info, key) { return new TOOLS[info.tool.kind](bot, info, key); }

@@ -18,7 +18,7 @@ export function buildBotMesh(design, opts = {}) {
   const P = resolve(design, { loco: opts.loco });
   const s = P.frame.scale;
   const heavy = P.frame.id === 'frame-heavy';
-  const frameCol = heavy ? '#5d6452' : '#23272e';
+  const frameCol = heavy ? '#5d6452' : P.frame.cold ? '#4a525c' : P.frame.sealed ? '#2f3b3a' : '#23272e';
   const accent = opts.color || (heavy ? '#d9a21b' : '#ff8a1f');
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -124,14 +124,32 @@ export function buildBotMesh(design, opts = {}) {
   body.add(bat);
 
   // ---------- controller antenna ----------
+  if (P.controller.fibre) {
+    // Fibre: a spool of glass thread instead of an aerial.
+    const sp = cyl(0.045, 0.045, 0.05, '#dfe8ef', 14, { metalness: 0.4, roughness: 0.3 }); sp.rotation.z = Math.PI / 2;
+    body.add(at(sp, 0, top + 0.04, 0.2));
+  }
+  if (P.controller.lanternLink) body.add(at(box(0.03, 0.03, 0.03, '#ffb347', { emissive: '#ff9a1f', emissiveIntensity: 1.6 }), -0.08, top + 0.16, 0.16));
   const lr = P.controller.id === 'ctl-lr';
   const antH = lr ? 0.34 : 0.14;
-  body.add(at(cyl(0.006, 0.006, antH, '#111', 6), -0.08, top + antH / 2, 0.16));
-  body.add(at(cyl(lr ? 0.025 : 0.015, lr ? 0.025 : 0.015, 0.04, lr ? '#ef4444' : '#111', 8), -0.08, top + antH, 0.16));
+  if (!P.controller.fibre) {
+    body.add(at(cyl(0.006, 0.006, antH, '#111', 6), -0.08, top + antH / 2, 0.16));
+    body.add(at(cyl(lr ? 0.025 : 0.015, lr ? 0.025 : 0.015, 0.04, lr ? '#ef4444' : '#111', 8), -0.08, top + antH, 0.16));
+  }
 
   // ---------- camera ----------
   const camGroup = new THREE.Group();
   camGroup.position.set(0, t === 'wing' ? 0.1 : top * 0.5, front - 0.02);
+  if (P.camera.periscope) {
+    // Raised on a telescoping stalk: the body can stay behind cover (or underwater).
+    const H = 0.9;
+    camGroup.position.set(0, top + H, front * 0.4);
+    body.add(at(cyl(0.012, 0.018, H, '#3a3f46', 8), 0, top + H / 2, front * 0.4));
+  }
+  if (P.camera.sonar) {
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat('#0f766e', { emissive: '#14b8a6', emissiveIntensity: 0.5 }));
+    dome.rotation.x = Math.PI; body.add(at(dome, 0, bottom, front * 0.5));
+  }
   const digital = !P.camera.analog;
   camGroup.add(box(digital ? 0.09 : 0.06, digital ? 0.07 : 0.055, 0.06, '#0d0f12'));
   const lens = cyl(0.018, 0.018, 0.03, '#2d3748', 12, { metalness: 0.8, roughness: 0.2 }); lens.rotation.x = Math.PI / 2; lens.position.z = -0.04;
@@ -207,6 +225,28 @@ export function buildBotMesh(design, opts = {}) {
       const spool = cyl(0.05, 0.05, 0.06, '#d8c38a', 14); spool.rotation.z = Math.PI / 2; g.add(spool);
       g.add(at(box(0.02, 0.06, 0.02, '#555'), 0, -0.05, -0.03));
       g.position.set(sx * 0.7, bottom - 0.04, 0.02);
+    } else if (tool.kind === 'lantern') {
+      // Folded relay lanterns: a little brass lamp on a tripod each.
+      for (let k = 0; k < (tool.ammo || 2); k++) {
+        const l = new THREE.Group(); l.position.x = (k - 0.5) * 0.07;
+        l.add(cyl(0.022, 0.022, 0.07, '#8a6a2a', 8));
+        l.add(at(box(0.03, 0.03, 0.03, '#ffb347', { emissive: '#ff9a1f', emissiveIntensity: 1.2 }), 0, 0.045, 0));
+        g.add(l); (info.lamps ||= []).push(l);
+      }
+      g.position.set(sx * 0.4, bottom - 0.04, 0.06);
+    } else if (tool.kind === 'physick') {
+      for (let k = 0; k < (tool.ammo || 2); k++) {
+        const kit = box(0.08, 0.05, 0.1, '#e9e3d6'); kit.position.x = (k - 0.5) * 0.09;
+        kit.add(at(box(0.06, 0.012, 0.02, '#c0392b'), 0, 0.028, 0)); kit.add(at(box(0.02, 0.012, 0.06, '#c0392b'), 0, 0.028, 0));
+        g.add(kit); (info.kits ||= []).push(kit);
+      }
+      g.position.set(sx * 0.3, bottom - 0.04, 0.04);
+    } else if (tool.kind === 'grapple') {
+      g.add(box(0.04, 0.06, 0.04, '#444'));
+      info.claw = new THREE.Group(); info.claw.position.y = -0.06;
+      for (let k = 0; k < 3; k++) { const f = box(0.012, 0.07, 0.012, '#aab1ba', { metalness: 0.8 }); f.position.y = -0.03; const p = new THREE.Group(); p.rotation.y = (k * Math.PI * 2) / 3; const q = new THREE.Group(); q.position.x = 0.02; q.rotation.z = 0.5; q.add(f); p.add(q); info.claw.add(p); }
+      g.add(info.claw);
+      g.position.set(0, bottom - 0.04, 0.1);
     } else if (tool.kind === 'c4') {
       g.add(box(0.2, 0.07, 0.12, '#c8b27a'));
       g.add(at(box(0.21, 0.02, 0.02, '#ef4444'), 0, 0, 0.03));

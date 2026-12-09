@@ -236,9 +236,43 @@ class Boat {
   }
 }
 
-const LOCOS = { quad: Quad, wing: Wing, wheels: Wheels, boat: Boat, avian: Avian };
+/* Submarine: ballast trims to neutral buoyancy and holds the commanded depth; thrusters push
+   along the hull; dive input moves the depth setpoint. On land it just flops about. */
+class Sub {
+  constructor(bot) { this.bot = bot; this.level = 0; this.depth = null; }
+  update(inp, dt) {
+    const bot = this.bot, b = bot.body, q = bot.q, L = bot.P.loco, m = bot.mass;
+    const fwd = FWD.clone().applyQuaternion(q), up = UP.clone().applyQuaternion(q);
+    const wl = bot.game.world.waterLevelAt(bot.pos.x, bot.pos.z);
+    const wet = bot.submerged > 0.3;
+    this.level = 0;
+    if (!wet || !bot.powered) { this.depth = null; return 1; }
+    const eff = Math.max(0, bot.motorEff);
+    // Ballast: cancel the generic buoyancy and gravity, then spring toward the depth setpoint.
+    const floatF = (bot.P.frame.float + (L.float || 0)) * G * bot.submerged;
+    this.depth ??= bot.pos.y;
+    const floor = bot.game.world.groundAt(bot.pos.x, bot.pos.z) + 0.35;
+    this.depth = clamp(this.depth + (inp.dive || 0) * 3 * dt, Math.max(floor, bot.pos.y - 1), Math.min(wl - 0.15, bot.pos.y + 1));
+    const vy = bot.preVel.y;
+    const fy = m * G - floatF + m * (12 * (this.depth - bot.pos.y) - 3 * vy) + vy * m * 2.2 * bot.submerged;
+    b.applyImpulse({ x: 0, y: fy * dt * bot.submerged, z: 0 }, true);
+    // Thrust along the flattened heading; tilt the nose with dive for looks.
+    const flat = fwd.clone().setY(0).normalize();
+    const T = (inp.throttle || 0) * (inp.throttle > 0 ? 1 : 0.6) * L.thrust * (inp.boost ? 1.35 : 1) * eff;
+    b.applyImpulse(flat.multiplyScalar(T * dt), true);
+    const yawW = -(inp.steer || 0) * 1.8 * bot.stats.handling;
+    const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(clamp(vy * 0.12, -0.4, 0.4), Math.atan2(-fwd.x, -fwd.z), 0, 'YXZ'));
+    servo(b, q, target, 4, 6, dt);
+    const w = v3(b.angvel()); w.y += (yawW - w.y) * Math.min(1, 5 * dt); b.setAngvel(w, true);
+    this.level = Math.max(Math.abs(inp.throttle || 0), Math.abs(inp.dive || 0) * 0.5);
+    return Math.abs(T) * 2.2 + Math.abs(inp.dive || 0) * 4 + 3;
+  }
+}
+
+const LOCOS = { quad: Quad, wing: Wing, wheels: Wheels, boat: Boat, avian: Avian, sub: Sub };
 const locoClass = (L) => LOCOS[L.type] || (L.ground ? Rider : Quad);
-const PART_NAME = { wheels: 'Wheel', quad: 'Motor', moto: 'Wheel', treads: 'Track', avian: 'Wing', biped: 'Leg', quadruped: 'Leg', spider: 'Leg', scorpion: 'Leg', centipede: 'Leg' };
+const PART_NAME = { wheels: 'Wheel', quad: 'Motor', moto: 'Wheel', treads: 'Track', avian: 'Wing', biped: 'Leg', quadruped: 'Leg', spider: 'Leg', scorpion: 'Leg', centipede: 'Leg', cable: 'Gripper', sub: 'Thruster' };
+const LANTERN_HOP = 220; // m between Signal-Lanterns
 
 // ---------- bot ----------
 export class Bot {
@@ -272,8 +306,13 @@ export class Bot {
 
     this.mesh = buildBotMesh(design);
     game.scene.add(this.mesh.group);
-    game.thermal.add(this.mesh.group, 0.55);
+    game.thermal.add(this.mesh.group, this.P.frame.heat ?? 0.55);
     this.createBody(spawn);
+    if (this.P.controller.fibre) {
+      this.fibre = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 24 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: '#e8f4ff', transparent: true, opacity: 0.55 }));
+      this.fibre.frustumCulled = false;
+      game.scene.add(this.fibre);
+    }
     this.loco = new (locoClass(this.P.loco))(this, spawn.yaw);
     this.tools = this.mesh.tools.map((info, i) => createTool(this, info, i === 0 ? 'fire1' : 'fire2'));
     this.hasTargeting = this.tools.some((t) => t.kind === 'target');
@@ -316,9 +355,36 @@ export class Bot {
     this.q.copy(quat(b.rotation()));
 
     // Radio range is measured from the operator (the human who deployed this drone).
-    const home = game.operatorPos();
-    this.signalRatio = Math.hypot(this.pos.x - home.x, this.pos.z - home.z) / (this.P.controller.range * (game.rangeScale || 1));
-    this.lost = this.signalRatio > 1;
+    const home = game.operatorPos(), C = this.P.controller;
+    const flat = (a, c) => Math.hypot(a.x - c.x, a.z - c.z);
+    if (C.fibre) {
+      // A glass thread: no radio to jam, but a hard leash. Taut spool pulls the drone back.
+      const d = flat(this.pos, home);
+      this.signalRatio = Math.min(0.5, d / C.range * 0.5);
+      this.lost = false;
+      if (d > C.range) {
+        const back = home.clone().sub(this.pos).setY(0).normalize();
+        b.applyImpulse(back.multiplyScalar((d - C.range) * this.mass * 30 * dt + Math.max(0, -this.preVel.dot(back)) * this.mass * 0.8), true);
+      }
+    } else {
+      const rs = game.rangeScale || 1, R0 = C.range * rs;
+      let best = flat(this.pos, home) / R0;
+      // Lantern-link: hop through Signal-Lanterns (up to 4) chained from the operator.
+      const L = C.lanternLink ? (game.lanterns || []) : [];
+      if (L.length) {
+        const reach = new Set(), hop = LANTERN_HOP * rs;
+        let frontier = [home];
+        for (let k = 0; k < 4 && frontier.length; k++) {
+          const next = [];
+          for (const l of L) if (!reach.has(l) && frontier.some((f) => flat(f, l.pos) <= hop)) { reach.add(l); next.push(l.pos); }
+          frontier = next;
+        }
+        for (const l of reach) best = Math.min(best, flat(this.pos, l.pos) / R0);
+        this.relays = reach.size;
+      }
+      this.signalRatio = best;
+      this.lost = best > 1;
+    }
     this.empT = Math.max(0, (this.empT || 0) - dt);
     this.powered = this.alive && this.energy > 0 && this.empT <= 0;
     if (!inp) inp = this.holdInput();
@@ -339,6 +405,12 @@ export class Bot {
       b.applyImpulse(v.clone().multiplyScalar(-(this.mass * 2.2 + sp * 0.8) * this.submerged * dt), true);
       b.setAngvel(v3(b.angvel()).multiplyScalar(1 - Math.min(1, 2.5 * this.submerged * dt)), true);
     }
+    // Water in the electronics: unsealed builds short out after a moment fully under.
+    if (this.submerged > 0.85 && !this.stats.sealed && this.alive) {
+      this.wetT = (this.wetT || 0) + dt;
+      if (this.wetT > 1.2) { this.damage(14 * dt, 'Flooded'); this.empT = Math.max(this.empT, 0.2); }
+      if (this.wetT > 1.2 && !this.wetWarned) { this.wetWarned = true; game.hud?.toast('Water in the electronics — surface or lose it (Sealed Hull dives safely)', 2200); }
+    } else { this.wetT = 0; this.wetWarned = false; }
     const cda = (this.P.loco.cda || 0.06) * this.P.frame.scale;
     if (sp > 0.1) b.applyImpulse(v.clone().multiplyScalar(-0.5 * RHO_AIR * cda * sp * dt), true);
 
@@ -453,6 +525,21 @@ export class Bot {
     this.transformT = Math.max(0, this.transformT - dt);
     for (const tool of this.tools) tool.visual && tool.visual(dt);
     this.flash = Math.max(0, this.flash - dt * 2);
+    if (this.fibre) this.drawFibre();
+  }
+
+  // The thread sags from the operator's spool to the drone and lies on the ground in between.
+  drawFibre() {
+    const a = this.game.operatorPos().clone(), b = this.pos, pos = this.fibre.geometry.attributes.position, n = pos.count;
+    a.y += 1;
+    const w = this.game.world;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+      const y = a.y + (b.y - a.y) * t - Math.sin(Math.PI * t) * Math.min(8, a.distanceTo(b) * 0.08);
+      pos.setXYZ(i, x, Math.max(y, (w?.groundAt(x, z) ?? -Infinity) + 0.03), z);
+    }
+    pos.needsUpdate = true;
   }
 
   // Switch between the two locomotion forms. Costs a little battery; needs the joint intact.
@@ -476,7 +563,7 @@ export class Bot {
     this.energy = Math.max(0, energy - this.stats.energy * 0.03);
     this.mesh = buildBotMesh(this.design, { loco: next });
     this.game.scene.add(this.mesh.group);
-    this.game.thermal.add(this.mesh.group, 0.55);
+    this.game.thermal.add(this.mesh.group, this.P.frame.heat ?? 0.55);
     this.createColliders();
     const avg = this.parts.motors.reduce((a, v) => a + v, 0) / this.parts.motors.length;
     this.parts.motors = Array(this.P.loco.parts ?? (this.type === 'quad' || this.type === 'wheels' ? 4 : 1)).fill(avg);
@@ -492,6 +579,7 @@ export class Bot {
   }
 
   dispose() {
+    if (this.fibre) { this.game.scene.remove(this.fibre); this.fibre.geometry.dispose(); }
     this.tools.forEach((t) => t.dispose && t.dispose());
     if (this.loco.dispose) this.loco.dispose();
     this.game.thermal.remove(this.mesh.group);

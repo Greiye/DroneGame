@@ -106,6 +106,29 @@ export function buildLocoMesh(t, ctx) {
     }
     r.half.set(0.12, 0.06, 0.7); r.top = 0.05; r.front = -0.08; r.bottom = -0.06;
     out.ride = 0.11; out.halfOffsetZ = 0.55;
+  } else if (t === 'cable') {
+    // Short flat body on four pairs of hooked gripper feet that clamp round cables and pipes.
+    body.add(at(box(0.16, 0.05, 0.42, frameCol), 0, 0, 0));
+    body.add(at(box(0.12, 0.02, 0.3, accent), 0, 0.035, 0));
+    for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) {
+      const l = leg(body, sx * 0.07, 0, -0.15 + i * 0.1, 0.06, 0.07, sx, true, '#3b3f46', 0.012);
+      l.knee.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 4, 8, Math.PI * 1.4), mat('#c9ced6', { metalness: 0.8 })), 0, -0.07, 0));
+      l.phase = i * 1.3 + (sx > 0 ? 0 : Math.PI); out.legs.push(l);
+    }
+    r.half.set(0.1, 0.05, 0.22); r.top = 0.03; r.front = -0.21; r.bottom = -0.05;
+    out.ride = 0.1;
+  } else if (t === 'sub') {
+    // Torpedo hull with a sail and twin shrouded thrusters at the tail.
+    const hull = cyl(0.13, 0.13, 0.8, '#2f3b3a', 14); hull.rotation.x = Math.PI / 2; body.add(hull);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), mat('#2f3b3a')); nose.scale.z = 1.3; body.add(at(nose, 0, 0, -0.4));
+    body.add(at(box(0.05, 0.12, 0.18, '#26302f'), 0, 0.15, -0.08));
+    body.add(at(box(0.36, 0.015, 0.08, accent), 0, 0, 0.32));
+    for (const sx of [-1, 1]) {
+      const duct = cyl(0.06, 0.06, 0.08, '#1d2524', 12); duct.rotation.x = Math.PI / 2; body.add(at(duct, sx * 0.16, 0, 0.36));
+      const fan = new THREE.Group(); fan.position.set(sx * 0.16, 0, 0.36); fan.add(box(0.1, 0.012, 0.01, '#b8c0c8')); body.add(fan); out.props.push(fan);
+    }
+    out.spinAxis = 'z';
+    r.half.set(0.14, 0.13, 0.5); r.top = 0.13; r.front = -0.55; r.bottom = -0.13;
   } else if (t === 'avian') {
     body.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), mat(frameCol)), 0, 0, 0)).scale.set(0.9, 0.8, 1.6);
     body.add(at(cyl(0.0, 0.05, 0.12, '#e0b020', 8), 0, 0, -0.28)).rotation.x = -Math.PI / 2;

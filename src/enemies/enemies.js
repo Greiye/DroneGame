@@ -345,7 +345,7 @@ class Enemy {
     // Counter-drone: a machine that keeps fighting a drone may (rarely) trace its control link.
     if (this.target?.kind === 'bot' && this.visible) {
       this.droneT = (this.droneT || 0) + dt;
-      if (this.droneT > 6 && !this.traceRolled) { this.traceRolled = true; if (Math.random() < 0.08) mgr.game.traceLink?.(this.target.id, this); }
+      if (this.droneT > 6 && !this.traceRolled) { this.traceRolled = true; if (Math.random() < (this.target.wired ? 0.35 : 0.08)) mgr.game.traceLink?.(this.target.id, this); }
     } else if (!this.target) { this.droneT = 0; this.traceRolled = false; }
     const t = this.target;
     if (o.shoot && t?.alive && this.visible && !this.hj) { this.anim.aim = 1; this.engage(t, t.pos.distanceTo(this.position), dt); }
@@ -491,7 +491,7 @@ class Enemy {
     }
     if (this.hjCd > 0 || this.stunT > 0) return;
     for (const t of mgr.targets) {
-      if (t.kind !== 'bot') continue;
+      if (t.kind !== 'bot' || t.wired) continue; // fibre: no radio link to break into
       const d = t.pos.distanceTo(this.eye);
       if (d < 55 && this.canSee(this.eye, t.pos, d)) { this.hj = { id: t.id, t: 0, eta: 4.5, lost: 0 }; g.droneIntrusion(t.id, this.id, 4.5, this.position); break; }
     }
