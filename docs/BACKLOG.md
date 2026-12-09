@@ -11,5 +11,22 @@
 - **Breakable machine parts + part salvage** — shoot off limbs, weapons and sensors; each part drops as salvage (decide: replaces scrap, or alongside it).
 - **Gadgets** — smoke, lure, zipline, grapple, barricade, snap trap, field crafting (decide: loadout-only or also craftable).
 
+## Water + drone-only spaces (planned; decisions made, awaiting "go")
+Decisions: flooding on **every map** (varying amount), **humans swim**, **boat carries the operator**, plus **drone-only crawlspaces**.
+
+1. **Water system** — per-map flood line (seeded, ~+0.5 to +3.5 m over the 0-11 m hills) so low streets become canals; several bodies (river, canals, flooded basins); `waterLevelAt()` generalised; depth bands: shallow (<0.6 m wade), deep (swim/boat), submerged interiors.
+2. **Rendering** — water plane per tile faded where ground rises above it; waterline grime on facades; underwater tint, fog and low-passed audio.
+3. **Human swimming** — capsule floats at the surface, slow stroke, no ADS/shooting (pistol only?), breath meter when diving, wet = louder footsteps for a few seconds after; climb-out on terraces, stairs and ladders.
+4. **Boat carries the operator** — a boat/barge vehicle with driver + passenger seats reusing the car system; the operator can also stand on a large drone boat hull.
+5. **Nav + AI** — shallow water a high cost instead of blocked; deep water blocked for walkers, open for flyers; NPCs swim only to escape.
+6. **Water gameplay** — canal stealth lanes; submerged caches and wrecks (salvage only subs, wheels or the snake reach); some forges and seals in flooded ground floors; underwater sabotage (cables, intakes).
+7. **Water enemies** — drifting or tethered mines; an eel hunter; diving flyers.
+8. **Drone-only crawlspaces** — the operator's capsule is 1.7 m tall and 0.6 m wide, so any gap under about 1.0 m tall or 0.55 m wide is drone-only by physics alone:
+   - *Where:* collapsed-slab voids under leaning buildings and rubble, vents and ducts between hollow interiors, sewer and storm-drain pipes linking canals, half-flooded culverts (boats and subs), gaps under kit buildings and containers, broken skylights into sealed rooms.
+   - *Reward:* sealed rooms with loot and spare parts, flanking routes behind forges, a hack terminal that opens a door for the operator, scouting a forge interior.
+   - *Readability:* a marked opening (hazard paint, a grate, light spill) and a `DRONE ONLY` tag in the drone HUD when one is near.
+   - *Rules:* the nav grid already blocks these for walkers; no crawl or prone for humans (the opening is too low to stand up in, by design); machine crawlers (Testudo) may follow drones in as a threat.
+9. **Pockets, not levels** — flooded metro or underpass tunnels joining parts of the map; flooded hollow interiors.
+
 ## Investigations
 - **Freeze after ~20 min play** — loop now survives exceptions (`simStep`/render try/catch) and logs to the pause-menu error box; geometry leak fixed. Need the error box contents from a freeze to find the root cause.
