@@ -94,6 +94,8 @@ export class Human {
     this.loadKg = L.kg; this.speedK = L.speedK;
     this.weapon = this.weapons[0];
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.recoilKick = 0; this.ads = 0; this.swapT = 0; this.meleeT = 0;
+    // Bodycam free aim: the gun's offset from the view (f) and its sprung, drawn position (s, v).
+    this.fa = { x: 0, y: 0, sx: 0, sy: 0, vx: 0, vy: 0 }; this.freeAim = false;
     this.anim = { phase: 0, move: 0, aim: 1, run: false };
     this.bob = 0;
     this.parts = Object.fromEntries(Object.keys(BODY_PARTS).map((k) => [k, BODY_PARTS[k].max]));
@@ -154,6 +156,8 @@ export class Human {
     return e;
   }
   get forward() { return new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ')); }
+  // Where the gun points (with free aim it leads or trails the view).
+  get aimDir() { return new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch + this.fa.sy, this.yaw + this.fa.sx, 0, 'YXZ')); }
   get flatForward() { return new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
 
   // How easy this operator is to spot (machines multiply this into their detection rate).
@@ -260,6 +264,17 @@ export class Human {
 
   // inp: human axes; active = player is controlling the human (not the drone).
   update(dt, inp, active, firstPerson) {
+    this.freeAim = (this.game.aimStyle ?? 'bodycam') === 'bodycam' && firstPerson && !this.vehicle;
+    { // Weapon inertia: the drawn gun chases its offset on an underdamped spring (overshoot, settle).
+      const F = this.fa;
+      if (!this.freeAim) { F.x = F.y = 0; }
+      const k = mix(70, 160, this.ads), c = 2 * Math.sqrt(k) * mix(0.42, 0.7, this.ads);
+      F.vx += (k * (F.x - F.sx) - c * F.vx) * dt; F.vy += (k * (F.y - F.sy) - c * F.vy) * dt;
+      F.sx += F.vx * dt; F.sy += F.vy * dt;
+      const ch = this.freeAim ? 1 - this.ads : 0; // chest cam: the camera sits low, so the gun rides high in frame
+      this.vmGroup.rotation.set(F.sy, F.sx, -F.sx * 0.6, 'YXZ');
+      this.vmGroup.position.set(-0.02 * ch, 0.085 * ch, 0.02 * ch);
+    }
     const g = this.game;
     this.hurtT += dt; this.noiseT = Math.max(0, this.noiseT - dt);
     this.flash = Math.max(0, this.flash - dt * 2);
@@ -280,8 +295,20 @@ export class Human {
       // adsSens scales the FOV-matched speed (1 = exact match); default 1.5 feels livelier.
       const adsK = Math.min(1.6, (Math.tan(22.5 * DEG) / Math.tan(37.5 * DEG)) * (g.adsSens ?? 1.5));
       const zoom = 1 + (adsK - 1) * this.ads;
-      this.yaw -= inp.lookX * zoom;
-      this.pitch = clamp(this.pitch - inp.lookY * zoom, -85 * DEG, 85 * DEG);
+      if (this.freeAim) {
+        // The gun moves first inside a deadzone; the view turns once the gun reaches its edge and
+        // slowly catches up behind it (fast when aiming down sights, so the sights settle).
+        const F = this.fa, dzX = mix(5.5, 1.0, this.ads) * DEG, dzY = mix(3.5, 0.7, this.ads) * DEG;
+        F.x -= inp.lookX * zoom; F.y -= inp.lookY * zoom;
+        const ck = 1 - Math.exp(-dt * mix(1.4, 8, this.ads));
+        this.yaw += F.x * ck; this.pitch += F.y * ck; F.x -= F.x * ck; F.y -= F.y * ck;
+        if (Math.abs(F.x) > dzX) { this.yaw += F.x - Math.sign(F.x) * dzX; F.x = Math.sign(F.x) * dzX; }
+        if (Math.abs(F.y) > dzY) { this.pitch += F.y - Math.sign(F.y) * dzY; F.y = Math.sign(F.y) * dzY; }
+        this.pitch = clamp(this.pitch, -85 * DEG, 85 * DEG);
+      } else {
+        this.yaw -= inp.lookX * zoom;
+        this.pitch = clamp(this.pitch - inp.lookY * zoom, -85 * DEG, 85 * DEG);
+      }
       // Stance: crouch hold/toggle, prone toggle, slide from a sprint.
       const toggle = g.crouchMode === 'toggle';
       if (inp.prone) this.setStance(this.stance === 'prone' ? 'stand' : 'prone');
@@ -466,10 +493,11 @@ export class Human {
       this.noiseT = 2;
       const stanceK = { stand: 1, crouch: 0.75, prone: 0.5 }[this.stance];
       const spread = ((this.ads > 0.5 ? W.adsSpread : W.spread) + this.bloom + (this.vel.length() > 1 ? 0.8 : 0)) * stanceK * [1, 1.8, 2.5][this.armsHurt] + (this.crippled('head') ? 0.6 : 0);
-      const aim = this.forward;
+      const aim = this.freeAim ? this.aimDir : this.forward;
       const k = Math.tan(spread * DEG);
       aim.add(new THREE.Vector3((Math.random() - 0.5) * k * 2, (Math.random() - 0.5) * k * 2, (Math.random() - 0.5) * k * 2)).normalize();
-      const origin = g.camera.position.clone();
+      // Free aim: rounds leave the muzzle along the barrel, not the centre of the screen.
+      const origin = this.freeAim ? this.vms[this.weapon].userData.muzzle.getWorldPosition(new THREE.Vector3()).addScaledVector(aim, -0.6) : g.camera.position.clone();
       let headshot = false;
       // One ray per pellet, spread in a cone around the aim point (short range keeps it a close-quarters gun).
       const cone = Math.tan((W.cone || 0) * DEG);
@@ -485,8 +513,15 @@ export class Human {
       sfx.shot(this.weapon === 'pistol');
       if (this.weapon === 'shotgun') sfx.shot(false);
       const kick = [1, 1.35, 1.7][this.armsHurt] * stanceK;
-      this.pitch += W.recoil * DEG * (this.ads > 0.5 ? 0.5 : 0.8) * kick;
-      this.yaw += (Math.random() - 0.5) * W.recoil * 0.6 * DEG * kick;
+      if (this.freeAim) { // recoil throws the gun; the view only takes a little of it
+        const F = this.fa, rk = W.recoil * DEG * kick * (this.ads > 0.5 ? 0.55 : 1);
+        F.y += rk * 0.7; F.x += (Math.random() - 0.5) * rk * 0.9;
+        F.vy += rk * 9; F.vx += (Math.random() - 0.5) * rk * 10;
+        this.pitch += rk * 0.3;
+      } else {
+        this.pitch += W.recoil * DEG * (this.ads > 0.5 ? 0.5 : 0.8) * kick;
+        this.yaw += (Math.random() - 0.5) * W.recoil * 0.6 * DEG * kick;
+      }
       this.vma.fire(this.weapon, kick * (this.ads > 0.5 ? 0.6 : 1));
       this.bloom = Math.min(4, this.bloom + 0.35);
       this.recoilKick = 1;
@@ -631,6 +666,10 @@ export class Human {
     const wobP = Math.sin(t * 0.9) * 0.02 * daze, wobR = Math.sin(t * 1.3) * 0.035 * daze, wobY = Math.sin(t * 0.7) * 0.012 * daze;
     camera.position.copy(this.eye);
     camera.position.y += this.camBob || 0;
+    if (this.freeAim) { // chest-mounted camera, rising to the eye when aiming down sights
+      const ch = 1 - this.ads, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+      camera.position.x += (0.06 * c - 0.08 * s) * ch; camera.position.z += (-0.06 * s - 0.08 * c) * ch; camera.position.y -= 0.24 * ch;
+    }
     camera.quaternion.setFromEuler(new THREE.Euler(this.pitch + px + H.x + wobP, this.yaw + py + H.y + wobY, H.z + wobR + (this.camRoll || 0) - this.lean * 0.2, 'YXZ'));
   }
 

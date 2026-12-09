@@ -1909,6 +1909,7 @@ function syncMenu() {
   $('#opt-crouch').value = settings.crouchMode || 'hold';
   $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
   $('#opt-adsmode').value = settings.adsMode || 'hold';
+  $('#opt-aimstyle').value = settings.aimStyle || 'bodycam';
   $('#net-kind').value = settings.netKind || 'peerjs';
   $('#ws-url').value = settings.wsUrl || '';
   $('#ws-url').hidden = $('#net-kind').value !== 'websocket';
@@ -1941,6 +1942,7 @@ function readMenu() {
   settings.crouchMode = $('#opt-crouch').value; game.crouchMode = settings.crouchMode;
   settings.adsSens = +$('#opt-adssens').value; game.adsSens = settings.adsSens; $('#adssens-label').textContent = `${Math.round(settings.adsSens * 100)}%`;
   settings.adsMode = $('#opt-adsmode').value; game.adsMode = settings.adsMode;
+  settings.aimStyle = $('#opt-aimstyle').value; game.aimStyle = settings.aimStyle;
   game.world?.setFog?.(settings.fogOn, settings.fogMult);
   settings.netKind = $('#net-kind').value;
   settings.wsUrl = $('#ws-url').value.trim();
@@ -1989,7 +1991,7 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-crouch', '#opt-adsmode', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);

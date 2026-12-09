@@ -270,7 +270,7 @@ export class Hud {
     $('#h-mode').textContent = bits.join(' · ');
     $('#signal-lost').hidden = true;
     const r = $('#reticle');
-    const hide = h.ads > 0.6 || !h.alive || !!h.vehicle;
+    const hide = h.ads > 0.6 || !h.alive || !!h.vehicle || h.freeAim; // bodycam aim: no crosshair, read the muzzle
     if (r.hidden !== hide) r.hidden = hide;
     if (!r.classList.contains('cross')) r.className = 'reticle cross';
     const spread = (h.ads > 0.5 ? W.adsSpread : W.spread) + h.bloom + (h.vel.length() > 1 ? 0.8 : 0);
