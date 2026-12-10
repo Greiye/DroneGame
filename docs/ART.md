@@ -8,5 +8,8 @@
 | `ref/overgrown-viaduct.webp` | Mood: overgrown rail on a viaduct, reflective standing water, soft overcast light. |
 | `ref/overgrown-alley.webp` | Mood: narrow alleys, abandoned cars swallowed by vines, sagging power lines. |
 
-In game so far: butterflies by day and light motes around the focus (`src/world/ambient.js`).
-Next candidates: puddle reflections on low ground, vine curtains on facades, power lines between poles, derelict train cars.
+In game:
+- Butterflies by day and light motes around the focus (`src/world/ambient.js`).
+- `src/world/overgrowth.js`: derelict train cars on a siding between city and park (walk-in, vines, grass, god rays by day),
+  power lines along the arterials (leaning poles, downed wires, ivy, vines trailing from spans),
+  rain puddles pooled in street dips with cube-camera reflections around the player.

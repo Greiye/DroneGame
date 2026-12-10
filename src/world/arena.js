@@ -6,6 +6,7 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { R, phys, GROUPS, own, disown } from '../core/physics.js';
 import { pixelTextures, projUV, skylineAtlas } from './pixeltex.js';
 import { generateCity } from './citygen.js';
+import { buildOvergrowth } from './overgrowth.js';
 import { propGeo, propSize, paletteMaterial, kitGeo, kitSize, kitTexture } from '../game/models.js';
 
 export function rng(seed) {
@@ -1036,11 +1037,15 @@ export function createArena(ctx, opts = {}) {
     cars.push({ pos: new THREE.Vector3(p.x, y + 0.8, p.z) });
   }
 
+  // ---------- overgrowth dressing: derelict trains, power lines, puddles (src/world/overgrowth.js) ----------
+  const overgrowth = buildOvergrowth({ root, r: rng(seed + 41), H, heightAt, city, inCity, isReserved, reserved, addStatic, R, blocks, obbRect, frame, highCover: [], PT, areaK, veg });
+  interiorSpots.push(...overgrowth.interiorSpots);
+
   // ---------- barricades and street dressing (war-torn downtown) ----------
   // Sandbag walls, Czech hedgehogs, jersey barriers, shipping containers, rubble piles and traffic
   // lights. All are static, block the nav grid and register as AI cover (containers as high cover,
   // the rest low cover).
-  const lowCover = [], highCover = [];
+  const lowCover = [], highCover = [...overgrowth.cover];
   const SAND = new THREE.Color('#a8956a'), JERSEY = new THREE.Color('#9d9b94'), RUST = ['#7a3b2a', '#2f5466', '#5d6b3a', '#8a6a2a', '#5a5a5e', '#6b2f2f'];
   // A static box placed in the world with a yaw: geometry, collider and nav block.
   function wbox(w, h, d, x, y, z, yaw, list, col, type = 'barricade', nav = true) {
@@ -1749,7 +1754,7 @@ export function createArena(ctx, opts = {}) {
     name: 'Arena', seed, size: opts.size || 'medium', root, home, sun, ammoPos, bounds: H, buildings, lots: lotProps, trees, city,
     // Helipads on downtown towers: drone charging pads.
     pads: helipads.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: 'helipad' })),
-    interiorSpots,
+    interiorSpots, overgrowth,
     gates, insertion, payphones, rings, ladders, vines, blocks, humvee: { pos: humveePos, group: humvee, doors, inward: insertion.inward.clone() },
     time: 'day',
     setTime(kind, dark = 'dark') {
@@ -1916,7 +1921,7 @@ export function createArena(ctx, opts = {}) {
     },
     fires,
     dispose() {
-      scene.remove(root);
+      scene.remove(root); overgrowth.dispose();
       root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       scene.fog = null;
     },

@@ -1170,6 +1170,7 @@ function animateWorld(dt) {
   if (game.world && !game.world.google) {
     if (!game.ambient) game.ambient = new Ambient(scene, game.world.groundAt);
     game.ambient.update(dt, game.getFocus(), game.world.time);
+    game.world.overgrowth?.update(dt, game.getFocus(), game.world.time, renderer, scene, [camera, game.ambient.root]);
   }
 }
 
