@@ -13,6 +13,15 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--font); }
+/* iOS Safari ignores user-scalable=no: stop double-tap / pinch zoom, rubber-band scrolling, long-press
+   text selection and the callout menu. Menus still scroll (pan) where they overflow. */
+html, body { overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, #err-report { -webkit-user-select: text; user-select: text; }
+#view, #hud, #hud * { touch-action: none; }
+#hack-panel, #hack-panel * { touch-action: pan-y; }
+/* Keep bottom- and top-anchored HUD clear of the home indicator and the notch / Dynamic Island. */
+body.touch #hud { top: env(safe-area-inset-top); bottom: env(safe-area-inset-bottom); }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 [hidden] { display: none !important; }
 button, select, input { font: inherit; color: inherit; }

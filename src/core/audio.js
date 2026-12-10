@@ -3,7 +3,9 @@ let ctx = null, master = null, noiseBuf = null;
 let motor = null;
 
 export function initAudio() {
-  if (ctx) { ctx.resume(); return; }
+  if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return; }
+  // iPhone: play through the ring / silent switch like a game, not like a ringtone (Safari 16.4+).
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
   } catch (e) { return; }

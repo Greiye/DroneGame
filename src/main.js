@@ -2111,7 +2111,12 @@ latch('#btn-crouch', 'crouchToggle');
 
 // ---------- UI sounds ----------
 // Every button, card and menu item clicks; menu items tick on hover; panes whoosh open.
-addEventListener('pointerdown', () => initAudio(), { once: true, capture: true });
+// iOS Safari only unlocks Web Audio inside touchend / click (not pointerdown), and suspends it when the
+// app goes to the background, so keep trying on every gesture and resume on return.
+for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(ev, () => initAudio(), { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) initAudio(); });
+// Safari pinch gestures (two thumbs on the sticks) would otherwise zoom the page.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button, .card, summary, select, input[type=checkbox]');
   if (!b) return;
@@ -2206,7 +2211,9 @@ document.addEventListener('webkitfullscreenchange', syncFsButtons);
 $('#btn-fs').addEventListener('click', () => setFullscreen(!isFullscreen()));
 $('#btn-fs-menu').addEventListener('click', () => setFullscreen(!isFullscreen()));
 // Starting or resuming a game goes full screen when the setting is on (needs this click as the gesture).
-for (const id of ['#btn-play', '#btn-resume']) $(id).addEventListener('click', () => { if ($('#opt-fs').checked) setFullscreen(true); });
+// (iPhone Safari has no full-screen API: skip quietly here; the full-screen buttons explain Add to Home Screen.)
+for (const id of ['#btn-play', '#btn-resume']) $(id).addEventListener('click', () => { if ($('#opt-fs').checked && canFullscreen) setFullscreen(true); });
+if (!canFullscreen && navigator.standalone) { $('#btn-fs').hidden = true; $('#btn-fs-menu').hidden = true; } // already full screen from the home screen
 $('#btn-next').addEventListener('click', () => { $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; travel(Math.floor(Math.random() * 1e9), null); });
 $('#btn-end-menu').addEventListener('click', () => { $('#mission-end').hidden = true; openMenu(); });
 
