@@ -6,6 +6,7 @@ import { Rider, Avian } from './locos.js';
 import { animateLoco } from './locomeshes.js';
 import { buildBotMesh } from './meshes.js';
 import { createTool } from './tools.js';
+import { sfx } from '../core/audio.js';
 
 export const UP = new THREE.Vector3(0, 1, 0);
 export const FWD = new THREE.Vector3(0, 0, -1);
@@ -408,7 +409,7 @@ export class Bot {
     // Water in the electronics: unsealed builds short out after a moment fully under.
     if (this.submerged > 0.85 && !this.stats.sealed && this.alive) {
       this.wetT = (this.wetT || 0) + dt;
-      if (this.wetT > 1.2) { this.damage(14 * dt, 'Flooded'); this.empT = Math.max(this.empT, 0.2); }
+      if (this.wetT > 1.2) { this.damage(14 * dt, 'Flooded'); this.empT = Math.max(this.empT, 0.2); if (Math.random() < dt * 3) sfx.short(); }
       if (this.wetT > 1.2 && !this.wetWarned) { this.wetWarned = true; game.hud?.toast('Water in the electronics — surface or lose it (Sealed Hull dives safely)', 2200); }
     } else { this.wetT = 0; this.wetWarned = false; }
     const cda = (this.P.loco.cda || 0.06) * this.P.frame.scale;
@@ -523,6 +524,7 @@ export class Bot {
     if (this.loco.visual) this.loco.visual();
     if (this.mesh.legs) animateLoco(this.mesh, { dt, speed: this.loco.speed ?? this.preVel.length(), signedSpeed: this.loco.signed ?? 0, turn: this.loco.turn ?? 0, level: this.loco.level ?? 0, air: this.air || !this.loco.grounded, sting: this.loco.sting || 0, compress: this.loco.compress || 0 });
     this.transformT = Math.max(0, this.transformT - dt);
+    if (this.popT > 0) { this.popT = Math.max(0, this.popT - dt); const k = 1 - this.popT / 0.35; this.mesh.group.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.12 - (1 - k) * 0.4 * (1 - k)); }
     for (const tool of this.tools) tool.visual && tool.visual(dt);
     this.flash = Math.max(0, this.flash - dt * 2);
     if (this.fibre) this.drawFibre();
@@ -575,6 +577,7 @@ export class Bot {
     this.transformT = 0.8;
     this.game.combat?.sparks(this.pos.clone(), UP.clone(), 16);
     this.game.hud?.toast(`Transformed: ${this.P.loco.name}`, 1100);
+    this.mesh.group.scale.setScalar(0.6); this.popT = 0.35; // the new form unfolds
     return true;
   }
 

@@ -3,6 +3,7 @@
    repairs; machine drones (HK gunships, kamikaze FPVs) carry motors and props that fit yours, so
    they are worth more. Everyone builds the same seeded loot; a taken pile disappears for all. */
 import * as THREE from 'three';
+import { sfx } from '../core/audio.js';
 import { rng } from '../world/arena.js';
 import { buildHumanoid, poseHumanoid } from './humanoid.js';
 import { HUMAN_WEAPONS } from './human.js';
@@ -61,7 +62,7 @@ export class Loot {
     }
   }
 
-  add(id, kind, pos, r = Math.random) {
+  add(id, kind, pos, r = Math.random, drop = false) {
     if (this.items.has(id)) return;
     let g;
     if (kind === 'body') {
@@ -79,7 +80,25 @@ export class Loot {
     g.position.copy(pos);
     g.position.y = Math.max(this.world.groundAt(pos.x, pos.z), pos.y) + 0.02; // upstairs spots keep their floor
     this.root.add(g);
-    this.items.set(id, { id, kind, pos: g.position.clone(), g, seed: Math.floor(r() * 1e9) });
+    const it = { id, kind, pos: g.position.clone(), g, seed: Math.floor(r() * 1e9) };
+    this.items.set(id, it);
+    if (drop) { g.position.y = it.pos.y = pos.y; this.fall(it); }
+  }
+
+  // Dropped from a Sparrow (or let go by a claw): falls, bounces once, settles.
+  fall(it) { if (it) { it.vy = 0; it.falling = true; it.spin = (Math.random() - 0.5) * 6; } }
+  tick(dt) {
+    for (const it of this.items.values()) {
+      if (!it.falling) continue;
+      it.vy -= 9.81 * dt;
+      it.g.position.y += it.vy * dt; it.g.rotation.y += it.spin * dt;
+      const floor = this.world.groundAt(it.g.position.x, it.g.position.z) + 0.02;
+      if (it.g.position.y <= floor) {
+        it.g.position.y = floor;
+        if (it.vy < -2.5) { sfx.thud(Math.min(1, -it.vy / 10)); it.vy *= -0.3; it.spin *= 0.5; } else { it.falling = false; it.vy = 0; }
+      }
+      it.pos.copy(it.g.position);
+    }
   }
 
   // Machine killed: some drop scrap. Deterministic per machine id so every peer agrees.
@@ -132,6 +151,7 @@ export class Loot {
       this.game.hangar?.chargeAll(0.35); got.push('battery cells');
     }
     this.game.hud.toast(`Found: ${got.join(', ') || 'nothing useful'}`, 2200);
+    sfx.pickup();
     this.remove(it.id);
     this.game.net?.send({ t: 'loot', id: it.id });
     return true;

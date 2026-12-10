@@ -1,9 +1,9 @@
 /* The human operator: first-person shooter with rifle, pistol and grenades. Deploys drones and
    projects a repair aura that recharges, repairs and rearms friendly drones. */
 import * as THREE from 'three';
-import { R, phys, GROUPS, own, removeBody, raycast } from '../core/physics.js';
+import { R, phys, GROUPS, own, removeBody, raycast, groups, GROUP } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid } from './humanoid.js';
-import { buildViewModel, ViewModelAnimator } from './viewmodel.js';
+import { buildViewModel, buildWristArm, ViewModelAnimator } from './viewmodel.js';
 import { loadoutStats } from './loadout.js';
 import { sfx } from '../core/audio.js';
 
@@ -92,6 +92,7 @@ export class Human {
     this.weapons = this.machine ? ['plasma', 'shotgun'] : L.weapons.length ? L.weapons : ['pistol'];
     this.armor = this.machine ? {} : L.parts;
     this.loadKg = L.kg; this.speedK = L.speedK;
+    this.cyber = this.machine ? new Set() : L.cyber; this.healK = this.machine ? 1 : L.healK; this.govCd = 0; this.cyScanT = 0;
     this.weapon = this.weapons[0];
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.recoilKick = 0; this.ads = 0; this.swapT = 0; this.meleeT = 0;
     // Bodycam free aim: the gun's offset from the view (f) and its sprung, drawn position (s, v).
@@ -131,6 +132,8 @@ export class Human {
     this.blade = machete();
     this.blade.visible = false;
     this.vmGroup.add(this.blade);
+    this.wristArm = buildWristArm();
+    game.camera.add(this.wristArm);
     game.camera.add(this.vmGroup);
     this.light = new THREE.SpotLight('#fff6e0', 0, 60, 0.45, 0.5, 1.2);
     this.light.position.set(0.12, -0.08, -1.1);
@@ -202,6 +205,7 @@ export class Human {
     const h = down.point.y - this.pos.y;
     if (h < 0.4 || h > 2.3) return false;
     this.mantle = { from: this.pos.clone(), to: down.point.clone(), t: 0, dur: h > 1.3 ? 0.45 : 0.3 };
+    sfx.whoosh(0.8); this.vma.dip.kick(-0.6);
     return true;
   }
 
@@ -253,6 +257,7 @@ export class Human {
     if (this.ladderDown && inp.moveY < 0.1) this.ladderDown = false;
     const climb = this.ladderDown ? -inp.moveY : inp.moveY;
     const y = this.pos.y + climb * 3.2 * dt;
+    if (Math.floor(y / 0.45) !== Math.floor(this.pos.y / 0.45)) sfx.ladder(); // a rung under each hand
     if (y >= l.top) { put(l.roof.clone()); this.climbing = null; this.ladderCd = 0.6; return true; }
     if (y <= l.base.y) {
       if (climb < 0) { this.ladderDown = false; put(new THREE.Vector3(l.base.x, l.base.y, l.base.z).addScaledVector(l.normal, 0.4)); this.climbing = null; this.ladderCd = 0.6; return true; }
@@ -268,7 +273,7 @@ export class Human {
     { // Weapon inertia: the drawn gun chases its offset on an underdamped spring (overshoot, settle).
       const F = this.fa;
       if (!this.freeAim) { F.x = F.y = 0; }
-      const k = mix(70, 160, this.ads), c = 2 * Math.sqrt(k) * mix(0.42, 0.7, this.ads);
+      const k = mix(140, 220, this.ads), c = 2 * Math.sqrt(k) * mix(0.8, 0.95, this.ads); // near-critically damped: no wobble
       F.vx += (k * (F.x - F.sx) - c * F.vx) * dt; F.vy += (k * (F.y - F.sy) - c * F.vy) * dt;
       F.sx += F.vx * dt; F.sy += F.vy * dt;
       const ch = this.freeAim ? 1 - this.ads : 0; // chest cam: the camera sits low, so the gun rides high in frame
@@ -279,7 +284,7 @@ export class Human {
     this.hurtT += dt; this.noiseT = Math.max(0, this.noiseT - dt);
     this.flash = Math.max(0, this.flash - dt * 2);
     if (this.alive && this.hurtT > 6) {
-      this.hp = Math.min(this.maxHp, this.hp + 6 * dt);
+      this.hp = Math.min(this.maxHp, this.hp + 6 * dt * this.healK);
       // Wounded parts heal slowly; crippled ones (0) need the ammo crate's med kit.
       for (const k in this.parts) if (this.parts[k] > 0) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 3 * dt);
     }
@@ -289,6 +294,7 @@ export class Human {
     let move = new THREE.Vector3();
     const wl = g.world.waterLevelAt(this.pos.x, this.pos.z);
     const swimming = wl - this.pos.y > 1.3;
+    if (swimming !== !!this.wasSwim) { if (swimming) sfx.splash(Math.min(1.5, 0.5 + Math.abs(this.vy) / 6)); this.wasSwim = swimming; }
     if (active) {
       // Aiming down sights narrows the FOV 75° -> 45°: scale look speed to match so the view
       // does not swim and overshoot while zoomed.
@@ -296,12 +302,14 @@ export class Human {
       const adsK = Math.min(1.6, (Math.tan(22.5 * DEG) / Math.tan(37.5 * DEG)) * (g.adsSens ?? 1.5));
       const zoom = 1 + (adsK - 1) * this.ads;
       if (this.freeAim) {
-        // The gun moves first inside a deadzone; the view turns once the gun reaches its edge and
-        // slowly catches up behind it (fast when aiming down sights, so the sights settle).
-        const F = this.fa, dzX = mix(5.5, 1.0, this.ads) * DEG, dzY = mix(3.5, 0.7, this.ads) * DEG;
+        // The gun moves first inside a small deadzone; the view turns only while the gun is pushed
+        // against its edge, so the view never keeps sliding after you stop moving the mouse. The
+        // gun drifts back to centre on its own (the view stays put).
+        const F = this.fa, dzX = mix(3, 0.6, this.ads) * DEG, dzY = mix(2, 0.5, this.ads) * DEG;
         F.x -= inp.lookX * zoom; F.y -= inp.lookY * zoom;
-        const ck = 1 - Math.exp(-dt * mix(1.4, 8, this.ads));
-        this.yaw += F.x * ck; this.pitch += F.y * ck; F.x -= F.x * ck; F.y -= F.y * ck;
+        const idle = Math.abs(inp.lookX) + Math.abs(inp.lookY) < 1e-5;
+        const ck = 1 - Math.exp(-dt * (idle ? mix(2.5, 10, this.ads) : mix(0.6, 6, this.ads)));
+        F.x -= F.x * ck; F.y -= F.y * ck;
         if (Math.abs(F.x) > dzX) { this.yaw += F.x - Math.sign(F.x) * dzX; F.x = Math.sign(F.x) * dzX; }
         if (Math.abs(F.y) > dzY) { this.pitch += F.y - Math.sign(F.y) * dzY; F.y = Math.sign(F.y) * dzY; }
         this.pitch = clamp(this.pitch, -85 * DEG, 85 * DEG);
@@ -312,21 +320,22 @@ export class Human {
       // Stance: crouch hold/toggle, prone toggle, slide from a sprint.
       const toggle = g.crouchMode === 'toggle';
       if (inp.prone) this.setStance(this.stance === 'prone' ? 'stand' : 'prone');
-      if (inp.crouchPressed && this.sprinting && this.grounded) { this.slideT = 0.9; this.setStance('crouch'); this.vel.setLength(Math.max(this.vel.length(), SLIDE)); }
+      if (inp.crouchPressed && this.sprinting && this.grounded) { this.slideT = 0.9; sfx.slide(); this.setStance('crouch'); this.vel.setLength(Math.max(this.vel.length(), SLIDE)); }
       else if (toggle && inp.crouchPressed) this.setStance(this.stance === 'crouch' ? 'stand' : 'crouch');
       else if (!toggle && this.stance !== 'prone' && this.slideT <= 0) this.setStance(inp.crouch ? 'crouch' : 'stand');
       if (swimming && this.stance !== 'stand') this.setStance('stand');
       this.lean += ((inp.lean || 0) - this.lean) * Math.min(1, 10 * dt);
       const legs = this.legsHurt;
-      const sprint = inp.sprint && inp.moveY > 0.3 && this.stance === 'stand' && this.ads < 0.5 && legs === 0;
-      const speed = (swimming ? 2.5 : sprint ? SPRINT_SPEED : this.S.speed) * [1, 0.7, 0.5][legs] * this.speedK;
+      const hare = this.cyber.has('hare-tendons');
+      const sprint = inp.sprint && inp.moveY > 0.3 && this.stance === 'stand' && this.ads < 0.5 && (legs === 0 || hare);
+      const speed = (swimming ? 2.5 : sprint ? SPRINT_SPEED * (hare ? 1.15 : 1) : this.S.speed) * (hare ? [1, 0.85, 0.85] : [1, 0.7, 0.5])[legs] * this.speedK;
       move.set(inp.moveX, 0, -inp.moveY);
       if (move.lengthSq() > 1) move.normalize();
       move.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(speed * (this.ads > 0.5 ? 0.7 : 1));
       this.sprinting = sprint && move.lengthSq() > 1;
       if (inp.jump && !this.mantle && this.legsHurt < 2) {
         if (this.stance !== 'stand') this.setStance('stand');
-        else if (!this.tryMantle() && (this.grounded || swimming)) { this.vy = swimming ? 3 : 5.6; this.grounded = false; }
+        else if (!this.tryMantle() && (this.grounded || swimming)) { this.vy = swimming ? 3 : 5.6 * (this.cyber.has('spring-shanks') ? 1.2 : 1); this.grounded = false; this.jumped = true; }
       }
     } else this.lean *= 0.8;
 
@@ -363,8 +372,9 @@ export class Human {
       this.grounded = this.ctl.computedGrounded();
       if (this.grounded && !wasGrounded && !swimming && impact > 3) {
         this.vma.land(impact);
+        sfx.land(impact / 8);
         this.hurt.vx -= Math.min(0.8, impact * 0.04);
-        if (impact > 10) this.damage((impact - 10) * 7, 'Fell', { part: 'legs' });
+        if (impact > 10 && !this.cyber.has('spring-shanks')) this.damage((impact - 10) * 7, 'Fell', { part: 'legs' });
       }
       if (this.grounded && this.vy < 0) this.vy = 0;
       const t = this.body.translation();
@@ -389,6 +399,7 @@ export class Human {
       if (this.reloading <= 0) {
         const a = this.ammo[this.weapon], W = HUMAN_WEAPONS[this.weapon];
         const take = Math.min(W.mag - a.mag, a.reserve);
+        if (this.weapon === 'shotgun') sfx.rack(); else sfx.magIn();
         a.mag += take; a.reserve -= take;
       }
     }
@@ -399,6 +410,7 @@ export class Human {
       if (this.meleeT <= 0) this.showWeapon();
     }
     this.tickHeal(dt);
+    this.cyberTick(dt);
     if (active && !this.climbing && !this.mantle && this.healT <= 0) this.handleWeapons(inp);
 
     // Body model.
@@ -426,12 +438,28 @@ export class Human {
       kind: this.weapon, dt, ads: this.ads, lookX: active ? inp.lookX : 0, lookY: active ? inp.lookY : 0,
       speed: sp, grounded: this.grounded, sprinting: this.sprinting, crouch: this.crouch,
       reload: this.reloading > 0 ? this.reloadP ?? 0 : -1, swap: Math.max(0, this.swapT / 0.35),
-      steady: 1 + this.armsHurt * 0.8 + (this.crippled('head') ? 0.6 : 0) + (this.hp < 30 ? 0.5 : 0),
+      check: performance.now() - (g.checkT || -1e9) < 1600, heal: this.healT > 0,
+      steady: 1 + (this.cyber.has('steady-servos') ? 0 : this.armsHurt * 0.8) + (this.crippled('head') ? 0.6 : 0) + (this.hp < 30 ? 0.5 : 0),
     });
+    // Watch check: the left forearm swings up from below, face turned to the eye.
+    const ck = this.vma.checkK || 0;
+    this.wristArm.visible = firstPerson && ck > 0.02;
+    if (this.wristArm.visible) {
+      const e = 1 - (1 - ck) ** 3;
+      this.wristArm.position.set(-0.13 + 0.08 * e, -0.42 + 0.36 * e, -0.3);
+      this.wristArm.rotation.set(0.4 + 0.45 * e, 0.25, 0.3 - 0.3 * e, 'YXZ');
+    }
     // Head bob (limp with a crippled leg) and the hurt-camera spring.
     const moving = this.grounded ? Math.min(1, sp / 4.6) : 0;
     this.headBob += dt * sp * 1.9;
-    const calm = 1 - this.ads * 0.75;
+    // Footsteps on each down-beat of the bob: soft when crouched, silent prone, heavy sprinting.
+    const stepN = Math.floor(this.headBob / Math.PI);
+    if (stepN !== this.stepN) {
+      this.stepN = stepN;
+      if (this.grounded && sp > 0.8 && this.stance !== 'prone' && firstPerson !== undefined) sfx.step((this.sprinting ? 1.3 : this.crouch ? 0.45 : 0.85) * Math.min(1.2, 0.4 + (this.loadKg || 8) / 14), wl - this.pos.y > 0.05);
+    }
+    if (this.jumped) { this.jumped = false; sfx.jump(); }
+    const calm = (1 - this.ads * 0.75) * (this.freeAim ? 0.5 : 1); // chest cam: keep head bob gentle
     this.camBob = (Math.sin(this.headBob * 2) * 0.022 * (this.sprinting ? 1.6 : 1) - Math.max(0, Math.sin(this.headBob)) * 0.05 * this.legsHurt) * moving * calm;
     this.camRoll = Math.sin(this.headBob) * 0.008 * moving * calm * (this.sprinting ? 1.5 : 1);
     const H = this.hurt;
@@ -456,7 +484,7 @@ export class Human {
     if (inp.swap || inp.weapon1 || inp.weapon2 || inp.weapon3) {
       const W = this.weapons;
       const next = inp.weapon1 ? W[0] : inp.weapon2 ? W[1] : inp.weapon3 ? W[2] : W[(W.indexOf(this.weapon) + 1) % W.length];
-      if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35; this.showWeapon(); }
+      if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35; this.showWeapon(); sfx.swap(); }
     }
     if (inp.check) g.checkT = performance.now(); // diegetic HUD: look over your mag and yourself
     if (inp.flashlight) { if (this.machine) { g.redVision = !g.redVision; sfx.beep(); } else this.flashlight = !this.flashlight; }
@@ -464,14 +492,14 @@ export class Human {
       this.meleeT = 0.5;
       for (const v of Object.values(this.vms)) v.visible = false;
       this.blade.visible = true;
-      sfx.hit();
+      sfx.slash();
     }
     if (this.meleeT > 0) return;
     this.blade.visible = false;
     const W = HUMAN_WEAPONS[this.weapon], a = this.ammo[this.weapon];
     if (inp.reload && this.reloading <= 0 && a.mag < W.mag && a.reserve > 0) this.startReload(W);
     if (inp.grenade && this.grenades > 0 && this.cool <= 0) {
-      this.grenades--;
+      this.grenades--; sfx.pin(); sfx.whoosh(0.6);
       this.cool = 0.6;
       const dir = this.forward;
       const p = this.eye.addScaledVector(dir, 0.6);
@@ -487,12 +515,12 @@ export class Human {
     }
     const want = W.auto ? inp.fire : inp.firePressed;
     if (want && this.cool <= 0 && this.reloading <= 0 && this.swapT <= 0 && !this.sprinting) {
-      if (a.mag <= 0) { if (a.reserve > 0) this.startReload(W); else sfx.beep(); return; }
+      if (a.mag <= 0) { if (a.reserve > 0) this.startReload(W); else sfx.dry(); return; }
       a.mag--;
       this.cool = 1 / W.rate;
       this.noiseT = 2;
       const stanceK = { stand: 1, crouch: 0.75, prone: 0.5 }[this.stance];
-      const spread = ((this.ads > 0.5 ? W.adsSpread : W.spread) + this.bloom + (this.vel.length() > 1 ? 0.8 : 0)) * stanceK * [1, 1.8, 2.5][this.armsHurt] + (this.crippled('head') ? 0.6 : 0);
+      const spread = ((this.ads > 0.5 ? W.adsSpread : W.spread) + this.bloom + (this.vel.length() > 1 ? 0.8 : 0)) * stanceK * (this.cyber.has('steady-servos') ? 0.7 : [1, 1.8, 2.5][this.armsHurt]) + (this.crippled('head') ? 0.6 : 0);
       const aim = this.freeAim ? this.aimDir : this.forward;
       const k = Math.tan(spread * DEG);
       aim.add(new THREE.Vector3((Math.random() - 0.5) * k * 2, (Math.random() - 0.5) * k * 2, (Math.random() - 0.5) * k * 2)).normalize();
@@ -512,7 +540,7 @@ export class Human {
       g.combat.muzzleFlash(muzzle, this.weapon !== 'pistol');
       sfx.shot(this.weapon === 'pistol');
       if (this.weapon === 'shotgun') sfx.shot(false);
-      const kick = [1, 1.35, 1.7][this.armsHurt] * stanceK;
+      const kick = [1, 1.35, 1.7][this.armsHurt] * stanceK * (this.cyber.has('grip-hands') ? 0.6 : 1);
       if (this.freeAim) { // recoil throws the gun; the view only takes a little of it
         const F = this.fa, rk = W.recoil * DEG * kick * (this.ads > 0.5 ? 0.55 : 1);
         F.y += rk * 0.7; F.x += (Math.random() - 0.5) * rk * 0.9;
@@ -575,19 +603,43 @@ export class Human {
     this.healT = 1.5;
     this.reloading = 0;
     this.game.hud.toast('Applying physick kit…', 1200);
+    sfx.bandage();
   }
   tickHeal(dt) {
     if (this.healT <= 0) return;
     this.healT -= dt;
     if (this.healT > 0) return;
-    this.hp = Math.min(this.maxHp, this.hp + 50);
+    this.hp = Math.min(this.maxHp, this.hp + 50 * this.healK);
     const worst = Object.keys(this.parts).sort((a, b) => this.parts[a] / BODY_PARTS[a].max - this.parts[b] / BODY_PARTS[b].max)[0];
     this.parts[worst] = Math.max(this.parts[worst], BODY_PARTS[worst].max * 0.6);
     for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + BODY_PARTS[k].max * 0.3);
     this.game.hud.toast(`Patched up (${BODY_PARTS[worst].name.toLowerCase()} treated)`, 1400);
+    sfx.healed();
   }
 
-  startReload(W) { this.reloadMax = W.reload * (1 + 0.3 * this.armsHurt); this.reloading = this.reloadMax; this.reloadP = 0; }
+  // Smith-grafts that act on their own: heart-governor, Lantern-eye, Owl-ear.
+  cyberTick(dt) {
+    const C = this.cyber, g = this.game;
+    if (!C.size || !this.alive) return;
+    this.govCd -= dt;
+    if (C.has('heart-gov') && this.hp < 25 && this.medkits > 0 && this.healT <= 0 && this.govCd <= 0) {
+      this.govCd = 90; this.useMedkit(); g.hud.toast('Heart-governor: physick applied', 1400); sfx.graft();
+    }
+    if ((this.cyScanT -= dt) > 0) return;
+    this.cyScanT = 0.25;
+    const eye = this.eye, fwd = this.forward;
+    for (const e of g.enemies?.list || []) {
+      if (!e.alive || e.hackedT > 0) continue;
+      const to = e.center.sub(eye), d = to.length();
+      if (C.has('owl-ear') && d < 25 && !(e.spottedT > 3)) e.spottedT = 3;
+      if (C.has('lantern-eye') && d < 90 && to.normalize().angleTo(fwd) < 0.12) {
+        const hit = raycast(eye, to, d, { excludeBody: this.body, groups: groups(0xffff, GROUP.STATIC) });
+        if (!hit || hit.distance > d - 1.2) { if (!(e.spottedT > 0)) sfx.graft(); e.spottedT = Math.max(e.spottedT || 0, 20); }
+      }
+    }
+  }
+
+  startReload(W) { this.reloadMax = W.reload * (1 + 0.3 * this.armsHurt) * (this.cyber.has('grip-hands') ? 0.65 : 1); this.reloading = this.reloadMax; this.reloadP = 0; sfx.magOut(); }
 
   // Machete: hits machines/mercenaries in front and clears foliage.
   meleeHit() {
@@ -633,6 +685,7 @@ export class Human {
         a.dur -= soak; dd -= soak;
         if (a.dur <= 0) this.game.hud.toast(`${BODY_PARTS[k].name.toUpperCase()} ARMOR BROKEN`, 1400);
       }
+      if (a?.lattice && cause !== 'Fell') dd *= 1 - a.lattice; // Bone-lattice never wears out
       this.hitPart(k, dd);
       total += dd * mult;
     }
@@ -676,7 +729,7 @@ export class Human {
   dispose() {
     this.game.thermal.remove(this.model.root);
     this.game.scene.remove(this.model.root, this.aura);
-    this.game.camera.remove(this.vmGroup, this.light, this.light.target, this.vmFill);
+    this.game.camera.remove(this.vmGroup, this.light, this.light.target, this.vmFill, this.wristArm);
     removeBody(this.body);
     phys.world.removeCharacterController(this.ctl);
   }

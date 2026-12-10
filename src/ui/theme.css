@@ -466,3 +466,33 @@ body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40de
 #cam-tilt { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); padding: 4px 12px;
   font: 700 1.05rem/1 var(--f-meta, monospace); letter-spacing: .22em; color: #fff; background: rgba(0,0,0,.35);
   text-shadow: 0 0 6px #000; pointer-events: none; }
+
+/* Slate mapped onto the tablet in your hands (first person): fixed pixel size, warped by mapSlate(). */
+#hack-panel.onslate { position: fixed; left: 0; top: 0; bottom: auto; width: 800px; height: 500px; transform-origin: 0 0; transition: none; font-size: 12px; }
+#hack-panel.onslate .sl-bezel { height: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+#hack-panel.onslate .sl-screen { height: 100%; max-height: none; box-sizing: border-box; border-radius: 2px; }
+
+/* ---------- motion: menus, cards, toasts ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .md-pane:not([hidden]) { animation: pane-in .28s cubic-bezier(.2, .9, .3, 1) both; }
+  .md-pane:not([hidden]) section, .md-pane:not([hidden]) .controls > * { animation: rise-in .35s cubic-bezier(.2, .9, .3, 1) both; }
+  .md-pane:not([hidden]) section:nth-of-type(2) { animation-delay: .04s; } .md-pane:not([hidden]) section:nth-of-type(3) { animation-delay: .08s; } .md-pane:not([hidden]) section:nth-of-type(4) { animation-delay: .12s; }
+  .md-item { transition: transform .15s ease, background-color .15s ease; }
+  .md-item:hover { transform: translateX(4px); }
+  .card { transition: transform .12s ease, box-shadow .15s ease, border-color .15s ease; }
+  .card:hover { transform: translateY(-2px); }
+  .card:active, button:active { transform: scale(.97); }
+  .card[aria-pressed="true"] { animation: card-on .3s ease; }
+  #toast.pop { animation: toast-pop .32s cubic-bezier(.2, 1.4, .4, 1); }
+  #loadout:not([hidden]) .slot { animation: rise-in .3s cubic-bezier(.2, .9, .3, 1) both; }
+  #menu:not([hidden]) .md-list li { animation: rise-in .32s cubic-bezier(.2, .9, .3, 1) both; }
+  #menu:not([hidden]) .md-list li:nth-child(2) { animation-delay: .03s; } #menu:not([hidden]) .md-list li:nth-child(3) { animation-delay: .06s; }
+  #menu:not([hidden]) .md-list li:nth-child(4) { animation-delay: .09s; } #menu:not([hidden]) .md-list li:nth-child(5) { animation-delay: .12s; }
+  #menu:not([hidden]) .md-list li:nth-child(6) { animation-delay: .15s; } #menu:not([hidden]) .md-list li:nth-child(7) { animation-delay: .18s; }
+  #menu:not([hidden]) .md-list li:nth-child(8) { animation-delay: .21s; } #menu:not([hidden]) .md-list li:nth-child(n+9) { animation-delay: .24s; }
+}
+@keyframes pane-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes card-on { 40% { transform: scale(1.04); } }
+@keyframes toast-pop { from { opacity: 0; transform: translateX(-50%) translateY(6px) scale(.92); } to { opacity: 1; transform: translateX(-50%); } }
+.guide td:first-child { white-space: nowrap; color: var(--ink, #d9d2c3); }

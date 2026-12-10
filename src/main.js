@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP } from './core/physics.js';
 import { Input } from './core/input.js';
 import { Feed, Thermal } from './core/effects.js';
+import { SLATE_SCREEN } from './game/viewmodel.js';
 import { initAudio, sfx, motorSound, silenceMotor, setListener } from './core/audio.js';
 import { createArena } from './world/arena.js';
 import { createGoogleWorld, PLACES } from './world/google.js';
@@ -14,7 +15,7 @@ import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
 import { resolve, computeStats } from './bots/parts.js';
 import { Combat } from './game/combat.js';
 import { Human, AURA_RADIUS, partAt } from './game/human.js';
-import { LOADOUT_WEAPONS, ARMOR, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
+import { LOADOUT_WEAPONS, ARMOR, CYBER, RUST_HEAL, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
 import { Mission, generateMission } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
@@ -197,6 +198,7 @@ const game = {
   getFocus: () => (game.controlMode === 'drone' && game.bot ? game.bot.pos : game.human ? game.human.pos : game.lastPos),
   toast: (m, ms) => hud.toast(m, ms),
   lanterns: [],
+  pings: [],
   // Signal-Lantern relay: a brass lamp on a tripod. Lantern-link controllers hop through these.
   placeLantern(pos) {
     const g = new THREE.Group();
@@ -214,6 +216,7 @@ const game = {
     const l = { pos: pos.clone().setY(pos.y + 1.1), g, lamp, t: 0 };
     game.lanterns.push(l);
     hud.toast(`Signal-Lantern set (${game.lanterns.length})`, 1000);
+    g.scale.set(1, 0.01, 1); sfx.lantern();
     return l;
   },
   operatorPos: () => (game.human?.alive ? game.human.pos : game.world.home),
@@ -685,13 +688,14 @@ function launchDrone(swap = false) {
   if (hg?.job?.kind === 'refit') { hud.toast('Your carried Sparrows are being refitted', 1400); return; }
   if (!hg?.ready) { hud.toast(hg?.count ? 'Your carried Sparrows are flat — recharge at a forge or in the base' : 'No Sparrows in your pack — recover yours, or build one at a forge', 2400); return; }
   const kit = hg.take();
+  sfx.launch();
   // The drone already out is parked (holds position); a dead one stays where it fell.
   if (game.bot) { game.strays.push(game.bot); game.bot = null; }
   const type = resolve(kit.design).loco.type;
   const fwd = new THREE.Vector3(-Math.sin(h.yaw), 0, -Math.cos(h.yaw));
   let pos, vel = h.vel.clone();
   if (type === 'wing') { pos = h.eye.addScaledVector(fwd, 1); vel = fwd.clone().multiplyScalar(14).add(new THREE.Vector3(0, 2.5, 0)); }
-  else if (type === 'boat') {
+  else if (type === 'boat' || type === 'sub') {
     for (let d = 2; d <= 14 && !pos; d += 1.5) for (const a of [0, 0.5, -0.5, 1, -1]) {
       const p = h.pos.clone().addScaledVector(fwd.clone().applyAxisAngle(UP, a), d);
       const wl = game.world.waterLevelAt(p.x, p.z);
@@ -785,10 +789,37 @@ function frame(now) {
     goggleFx(dt);
     hud.update(game);
     feed.render(now / 1000, camera);
+    mapSlate();
+    if (!game.paused) animateWorld(dt);
     renderPip();
     renderDroneCam(dt);
     renderHackCam(dt);
   } catch (e) { loopError('render', e); }
+}
+
+// ---- Scrying-slate on the tablet ----
+// The slate UI is DOM; in first person it is warped (CSS homography) onto the 3D tablet's screen so it
+// sits in your hands, tilts and bobs with them. Elsewhere (3rd person, touch) it docks at the bottom.
+const SLATE_PX = { w: 800, h: 500 };
+const _sc = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+function adj(m) { return [m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4], m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5], m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3]]; }
+function mulMM(a, b) { const c = Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { let x = 0; for (let k = 0; k < 3; k++) x += a[3 * i + k] * b[3 * k + j]; c[3 * i + j] = x; } return c; }
+function mulMV(m, v) { return [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]]; }
+function basis(p) { const m = [p[0], p[2], p[4], p[1], p[3], p[5], 1, 1, 1]; const v = mulMV(adj(m), [p[6], p[7], 1]); return mulMM(m, [v[0], 0, 0, 0, v[1], 0, 0, 0, v[2]]); }
+function homography(src, dst) { const t = mulMM(basis(dst), adj(basis(src))); for (let i = 0; i < 9; i++) t[i] /= t[8]; return `matrix3d(${t[0]},${t[3]},0,${t[6]},${t[1]},${t[4]},0,${t[7]},0,0,1,0,${t[2]},${t[5]},0,${t[8]})`; }
+function mapSlate() {
+  const el = $('#hack-panel'), h = game.human;
+  const scr = h?.vms?.hack?.userData.screenMesh;
+  const on = !el.hidden && scr && h.weapon === 'hack' && h.vmGroup.visible && game.controlMode !== 'drone' && !document.body.classList.contains('touch');
+  if (!on) { if (el.classList.contains('onslate')) { el.classList.remove('onslate'); el.style.transform = ''; } return; }
+  const hw = SLATE_SCREEN.w / 2, hh = SLATE_SCREEN.h / 2, W = innerWidth, H = innerHeight;
+  const dst = [];
+  [[-hw, hh], [hw, hh], [-hw, -hh], [hw, -hh]].forEach(([x, y], i) => {
+    const v = _sc[i].set(x, y, 0).applyMatrix4(scr.matrixWorld).project(camera);
+    dst.push((v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H);
+  });
+  el.classList.add('onslate');
+  el.style.transform = homography([0, 0, SLATE_PX.w, 0, 0, SLATE_PX.h, SLATE_PX.w, SLATE_PX.h], dst);
 }
 
 // Errors inside the loop are caught, logged (window.__errLog) and shown in the pause menu, once per message.
@@ -1115,6 +1146,27 @@ function takeDrop(d, remote) {
   hud.toast('Supplies: ammo, grenades, +3 scrap, physick kit, Sparrow battery', 2500);
 }
 
+// Sonar ping: a pale ring sweeping out to 60 m.
+function sonarRing(pos) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), new THREE.MeshBasicMaterial({ color: '#5eead4', transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.copy(pos); m.userData.noHeat = true;
+  scene.add(m); game.pings.push({ m, t: 0 });
+}
+// Little world animations: lanterns unfolding and flickering, sonar rings, dropped kits falling.
+function animateWorld(dt) {
+  for (const l of game.lanterns) {
+    l.t += dt;
+    const k = Math.min(1, l.t * 2.5); l.g.scale.y = k < 1 ? 1 - (1 - k) ** 3 : 1;
+    l.lamp.material.emissiveIntensity = 1.8 + Math.sin(l.t * 7) * 0.25 + Math.sin(l.t * 23) * 0.15 + Math.sin(l.t * 1.3) * 0.3;
+  }
+  for (let i = game.pings.length - 1; i >= 0; i--) {
+    const p = game.pings[i]; p.t += dt;
+    const r = 1 + p.t * 75; p.m.scale.set(r, r, r); p.m.material.opacity = 0.5 * Math.max(0, 1 - p.t / 0.8);
+    if (p.t > 0.8) { scene.remove(p.m); p.m.geometry.dispose(); p.m.material.dispose(); game.pings.splice(i, 1); }
+  }
+  game.loot?.tick?.(dt);
+}
+
 // ---------- Sparrow spotting ----------
 // Anything a Sparrow's camera sees (flying or parked) is marked for SPOT_TIME seconds: tagged on
 // everyone's HUD, takes +25% damage from you, and hacks into it skip the recon scan.
@@ -1143,6 +1195,7 @@ function spotEnemies(dt) {
   const son = game.bot;
   if (son?.alive && son.P.camera.sonar && son.powered && (game.sonarT = (game.sonarT || 0) - 0.2) <= 0) {
     game.sonarT = 2.5;
+    sfx.ping(); sonarRing(son.pos);
     for (const e of game.enemies.list) {
       if (!e.alive || e.hackedT > 0 || e.center.distanceTo(son.pos) > 60) continue;
       if (!(e.spottedT > 0)) fresh++;
@@ -1348,8 +1401,10 @@ function teardownZone() {
   game.gates?.dispose(); game.gates = null; game.nav = null;
   game.warfront?.dispose(); game.warfront = null;
   game.loot?.dispose(); game.loot = null;
-  for (const l of game.lanterns || []) { scene.remove(l.g); l.light?.dispose?.(); }
+  for (const l of game.lanterns || []) scene.remove(l.g);
   game.lanterns = [];
+  for (const p of game.pings || []) scene.remove(p.m);
+  game.pings = [];
   game.vehicles?.dispose(); game.vehicles = null;
   game.benches?.dispose(); game.benches = null;
   for (const s of game.strays || []) s.dispose();
@@ -1444,7 +1499,7 @@ function handleActions(dt) {
   if (input.pressed('hop')) frequencyHop();
   game.hopCd = Math.max(0, (game.hopCd || 0) - dt);
   if (game.intrusion && (game.intrusion.t -= dt) < -2) game.intrusion = null;
-  if (input.pressed('transform') && game.controlMode === 'drone' && game.bot?.transform()) { hud.setupDrone(game.bot); hud.setMode(game); camera.fov = game.bot.P.camera.fov; camera.updateProjectionMatrix(); }
+  if (input.pressed('transform') && game.controlMode === 'drone' && game.bot?.transform()) { sfx.servo(1.4); hud.setupDrone(game.bot); hud.setMode(game); camera.fov = game.bot.P.camera.fov; camera.updateProjectionMatrix(); }
   // Deploy button: tap = deploy / switch, hold = redesign the drone.
   if (input.held('deploy')) {
     game.deployHold = (game.deployHold || 0) + dt;
@@ -2046,6 +2101,19 @@ const latch = (id, key) => $(id).addEventListener('pointerdown', (e) => { e.prev
 latch('#btn-aim', 'aimToggle');
 latch('#btn-crouch', 'crouchToggle');
 
+// ---------- UI sounds ----------
+// Every button, card and menu item clicks; menu items tick on hover; panes whoosh open.
+addEventListener('pointerdown', () => initAudio(), { once: true, capture: true });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button, .card, summary, select, input[type=checkbox]');
+  if (!b) return;
+  sfx.ui(b.classList.contains('md-item') ? 'open' : b.classList.contains('md-back') || b.id === 'lo-close' ? 'close' : 'click');
+}, true);
+document.addEventListener('pointerover', (e) => {
+  const b = e.target.closest('.md-item, .card, .md-foot button, .tfchip');
+  if (b && b !== document._hov) { document._hov = b; sfx.ui('hover'); }
+}, true);
+
 // ---------- loadout ----------
 game.loadout = normalizeLoadout(settings.loadout);
 const LO_PART_NAMES = { head: 'Head', torso: 'Torso', arms: 'Arms', legs: 'Legs' };
@@ -2053,7 +2121,7 @@ function loadoutSummary() {
   const L = loadoutStats(game.loadout), l = game.loadout;
   const name = (slot, id) => LOADOUT_WEAPONS[slot].find((w) => w.id === id)?.name;
   const armor = Object.entries(l.armor).flatMap(([s, ids]) => ids.map((id) => ARMOR[s].find((a) => a.id === id).name));
-  $('#loadout-summary').textContent = `${[name('primary', l.primary), l.secondary !== 'none' && name('secondary', l.secondary), l.gadget !== 'none' && name('gadget', l.gadget)].filter(Boolean).join(' · ')} — ${armor.length ? armor.join(', ') : 'no armor'} · ${L.kg.toFixed(1)} kg${L.speedK < 1 ? ` (−${Math.round((1 - L.speedK) * 100)}% speed)` : ''}`;
+  $('#loadout-summary').textContent = `${[name('primary', l.primary), l.secondary !== 'none' && name('secondary', l.secondary), l.gadget !== 'none' && name('gadget', l.gadget)].filter(Boolean).join(' · ')} — ${armor.length ? armor.join(', ') : 'no armor'}${L.cyberNames.length ? ` · grafts: ${L.cyberNames.join(', ')}` : ''} · ${L.kg.toFixed(1)} kg${L.speedK < 1 ? ` (−${Math.round((1 - L.speedK) * 100)}% speed)` : ''}`;
 }
 function renderLoadout() {
   const l = game.loadout, wrap = $('#lo-slots');
@@ -2083,6 +2151,16 @@ function renderLoadout() {
       }));
     }
   }
+  for (const [sec, items] of Object.entries(CYBER)) {
+    const c = section(`Smith-grafts · ${LO_PART_NAMES[sec]}`, 'iron in the body · adds Rust');
+    for (const a of items) {
+      const on = l.cyber[sec].includes(a.id);
+      c.appendChild(card(a.name, a.desc, `${a.kg} kg · ${a.rust} Rust`, on, () => {
+        l.cyber[sec] = on ? l.cyber[sec].filter((x) => x !== a.id) : [...l.cyber[sec], a.id];
+        sfx.graft(); saveLoadout();
+      }));
+    }
+  }
   const L = loadoutStats(l);
   document.querySelectorAll('.lo-body [data-p]').forEach((el) => {
     const p = L.parts[el.dataset.p];
@@ -2095,7 +2173,8 @@ function renderLoadout() {
   $('#lo-stats').innerHTML = `<div class="stat"><span>Weight</span><div class="track"><i style="width:${Math.min(100, (L.kg / 20) * 100)}%"></i></div><span class="v">${L.kg.toFixed(1)} kg</span></div>`
     + `<div class="stat"><span>Move speed</span><div class="track"><i style="width:${L.speedK * 100}%"></i></div><span class="v ${L.speedK < 1 ? 'heavy' : ''}">${Math.round(L.speedK * 100)}%</span></div>`
     + ['head', 'torso', 'armL', 'legL'].map((p) => `<div class="stat"><span>${{ head: 'Head', torso: 'Torso', armL: 'Arms', legL: 'Legs' }[p]}</span><div class="track"><i style="width:${pct(p)}%"></i></div><span class="v">${pct(p)}%</span></div>`).join('')
-    + `<p class="note">Over ${8} kg you slow down. Armor soaks part of each hit on its section until its durability runs out; refill at the ammo crate.</p>`;
+    + `<div class="stat"><span>Rust</span><div class="track"><i style="width:${Math.min(100, L.rust * 10)}%;background:#b5652b"></i></div><span class="v ${L.rust ? 'heavy' : ''}">${L.rust} · heal ${Math.round(L.healK * 100)}%</span></div>`
+    + `<p class="note">Over ${8} kg you slow down. Armor soaks part of each hit on its section until its durability runs out; refill at the ammo crate. Smith-grafts never wear out, but each point of Rust makes physick and natural healing ${Math.round(RUST_HEAL * 100)}% weaker.</p>`;
 }
 function saveLoadout() { game.loadout = normalizeLoadout(game.loadout); settings.loadout = game.loadout; saveSettings(); renderLoadout(); loadoutSummary(); }
 $('#btn-loadout').addEventListener('click', () => { $('#menu').hidden = true; $('#loadout').hidden = false; renderLoadout(); });

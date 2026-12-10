@@ -150,6 +150,7 @@
             <li><button type="button" class="md-item" role="tab" id="mi-mp" aria-controls="mp-mp" data-pane="mp"><span class="md-ic" aria-hidden="true">⇄</span><span class="md-t">Multiplayer<small id="sum-mp"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
             <li><button type="button" class="md-item" role="tab" id="mi-settings" aria-controls="mp-settings" data-pane="settings"><span class="md-ic" aria-hidden="true">☰</span><span class="md-t">Settings<small id="sum-settings"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
             <li><button type="button" class="md-item" role="tab" id="mi-graphics" aria-controls="mp-graphics" data-pane="graphics"><span class="md-ic" aria-hidden="true">◐</span><span class="md-t">Graphics<small id="sum-graphics"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
+            <li><button type="button" class="md-item" role="tab" id="mi-slate" aria-controls="mp-slate" data-pane="slate"><span class="md-ic" aria-hidden="true">▤</span><span class="md-t">Scrying-slate<small>how to hack</small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
             <li><button type="button" class="md-item" role="tab" id="mi-controls" aria-controls="mp-controls" data-pane="controls"><span class="md-ic" aria-hidden="true">⌨</span><span class="md-t">Controls<small id="sum-controls"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
           </ul>
         </nav>
@@ -401,6 +402,29 @@
           <label class="check"><input type="checkbox" id="perf-fps"> Show FPS</label>
           <p class="hint">Changes apply immediately, even mid-game.</p>
         </div>
+        </div>
+        <div class="md-pane" role="tabpanel" id="mp-slate" aria-labelledby="mi-slate" data-pane="slate" hidden>
+          <header class="md-head"><button type="button" class="md-back" aria-label="Back to menu">‹</button><h2>Scrying-slate</h2></header>
+          <div class="controls guide">
+            <p class="hint">The Scrying-slate is the Falconer's hack deck: a rugged tablet that listens to the Iron Host's radio chatter and breaks into its machines. Take it in the Loadout (Gadget → Hack deck), then swap to it in the field (<kbd>3</kbd>, <kbd>X</kbd> or the wheel). You read it in your hands — it tilts and bobs as you move.</p>
+            <table>
+              <tr><th colspan="2">Reading the slate</th></tr>
+              <tr><td>Radar (top left)</td><td>Machines within 140 m, your facing up; you are @. Letters are machine types (W walker, r runner, H heavy, A sniper, T crawler, V hunter-killer, h swarmer, ? infiltrator, M Margrave); ◆ is the one you are inside.</td></tr>
+              <tr><td>Nearest machines</td><td>ID, type, range, bearing, address, open services and line of sight (● seen, ○ behind cover). Air-gapped machines (the Iron Margrave) cannot be hacked.</td></tr>
+              <tr><td>Capture</td><td>Live packets the machines send each other. MAVLink = drones, MQTT/telnet = walkers and runners, SSH/TLS = hardened models, CAN = crawlers. Gold rows are your own probes.</td></tr>
+              <tr><td>Hex + terminal (bottom)</td><td>The last packet's raw bytes, and your breach terminal: what you're doing, the progress bar, TRACE and LINK.</td></tr>
+              <tr><th colspan="2">Breaking in</th></tr>
+              <tr><td>1 · Recon</td><td>Aim the slate at a machine within 55 m (30 m through walls) and press Fire. It port-scans the target and lists its services.</td></tr>
+              <tr><td>2 · Exploit <kbd>1</kbd>–<kbd>3</kbd></td><td>Pick an exploit that fits one of the services found: default creds → telnet/http, weak key → ssh, MQTT → mqtt, MAVLink inject → drones, unsigned firmware → fwupd, CAN spoof → canbus. A wrong pick fails loudly and raises the trace.</td></tr>
+              <tr><td>3 · Payload <kbd>1</kbd>–<kbd>3</kbd></td><td><b>IFF rewrite</b>: it fights for you (25 s). <b>Kill switch</b>: it shuts down (10 s). <b>Beacon</b>: tracked through walls for 90 s, barely traced.</td></tr>
+              <tr><td>Gamepad</td><td>Fire to start; X / Y / B pick choices 1 / 2 / 3.</td></tr>
+              <tr><th colspan="2">Staying hidden</th></tr>
+              <tr><td>TRACE</td><td>The machine's intrusion detection. It climbs while you're connected (slowly while you read a menu, fast while a stage runs; faster on hardened models and after failed exploits). At 100% you are traced: feedback shock, link burned, and nearby machines learn where you are. An alarm chirps past 70%.</td></tr>
+              <tr><td>LINK</td><td>Once in, you don't need sight — the radio holds to 90 m. Beyond that a Sparrow flying within 60 m of the target relays the link. Out of range for 3 s and the session drops.</td></tr>
+              <tr><td>Machines marked by a Sparrow</td><td>Skip most of the recon scan.</td></tr>
+            </table>
+            <p class="hint">Tip: start with Beacons on hardened machines (low trace), save IFF rewrites for heavies in a fight, and keep a Sparrow overhead to stretch the link.</p>
+          </div>
         </div>
         <div class="md-pane" role="tabpanel" id="mp-controls" aria-labelledby="mi-controls" data-pane="controls" hidden>
           <header class="md-head"><button type="button" class="md-back" aria-label="Back to menu">‹</button><h2>Controls</h2></header>

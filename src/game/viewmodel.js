@@ -38,17 +38,60 @@ export const SIGHT = {
   rifle: { y: 0.087, adsZ: -0.25, hip: new THREE.Vector3(0.15, -0.165, -0.3) },
   pistol: { y: 0.0255, adsZ: -0.3, hip: new THREE.Vector3(0.14, -0.15, -0.36) },
   shotgun: { y: 0.034, adsZ: -0.2, hip: new THREE.Vector3(0.15, -0.16, -0.3) },
-  hack: { y: 0.11, adsZ: -0.34, hip: new THREE.Vector3(0.12, -0.2, -0.36) },
+  hack: { y: 0.11, adsZ: -0.34, hip: new THREE.Vector3(0, -0.2, -0.34) },
 };
 
+/* Wrist watch: one shared LCD canvas, drawn by setWatch() and shown on every view model's left wrist. */
+const WATCH = (() => {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 96;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return { c, x: c.getContext('2d'), tex, last: '' };
+})();
+export function setWatch(time, sub = '') {
+  const key = time + '|' + sub;
+  if (key === WATCH.last) return;
+  WATCH.last = key;
+  const x = WATCH.x;
+  x.fillStyle = '#8f9a76'; x.fillRect(0, 0, 128, 96);              // backlit LCD
+  x.fillStyle = 'rgba(0,0,0,.08)'; for (let y = 0; y < 96; y += 3) x.fillRect(0, y, 128, 1);
+  x.fillStyle = '#1b2016';
+  x.font = 'bold 44px ui-monospace, Menlo, monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(time, 64, 42);
+  x.font = 'bold 16px ui-monospace, Menlo, monospace'; x.fillText(sub, 64, 80);
+  WATCH.tex.needsUpdate = true;
+}
+setWatch('10:00', '');
+function watch(parent) {
+  const w = new THREE.Group();
+  add(w, box(0.072, 0.008, 0.04), M.dark(), 0, -0.004, 0);                                  // strap
+  add(w, box(0.038, 0.012, 0.042), mat('watchcase', '#24282c', { metalness: 0.4, roughness: 0.6 }), 0, 0.004, 0);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.0225), new THREE.MeshBasicMaterial({ map: WATCH.tex, toneMapped: false }));
+  face.rotation.x = -Math.PI / 2; face.position.y = 0.0105; face.userData.noHeat = true;
+  w.add(face);
+  parent.add(w);
+  return w;
+}
+
+// Left forearm raised to read the watch (I / ◔ check). Lives on the camera, hidden below the view.
+export function buildWristArm() {
+  const g = new THREE.Group();
+  add(g, cyl(0.036, 0.34, 10), M.sleeve(), 0, 0, 0.12);          // forearm, pointing away from the eye
+  add(g, box(0.06, 0.04, 0.1), M.glove(), 0, -0.004, -0.09, 0, 0, 0.1); // fist
+  const w = watch(g); w.position.set(0, 0.036, -0.005); w.scale.setScalar(1.25);
+  g.visible = false;
+  return g;
+}
+
 function hands(g, grip, support) {
-  // Gloved hands + sleeves reaching back toward the camera.
-  const hand = (p, rz) => {
+  // Gloved hands + sleeves reaching back toward the camera. The left (support) wrist wears the watch.
+  const hand = (p, rz, left) => {
     add(g, box(0.05, 0.035, 0.09), M.glove(), p.x, p.y, p.z, 0.2, 0, rz);
-    add(g, cyl(0.032, 0.26, 10), M.sleeve(), p.x + (rz > 0 ? 0.03 : -0.02), p.y - 0.045, p.z + 0.16, 0.35, rz * 0.4, 0);
+    const sl = new THREE.Group(); sl.position.set(p.x + (rz > 0 ? 0.03 : -0.02), p.y - 0.045, p.z + 0.16); sl.rotation.set(0.35, rz * 0.4, 0); g.add(sl);
+    add(sl, cyl(0.032, 0.26, 10), M.sleeve(), 0, 0, 0);
+    if (left) { const w = watch(sl); w.position.set(0, 0.031, -0.075); w.rotation.z = 0.35; g.userData.watch = w; }
   };
-  hand(grip, -0.25);
-  if (support) hand(support, 0.35);
+  hand(grip, -0.25, false);
+  if (support) hand(support, 0.35, true);
 }
 
 function buildRifle(tint = 1) {
@@ -68,7 +111,6 @@ function buildRifle(tint = 1) {
   add(g, cyl(0.033, 0.27, 8), M.poly(), 0, 0.005, -0.31).rotation.z = Math.PI / 8;
   add(g, cyl(0.011, 0.2, 10), M.dark(), 0, 0.005, -0.54);
   add(g, cyl(0.017, 0.055, 8), M.metal(), 0, 0.005, -0.66);
-  add(g, box(0.006, 0.02, 0.012), M.dark(), 0, 0.026, -0.43); // gas block / fixed front post (below the dot)
   // Magazine (curved look: two angled boxes).
   add(g, box(0.028, 0.1, 0.07), M.dark(), 0, -0.1, -0.075, 0.12);
   add(g, box(0.028, 0.08, 0.066), M.dark(), 0, -0.185, -0.06, 0.32);
@@ -81,19 +123,6 @@ function buildRifle(tint = 1) {
   add(g, box(0.042, 0.075, 0.14), M.poly(), 0, -0.012, 0.25);
   add(g, box(0.044, 0.09, 0.02), M.dark(), 0, -0.02, 0.325);
   const proc = g; g = root;
-  // Iron sights: flip-up rear aperture (ring centred on the sight line) and an A-frame front post whose
-  // tip sits on the sight line. No glowing dot: you line the post up in the ring.
-  const sm = mat('sight', '#17191b', { metalness: 0.5, roughness: 0.5 });
-  add(g, box(0.022, 0.012, 0.03), sm, 0, 0.052, 0.02); // rear base on the rail
-  add(g, box(0.006, s - 0.058, 0.008), sm, -0.009, (s + 0.058) / 2 - 0.004, 0.02); // aperture ears
-  add(g, box(0.006, s - 0.058, 0.008), sm, 0.009, (s + 0.058) / 2 - 0.004, 0.02);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0062, 0.0026, 8, 20), sm);
-  ring.position.set(0, s, 0.02); g.add(ring);
-  add(g, box(0.02, 0.012, 0.028), sm, 0, 0.052, -0.42); // front base
-  add(g, box(0.012, s - 0.062, 0.014), sm, 0, (s + 0.058) / 2 - 0.006, -0.42, 0); // A-frame
-  add(g, box(0.003, 0.012, 0.004), sm, 0, s - 0.006, -0.42); // post, tip on the sight line
-  add(g, box(0.003, 0.02, 0.008), sm, -0.0085, s - 0.004, -0.42); // protective wings
-  add(g, box(0.003, 0.02, 0.008), sm, 0.0085, s - 0.004, -0.42);
   hands(g, new THREE.Vector3(0.0, -0.085, 0.085), new THREE.Vector3(-0.02, -0.035, -0.3));
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.005, -0.7); g.add(muzzle);
   g.userData.muzzle = muzzle;
@@ -109,7 +138,7 @@ function attachRifleModel(root, proc, parts, tint) {
   const model = new THREE.Group();
   model.position.copy(RIFLE_OFFSET);
   for (const [k, geo] of Object.entries(parts)) {
-    if (!RIFLE_MATS[k]) continue; // Attach_2: the model's own rear sight (replaced by the procedural iron sights)
+    if (!RIFLE_MATS[k]) continue; // Attach_2: the model's own rear sight (no sights: bodycam aim)
     let m = M[RIFLE_MATS[k]]();
     if (tint !== 1) { m = m.clone(); m.color.multiplyScalar(tint); }
     const mesh = new THREE.Mesh(geo, m);
@@ -186,23 +215,26 @@ function buildShotgun() {
   return g;
 }
 
-// Ruggedised hack deck: tablet with a directional antenna; the screen shows a terminal.
+// Ruggedised hack deck (the Scrying-slate): a tablet held up to read, with a directional antenna.
+// The slate's live UI (DOM) is projected onto `screenMesh` each frame by main.js (mapSlate).
+export const SLATE_SCREEN = { w: 0.3, h: 0.1875 }; // metres, 16:10
 function buildHack() {
   const g = new THREE.Group();
-  const tab = new THREE.Group(); tab.position.set(0, 0.02, 0); tab.rotation.x = 0.9; g.add(tab); // tilted toward your eyes
-  add(tab, box(0.22, 0.015, 0.15), M.poly(), 0, 0, 0);
-  const c = document.createElement('canvas'); c.width = 128; c.height = 80;
-  const x = c.getContext('2d'); x.fillStyle = '#04120a'; x.fillRect(0, 0, 128, 80); x.fillStyle = '#8dffb0'; x.font = '9px monospace';
-  ['$ nmap -sV', '23/tcp  telnet', '8443    fwupd', '> exploit_', '[#####----]'].forEach((l, i) => x.fillText(l, 6, 14 + i * 13));
+  const tab = new THREE.Group(); tab.position.set(0, 0.02, 0); tab.rotation.x = 1.12; g.add(tab); // tilted up toward your eyes
+  add(tab, box(SLATE_SCREEN.w + 0.03, 0.016, SLATE_SCREEN.h + 0.03), M.poly(), 0, 0, 0);
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(tab, box(0.03, 0.022, 0.03), M.dark(), x * (SLATE_SCREEN.w / 2 + 0.012), 0, z * (SLATE_SCREEN.h / 2 + 0.012)); // rubber corners
+  const c = document.createElement('canvas'); c.width = 256; c.height = 160;
+  const x = c.getContext('2d'); x.fillStyle = '#04120a'; x.fillRect(0, 0, 256, 160); x.fillStyle = '#8dffb0'; x.font = '14px monospace';
+  ['SCRYING-SLATE', '$ airmon-ng start wlan0', '$ nmap -sV 10.66.0.0/16', '> _'].forEach((l, i) => x.fillText(l, 10, 24 + i * 22));
   const tex = new THREE.CanvasTexture(c);
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.12), new THREE.MeshBasicMaterial({ map: tex }));
-  scr.rotation.x = -Math.PI / 2; scr.position.y = 0.0085;
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(SLATE_SCREEN.w, SLATE_SCREEN.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  scr.rotation.x = -Math.PI / 2; scr.position.y = 0.0085; scr.userData.noHeat = true;
   tab.add(scr);
-  add(g, box(0.012, 0.012, 0.18), M.dark(), 0.06, 0.07, -0.1, 0.5);   // antenna mast
-  add(g, box(0.06, 0.004, 0.06), M.metal(), 0.06, 0.1, -0.18, 0.5);  // panel antenna
-  hands(g, new THREE.Vector3(0.09, -0.05, 0.04), new THREE.Vector3(-0.09, -0.05, 0.04));
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0.06, 0.1, -0.2); g.add(muzzle);
-  g.userData.muzzle = muzzle; g.userData.screen = tex;
+  add(g, box(0.012, 0.012, 0.16), M.dark(), 0.13, 0.1, -0.12, 0.5);   // antenna mast
+  add(g, box(0.06, 0.004, 0.06), M.metal(), 0.13, 0.13, -0.19, 0.5);  // panel antenna
+  hands(g, new THREE.Vector3(0.17, -0.03, 0.05), new THREE.Vector3(-0.17, -0.03, 0.05));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0.13, 0.13, -0.2); g.add(muzzle);
+  g.userData.muzzle = muzzle; g.userData.screen = tex; g.userData.screenMesh = scr;
   return g;
 }
 
@@ -241,7 +273,7 @@ export class ViewModelAnimator {
     this.camX = new Spring(90, 14); this.camY = new Spring(90, 14);
     this.dip = new Spring(110, 12);
     this.swayX = 0; this.swayY = 0;
-    this.bob = 0; this.breath = 0; this.sprint = 0; this.crouch = 0;
+    this.bob = 0; this.breath = 0; this.sprint = 0; this.crouch = 0; this.checkK = 0; this.healK = 0;
   }
 
   fire(kind, scale = 1) {
@@ -298,6 +330,12 @@ export class ViewModelAnimator {
       rotX -= 0.45 * p; rotZ += 0.8 * p;
     }
     if (s.swap > 0) { vm.position.y -= s.swap * 0.5; rotX -= s.swap * 1.2; }
+    // Glance at the watch: cant the gun right so the left wrist turns up into view.
+    this.checkK += ((s.check ? 1 : 0) - (this.checkK || 0)) * Math.min(1, 7 * dt);
+    if (this.checkK > 0.001) { const c = this.checkK; vm.position.x += 0.06 * c; vm.position.y -= 0.08 * c; rotZ -= 0.35 * c; rotX -= 0.25 * c; }
+    // Physick: gun lowered and turned away while both hands work the kit.
+    this.healK += ((s.heal ? 1 : 0) - (this.healK || 0)) * Math.min(1, 8 * dt);
+    if (this.healK > 0.001) { const h = this.healK, w = Math.sin(performance.now() / 90) * 0.01 * h; vm.position.y -= 0.22 * h; vm.position.x += 0.08 * h + w; rotX -= 0.7 * h; rotY += 0.5 * h; }
     // Rack the pump after each shell.
     if (vm.userData.pump) {
       this.pumpT = Math.max(0, (this.pumpT || 0) - dt);

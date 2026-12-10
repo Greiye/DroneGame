@@ -53,7 +53,65 @@ function noise(dur, freq, gain, type = 'lowpass', pan = 0) {
   src.start(t, Math.random()); src.stop(t + dur);
 }
 
+// A pitched blip: osc type, start/end frequency, length, gain, pan, start delay.
+function tone(f0, f1, dur, gain, type = 'sine', pan = 0, delay = 0) {
+  if (!ctx || gain < 0.004) return;
+  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + delay;
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.01, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g);
+  if (pan && ctx.createStereoPanner) { const sp = ctx.createStereoPanner(); sp.pan.value = pan; g.connect(sp); sp.connect(master); } else g.connect(master);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+const later = (ms, fn) => setTimeout(fn, ms);
+let uiLast = 0;
+
 export const sfx = {
+  // ---- body & movement ----
+  step(k = 1, wet = false) { noise(0.07, wet ? 900 : 380 + Math.random() * 160, 0.16 * k, 'lowpass', (Math.random() - 0.5) * 0.2); noise(0.04, 2600, 0.035 * k, 'highpass'); if (wet) noise(0.12, 1800, 0.06 * k, 'bandpass'); },
+  jump() { noise(0.08, 500, 0.12); noise(0.1, 3000, 0.03, 'highpass'); },
+  land(k = 1) { noise(0.16, 260, 0.35 * Math.min(1.5, k)); noise(0.05, 2000, 0.06 * k, 'highpass'); },
+  whoosh(k = 1) { noise(0.28, 1400, 0.12 * k, 'bandpass'); },
+  slide() { noise(0.6, 700, 0.12, 'bandpass'); },
+  ladder() { tone(520 + Math.random() * 80, 300, 0.09, 0.06, 'triangle'); noise(0.04, 3000, 0.04, 'highpass'); },
+  splash(k = 1) { noise(0.5, 1200, 0.3 * k, 'bandpass'); noise(0.25, 400, 0.2 * k); },
+  // ---- weapons ----
+  dry() { tone(2400, 1800, 0.03, 0.08, 'square'); },
+  magOut() { tone(900, 600, 0.05, 0.08, 'square'); noise(0.06, 2500, 0.08, 'highpass'); },
+  magIn() { noise(0.05, 1800, 0.14, 'bandpass'); tone(700, 500, 0.04, 0.1, 'square', 0, 0.03); },
+  rack() { noise(0.05, 2200, 0.12, 'bandpass'); later(90, () => { noise(0.05, 1500, 0.14, 'bandpass'); tone(500, 380, 0.04, 0.08, 'square'); }); },
+  swap() { noise(0.12, 900, 0.08, 'bandpass'); tone(1200, 900, 0.03, 0.04, 'square', 0, 0.08); },
+  pin() { tone(3200, 2600, 0.05, 0.06, 'triangle'); noise(0.04, 4000, 0.04, 'highpass'); },
+  slash() { noise(0.18, 2500, 0.14, 'bandpass'); },
+  // ---- items ----
+  pickup() { noise(0.08, 1600, 0.1, 'bandpass'); tone(660, 880, 0.08, 0.05, 'triangle', 0, 0.05); },
+  bandage() { noise(0.35, 3000, 0.12, 'highpass'); later(450, () => noise(0.3, 2600, 0.1, 'highpass')); },
+  healed() { tone(523, 523, 0.14, 0.06, 'sine'); tone(784, 784, 0.22, 0.05, 'sine', 0, 0.12); },
+  graft() { tone(180, 420, 0.18, 0.06, 'sawtooth'); tone(1500, 1500, 0.03, 0.05, 'square', 0, 0.18); },
+  thud(k = 1) { tone(110, 50, 0.18, 0.3 * k); noise(0.08, 500, 0.15 * k); },
+  // ---- machines & drones ----
+  servo(k = 1) { tone(220, 520, 0.35 * k, 0.05, 'sawtooth'); tone(240, 560, 0.35 * k, 0.03, 'square'); },
+  clamp() { tone(400, 180, 0.08, 0.1, 'square'); noise(0.05, 2000, 0.1, 'bandpass'); },
+  ping() { tone(1250, 1180, 1.1, 0.07, 'sine'); tone(2500, 2400, 0.4, 0.015, 'sine', 0, 0.02); },
+  launch() { tone(160, 900, 0.5, 0.06, 'sawtooth'); noise(0.4, 1500, 0.08, 'bandpass'); },
+  lantern() { tone(988, 988, 0.4, 0.05, 'triangle'); tone(1319, 1319, 0.5, 0.04, 'triangle', 0, 0.12); },
+  short() { for (let i = 0; i < 5; i++) later(i * 60 + Math.random() * 40, () => noise(0.04, 5000, 0.12, 'highpass')); },
+  // ---- slate / UI ----
+  key() { noise(0.018, 3500 + Math.random() * 2000, 0.05, 'bandpass'); },
+  ok() { tone(880, 880, 0.08, 0.06, 'square'); tone(1320, 1320, 0.12, 0.05, 'square', 0, 0.09); },
+  fail() { tone(300, 200, 0.25, 0.08, 'square'); },
+  alarm() { tone(880, 660, 0.18, 0.06, 'square'); tone(880, 660, 0.18, 0.06, 'square', 0, 0.22); },
+  ui(kind = 'click') {
+    const t = performance.now(); if (t - uiLast < 25) return; uiLast = t;
+    if (kind === 'hover') tone(1800, 1800, 0.025, 0.015, 'triangle');
+    else if (kind === 'open') { tone(420, 840, 0.12, 0.04, 'triangle'); }
+    else if (kind === 'close') { tone(840, 420, 0.12, 0.04, 'triangle'); }
+    else { tone(1100, 900, 0.04, 0.05, 'square'); }
+  },
+  toast() { tone(1046, 1046, 0.07, 0.025, 'triangle'); },
+
   // pos: world-space source (omit for the player's own weapon, played full and centred).
   shot(big, pos) {
     if (!ctx) return;

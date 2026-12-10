@@ -144,6 +144,9 @@ export class HackDeck {
     if (h.weapon !== 'hack') return this.abort('Session closed.');
     s.trace += s.prof.trace * dt * (s.stage.startsWith('pick') ? 0.15 : 0.5); // time to read and choose
     if (s.trace >= 100) return this.traced(h);
+    // Keystrokes while a stage runs; an alarm chirp as the trace climbs past 70%.
+    if (!s.stage.startsWith('pick') && Math.random() < dt * 14) sfx.key();
+    if (s.trace > 70 && (s.alarmT = (s.alarmT || 0) - dt) <= 0) { s.alarmT = 1.4; sfx.alarm(); }
     s.t += dt;
     if (s.stage === 'recon' && s.t >= s.dur) {
       for (const v of s.prof.svc) { const S = SERVICES[v]; s.lines.push(`${String(S.port).padEnd(6)} open  ${v.padEnd(8)} ${S.banner}`); }
@@ -154,7 +157,7 @@ export class HackDeck {
       s.choices = shuffle([good[Math.floor(Math.random() * good.length)], ...shuffle(bad).slice(0, 2)]);
       s.stage = 'pick-exploit';
     } else if (s.stage === 'exploit' && s.t >= s.dur) {
-      if (s.fits) { s.lines.push(`[+] shell as root@${e.T.name.replace(/\s/g, '').toLowerCase()}`); s.choices = PAYLOADS.map((p) => p.id); s.stage = 'pick-payload'; }
+      if (s.fits) { sfx.ok(); s.lines.push(`[+] shell as root@${e.T.name.replace(/\s/g, '').toLowerCase()}`); s.choices = PAYLOADS.map((p) => p.id); s.stage = 'pick-payload'; }
       else {
         s.lines.push('[-] exploit failed — IDS alert raised');
         s.trace += 25;
@@ -162,13 +165,14 @@ export class HackDeck {
         const good = Object.keys(EXPLOITS).filter((k) => s.prof.svc.some((v) => EXPLOITS[k].svc.includes(v)) && !(s.prof.firewall && k === 'default-creds'));
         s.choices = shuffle([good[0], ...shuffle(Object.keys(EXPLOITS).filter((k) => !good.includes(k) && k !== s.exploit)).slice(0, 2)]);
         s.stage = 'pick-exploit';
-        sfx.beep();
+        sfx.fail();
       }
     } else if (s.stage === 'payload' && s.t >= s.dur) {
       this.game.applyHack(e, s.payload.id);
       if (s.payload.id === 'iff') this.game.hackCam = { e, until: performance.now() + 25000 };
       s.lines.push(`[+] payload delivered. ${{ iff: 'Target now treats machines as hostile.', halt: 'Target shutting down.', beacon: 'Beacon live.' }[s.payload.id]}`);
       s.lines.push('logout');
+      sfx.ok();
       this.lastLines = s.lines.slice(-6);
       this.render(true);
       this.s = null;

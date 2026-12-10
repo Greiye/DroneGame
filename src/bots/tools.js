@@ -212,7 +212,6 @@ class LanternDrop extends Tool {
       this.ammo--; this.cool = 0.6;
       this.game.placeLantern(p);
       this.sync();
-      sfx.beep();
     }
     return 0;
   }
@@ -229,7 +228,8 @@ class PhysickDrop extends Tool {
     if (this.input.pressed(this.key) && this.ammo > 0 && this.cool <= 0 && this.bot.alive && this.game.loot) {
       this.ammo--; this.cool = 0.5;
       const p = this.bot.pos.clone(); p.y -= 0.2;
-      this.game.loot.add(`ph${this.game.selfId}-${Date.now()}-${this.n++}`, 'medkit', p);
+      this.game.loot.add(`ph${this.game.selfId}-${Date.now()}-${this.n++}`, 'medkit', p, Math.random, true);
+      sfx.clamp();
       this.sync();
       this.game.hud?.toast('Physick kit dropped', 900);
     }
@@ -249,7 +249,7 @@ class Grapple extends Tool {
       if (this.held) this.drop();
       else if (loot) {
         const it = loot.nearest(bot.pos, this.part.range);
-        if (it) { this.held = it; sfx.beep(); } else this.game.hud?.toast('Nothing in reach of the claw', 800);
+        if (it) { this.held = it; sfx.clamp(); } else { this.game.hud?.toast('Nothing in reach of the claw', 800); sfx.servo(0.4); }
       }
     }
     const it = this.held;
@@ -260,13 +260,13 @@ class Grapple extends Tool {
       // Heavy things (bodies) drag; light kit hangs under the claw.
       p.y = it.kind === 'body' ? Math.max(gy, Math.min(p.y - 0.6, gy + 0.3)) : Math.max(gy + 0.02, p.y - 0.35);
       if (it.kind === 'body') p.addScaledVector(bot.forward, -0.6);
-      it.g.position.copy(p); it.pos.copy(p);
+      it.falling = false; it.g.position.copy(p); it.pos.copy(p);
       if (it.kind === 'body') bot.body.applyImpulse(bot.preVel.clone().multiplyScalar(-bot.mass * 1.5 * dt), true);
     }
     this.close += ((this.held ? 1 : 0) - this.close) * Math.min(1, 10 * dt);
     return this.held ? (it.kind === 'body' ? 14 : 5) : 0;
   }
-  drop() { this.held = null; }
+  drop() { const it = this.held; this.held = null; sfx.clamp(); if (it?.kind !== 'body') this.game.loot?.fall?.(it); }
   visual() { this.info.claw?.children.forEach((p) => { p.children[0].rotation.z = 0.5 - this.close * 0.6; }); }
   hud() { return this.held ? 'HOLDING' : 'OPEN'; }
   dispose() { this.held = null; }

@@ -36,15 +36,38 @@ export const ARMOR = {
     { id: 'legarmor', name: 'Leg armor', kg: 2.8, protect: 0.35, dur: 110 },
   ],
 };
+/* Smith-grafts: iron worked into the body. Fitted per body section like armor, and they stack.
+   Each one adds Rust: the body takes physick (and heals on its own) a little worse per point. */
+export const CYBER = {
+  head: [
+    { id: 'lantern-eye', name: 'Lantern-eye', kg: 0.1, rust: 1, desc: 'Marks any machine you look at within 90 m.' },
+    { id: 'owl-ear', name: 'Owl-ear', kg: 0.1, rust: 1, desc: 'Hears machines within 25 m and marks them, even through walls.' },
+  ],
+  torso: [
+    { id: 'heart-gov', name: 'Heart-governor', kg: 0.4, rust: 2, desc: 'Under 25 HP it applies a physick kit by itself (once per 90 s).' },
+    { id: 'bone-lattice', name: 'Bone-lattice', kg: 1.2, rust: 1, desc: 'Ribcage of iron: +25% torso protection that never wears out.' },
+  ],
+  arms: [
+    { id: 'grip-hands', name: 'Grip-hands', kg: 0.3, rust: 1, desc: 'Reload 35% faster, 40% less recoil.' },
+    { id: 'steady-servos', name: 'Steady-servos', kg: 0.4, rust: 1, desc: 'Tighter spread; crippled arms no longer shake your aim.' },
+  ],
+  legs: [
+    { id: 'spring-shanks', name: 'Spring-shanks', kg: 0.6, rust: 1, desc: 'Jump 45% higher; no fall damage.' },
+    { id: 'hare-tendons', name: 'Hare-tendons', kg: 0.4, rust: 1, desc: 'Sprint 15% faster; crippled legs still carry you.' },
+  ],
+};
+export const RUST_HEAL = 0.08; // healing lost per point of Rust
 export const SECTION_PARTS = { head: ['head'], torso: ['torso'], arms: ['armL', 'armR'], legs: ['legL', 'legR'] };
 export const COMFORT_KG = 8;
 
-export const DEFAULT_LOADOUT = { primary: 'rifle', secondary: 'pistol', gadget: 'hack', armor: { head: ['helmet'], torso: ['vest'], arms: [], legs: ['kneepads'] } };
+export const DEFAULT_LOADOUT = { primary: 'rifle', secondary: 'pistol', gadget: 'hack', armor: { head: ['helmet'], torso: ['vest'], arms: [], legs: ['kneepads'] }, cyber: { head: [], torso: [], arms: [], legs: [] } };
 
 const find = (list, id) => list.find((x) => x.id === id);
 export function normalize(l) {
   const out = JSON.parse(JSON.stringify({ ...DEFAULT_LOADOUT, ...(l || {}) }));
   out.armor = { ...DEFAULT_LOADOUT.armor, ...(out.armor || {}) };
+  out.cyber = { ...DEFAULT_LOADOUT.cyber, ...(out.cyber || {}) };
+  for (const s of Object.keys(CYBER)) out.cyber[s] = (out.cyber[s] || []).filter((id) => find(CYBER[s], id));
   for (const k of ['primary', 'secondary', 'gadget']) if (!find(LOADOUT_WEAPONS[k], out[k])) out[k] = DEFAULT_LOADOUT[k];
   if (out.secondary === out.primary) out.secondary = 'none';
   for (const s of Object.keys(ARMOR)) out.armor[s] = (out.armor[s] || []).filter((id) => find(ARMOR[s], id));
@@ -63,6 +86,10 @@ export function loadoutStats(l) {
     for (const id of ids) { const a = find(ARMOR[sec], id); kg += a.kg * (sec === 'arms' || sec === 'legs' ? 1 : 1); keep *= 1 - a.protect; dur += a.dur; }
     for (const p of SECTION_PARTS[sec]) parts[p] = { protect: 1 - keep, dur, max: dur };
   }
+  const cyber = new Set(), names = [];
+  let rust = 0;
+  for (const [sec, ids] of Object.entries(l.cyber)) for (const id of ids) { const c = find(CYBER[sec], id); kg += c.kg; rust += c.rust; cyber.add(id); names.push(c.name); }
+  if (cyber.has('bone-lattice')) parts.torso = { ...parts.torso, lattice: 0.25 };
   const speedK = Math.max(0.55, 1 - Math.max(0, kg - COMFORT_KG) * 0.035);
-  return { weapons, kg, speedK, parts };
+  return { weapons, kg, speedK, parts, cyber, rust, cyberNames: names, healK: Math.max(0.4, 1 - rust * RUST_HEAL) };
 }

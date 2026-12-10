@@ -1,5 +1,7 @@
+import { setWatch } from '../game/viewmodel.js';
 /* In-game HUD for both the human operator and the drone. */
 import * as THREE from 'three';
+import { sfx } from '../core/audio.js';
 import { HUMAN_WEAPONS, BODY_PARTS } from '../game/human.js';
 import { glyph } from '../core/input.js';
 import { ALERT_NAMES } from '../ai/alert.js';
@@ -191,8 +193,15 @@ export class Hud {
   /* Wrist watch: LCD time + compass tape with cardinal points; points at the open postern.
      Diegetic HUD: raised when you check (I / ◔) or when the postern opens; otherwise always on. */
   watch(game, h, visible) {
-    if (!visible) return;
     const now = performance.now();
+    { // The watch on the operator's left wrist (first-person arms) always runs.
+      const base = { day: 10, dusk: 19, night: 1, fog: 6 }[game.world?.time] ?? 12;
+      const mins = Math.floor((now - (game.stats?.start || now)) / 1000);
+      const hh = (base + Math.floor(mins / 60)) % 24, mm = mins % 60;
+      const left = game.exitOpen ? Math.max(0, (game.exitUntil - now) / 1000) : 0;
+      setWatch(`${String(hh).padStart(2, '0')}${Math.floor(now / 500) % 2 ? ':' : ' '}${String(mm).padStart(2, '0')}`, game.exitOpen ? (game.huntOn ? 'HUNT' : `EXIT ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`) : `WARD ${(game.mapIndex || 0) + 1}/5`);
+    }
+    if (!visible) return;
     if (now - (this._watchDraw || 0) < 66) return;
     this._watchDraw = now;
     const el = this._w ||= { lcd: $('#watch .w-tape'), card: $('#watch .w-card'), deg: $('#watch .w-deg'), time: $('#watch .w-time'), sub: $('#watch .w-sub') };
@@ -474,6 +483,7 @@ export class Hud {
   toast(msg, ms = 1800) {
     const el = $('#toast');
     if (document.body.classList.contains('diegetic')) ms = ms && Math.max(ms, 2200); // subtitles need reading time
+    if (el.hidden || el.textContent !== msg) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); if (performance.now() - (this._toastSnd || 0) > 350) { this._toastSnd = performance.now(); sfx.toast(); } }
     el.textContent = msg; el.hidden = false;
     clearTimeout(this.toastTimer);
     if (ms) this.toastTimer = setTimeout(() => { el.hidden = true; }, ms);
