@@ -453,7 +453,7 @@ body.side-machine #loading .ld-art { filter: grayscale(1) sepia(1) hue-rotate(-4
 body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40deg) saturate(2.6) brightness(.7); }
 
 #builder .b-side { position: relative; isolation: isolate; }
-#builder .b-side::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+#builder .b-side::before { display: none; content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: url("../assets/sparrow-art.webp") center 30% / contain no-repeat; opacity: .14; filter: grayscale(.4); }
 
 #poster.art .poster-card { background-image: linear-gradient(rgba(6,9,13,.72), rgba(6,9,13,.9)), url("../assets/sparrow-art.webp");
@@ -468,7 +468,14 @@ body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40de
   text-shadow: 0 0 6px #000; pointer-events: none; }
 
 /* Slate mapped onto the tablet in your hands (first person): fixed pixel size, warped by mapSlate(). */
-#hack-panel.onslate { position: fixed; left: 0; top: 0; bottom: auto; width: 800px; height: 500px; transform-origin: 0 0; transition: none; font-size: 12px; }
+#hack-panel.onslate { position: fixed; left: 0; top: 0; bottom: auto; width: 800px; height: 500px; transform-origin: 0 0; transition: none; font-size: 13px; }
+/* Hand slate: no room for the hex dump; give the terminal the full width and the packet table readable columns. */
+#hack-panel.onslate .sl-hex { display: none; }
+#hack-panel.onslate .sl-bot { grid-template-columns: 1fr; }
+#hack-panel.onslate .sl-pk th:nth-child(1) { width: 4%; } #hack-panel.onslate .sl-pk th:nth-child(2) { width: 8%; }
+#hack-panel.onslate .sl-pk th:nth-child(3) { width: 16%; } #hack-panel.onslate .sl-pk th:nth-child(4) { width: 19.5%; }
+#hack-panel.onslate .sl-pk th:nth-child(5), #hack-panel.onslate .sl-pk th:nth-child(6) { width: 6%; }
+#hack-panel.onslate td { text-overflow: clip; }
 #hack-panel.onslate .sl-bezel { height: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 #hack-panel.onslate .sl-screen { height: 100%; max-height: none; box-sizing: border-box; border-radius: 2px; }
 

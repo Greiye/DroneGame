@@ -492,15 +492,11 @@
       <div class="b-body">
         <div id="lo-slots"></div>
         <div class="b-side">
-          <div class="lo-body">
-            <svg viewBox="0 0 40 80" aria-hidden="true">
-              <circle data-p="head" cx="20" cy="8" r="6.5"/>
-              <rect data-p="torso" x="13" y="16" width="14" height="27" rx="3"/>
-              <rect data-p="armL" x="4.5" y="17" width="7" height="25" rx="3"/>
-              <rect data-p="armR" x="28.5" y="17" width="7" height="25" rx="3"/>
-              <rect data-p="legL" x="13" y="45" width="6.5" height="32" rx="3"/>
-              <rect data-p="legR" x="20.5" y="45" width="6.5" height="32" rx="3"/>
-            </svg>
+          <div class="lo-body" id="lo-view">
+            <canvas id="lo-preview"></canvas>
+            <svg id="lo-lines" aria-hidden="true"></svg>
+            <div class="lo-insets"></div>
+            <div class="b-plate"><b>Falconer</b><span>Fitting sheet · drag to turn</span></div>
           </div>
           <div id="lo-stats"></div>
         </div>
@@ -525,7 +521,12 @@
       <div class="b-body">
         <div id="b-slots"></div>
         <div class="b-side">
-          <canvas id="b-preview"></canvas>
+          <div class="b-view" id="b-view">
+            <canvas id="b-preview"></canvas>
+            <svg id="b-lines" aria-hidden="true"></svg>
+            <div id="b-callouts"></div>
+            <div class="b-plate"><b id="b-plate-name"></b><span>Fitting drawing · drag to turn</span></div>
+          </div>
           <div id="b-stats"></div>
         </div>
       </div>

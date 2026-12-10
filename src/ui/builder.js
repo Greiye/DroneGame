@@ -43,7 +43,7 @@ export class Builder {
     $('#b-saveas').addEventListener('click', () => this.save(true));
     $('#b-retrofit').addEventListener('click', () => this.retrofitNow());
     $('#b-delete').addEventListener('click', () => this.remove());
-    $('#b-name').addEventListener('input', (e) => { this.design.name = e.target.value; this.status(); });
+    $('#b-name').addEventListener('input', (e) => { this.design.name = e.target.value; $('#b-plate-name').textContent = e.target.value; this.status(); });
   }
 
   initPreview() {
@@ -54,9 +54,26 @@ export class Builder {
     this.scene.environment = new THREE.PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.add(new THREE.HemisphereLight('#ffffff', '#334455', 1.4));
     const sun = new THREE.DirectionalLight('#ffffff', 2); sun.position.set(2, 4, 3); this.scene.add(sun);
-    const grid = new THREE.GridHelper(4, 16, '#335', '#223'); grid.position.y = -0.35; this.scene.add(grid);
-    this.camera = new THREE.PerspectiveCamera(35, 1, 0.05, 50);
-    this.turn = 0;
+    // Contact shadow so the drawing sits on the sheet.
+    const sh = document.createElement('canvas'); sh.width = sh.height = 64;
+    const g2 = sh.getContext('2d'), rg = g2.createRadialGradient(32, 32, 2, 32, 32, 32);
+    rg.addColorStop(0, 'rgba(0,0,0,.35)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); g2.fillStyle = rg; g2.fillRect(0, 0, 64, 64);
+    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sh), transparent: true, depthWrite: false }));
+    this.shadow.rotation.x = -Math.PI / 2; this.scene.add(this.shadow);
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
+    this.turn = 0.7; this.pitch = 0.42; this.drag = null;
+    const view = $('#b-view');
+    view.addEventListener('pointerdown', (e) => { if (e.target.closest('.b-call')) return; this.drag = { x: e.clientX, y: e.clientY }; view.setPointerCapture(e.pointerId); });
+    view.addEventListener('pointermove', (e) => {
+      if (!this.drag) return;
+      this.turn -= (e.clientX - this.drag.x) * 0.01;
+      this.pitch = Math.max(-0.2, Math.min(1.2, this.pitch + (e.clientY - this.drag.y) * 0.006));
+      this.drag = { x: e.clientX, y: e.clientY }; this.idleT = 0;
+    });
+    const up = () => { this.drag = null; };
+    view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
+    view.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom = Math.max(0.6, Math.min(1.8, (this.zoom || 1) * (e.deltaY > 0 ? 1.08 : 0.92))); }, { passive: false });
+    this.idleT = 0;
   }
 
   // retrofit: { label, run(design) } when in a game: rebuilds the carried Familiars to this design.
@@ -111,6 +128,7 @@ export class Builder {
       if (slot.id === 'locomotion2') continue; // shown compactly under Locomotion
       const sec = document.createElement('div');
       sec.className = 'slot';
+      sec.dataset.slot = slot.id;
       sec.innerHTML = `<h3>${slot.name}${slot.multi ? ` <small>pick up to ${slot.multi}</small>` : ''}</h3>`;
       const cards = document.createElement('div');
       cards.className = 'cards';
@@ -216,6 +234,77 @@ export class Builder {
     this.scene.add(this.mesh.group);
     const box = new THREE.Box3().setFromObject(this.mesh.group);
     this.radius = box.getSize(new THREE.Vector3()).length() * 0.55 + 0.2;
+    const sz = box.getSize(new THREE.Vector3());
+    this.shadow.position.y = box.min.y - 0.01;
+    this.shadow.scale.set(sz.x * 1.5 + 0.2, sz.z * 1.5 + 0.2, 1);
+    this.buildCallouts();
+  }
+
+  // Annotated fitting drawing: one label per fitted part, leader line to where it sits on the model.
+  buildCallouts() {
+    const p = this.design.parts, a = this.mesh.anchors || {};
+    const wrap = $('#b-callouts');
+    wrap.innerHTML = '';
+    $('#b-plate-name').textContent = this.design.name || 'Untitled';
+    const list = [];
+    const add = (slotId, obj, title, partId, side) => {
+      if (!obj || !partId) return;
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'b-call';
+      el.innerHTML = `${title}<small>${part(partId)?.name || partId}</small>`;
+      el.title = `Change ${title.toLowerCase()}`;
+      el.addEventListener('click', () => this.focusSlot(slotId));
+      wrap.appendChild(el);
+      list.push({ el, obj, side, w: 0 });
+    };
+    add('controller', a.controller, 'Controller', p.controller, 'l');
+    add('frame', a.frame, 'Frame', p.frame, 'r');
+    add('battery', a.battery, 'Battery', p.battery, 'r');
+    add('locomotion', a.locomotion, p.locomotion2 ? `Locomotion ⇄ ${part(p.locomotion2)?.name || ''}` : 'Locomotion', p.locomotion, 'r');
+    add('camera', a.camera, 'Camera', p.camera, 'l');
+    (p.tools || []).forEach((id, i) => add('tools', a.tools?.[i], `Tool ${i + 1}`, id, i ? 'r' : 'l'));
+    this.calls = list;
+    this.callW = 0;
+  }
+
+  focusSlot(id) {
+    const sec = document.querySelector(`#b-slots .slot[data-slot="${id}"]`);
+    if (!sec) return;
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    sec.classList.remove('flash'); void sec.offsetWidth; sec.classList.add('flash');
+  }
+
+  layoutCallouts(w, h) {
+    const svg = $('#b-lines');
+    if (!this.calls?.length) { svg.innerHTML = ''; return; }
+    if (this.callW !== w) { for (const c of this.calls) c.w = c.el.offsetWidth; this.callW = w; }
+    const v = new THREE.Vector3(), pad = 12, top = 24, bot = h - 40;
+    for (const c of this.calls) {
+      c.obj.getWorldPosition(v).project(this.camera);
+      c.ax = (v.x * 0.5 + 0.5) * w; c.ay = (-v.y * 0.5 + 0.5) * h;
+    }
+    let svgHtml = '';
+    for (const side of ['l', 'r']) {
+      const col = this.calls.filter((c) => c.side === side).sort((x, y) => x.ay - y.ay);
+      if (!col.length) continue;
+      // Spread evenly around the anchors' own heights, at least 46 px apart, inside the sheet.
+      const gap = 46;
+      let ys = col.map((c) => c.ay);
+      for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + gap);
+      const over = ys[ys.length - 1] - bot;
+      if (over > 0) ys = ys.map((y) => y - over);
+      for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i], top + i * gap);
+      col.forEach((c, i) => {
+        const y = ys[i];
+        const x = side === 'l' ? pad : w - pad;
+        c.el.style.left = `${x}px`; c.el.style.top = `${y}px`;
+        c.el.classList.toggle('r', side === 'r');
+        const ex = side === 'l' ? pad + c.w + 6 : w - pad - c.w - 6;
+        svgHtml += `<line x1="${ex}" y1="${y}" x2="${c.ax.toFixed(1)}" y2="${c.ay.toFixed(1)}"/><circle cx="${c.ax.toFixed(1)}" cy="${c.ay.toFixed(1)}" r="2.6"/>`;
+      });
+    }
+    svg.innerHTML = svgHtml;
   }
 
   drawPreview() {
@@ -223,12 +312,15 @@ export class Builder {
     if (this.canvas.width !== Math.floor(w * this.renderer.getPixelRatio())) this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
-    this.turn += 0.008;
-    const r = this.radius * 2.4;
-    this.camera.position.set(Math.sin(this.turn) * r, r * 0.45, Math.cos(this.turn) * r);
+    // Slow turntable unless the player is turning it by hand (resumes a few seconds after).
+    if (!this.drag && (this.idleT += 1 / 60) > 3) this.turn += 0.003;
+    const r = this.radius * 2.5 * (this.zoom || 1);
+    this.camera.position.set(Math.sin(this.turn) * Math.cos(this.pitch) * r, Math.sin(this.pitch) * r, Math.cos(this.turn) * Math.cos(this.pitch) * r);
     this.camera.lookAt(0, 0, 0);
-    for (const p of this.mesh.props) p.rotation[this.mesh.spinAxis] += 0.6;
+    for (const p of this.mesh.props) p.rotation[this.mesh.spinAxis] += 0.05;
     this.renderer.render(this.scene, this.camera);
+    this.mesh.group.updateMatrixWorld(true);
+    this.layoutCallouts(w, h);
   }
 
   save(asNew) {

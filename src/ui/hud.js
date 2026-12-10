@@ -199,7 +199,7 @@ export class Hud {
       const mins = Math.floor((now - (game.stats?.start || now)) / 1000);
       const hh = (base + Math.floor(mins / 60)) % 24, mm = mins % 60;
       const left = game.exitOpen ? Math.max(0, (game.exitUntil - now) / 1000) : 0;
-      setWatch(`${String(hh).padStart(2, '0')}${Math.floor(now / 500) % 2 ? ':' : ' '}${String(mm).padStart(2, '0')}`, game.exitOpen ? (game.huntOn ? 'HUNT' : `EXIT ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`) : `WARD ${(game.mapIndex || 0) + 1}/5`);
+      setWatch(((-h.yaw * 180 / Math.PI) % 360 + 360) % 360, `${String(hh).padStart(2, '0')}${Math.floor(now / 500) % 2 ? ':' : ' '}${String(mm).padStart(2, '0')}`, game.exitOpen ? (game.huntOn ? 'HUNT' : `EXIT ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`) : `WARD ${(game.mapIndex || 0) + 1}/5`);
     }
     if (!visible) return;
     if (now - (this._watchDraw || 0) < 66) return;
@@ -247,7 +247,7 @@ export class Hud {
     if (wk !== this._wk) { if (this._wk !== undefined) this.ammoT = now + 2600; this._wk = wk; }
     if (game.checkT && game.checkT !== this._checkT) { this._checkT = game.checkT; this.ammoT = this.bodyT = this.objT = this.watchT = now + 4500; }
     const ex = `${!!game.exitOpen}${!!game.huntOn}`;
-    if (ex !== this._ex) { if (this._ex !== undefined && game.exitOpen) this.watchT = now + 5000; this._ex = ex; }
+    if (ex !== this._ex) { if (this._ex !== undefined && game.exitOpen) { this.watchT = now + 5000; game.checkT = now; } this._ex = ex; }
     if (h.medkits !== this._med) { if (this._med !== undefined) this.bodyT = now + 2500; this._med = h.medkits; }
     if (game.money !== this._money) { if (this._money !== undefined) this.moneyT = now + 2500; this._money = game.money; }
     let ammo;
@@ -267,6 +267,9 @@ export class Hud {
     show('#body-hud', now < (this.bodyT || 0));
     show('#objectives', now < (this.objT || 0));
     show('#money', now < (this.moneyT || 0));
+    // One watch: in first person on foot it is the one on your wrist (I raises it); the 2D one is for 3rd person.
+    const wristFP = !game.thirdPerson && !h.vehicle;
+    if ($('#watch').hidden !== wristFP) $('#watch').hidden = wristFP;
     show('#watch', now < (this.watchT || 0));
     this.watch(game, h, !dg || now < (this.watchT || 0));
     $('#hh-gren').textContent = '● '.repeat(h.grenades).trim() || '—';
@@ -347,7 +350,7 @@ export class Hud {
     let best = 0;
     for (const e of game.enemies?.list || []) if (e.aw && e.aw[key] > best) best = e.aw[key];
     el.hidden = best < 0.05;
-    el.firstChild.style.width = `${Math.min(100, best * 100)}%`;
+    el.firstChild.style.height = `${Math.min(100, best * 100)}%`;
     el.classList.toggle('spotted', best >= 1);
   }
 

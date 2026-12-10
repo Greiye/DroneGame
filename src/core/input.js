@@ -98,7 +98,11 @@ export class Input {
     addEventListener('wheel', (e) => { this.wheel += e.deltaY; }, { passive: true });
     // Browsers can report a bogus jump right after the pointer locks/unlocks: ignore it and any spikes.
     this.lockT = 0;
-    document.addEventListener('pointerlockchange', () => { this.lockT = performance.now(); });
+    this.unlockT = -1e9;
+    document.addEventListener('pointerlockchange', () => {
+      this.lockT = performance.now();
+      if (!document.pointerLockElement) this.unlockT = this.lockT;
+    });
     addEventListener('mousemove', (e) => {
       if (!document.pointerLockElement || performance.now() - this.lockT < 150) return;
       if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
@@ -113,11 +117,18 @@ export class Input {
     this.onDevice?.(d);
   }
 
+  // Browsers refuse a re-lock within ~1 s of leaving it (and reject the promise); wait it out quietly.
+  lock() {
+    const c = this.canvas;
+    if (!c?.requestPointerLock || performance.now() - this.unlockT < 1100) return;
+    try { const p = c.requestPointerLock(); p?.catch?.(() => {}); } catch { /* old browsers throw */ }
+  }
+
   bindCanvas(canvas) {
     this.canvas = canvas;
     canvas.addEventListener('mousedown', (e) => {
       // The click that captures the mouse doesn't also fire.
-      if (this.wantLock && !document.pointerLockElement && this.enabled) { canvas.requestPointerLock?.(); return; }
+      if (this.wantLock && !document.pointerLockElement && this.enabled) { this.lock(); return; }
       this.mouse.add(e.button);
     });
     addEventListener('mouseup', (e) => this.mouse.delete(e.button));

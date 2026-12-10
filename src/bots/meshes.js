@@ -271,6 +271,17 @@ export function buildBotMesh(design, opts = {}) {
     out.tools.push(info);
   });
 
+  // Callout anchors for the builder's annotated view (local to the body; read with getWorldPosition).
+  const pin = (x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); body.add(o); return o; };
+  out.anchors = {
+    controller: P.controller.fibre ? pin(0, top + 0.04, 0.2) : pin(-0.08, top + antH * 0.85, 0.16),
+    frame: pin(half.x * 0.45, 0, half.z * 0.15),
+    battery: bat,
+    locomotion: out.props[0] || out.wheels[0] || pin(half.x * 0.85, bottom, -half.z * 0.5),
+    camera: camGroup,
+    tools: out.tools.map((x) => x.group),
+  };
+
   out.half = half.multiplyScalar(s);
   out.bottom = bottom * s;
   if (out.ride) out.ride *= s;

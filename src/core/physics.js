@@ -26,7 +26,10 @@ export async function initPhysics() {
 }
 
 export function createWorld() {
-  if (phys.world) phys.world.free();
+  // A Rapier call that panicked leaves the old world flagged as borrowed; freeing it then throws
+  // "attempted to take ownership of Rust value while it was borrowed". Leak it instead of failing Play.
+  if (phys.world) { try { phys.world.free(); } catch (e) { console.warn('[physics] old world not freed:', e?.message || e); } }
+  if (phys.events) { try { phys.events.free(); } catch { /* same */ } }
   phys.world = new R.World({ x: 0, y: -9.81, z: 0 });
   phys.world.timestep = 1 / 60;
   phys.events = new R.EventQueue(true);

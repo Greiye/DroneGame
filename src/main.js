@@ -21,6 +21,8 @@ import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
 import { Session } from './net/session.js';
 import { Builder, loadDesigns } from './ui/builder.js';
+import { OperatorView } from './ui/operatorView.js';
+import { Ambient } from './world/ambient.js';
 import { CoverMap } from './ai/cover.js';
 import { NavGrid } from './ai/nav.js';
 import { AlertMap, ALERT_NAMES } from './ai/alert.js';
@@ -1165,6 +1167,10 @@ function animateWorld(dt) {
     if (p.t > 0.8) { scene.remove(p.m); p.m.geometry.dispose(); p.m.material.dispose(); game.pings.splice(i, 1); }
   }
   game.loot?.tick?.(dt);
+  if (game.world && !game.world.google) {
+    if (!game.ambient) game.ambient = new Ambient(scene, game.world.groundAt);
+    game.ambient.update(dt, game.getFocus(), game.world.time);
+  }
 }
 
 // ---------- Sparrow spotting ----------
@@ -1409,6 +1415,7 @@ function teardownZone() {
   game.benches?.dispose(); game.benches = null;
   for (const s of game.strays || []) s.dispose();
   game.strays = [];
+  game.ambient?.dispose(); game.ambient = null;
   game.world?.dispose(); game.world = null; game.cover = null;
   game.thermal.set(false); game.heatOn = false;
   game.thermal.items.clear();
@@ -2162,12 +2169,7 @@ function renderLoadout() {
     }
   }
   const L = loadoutStats(l);
-  document.querySelectorAll('.lo-body [data-p]').forEach((el) => {
-    const p = L.parts[el.dataset.p];
-    const k = p ? p.protect : 0;
-    el.style.fill = k ? `rgba(159,180,212,${(0.15 + k * 0.8).toFixed(2)})` : '';
-    el.style.strokeWidth = k ? 1.4 : '';
-  });
+  opView.set(l);
   const pct = (p) => Math.round((L.parts[p]?.protect || 0) * 100);
   $('#lo-weight').textContent = `${L.kg.toFixed(1)} kg carried`;
   $('#lo-stats').innerHTML = `<div class="stat"><span>Weight</span><div class="track"><i style="width:${Math.min(100, (L.kg / 20) * 100)}%"></i></div><span class="v">${L.kg.toFixed(1)} kg</span></div>`
@@ -2177,7 +2179,8 @@ function renderLoadout() {
     + `<p class="note">Over ${8} kg you slow down. Armor soaks part of each hit on its section until its durability runs out; refill at the ammo crate. Smith-grafts never wear out, but each point of Rust makes physick and natural healing ${Math.round(RUST_HEAL * 100)}% weaker.</p>`;
 }
 function saveLoadout() { game.loadout = normalizeLoadout(game.loadout); settings.loadout = game.loadout; saveSettings(); renderLoadout(); loadoutSummary(); }
-$('#btn-loadout').addEventListener('click', () => { $('#menu').hidden = true; $('#loadout').hidden = false; renderLoadout(); });
+const opView = new OperatorView($('#lo-view'));
+$('#btn-loadout').addEventListener('click', () => { $('#menu').hidden = true; $('#loadout').hidden = false; renderLoadout(); opView.open(); });
 $('#lo-close').addEventListener('click', () => { $('#loadout').hidden = true; $('#menu').hidden = false; if (game.running) hud.toast('New loadout applies when you respawn', 2200); });
 loadoutSummary();
 

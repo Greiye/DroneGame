@@ -43,29 +43,42 @@ export const SIGHT = {
 
 /* Wrist watch: one shared LCD canvas, drawn by setWatch() and shown on every view model's left wrist. */
 const WATCH = (() => {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 96;
+  const c = document.createElement('canvas'); c.width = 192; c.height = 144;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   return { c, x: c.getContext('2d'), tex, last: '' };
 })();
-export function setWatch(time, sub = '') {
-  const key = time + '|' + sub;
+// heading: degrees clockwise from north. Draws time, a compass tape and a status line.
+export function setWatch(heading, time, sub = '') {
+  const hd = Math.round(heading / 3) * 3;
+  const key = hd + '|' + time + '|' + sub;
   if (key === WATCH.last) return;
   WATCH.last = key;
-  const x = WATCH.x;
-  x.fillStyle = '#8f9a76'; x.fillRect(0, 0, 128, 96);              // backlit LCD
-  x.fillStyle = 'rgba(0,0,0,.08)'; for (let y = 0; y < 96; y += 3) x.fillRect(0, y, 128, 1);
-  x.fillStyle = '#1b2016';
-  x.font = 'bold 44px ui-monospace, Menlo, monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(time, 64, 42);
-  x.font = 'bold 16px ui-monospace, Menlo, monospace'; x.fillText(sub, 64, 80);
+  const x = WATCH.x, W = 192;
+  x.fillStyle = '#8f9a76'; x.fillRect(0, 0, W, 144);              // backlit LCD
+  x.fillStyle = 'rgba(0,0,0,.07)'; for (let y = 0; y < 144; y += 3) x.fillRect(0, y, W, 1);
+  x.fillStyle = '#1b2016'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = 'bold 50px ui-monospace, Menlo, monospace'; x.fillText(time, W / 2, 34);
+  // Compass tape: ±60° around the heading.
+  x.fillRect(8, 66, W - 16, 2);
+  const names = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  x.font = 'bold 18px ui-monospace, Menlo, monospace';
+  for (let b = 0; b < 360; b += 15) {
+    const d = ((b - hd + 540) % 360) - 180;
+    if (Math.abs(d) > 60) continue;
+    const px = W / 2 + (d / 60) * (W / 2 - 14);
+    if (b % 45 === 0) x.fillText(names[b / 45], px, 84); else x.fillRect(px - 1, 60, 2, 8);
+  }
+  x.beginPath(); x.moveTo(W / 2 - 6, 52); x.lineTo(W / 2 + 6, 52); x.lineTo(W / 2, 60); x.fill();
+  x.font = 'bold 20px ui-monospace, Menlo, monospace';
+  x.fillText(`${String(hd % 360).padStart(3, '0')}°  ${sub}`, W / 2, 120);
   WATCH.tex.needsUpdate = true;
 }
-setWatch('10:00', '');
+setWatch(0, '10:00', '');
 function watch(parent) {
   const w = new THREE.Group();
   add(w, box(0.072, 0.008, 0.04), M.dark(), 0, -0.004, 0);                                  // strap
   add(w, box(0.038, 0.012, 0.042), mat('watchcase', '#24282c', { metalness: 0.4, roughness: 0.6 }), 0, 0.004, 0);
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.0225), new THREE.MeshBasicMaterial({ map: WATCH.tex, toneMapped: false }));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.032, 0.024), new THREE.MeshBasicMaterial({ map: WATCH.tex, toneMapped: false }));
   face.rotation.x = -Math.PI / 2; face.position.y = 0.0105; face.userData.noHeat = true;
   w.add(face);
   parent.add(w);
