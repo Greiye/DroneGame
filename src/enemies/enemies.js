@@ -8,6 +8,7 @@ import { freeTree } from '../core/dispose.js';
 import { sel, seq, cond, act, SUCCESS, FAILURE, RUNNING } from '../ai/bt.js';
 import { Blackboard } from '../ai/blackboard.js';
 import { navSteer } from '../ai/nav.js';
+import { outlineMat, hullGeo } from '../game/outline.js';
 
 const DEG = Math.PI / 180;
 const LOS_GROUPS = groups(0xffff, GROUP.STATIC);
@@ -98,6 +99,12 @@ class Instanced {
     this.max = max;
     this.weapons = {};
     this.meshes = this.tpl.parts.map((p) => this.make(p.mesh.geometry, p.mesh.material, HEAT[p.mat], p.mat === 'chrome' || p.mat === 'gold' ? tint : null));
+    // Blue hull drawn around machines the hack deck can reach (outline.js); not in the thermal view.
+    this.outlines = this.tpl.parts.map((p) => {
+      const im = new THREE.InstancedMesh(hullGeo(p.mesh.geometry), outlineMat, this.max);
+      im.count = 0; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.gameScene().add(im); return im;
+    });
     this.game = game;
   }
   make(geo, mat, heat, tint) {
@@ -131,13 +138,14 @@ class Instanced {
     t.root.updateMatrixWorld(true);
   }
   render(list, camPos) {
-    let n = 0;
+    let n = 0, no = 0;
     const wCounts = {};
     for (const e of list) {
       if (n >= this.max) break;
       if (e.position.distanceToSquared(camPos) > 700 * 700) continue;
       this.pose(e);
       this.tpl.parts.forEach((p, j) => this.meshes[j].setMatrixAt(n, p.mesh.matrixWorld));
+      if (e.hackOutline) { this.tpl.parts.forEach((p, j) => this.outlines[j].setMatrixAt(no, p.mesh.matrixWorld)); no++; }
       if (e.weaponModel) {
         const parts = this.weaponMesh(e.weaponModel);
         const k = wCounts[e.weaponModel] || 0;
@@ -148,6 +156,7 @@ class Instanced {
       n++;
     }
     for (const im of this.meshes) { im.count = n; im.instanceMatrix.needsUpdate = true; }
+    for (const im of this.outlines) { im.count = no; if (no) im.instanceMatrix.needsUpdate = true; }
     for (const [kind, parts] of Object.entries(this.weapons)) for (const wp of parts) { wp.im.count = wCounts[kind] || 0; wp.im.instanceMatrix.needsUpdate = true; }
   }
   // Real meshes in world space for death debris.
@@ -163,6 +172,7 @@ class Instanced {
   }
   dispose() {
     for (const im of [...this.meshes, ...Object.values(this.weapons).flat().map((w) => w.im)]) { this.gameThermal().remove(im); this.gameScene().remove(im); }
+    for (const im of this.outlines) { this.gameScene().remove(im); im.dispose(); }
   }
 }
 

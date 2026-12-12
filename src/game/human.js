@@ -391,7 +391,8 @@ export class Human {
     this.recoilKick = Math.max(0, this.recoilKick - dt * 10);
     if (g.adsMode === 'toggle') { if (inp.aim && !this._aimPrev) this.aimLatch = !this.aimLatch; if (this.sprinting || this.reloading > 0 || !active) this.aimLatch = false; }
     this._aimPrev = inp.aim;
-    const aimWant = g.adsMode === 'toggle' ? this.aimLatch : inp.aim;
+    // The hack deck has no sights: holding Fire (or aim) raises the slate up close to read it.
+    const aimWant = this.weapon === 'hack' ? inp.fire || inp.aim : g.adsMode === 'toggle' ? this.aimLatch : inp.aim;
     this.ads += ((active && aimWant && !this.sprinting && this.slideT <= 0 && this.reloading <= 0 ? 1 : 0) - this.ads) * Math.min(1, 14 * dt);
     if (this.reloading > 0) {
       this.reloading -= dt;
@@ -509,7 +510,7 @@ export class Human {
     if (W.gadget) {
       if (inp.firePressed && deck && !deck.active) {
         const t = deck.pick(g.camera.position.clone(), this.forward);
-        if (t) deck.start(t); else g.hud.toast('No machine in the deck\'s sights (aim at one within 55 m)', 1200);
+        if (t) deck.start(t); else deck.log1('$ no machine in the deck\'s sights — aim at one outlined in blue (55 m; 30 m through walls)');
       }
       return;
     }

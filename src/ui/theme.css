@@ -325,7 +325,10 @@ body.touch #hackcam { width: 30vw; top: calc(56px + env(safe-area-inset-top)); l
 #toast { font-size: 1.35rem; }
 #objectives b { font-size: 1.05rem; }
 
-/* ---------- Scrying-slate (hack deck tablet) ---------- */
+/* ---------- Scrying-slate (hack deck tablet) ----------
+   Laid out like Wireshark (dark mode): filter bar, packet list, packet details + bytes, status bar —
+   with airodump-ng and a radar on top. The screen is a flex column: the packet list takes whatever height
+   is left (draw() fits the row count to it), so the terminal and status bar always stay on screen. */
 #hack-panel {
   left: 50%; bottom: 6px; width: min(860px, 96vw); padding: 0; background: none; border: 0; border-radius: 0;
   transform: translate(-50%, 110%); transition: transform .35s cubic-bezier(.2, 1.1, .4, 1);
@@ -334,48 +337,70 @@ body.touch #hackcam { width: 30vw; top: calc(56px + env(safe-area-inset-top)); l
 #hack-panel.up { transform: translate(-50%, 0); }
 #hack-panel .sl-bezel { padding: 10px 12px 12px; border-radius: 14px 14px 6px 6px; background: linear-gradient(180deg, #2a2f33, #15181b); box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.12), 0 18px 40px rgba(0,0,0,.6); }
 #hack-panel .sl-screen {
-  position: relative; padding: 6px 8px; border-radius: 4px; overflow: hidden; max-height: 54vh;
-  background: radial-gradient(ellipse at 50% 40%, #07160f, #020805 80%); box-shadow: inset 0 0 0 1px #0f3a26, inset 0 0 30px rgba(0,0,0,.8);
+  position: relative; display: flex; flex-direction: column; gap: 3px; box-sizing: border-box; height: min(54vh, 430px);
+  padding: 5px 7px 3px; border-radius: 4px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 40%, #0b1512, #040807 80%); box-shadow: inset 0 0 0 1px #0f3a26, inset 0 0 30px rgba(0,0,0,.8);
 }
-#hack-panel .sl-screen::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px); animation: sl-flick 4s steps(1) infinite; }
+#hack-panel .sl-screen > * { flex: none; min-width: 0; }
+#hack-panel .sl-screen::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px); animation: sl-flick 4s steps(1) infinite; }
 @keyframes sl-flick { 0%, 96%, 100% { opacity: 1; } 97% { opacity: .6; } }
-#hack-panel .sl-head { display: flex; gap: 14px; align-items: baseline; padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px dashed #1f5e40; color: #6fd6a4; font-size: 10px; letter-spacing: .08em; }
+#hack-panel .sl-head { display: flex; gap: 14px; align-items: baseline; padding-bottom: 2px; border-bottom: 1px solid #1d3a2c; color: #6fd6a4; font-size: .85em; letter-spacing: .06em; }
 #hack-panel .sl-head b { color: #d4ffe8; letter-spacing: .2em; }
 #hack-panel .sl-head .sl-clock { margin-left: auto; }
-#hack-panel .sl-top { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
-#hack-panel .sl-radar { margin: 0; padding: 2px 6px; font: inherit; line-height: 1.02; color: #4fdc96; text-shadow: 0 0 4px rgba(79,220,150,.5); border: 1px solid #12402a; background: rgba(0,0,0,.35); }
-#hack-panel .sl-cap { margin: 3px 0 2px; font-size: 9px; letter-spacing: .22em; color: #4fa37a; }
+#hack-panel .sl-filter { display: flex; gap: 6px; align-items: center; padding: 1px 6px; border: 1px solid #3b4a44; border-radius: 3px; background: #1b2220; color: #7f8f88; font-size: .9em; }
+#hack-panel .sl-filter.on { background: #1f5d2c; border-color: #3fae5c; color: #eaffef; }
+#hack-panel .sl-fi { color: #6fa0ff; }
+#hack-panel .sl-top { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
+#hack-panel .sl-rwrap { position: relative; }
+#hack-panel .sl-radar { margin: 0; padding: 2px 5px; font: inherit; line-height: 1.02; color: #4fdc96; text-shadow: 0 0 4px rgba(79,220,150,.5); border: 1px solid #12402a; background: rgba(0,0,0,.35); }
+/* Locked camera feed (main.js renderSlateFeed) laid over the radar while the slate is raised. */
+#hack-panel .sl-feed { position: absolute; inset: 0; border: 1px solid #3fa9ff; background: #000; overflow: hidden; }
+#hack-panel .sl-feed canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; filter: grayscale(1) sepia(1) hue-rotate(155deg) saturate(2.2) contrast(1.25) brightness(1.05); }
+#hack-panel .sl-feed .sl-br { position: absolute; left: 50%; top: 50%; width: 34%; height: 46%; transform: translate(-50%, -50%); border: 1px solid rgba(160,215,255,.85); box-shadow: 0 0 0 9999px rgba(0,10,25,.12); }
+#hack-panel .sl-feed .sl-flab { position: absolute; left: 0; right: 0; top: 0; padding: 0 4px; font-size: .8em; color: #d8efff; background: rgba(0,20,45,.7); white-space: nowrap; overflow: hidden; }
+#hack-panel .sl-cap { margin: 0 0 1px; font-size: .78em; letter-spacing: .16em; color: #4fa37a; }
 #hack-panel table { width: 100%; border-collapse: collapse; font: inherit; table-layout: fixed; }
-#hack-panel th { text-align: left; font-weight: 600; font-size: 9.5px; color: #8fdcb5; background: #0d2a1c; padding: 1px 4px; border-right: 1px solid #071810; }
-#hack-panel td { padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #b9f3d4; }
-#hack-panel .sl-tab tr.aim td { background: rgba(255, 209, 102, .15); color: #ffe6a3; }
-#hack-panel .sl-tab tr.tgt td { background: rgba(255, 77, 94, .2); color: #ffd0d5; }
-#hack-panel .sl-tab tr.own td { color: #7fd4ff; }
-#hack-panel .sl-pk th:nth-child(1), #hack-panel .sl-pk td:nth-child(1) { width: 4.5em; }
-#hack-panel .sl-pk th:nth-child(2), #hack-panel .sl-pk td:nth-child(2) { width: 5.5em; }
-#hack-panel .sl-pk th:nth-child(3), #hack-panel .sl-pk td:nth-child(3), #hack-panel .sl-pk th:nth-child(4), #hack-panel .sl-pk td:nth-child(4) { width: 9.5em; }
-#hack-panel .sl-pk th:nth-child(5), #hack-panel .sl-pk td:nth-child(5) { width: 5.5em; }
-#hack-panel .sl-pk th:nth-child(6), #hack-panel .sl-pk td:nth-child(6) { width: 3em; }
-/* Wireshark-ish row colouring by protocol */
-#hack-panel .sl-pk tr.p-mavlink td { background: rgba(120, 180, 255, .1); }
-#hack-panel .sl-pk tr.p-mqtt td { background: rgba(200, 160, 255, .1); }
-#hack-panel .sl-pk tr.p-telnet td, #hack-panel .sl-pk tr.p-http td { background: rgba(140, 255, 160, .1); }
-#hack-panel .sl-pk tr.p-sshv td, #hack-panel .sl-pk tr.p-tlsv td { background: rgba(230, 220, 160, .08); }
-#hack-panel .sl-pk tr.p-can td { background: rgba(255, 170, 90, .1); }
-#hack-panel .sl-pk tr.p-arp td { background: rgba(250, 240, 210, .06); color: #cfe; }
-#hack-panel .sl-pk tr.p-tcp td { background: rgba(160, 160, 160, .08); }
-#hack-panel .sl-pk tr.mine td { color: #ffe6a3; }
-#hack-panel .sl-pk tbody tr:last-child td { background: rgba(79, 220, 150, .22); color: #fff; }
-#hack-panel .sl-bot { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-top: 4px; }
-#hack-panel .sl-hex { margin: 0; padding: 3px 6px; font: inherit; font-size: 10px; color: #6fbf98; border: 1px solid #12402a; background: rgba(0,0,0,.35); min-height: 5.2em; }
-#hack-panel .sl-term pre { margin: 2px 0; white-space: pre-wrap; font: inherit; color: #c6ffd8; }
+#hack-panel th { text-align: left; font-weight: 600; font-size: .85em; color: #c9d6d0; background: #26302c; padding: 1px 4px; border-right: 1px solid #111; }
+#hack-panel td { padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: clip; color: #b9f3d4; }
+#hack-panel .sl-tab th:nth-child(1) { width: 7%; } #hack-panel .sl-tab th:nth-child(2) { width: 17%; } #hack-panel .sl-tab th:nth-child(3) { width: 7%; }
+#hack-panel .sl-tab th:nth-child(4) { width: 8%; } #hack-panel .sl-tab th:nth-child(5) { width: 8%; } #hack-panel .sl-tab th:nth-child(6) { width: 22%; } #hack-panel .sl-tab th:nth-child(7) { width: 9%; }
+#hack-panel .sl-tab tr.hk td { color: #8fd0ff; }
+#hack-panel .sl-tab tr.aim td { background: rgba(63, 169, 255, .22); color: #e4f3ff; }
+#hack-panel .sl-tab tr.tgt td { background: rgba(255, 77, 94, .22); color: #ffd0d5; }
+#hack-panel .sl-tab tr.own td { color: #ffe6a3; }
+#hack-panel .sl-pkw { flex: 1 1 auto; min-height: 2.6em; overflow: hidden; border: 1px solid #26302c; }
+#hack-panel .sl-pk th:nth-child(1) { width: 5%; } #hack-panel .sl-pk th:nth-child(2) { width: 8.5%; }
+#hack-panel .sl-pk th:nth-child(3), #hack-panel .sl-pk th:nth-child(4) { width: 15.5%; }
+#hack-panel .sl-pk th:nth-child(5) { width: 8.5%; } #hack-panel .sl-pk th:nth-child(6) { width: 6.5%; }
+/* Wireshark default colouring rules: pastel rows, black text; selection is blue. */
+#hack-panel .sl-pk tr td { color: #12151a; }
+#hack-panel .sl-pk tr.c-tcp td { background: #e7e6ff; }
+#hack-panel .sl-pk tr.c-udp td { background: #daeeff; }
+#hack-panel .sl-pk tr.c-http td { background: #e4ffc7; }
+#hack-panel .sl-pk tr.c-arp td { background: #faf0d7; }
+#hack-panel .sl-pk tr.c-syn td { background: #a0a0a0; }
+#hack-panel .sl-pk tr.c-rst td { background: #a40000; color: #fffc9c; }
+#hack-panel .sl-pk tr.c-can td { background: #fff3d6; }
+#hack-panel .sl-pk tr.c-bad td { background: #12151a; color: #ff5f5f; }
+#hack-panel .sl-pk tr.sel td { background: #2f6fd6; color: #fff; }
+#hack-panel .sl-bot { display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px; }
+#hack-panel .sl-det { min-width: 0; border: 1px solid #26302c; background: #121816; overflow: hidden; }
+#hack-panel .sl-tree, #hack-panel .sl-hex { margin: 0; padding: 1px 5px; font: inherit; white-space: pre; overflow: hidden; }
+#hack-panel .sl-tree { color: #d2dcd7; max-height: 7.6em; }
+#hack-panel .sl-hex { color: #8fa59b; border-top: 1px solid #26302c; font-size: .9em; }
+#hack-panel .sl-term { min-width: 0; }
+#hack-panel .sl-term pre { margin: 1px 0; white-space: pre-wrap; font: inherit; color: #c6ffd8; max-height: 7.6em; overflow: hidden; }
 #hack-panel .hk-head { color: #d4ffe8; }
-#hack-panel .hk-choices button { font: inherit; }
+#hack-panel .hk-choices { margin: 2px 0; gap: 2px; }
+#hack-panel .hk-choices button { font: inherit; padding: 2px 6px; }
+#hack-panel .sl-status { display: flex; gap: 14px; padding-top: 1px; border-top: 1px solid #1d3a2c; color: #8fa59b; font-size: .82em; white-space: nowrap; overflow: hidden; }
+#hack-panel .sl-status span:last-child { margin-left: auto; }
+#hack-panel .sl-dot { color: #4fdc96; animation: sl-flick 1.2s steps(1) infinite; }
 body.touch #hack-panel { font-size: 8.5px; width: min(98vw, 760px); }
+body.touch #hack-panel .sl-screen { height: 50vh; }
 body.touch #hack-panel .sl-hex, body.touch #hack-panel .sl-head .sl-if { display: none; }
-body.touch #hack-panel .sl-bot { grid-template-columns: 1fr; }
 body.touch #hack-panel .sl-pk th:nth-child(2), body.touch #hack-panel .sl-pk td:nth-child(2), body.touch #hack-panel .sl-pk th:nth-child(6), body.touch #hack-panel .sl-pk td:nth-child(6) { display: none; }
-@media (max-height: 560px) { #hack-panel .sl-screen { max-height: 62vh; } #hack-panel .sl-hex { display: none; } #hack-panel .sl-bot { grid-template-columns: 1fr; } }
+@media (max-height: 560px) { #hack-panel .sl-hex { display: none; } }
 
 /* ---------- postern countdown ---------- */
 #exit-chip { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 5px 16px; font: 700 .78rem/1.2 var(--f-meta); letter-spacing: .16em; color: var(--ink);
@@ -469,15 +494,9 @@ body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40de
 
 /* Slate mapped onto the tablet in your hands (first person): fixed pixel size, warped by mapSlate(). */
 #hack-panel.onslate { position: fixed; left: 0; top: 0; bottom: auto; width: 800px; height: 500px; transform-origin: 0 0; transition: none; font-size: 13px; }
-/* Hand slate: no room for the hex dump; give the terminal the full width and the packet table readable columns. */
-#hack-panel.onslate .sl-hex { display: none; }
-#hack-panel.onslate .sl-bot { grid-template-columns: 1fr; }
-#hack-panel.onslate .sl-pk th:nth-child(1) { width: 4%; } #hack-panel.onslate .sl-pk th:nth-child(2) { width: 8%; }
-#hack-panel.onslate .sl-pk th:nth-child(3) { width: 16%; } #hack-panel.onslate .sl-pk th:nth-child(4) { width: 19.5%; }
-#hack-panel.onslate .sl-pk th:nth-child(5), #hack-panel.onslate .sl-pk th:nth-child(6) { width: 6%; }
-#hack-panel.onslate td { text-overflow: clip; }
 #hack-panel.onslate .sl-bezel { height: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; }
-#hack-panel.onslate .sl-screen { height: 100%; max-height: none; box-sizing: border-box; border-radius: 2px; }
+#hack-panel.onslate .sl-screen { height: 100%; border-radius: 2px; }
+#hack-panel.onslate .sl-hex { display: none; }
 
 /* ---------- motion: menus, cards, toasts ---------- */
 @media (prefers-reduced-motion: no-preference) {

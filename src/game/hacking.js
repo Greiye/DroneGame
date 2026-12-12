@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { raycast, groups, GROUP } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
+import { setMeshOutline, outlineUniforms, setOutlineWidth } from './outline.js';
 
 const LINK = 90;  // m: deck radio range once a session is open
 const RELAY = 60; // m: a flying Sparrow within this of the target relays the link
@@ -89,7 +90,7 @@ export class HackDeck {
     if (this.battery < 25) { this.game.hud.toast('Deck battery low — recharge at the ammo crate or a forge', 1600); return; }
     this.battery -= 25;
     const spotted = e.spottedT > 0; // a Sparrow already mapped it: skip most of the scan
-    this.s = { e, prof, stage: 'recon', t: 0, dur: spotted ? 0.3 : 1.6, trace: 0, lines: [`$ nmap -sV ${ip(e.id)}`, 'Scanning…'], choices: null, lostT: 0, exploit: null };
+    this.s = { e, prof, stage: 'recon', t: 0, dur: spotted ? 0.3 : 1.6, trace: 0, lines: [`$ nmap -sS -sV -Pn ${ip(e.id)}`, 'Starting Nmap 7.94 … scanning'], choices: null, lostT: 0, exploit: null };
     sfx.beep();
     this.render();
   }
@@ -110,7 +111,11 @@ export class HackDeck {
     s.choices = null;
     if (s.stage === 'pick-exploit') {
       const fits = s.prof.svc.some((v) => EXPLOITS[c].svc.includes(v)) && !(s.prof.firewall && c === 'default-creds');
-      s.lines.push(`> ${EXPLOITS[c].name}`);
+      const t = ip(s.e.id);
+      const cmd = { 'default-creds': `hydra -l admin -p admin telnet://${t}`, 'weak-key': `RsaCtfTool --publickey ${t}.pub --private`, 'mqtt-noauth': `mosquitto_pub -h ${t} -t host/cmd/override -m stand_down`,
+        'mav-inject': `mavproxy.py --master=udpout:${t}:14550 --cmd="mode MANUAL"`, 'unsigned-fw': `curl -k -F fw=@unsigned.bin https://${t}:8443/fw/upload`,
+        'can-spoof': 'cansend can0 0A0#DEADBEEF', overflow: 'msf6 > use exploit/linux/http/skynetd_admin_bof' }[c];
+      s.lines.push(`$ ${cmd}`);
       s.stage = 'exploit'; s.t = 0; s.dur = EXPLOITS[c].time; s.exploit = c; s.fits = fits;
     } else if (s.stage === 'pick-payload') {
       const p = PAYLOADS.find((x) => x.id === c);
@@ -128,7 +133,19 @@ export class HackDeck {
       this.aimE = this.pick(this.game.camera.position.clone(), h.forward);
       // Line of sight for the machine list, refreshed at a slow rate.
       this.losCache = new Map((this.near || []).slice(0, 6).map(({ e, d }) => [e, d < 70 && this.see(h.eye, e.center, d)]));
+      // Blue outline on every machine the deck could breach from here: networked, within 55 m, and
+      // in sight (or within 30 m, sniffed through walls). The open session's target stays outlined.
+      const want = new Set();
+      for (const { e, d } of this.near || []) {
+        if (!PROFILES[e.type] || e.hackedT > 0 || d > 55) continue;
+        if (d < 30 || (this.losCache.has(e) ? this.losCache.get(e) : this.see(h.eye, e.center, d))) want.add(e);
+      }
+      if (this.s?.e?.alive) want.add(this.s.e);
+      this.markOutlines(want);
     }
+    if (h.weapon !== 'hack' && this.outlined?.size && !this.s) this.markOutlines(new Set());
+    outlineUniforms.uPulse.value = 0.75 + 0.35 * Math.sin(performance.now() / 260);
+    setOutlineWidth(this.s ? 3 : 2);
     this.idleTick(dt, h);
     const s = this.s;
     if (!s) return;
@@ -149,7 +166,8 @@ export class HackDeck {
     if (s.trace > 70 && (s.alarmT = (s.alarmT || 0) - dt) <= 0) { s.alarmT = 1.4; sfx.alarm(); }
     s.t += dt;
     if (s.stage === 'recon' && s.t >= s.dur) {
-      for (const v of s.prof.svc) { const S = SERVICES[v]; s.lines.push(`${String(S.port).padEnd(6)} open  ${v.padEnd(8)} ${S.banner}`); }
+      s.lines.push('PORT      STATE SERVICE  VERSION');
+      for (const v of s.prof.svc) { const S = SERVICES[v]; s.lines.push(`${(S.port + (v === 'mavlink' ? '/udp' : v === 'canbus' ? '' : '/tcp')).padEnd(9)} open  ${v.padEnd(8)} ${S.banner}`); }
       if (s.prof.firewall) s.lines.push('note: host firewall drops brute-force logins');
       // Three exploits: at least one that fits, the rest decoys.
       const good = Object.keys(EXPLOITS).filter((k) => s.prof.svc.some((v) => EXPLOITS[k].svc.includes(v)) && !(s.prof.firewall && k === 'default-creds'));
@@ -194,6 +212,13 @@ export class HackDeck {
     sfx.explosion(20);
   }
 
+  markOutlines(want) {
+    const prev = this.outlined || new Set();
+    for (const e of prev) if (!want.has(e)) { e.hackOutline = false; if (e.mesh) setMeshOutline(e.mesh, false); }
+    for (const e of want) if (!prev.has(e)) { e.hackOutline = true; if (e.mesh) setMeshOutline(e.mesh, true); }
+    this.outlined = want;
+  }
+
   render(final = false) {
     this.dirty = true;
     if (final) this.finalT = 2;
@@ -204,13 +229,16 @@ export class HackDeck {
      machines, a Wireshark-style capture of the machines' chatter, hex dump, and the breach terminal. */
   buildSlate() {
     this.el.innerHTML = `<div class="sl-bezel"><div class="sl-screen">
-      <div class="sl-head"><b>SCRYING-SLATE</b><span class="sl-if">wlan0 [monitor] ch 6</span><span class="sl-bat"></span><span class="sl-clock"></span></div>
-      <div class="sl-top"><pre class="sl-radar"></pre><div class="sl-near"><div class="sl-cap">NEAREST MACHINES</div><table class="sl-tab"><thead><tr><th>ID</th><th>TYPE</th><th>RNG</th><th>BRG</th><th>ADDR</th><th>SVC</th><th>LOS</th></tr></thead><tbody></tbody></table></div></div>
-      <div class="sl-cap">CAPTURE · <span class="sl-cnt"></span></div>
-      <table class="sl-pk"><thead><tr><th>No.</th><th>Time</th><th>Source</th><th>Destination</th><th>Proto</th><th>Len</th><th>Info</th></tr></thead><tbody></tbody></table>
-      <div class="sl-bot"><pre class="sl-hex"></pre><div class="sl-term"></div></div>
+      <div class="sl-head"><b>SCRYING-SLATE</b><span class="sl-if">Capturing from wlan0mon</span><span class="sl-bat"></span><span class="sl-clock"></span></div>
+      <div class="sl-filter"><span class="sl-fi">⏵</span><span class="sl-ftxt"></span></div>
+      <div class="sl-top"><div class="sl-rwrap"><pre class="sl-radar"></pre><div class="sl-feed" hidden><canvas width="192" height="120"></canvas><i class="sl-br"></i><span class="sl-flab"></span></div></div>
+        <div class="sl-near"><div class="sl-cap">airodump-ng · wlan0mon · CH 6</div><table class="sl-tab"><thead><tr><th>ID</th><th>TYPE</th><th>PWR</th><th>RNG</th><th>BRG</th><th>ADDR</th><th>ENC</th><th>SVC</th></tr></thead><tbody></tbody></table></div></div>
+      <div class="sl-pkw"><table class="sl-pk"><thead><tr><th>No.</th><th>Time</th><th>Source</th><th>Destination</th><th>Protocol</th><th>Length</th><th>Info</th></tr></thead><tbody></tbody></table></div>
+      <div class="sl-bot"><div class="sl-det"><pre class="sl-tree"></pre><pre class="sl-hex"></pre></div><div class="sl-term"></div></div>
+      <div class="sl-status"><span class="sl-dot">●</span><span class="sl-st1">wlan0mon: &lt;live capture in progress&gt;</span><span class="sl-st2"></span><span>Profile: Default</span></div>
     </div></div>`;
     this.q = (c) => this.el.querySelector(c);
+    this.feed = { box: this.q('.sl-feed'), cv: this.q('.sl-feed canvas'), lab: this.q('.sl-flab') };
     this.pk = []; this.pkN = 0; this.pkT = 0; this.t0 = performance.now(); this.sweep = 0; this.uiT = 0;
     this.built = true;
   }
@@ -230,7 +258,7 @@ export class HackDeck {
     if ((this.pkT -= dt) <= 0) {
       this.pkT = 0.08 + Math.random() * 0.22;
       const p = this.s && Math.random() < 0.65 ? this.sessionPacket() : this.ambientPacket();
-      if (p) { p.no = ++this.pkN; p.t = ((performance.now() - this.t0) / 1000).toFixed(3); this.pk.push(p); if (this.pk.length > 40) this.pk.shift(); this.dirty = true; }
+      if (p) { p.no = ++this.pkN; p.t = ((performance.now() - this.t0) / 1000).toFixed(3); this.pk.push(p); if (this.pk.length > 120) this.pk.shift(); this.dirty = true; }
     }
     if ((this.uiT -= dt) > 0 && !this.dirty) return;
     this.uiT = 0.1; this.dirty = false;
@@ -281,16 +309,81 @@ export class HackDeck {
     return Math.random() < 0.7 ? { src: me, dst: tgt, len: 60 + ((Math.random() * 400) | 0), ...lab, mine: true } : { src: tgt, dst: me, proto: 'TCP', len: 54, info: '[ACK]', mine: true };
   }
 
+  // Wireshark's default colouring rules (pastel rows, dark text), first match wins.
+  colorRule(p) {
+    if (p.proto === 'RF') return 'c-bad';
+    if (p.proto === 'ARP') return 'c-arp';
+    if (p.proto === 'TCP' && /RST/.test(p.info)) return 'c-rst';
+    if (p.proto === 'TCP' && /SYN|FIN/.test(p.info)) return 'c-syn';
+    if (p.proto === 'HTTP') return 'c-http';
+    if (p.proto === 'MAVLink') return 'c-udp';
+    if (p.proto === 'CAN') return 'c-can';
+    return 'c-tcp';
+  }
+
+  // Packet details pane: the protocol tree for the selected packet, outer layers collapsed (▸) and the
+  // innermost one expanded (▾), the way Wireshark opens a packet.
+  dissect(p) {
+    const hex = (n) => Array.from({ length: n }, (_, i) => ((p.no * 31 + i * 97) & 255).toString(16).padStart(2, '0')).join('');
+    const mac = (a) => (a.startsWith('ff:') ? a : a === 'can0' ? '—' : '02:00:' + a.split('.').map((n) => (+n || 0).toString(16).padStart(2, '0')).join(':'));
+    const T = [`▸ Frame ${p.no}: ${p.len} bytes on wire (${p.len * 8} bits), ${p.len} bytes captured on interface wlan0mon`];
+    if (p.proto === 'RF') return [...T, '▾ Radiotap Header v0', '    Antenna signal: none — air-gapped, no emissions'];
+    if (p.proto === 'CAN') {
+      const [, id, , , ...b] = p.info.split(' ');
+      return [...T, '▸ Linux cooked capture v2', `▾ Controller Area Network, ID: ${parseInt(id, 16)} (${id}), Length: 8`, `    Identifier: ${id}`, '    Frame-Type: Data', `    Data: ${b.join('')}`];
+    }
+    T.push(`▸ IEEE 802.11 QoS Data, Flags: .p.....T`, `▸ Logical-Link Control`);
+    if (p.proto === 'ARP') {
+      const who = p.info.match(/Tell (\S+)/)?.[1] || p.src;
+      return [...T, '▾ Address Resolution Protocol (request)', '    Hardware type: Ethernet (1)', '    Protocol type: IPv4 (0x0800)', '    Opcode: request (1)', `    Sender MAC address: ${mac(who)}`, `    Sender IP address: ${who}`, '    Target MAC address: 00:00:00:00:00:00', '    Target IP address: 10.66.0.1'];
+    }
+    T.push(`▸ Internet Protocol Version 4, Src: ${p.src}, Dst: ${p.dst}`);
+    const svcPort = { MAVLink: 14550, MQTT: 1883, TELNET: 23, SSHv2: 22, HTTP: 8080, 'TLSv1.2': 8443 }[p.proto];
+    const eph = 40000 + ((p.src + p.dst).split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 20000);
+    const raw = p.info.match(/^(\d+) → (\d+)/);
+    const server = /^(Server:|HTTP\/1\.1 \d|Telnet Data: BusyBox)/.test(p.info);
+    const [sp, dp] = raw ? [raw[1], raw[2]] : p.proto === 'MAVLink' ? [14550, 14550] : server ? [svcPort, eph] : [eph, svcPort || 4444];
+    const plen = Math.max(0, p.len - 54), seq = 1 + ((p.no * 977) % 9000);
+    if (p.proto === 'MAVLink') T.push(`▸ User Datagram Protocol, Src Port: ${sp}, Dst Port: ${dp}`);
+    else T.push(`${p.proto === 'TCP' ? '▾' : '▸'} Transmission Control Protocol, Src Port: ${sp}, Dst Port: ${dp}, Seq: ${seq}, Len: ${plen}`);
+    const f = (...l) => l.map((x) => '    ' + x);
+    switch (p.proto) {
+      case 'TCP': {
+        const fl = p.info.match(/\[([A-Z, ]+)\]/)?.[1] || 'ACK';
+        const bits = { SYN: 0x002, ACK: 0x010, RST: 0x004, FIN: 0x001, PSH: 0x008 };
+        const v = fl.split(', ').reduce((a, k) => a | (bits[k] || 0), 0);
+        return [...T, ...f(`Flags: 0x${v.toString(16).padStart(3, '0')} (${fl})`, `Window: ${/Win=(\d+)/.exec(p.info)?.[1] || 502}`, `[Stream index: ${eph % 97}]`)];
+      }
+      case 'MAVLink': {
+        const m = p.info.split(' ')[0], id = { HEARTBEAT: 0, GLOBAL_POSITION_INT: 33, COMMAND_LONG: 76 }[m] ?? 0;
+        const kv = Object.fromEntries([...p.info.matchAll(/(\w+)=(\S+)/g)].map((x) => [x[1], x[2]]));
+        const body = m === 'HEARTBEAT' ? [`type: MAV_TYPE_${kv.type} (${kv.type === 'QUADROTOR' ? 2 : 10})`, 'autopilot: MAV_AUTOPILOT_GENERIC (0)', 'base_mode: MAV_MODE_FLAG_SAFETY_ARMED (0x80)']
+          : m === 'COMMAND_LONG' ? ['command: MAV_CMD_DO_SET_MODE (176)', 'param1: 1 (custom mode)', '[!] Message not signed']
+          : [`x: ${kv.x} m`, `z: ${kv.z} m`, `relative_alt: ${kv.alt} m`];
+        return [...T, '▾ MAVLink Protocol (v1)', ...f(`Message id: ${m} (${id})`, `System id: ${kv.sys || (p.no % 250)}`, 'Component id: MAV_COMP_ID_AUTOPILOT1 (1)', ...body)];
+      }
+      case 'MQTT': {
+        const topic = p.info.match(/\[(.+)\]/)?.[1] || 'host/status';
+        return [...T, '▾ MQ Telemetry Transport Protocol, Publish Message', ...f('Header Flags: 0x30, Message Type: Publish Message, QoS Level: At most once delivery (0)', `Topic Length: ${topic.length}`, `Topic: ${topic}`, `Message: ${topic.endsWith('override') ? 'stand_down' : '{"ward":' + (p.no % 5 + 1) + ',"state":"armed"}'}`)];
+      }
+      case 'TELNET': return [...T, '▾ Telnet', ...f(`Data: ${p.info.replace('Telnet Data: ', '')}`)];
+      case 'SSHv2': return [...T, '▾ SSH Protocol', ...(p.info.startsWith('Client: Key Exchange') ? f('Message Code: Key Exchange Init (20)', 'server_host_key_algorithms: ssh-rsa', '[!] host key: RSA 512 bit (factorable)') : f(`Packet Length (encrypted): ${hex(4)}`, `Encrypted Packet: ${hex(14)}…`))];
+      case 'HTTP': return [...T, '▾ Hypertext Transfer Protocol', ...f(`${p.info.replace(/ \(.*\)$/, '')}\\r\\n`, server ? 'Server: skynetd-admin/0.9\\r\\n' : `Host: ${p.dst}:8080\\r\\n`, server ? 'Content-Type: application/json\\r\\n' : 'User-Agent: ward-relay/2\\r\\n', '\\r\\n')];
+      case 'TLSv1.2': return [...T, '▾ Transport Layer Security', ...f('TLSv1.2 Record Layer: Application Data Protocol: Application Data', 'Content Type: Application Data (23)', `Length: ${plen}`, `Encrypted Application Data: ${hex(14)}…`)];
+      default: return [...T, `▾ Data (${plen} bytes)`, ...f(`Data: ${hex(16)}…`, `[Length: ${plen}]`)];
+    }
+  }
+
   draw(h) {
     const q = this.q, s = this.s;
     q('.sl-bat').textContent = `BAT ${Math.round(this.battery)}%`;
     q('.sl-clock').textContent = new Date().toTimeString().slice(0, 8);
-    // Radar: 25 x 13 characters, 120 m radius, forward is up.
-    const W = 25, H = 13, R = 120, cx = 12, cy = 6;
+    // Radar: 23 x 9 characters, 120 m radius, forward is up.
+    const W = 23, H = 9, R = 120, cx = 11, cy = 4;
     const grid = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => {
       const dx = (x - cx) / cx, dy = (y - cy) / cy, rr = Math.hypot(dx, dy);
       if (rr > 1.04) return ' ';
-      if (Math.abs(rr - 1) < 0.08 || Math.abs(rr - 0.5) < 0.06) return '·';
+      if (Math.abs(rr - 1) < 0.09 || Math.abs(rr - 0.5) < 0.07) return '·';
       const a = Math.atan2(dx, -dy), sw = ((this.sweep % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
       const da = (((a - sw) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
       if (da < 0 && da > -0.35) return da > -0.12 ? '▓' : '░';
@@ -306,25 +399,36 @@ export class HackDeck {
     }
     grid[cy][cx] = '@';
     q('.sl-radar').textContent = grid.map((r) => r.join('')).join('\n');
-    // Nearest machines.
+    // Access points / stations, airodump-ng style: signal (dBm), encryption, plus bearing for the hunter.
     const aim = this.aimE;
-    q('.sl-tab tbody').innerHTML = (this.near || []).slice(0, 6).map(({ e, d }) => {
+    q('.sl-tab tbody').innerHTML = (this.near || []).slice(0, 5).map(({ e, d }) => {
       const prof = PROFILES[e.type];
       const brg = ((Math.atan2(e.position.x - h.pos.x, -(e.position.z - h.pos.z)) * 180 / Math.PI + 360) % 360) | 0;
-      const cls = s?.e === e ? 'tgt' : aim === e ? 'aim' : e.hackedT > 0 ? 'own' : '';
-      return `<tr class="${cls}"><td>${String(e.id).padStart(3, '0')}</td><td>${e.T.name}</td><td>${d.toFixed(0)}m</td><td>${String(brg).padStart(3, '0')}°</td><td>${prof ? ip(e.id) : '—'}</td><td>${prof ? prof.svc.join(',') : 'air-gap'}</td><td>${this.losCache?.get(e) ? '●' : '○'}</td></tr>`;
-    }).join('') || '<tr><td colspan="7">no emitters in range</td></tr>';
-    // Packets.
-    const rows = this.pk.slice(-9);
-    q('.sl-cnt').textContent = `${this.pkN} packets · filter: ${s ? `ip.addr == ${ip(s.e.id)}` : 'none'}`;
-    q('.sl-pk tbody').innerHTML = rows.map((p) => `<tr class="p-${p.proto.replace(/[^A-Za-z]/g, '').toLowerCase()}${p.mine ? ' mine' : ''}"><td>${p.no}</td><td>${p.t}</td><td>${p.src}</td><td>${p.dst}</td><td>${p.proto}</td><td>${p.len}</td><td>${p.info}</td></tr>`).join('');
-    // Hex dump of the newest packet.
-    const last = rows[rows.length - 1];
-    if (last && last !== this.hexOf) {
-      this.hexOf = last;
-      const bytes = Array.from(`${last.src}>${last.dst}|${last.info}`).map((c) => c.charCodeAt(0) & 255);
+      const pwr = prof ? Math.round(-28 - 20 * Math.log10(Math.max(1, d))) : '';
+      const enc = !prof ? '—' : prof.firewall ? 'WPA2' : prof.svc.some((v) => v === 'mavlink' || v === 'mqtt') ? 'OPN' : prof.svc.includes('telnet') ? 'WEP' : 'WPA';
+      const cls = s?.e === e ? 'tgt' : aim === e ? 'aim' : e.hackedT > 0 ? 'own' : e.hackOutline ? 'hk' : '';
+      return `<tr class="${cls}"><td>${String(e.id).padStart(3, '0')}</td><td>${e.T.name}</td><td>${pwr}</td><td>${d.toFixed(0)}m</td><td>${String(brg).padStart(3, '0')}°</td><td>${prof ? ip(e.id) : '—'}</td><td>${enc}</td><td>${prof ? prof.svc.join(',') : 'air-gap'}</td></tr>`;
+    }).join('') || '<tr><td colspan="8">no emitters in range</td></tr>';
+    // Display filter: a live session narrows the capture to the target, like typing ip.addr == … in Wireshark.
+    const tip = s ? ip(s.e.id) : null;
+    const shown = tip ? this.pk.filter((p) => p.src === tip || p.dst === tip) : this.pk;
+    const ft = q('.sl-filter');
+    ft.classList.toggle('on', !!tip);
+    q('.sl-ftxt').textContent = tip ? `ip.addr == ${tip}` : 'Apply a display filter … <Ctrl-/>';
+    // Packet list: as many rows as the pane holds, newest at the bottom, newest one selected.
+    const wrap = q('.sl-pkw'), rowH = this.rowH || 15, headH = q('.sl-pk thead').offsetHeight || 14;
+    const nRows = Math.max(2, Math.floor((wrap.clientHeight - headH) / rowH));
+    const rows = shown.slice(-nRows), sel = rows[rows.length - 1];
+    q('.sl-pk tbody').innerHTML = rows.map((p) => `<tr class="${this.colorRule(p)}${p === sel ? ' sel' : ''}"><td>${p.no}</td><td>${p.t}</td><td>${p.src}</td><td>${p.dst}</td><td>${p.proto}</td><td>${p.len}</td><td>${p.info}</td></tr>`).join('');
+    const r0 = q('.sl-pk tbody tr'); if (r0 && r0.offsetHeight) this.rowH = r0.offsetHeight;
+    q('.sl-st2').textContent = `Packets: ${this.pkN} · Displayed: ${tip ? shown.length : this.pkN} (${tip ? ((shown.length / Math.max(1, this.pkN)) * 100).toFixed(1) : '100.0'}%)`;
+    // Details + bytes panes for the selected packet.
+    if (sel && sel !== this.hexOf) {
+      this.hexOf = sel;
+      q('.sl-tree').textContent = this.dissect(sel).join('\n');
+      const bytes = Array.from(`${sel.src}>${sel.dst}|${sel.info}`).map((c) => c.charCodeAt(0) & 255);
       const lines = [];
-      for (let o = 0; o < Math.min(64, bytes.length); o += 16) {
+      for (let o = 0; o < Math.min(48, bytes.length); o += 16) {
         const b = bytes.slice(o, o + 16);
         lines.push(`${o.toString(16).padStart(4, '0')}  ${b.map((x) => x.toString(16).padStart(2, '0')).join(' ').padEnd(47)}  ${b.map((x) => (x > 31 && x < 127 ? String.fromCharCode(x) : '.')).join('')}`);
       }

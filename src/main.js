@@ -796,6 +796,7 @@ function frame(now) {
     renderPip();
     renderDroneCam(dt);
     renderHackCam(dt);
+    renderSlateFeed(dt);
   } catch (e) { loopError('render', e); }
 }
 
@@ -809,12 +810,34 @@ function mulMM(a, b) { const c = Array(9); for (let i = 0; i < 3; i++) for (let 
 function mulMV(m, v) { return [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]]; }
 function basis(p) { const m = [p[0], p[2], p[4], p[1], p[3], p[5], 1, 1, 1]; const v = mulMV(adj(m), [p[6], p[7], 1]); return mulMM(m, [v[0], 0, 0, 0, v[1], 0, 0, 0, v[2]]); }
 function homography(src, dst) { const t = mulMM(basis(dst), adj(basis(src))); for (let i = 0; i < 9; i++) t[i] /= t[8]; return `matrix3d(${t[0]},${t[3]},0,${t[6]},${t[1]},${t[4]},0,${t[7]},0,0,1,0,${t[2]},${t[5]},0,${t[8]})`; }
+// Keep the whole tablet (screen + bezel) inside the view whatever the window shape or zoom: measure its
+// corners in NDC and steer an offset on the held slate — back off when it is too big, lift it when the
+// bottom edge drops below the frame, and relax back once there is room. Applied by the viewmodel next frame.
+const _fc = new THREE.Vector3();
+function fitSlate(vm, scr, hw, hh) {
+  const m = 0.03, xs = [], ys = [];
+  for (const [x, y] of [[-hw - m, hh + m], [hw + m, hh + m], [-hw - m, -hh - m], [hw + m, -hh - m]]) {
+    const v = _fc.set(x, y, 0).applyMatrix4(scr.matrixWorld).project(camera); xs.push(v.x); ys.push(v.y);
+  }
+  const top = Math.max(...ys), bot = Math.min(...ys), wide = Math.max(...xs.map(Math.abs));
+  const c = camera.worldToLocal(_fc.setFromMatrixPosition(scr.matrixWorld)), d = Math.max(0.1, -c.z);
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  const f = vm.userData.fit ||= new THREE.Vector3();
+  const span = Math.max((top - bot) / 1.8, wide / 0.97); // > 1: too big for the view
+  f.z = Math.min(0, f.z - (d * span - d) * 0.25);
+  let dy = 0;                                            // NDC shift wanted
+  if (bot < -0.95) dy = -0.95 - bot;
+  else if (top > 0.88) dy = 0.88 - top;
+  else if (f.y > 0) dy = -Math.min(bot + 0.95, f.y / (d * t));
+  f.y = Math.max(0, f.y + dy * d * t * 0.3);
+}
 function mapSlate() {
   const el = $('#hack-panel'), h = game.human;
   const scr = h?.vms?.hack?.userData.screenMesh;
   const on = !el.hidden && scr && h.weapon === 'hack' && h.vmGroup.visible && game.controlMode !== 'drone' && !document.body.classList.contains('touch');
   if (!on) { if (el.classList.contains('onslate')) { el.classList.remove('onslate'); el.style.transform = ''; } return; }
   const hw = SLATE_SCREEN.w / 2, hh = SLATE_SCREEN.h / 2, W = innerWidth, H = innerHeight;
+  fitSlate(h.vms.hack, scr, hw, hh);
   const dst = [];
   [[-hw, hh], [hw, hh], [-hw, -hh], [hw, -hh]].forEach(([x, y], i) => {
     const v = _sc[i].set(x, y, 0).applyMatrix4(scr.matrixWorld).project(camera);
@@ -1607,7 +1630,7 @@ function updateCamera(dt) {
     camera.lookAt(target.clone().addScaledVector(look, 4));
     return;
   }
-  const fov = 75 - 30 * h.ads;
+  const fov = h.weapon === 'hack' ? 75 : 75 - 30 * h.ads; // raising the slate is not a scope
   if (Math.abs(camera.fov - fov) > 0.1) { camera.fov = fov; camera.updateProjectionMatrix(); }
   h.applyCamera(camera);
   if (game.thirdPerson) {
@@ -1759,6 +1782,38 @@ function renderHackCam(dt) {
   renderer.render(hackCam.quadScene, droneCam.quadCam);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
+}
+
+// Slate raised (Fire held) on a networked machine: tap its own camera and show the feed over the radar.
+// Rendered small and slow (12 fps) into a render target, read back into the slate's <canvas>.
+const slateFeed = { t: 0, cam: new THREE.PerspectiveCamera(62, 192 / 120, 0.1, 400), rt: Object.assign(new THREE.WebGLRenderTarget(192, 120), {}), buf: new Uint8Array(192 * 120 * 4), img: null };
+function renderSlateFeed(dt) {
+  slateFeed.rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const deck = game.deck, h = game.human, F = deck?.feed;
+  if (!F) return;
+  const e = deck.s?.e || deck.aimE;
+  const show = !!e && e.alive && !!e.hackOutline && h?.alive && h.weapon === 'hack' && h.ads > 0.6 && game.controlMode !== 'drone' && !game.paused;
+  if (F.box.hidden === show) F.box.hidden = !show;
+  if (!show) return;
+  if ((slateFeed.t -= dt) > 0) return;
+  slateFeed.t = 1 / 12;
+  const c = slateFeed.cam;
+  c.position.copy(e.eye).addScaledVector(e.forward, e.T.kind === 'flyer' ? 1.4 : 0.45);
+  c.lookAt(c.position.clone().add(e.forward).add(new THREE.Vector3(0, e.T.kind === 'flyer' ? -0.35 : -0.05, 0)));
+  const m = e.mesh, mv = m?.visible, vm = h.vmGroup.visible;
+  if (m) m.visible = false;
+  h.vmGroup.visible = false;
+  renderer.setRenderTarget(slateFeed.rt);
+  renderer.render(scene, c);
+  renderer.readRenderTargetPixels(slateFeed.rt, 0, 0, 192, 120, slateFeed.buf);
+  renderer.setRenderTarget(null);
+  if (m) m.visible = mv;
+  h.vmGroup.visible = vm;
+  const ctx = F.cv.getContext('2d'), img = slateFeed.img ||= ctx.createImageData(192, 120), b = slateFeed.buf;
+  for (let y = 0; y < 120; y++) img.data.set(b.subarray((119 - y) * 768, (120 - y) * 768), y * 768); // GL rows are bottom-up
+  ctx.putImageData(img, 0, 0);
+  const d = Math.round(e.position.distanceTo(h.pos));
+  F.lab.textContent = `CAM ${String(e.id).padStart(3, '0')} · ${e.T.name.toUpperCase()} · ${deck.s?.e === e ? 'LOCKED' : 'TAPPED'} · ${d} m · REC ●`;
 }
 
 function renderPip() {

@@ -38,7 +38,7 @@ export const SIGHT = {
   rifle: { y: 0.087, adsZ: -0.25, hip: new THREE.Vector3(0.15, -0.165, -0.3) },
   pistol: { y: 0.0255, adsZ: -0.3, hip: new THREE.Vector3(0.14, -0.15, -0.36) },
   shotgun: { y: 0.034, adsZ: -0.2, hip: new THREE.Vector3(0.15, -0.16, -0.3) },
-  hack: { y: 0.11, adsZ: -0.34, hip: new THREE.Vector3(0, -0.2, -0.34) },
+  hack: { y: 0.11, adsZ: -0.3, hip: new THREE.Vector3(0.25, -0.2, -0.46) }, // held low at bottom right; Fire raises it
 };
 
 /* Wrist watch: one shared LCD canvas, drawn by setWatch() and shown on every view model's left wrist. */
@@ -330,6 +330,7 @@ export class ViewModelAnimator {
     const sight = SIGHT[s.kind];
     const ads3 = new THREE.Vector3(0, -sight.y, sight.adsZ);
     vm.position.lerpVectors(sight.hip, ads3, ads);
+    if (vm.userData.fit) vm.position.add(vm.userData.fit); // the slate backs off / lifts to stay in view (main.js fitSlate)
     vm.position.x += bx + this.swayX * free + idleX - this.sprint * 0.04 + this.crouch * -0.01 * free;
     vm.position.y += by + this.swayY * free + idleY + dip * 0.03 - this.sprint * 0.03;
     vm.position.z += back * 0.06 * (1 - ads * 0.4);
@@ -370,6 +371,8 @@ export class ViewModelAnimator {
       U.mag.rotation.x = 0.4 * drop;
       U.mag.visible = drop < 0.98;
     }
+    // Slate at rest: turned in toward you from the bottom right; raised, it comes square and more upright.
+    if (s.kind === 'hack') { rotY += 0.32 * (1 - ads); rotZ += 0.06 * (1 - ads); rotX += 0.28 * ads; }
     vm.rotation.set(rotX, rotY, rotZ);
   }
 
