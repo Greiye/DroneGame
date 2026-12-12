@@ -2,7 +2,7 @@
    material so a whole figure is ~20 meshes, which lets terminators be drawn with GPU instancing. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { soldierGeo, soldierJoint, soldierMaterial } from './models.js';
+import { soldierGeo, soldierJoint, soldierMaterial, robotGeo, robotJoint } from './models.js';
 
 const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
 export const HMATS = {
@@ -25,11 +25,11 @@ const C = (r, h, s = 8) => new THREE.CylinderGeometry(r, r, h, s);
 const S = (r) => new THREE.SphereGeometry(r, 8, 6);
 
 const STYLES = {
-  terminator: { body: 'chrome', joint: 'dark', limb: 0.045, torso: [0.46, 0.36, 0.24], shoulder: 0.3, ribs: true },
-  runner: { body: 'chrome', joint: 'dark', limb: 0.036, torso: [0.4, 0.32, 0.2], shoulder: 0.27, ribs: true, claws: true },
-  heavy: { body: 'chrome', joint: 'dark', limb: 0.06, torso: [0.58, 0.44, 0.32], shoulder: 0.36, ribs: true, plates: true },
-  sniper: { body: 'chrome', joint: 'dark', limb: 0.042, torso: [0.44, 0.36, 0.22], shoulder: 0.29, ribs: true, monocle: true },
-  commander: { body: 'chrome', joint: 'gold', limb: 0.055, torso: [0.56, 0.42, 0.3], shoulder: 0.35, ribs: true, plates: true, cannons: true },
+  terminator: { bulk: 1, body: 'chrome', joint: 'dark', limb: 0.045, torso: [0.46, 0.36, 0.24], shoulder: 0.3, ribs: true },
+  runner: { bulk: 0.86, body: 'chrome', joint: 'dark', limb: 0.036, torso: [0.4, 0.32, 0.2], shoulder: 0.27, ribs: true, claws: true },
+  heavy: { bulk: 1.28, body: 'chrome', joint: 'dark', limb: 0.06, torso: [0.58, 0.44, 0.32], shoulder: 0.36, ribs: true, plates: true },
+  sniper: { bulk: 0.94, body: 'chrome', joint: 'dark', limb: 0.042, torso: [0.44, 0.36, 0.22], shoulder: 0.29, ribs: true, monocle: true },
+  commander: { bulk: 1.2, body: 'chrome', joint: 'gold', limb: 0.055, torso: [0.56, 0.42, 0.3], shoulder: 0.35, ribs: true, plates: true, cannons: true },
   soldier: { body: 'fabric', joint: 'fabric', limb: 0.065, torso: [0.42, 0.42, 0.24], shoulder: 0.27, soldier: true },
 };
 
@@ -55,10 +55,23 @@ function buildSoldier(opts) {
   return { root, pelvis, chest, head, arms, legs, parts, hand: arms[0].el, soldier: true };
 }
 
-export function buildHumanoid(style = 'terminator', opts = {}) {
-  if (style === 'soldier') return buildSoldier(opts);
-  const st = STYLES[style] || STYLES.terminator;
-  const root = new THREE.Group();
+// Merge the per-pivot piece lists into one mesh per pivot and material.
+function finish(pieces) {
+  const parts = [];
+  for (const [pivot, mats] of pieces) {
+    for (const [mat, geos] of mats) {
+      const mesh = new THREE.Mesh(mergeGeometries(geos), HMATS[mat]);
+      mesh.castShadow = true;
+      mesh.userData.heat = HEAT[mat];
+      mesh.userData.matKey = mat;
+      pivot.add(mesh);
+      parts.push({ mesh, pivot, mat });
+      geos.forEach((g) => g.dispose());
+    }
+  }
+  return parts;
+}
+function piecer() {
   const pieces = new Map(); // pivot -> Map(mat -> geos[])
   const add = (pivot, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
     const g = geo.clone();
@@ -69,6 +82,54 @@ export function buildHumanoid(style = 'terminator', opts = {}) {
     if (!m.has(mat)) m.set(mat, []);
     m.get(mat).push(g);
   };
+  return { pieces, add };
+}
+
+// Machines use the rigged low-poly base mesh (assets-src/models/robot-basemesh.blend, CC0) baked onto
+// the pivot skeleton by tools/cut-robot.py, widened per style (bulk) and dressed with dark joint caps,
+// glowing eyes and each style's extras (plates, cannons, claws, monocle).
+function buildRobot(st) {
+  const root = new THREE.Group();
+  const { pieces, add } = piecer();
+  const k = st.bulk || 1;
+  const body = (pivot, name) => { const g = robotGeo(name).clone(); g.scale(k, 1, k); add(pivot, g, st.body, 0, 0, 0); g.dispose(); };
+  const piv = (name, parent) => {
+    const g = new THREE.Group(); const [x, y, z] = robotJoint(name); g.position.set(x * k, y, z * k); parent.add(g);
+    body(g, name); return g;
+  };
+  const pelvis = piv('pelvis', root), chest = piv('chest', pelvis), head = piv('head', chest);
+  const J = st.joint;
+  // Chest: sternum plate and rib slats over the front, neck rod.
+  add(chest, B(0.16, 0.1, 0.04), J, 0, 0.21, -0.098 * k);
+  if (st.ribs) for (let i = 0; i < 3; i++) add(chest, B(0.24 * k, 0.018, 0.03), J, 0, 0.03 + i * 0.045, -0.09 * k);
+  add(head, C(0.035, 0.08), J, 0, 0.0, 0);
+  if (st.monocle) add(head, C(0.032, 0.05), 'eye', 0.042, 0.155, -0.122, Math.PI / 2);
+  else for (const s of [1, -1]) add(head, B(0.04, 0.022, 0.02), 'eye', s * 0.042, 0.155, -0.118);
+  if (st.plates) {
+    for (const s of [1, -1]) add(chest, B(0.17, 0.06, 0.2), J, s * 0.19 * k, 0.33, 0, 0, 0, -s * 0.25);
+    add(pelvis, B(0.38 * k, 0.07, 0.26 * k), J, 0, 0.04, 0);
+  }
+  if (st.cannons) for (const s of [1, -1]) { add(chest, B(0.11, 0.11, 0.32), 'dark', s * 0.2 * k, 0.42, -0.02); add(chest, C(0.032, 0.14), 'dark', s * 0.2 * k, 0.42, -0.24, Math.PI / 2); }
+  const arms = [], legs = [];
+  for (const [side, t] of [[1, 'r'], [-1, 'l']]) {
+    const sh = piv('sh' + t, chest), el = piv('el' + t, sh);
+    const hip = piv('hip' + t, pelvis), kn = piv('kn' + t, hip);
+    add(sh, S(0.055 * k), J, 0, 0, 0);
+    add(el, S(0.045 * k), J, 0, 0, 0);
+    add(kn, S(0.05 * k), J, 0, 0, 0);
+    add(hip, S(0.06 * k), J, 0, 0, 0);
+    if (st.claws) for (let i = -1; i <= 1; i++) add(el, B(0.012, 0.12, 0.012), 'dark', i * 0.025, -0.46, -0.02);
+    arms.push({ sh, el, side }); legs.push({ hip, kn, side });
+  }
+  return { root, pelvis, chest, head, arms, legs, parts: finish(pieces), hand: arms[0].el };
+}
+
+export function buildHumanoid(style = 'terminator', opts = {}) {
+  if (style === 'soldier') return buildSoldier(opts);
+  const st = STYLES[style] || STYLES.terminator;
+  if (!st.soldier && !opts.blocky) return buildRobot(st);
+  const root = new THREE.Group();
+  const { pieces, add } = piecer();
   const L = st.limb, [tw, th, td] = st.torso, sw = st.shoulder;
   const pelvis = new THREE.Group(); pelvis.position.y = 0.98; root.add(pelvis);
   const chest = new THREE.Group(); chest.position.y = 0.48; pelvis.add(chest);
@@ -129,19 +190,7 @@ export function buildHumanoid(style = 'terminator', opts = {}) {
     legs.push({ hip, kn, side });
   }
 
-  const parts = [];
-  for (const [pivot, mats] of pieces) {
-    for (const [mat, geos] of mats) {
-      const mesh = new THREE.Mesh(mergeGeometries(geos), HMATS[mat]);
-      mesh.castShadow = true;
-      mesh.userData.heat = HEAT[mat];
-      mesh.userData.matKey = mat;
-      pivot.add(mesh);
-      parts.push({ mesh, pivot, mat });
-      geos.forEach((g) => g.dispose());
-    }
-  }
-  return { root, pelvis, chest, head, arms, legs, parts, hand: arms[0].el };
+  return { root, pelvis, chest, head, arms, legs, parts: finish(pieces), hand: arms[0].el };
 }
 
 // Weapon models held in the right hand (attached at the forearm pivot).

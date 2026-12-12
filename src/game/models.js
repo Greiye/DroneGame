@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import SOLDIER from '../assets/soldierModel.js';
 import PROPS from '../assets/propModels.js';
 import KIT from '../assets/kitModels.js';
+import ROBOT from '../assets/robotModel.js';
 
 const BASE = import.meta.env?.BASE_URL ?? '/';
 const raw = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
@@ -79,6 +80,11 @@ export function soldierMaterial(kit = 'rifle', jitter = 0) {
 }
 export const soldierGeo = (pivot) => soldierGeos[pivot];
 export const soldierJoint = (pivot) => SOLDIER[pivot].at;
+
+// ---------- machine endoskeleton (tools/cut-robot.py; rigged base mesh, CC0) ----------
+const robotGeos = {};
+export const robotGeo = (pivot) => (robotGeos[pivot] ||= decodeGeo(ROBOT[pivot].g));
+export const robotJoint = (pivot) => ROBOT[pivot].at;
 
 // ---------- props (palette atlas) ----------
 let paletteMat = null;
