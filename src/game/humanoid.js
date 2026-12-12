@@ -211,30 +211,51 @@ export function buildWeapon(kind) {
   return g;
 }
 
-/* Pose a humanoid. a = { phase, move (0..1 walk blend), aim (0..1), run, pilot, swing } */
+/* Pose a humanoid. a = { phase, move (0..1 walk blend), aim (0..1), run, pilot, swing, crouch, look }
+   Figures face -z, so +x rotation swings a limb forward: hips and shoulders flex forward with +x,
+   elbows bend forward (+x) and knees bend backward (-x). */
+const CROUCH = 0.35;
 export function poseHumanoid(h, a) {
   const k = a.move || 0;
   const sw = Math.sin(a.phase) * (a.run ? 0.8 : 0.55) * k;
+  // Crouch: two-bone IK keeps the soles on the ground under the hips while the pelvis drops.
+  let ch = 0, ck = 0;
+  if (a.crouch) {
+    const L = h.legLen ||= legLengths(h);
+    const D = L.a + L.b - CROUCH;
+    ck = Math.PI - Math.acos(clamp1((L.a * L.a + L.b * L.b - D * D) / (2 * L.a * L.b)));
+    ch = Math.acos(clamp1((L.a * L.a + D * D - L.b * L.b) / (2 * L.a * D)));
+  }
   for (const l of h.legs) {
-    l.hip.rotation.x = sw * l.side;
-    l.kn.rotation.x = Math.max(0, -Math.sin(a.phase + (l.side > 0 ? 0 : Math.PI)) * (a.run ? 1.2 : 0.9) * k);
+    l.hip.rotation.set(ch + sw * l.side * (a.crouch ? 0.6 : 1), 0, 0);
+    // Knee folds most while the foot swings through (leg behind and travelling forward).
+    const swing = Math.max(0, Math.cos(a.phase + Math.PI / 4 + (l.side > 0 ? 0 : Math.PI)));
+    l.kn.rotation.set(-(ck + (0.08 + swing * (a.run ? 1.1 : 0.85)) * k), 0, 0);
   }
   const aim = a.aim || 0;
   for (const arm of h.arms) {
     const walkSwing = -sw * arm.side * 0.8;
-    if (a.pilot) { arm.sh.rotation.set(-0.9, 0, arm.side * 0.25); arm.el.rotation.set(-1.0, 0, 0); continue; }
+    if (a.pilot) { arm.sh.rotation.set(0.9, 0, -arm.side * 0.25); arm.el.rotation.set(1.0, 0, 0); continue; }
     if (arm.side > 0) {
-      arm.sh.rotation.set(walkSwing * (1 - aim) - 1.45 * aim - (a.swing || 0), 0, 0);
-      arm.el.rotation.set(-0.35 * (1 - aim) - 0.1 * aim, 0, 0);
+      arm.sh.rotation.set(walkSwing * (1 - aim) + 1.45 * aim + (a.swing || 0), 0, 0.08 * (1 - aim));
+      arm.el.rotation.set(0.3 * (1 - aim) + 0.1 * aim, 0, 0);
     } else {
-      arm.sh.rotation.set(walkSwing * (1 - aim) - 1.2 * aim, 0, -0.5 * aim);
-      arm.el.rotation.set(-0.35 * (1 - aim) - 0.7 * aim, 0, 0);
+      arm.sh.rotation.set(walkSwing * (1 - aim) + 1.25 * aim, 0, -0.08 * (1 - aim) + 0.5 * aim);
+      arm.el.rotation.set(0.3 * (1 - aim) + 0.75 * aim, 0, 0);
     }
   }
-  h.pelvis.position.y = 0.98 + Math.abs(Math.cos(a.phase)) * 0.03 * k - (a.crouch ? 0.35 : 0);
-  h.chest.rotation.x = a.crouch ? 0.3 : 0;
+  h.pelvis.position.y = 0.98 + Math.abs(Math.cos(a.phase)) * 0.03 * k - (a.crouch ? CROUCH : 0);
+  h.pelvis.rotation.x = a.run ? -0.12 * k : 0;
+  h.chest.rotation.x = a.crouch ? -0.3 : 0;
+  h.head.rotation.x = a.crouch ? 0.25 : a.run ? 0.1 * k : 0;
   h.head.rotation.y = a.look || 0;
   // Keep a held gun level: undo the pitch the shoulder, elbow and torso give the hand.
   const arm = h.arms[0];
-  for (const w of h.hand.children) if (w.userData.weapon) w.rotation.x = -(arm.sh.rotation.x + arm.el.rotation.x + h.chest.rotation.x) * (a.pilot ? 0 : 1);
+  for (const w of h.hand.children) if (w.userData.weapon) w.rotation.x = -(arm.sh.rotation.x + arm.el.rotation.x + h.chest.rotation.x + h.pelvis.rotation.x) * (a.pilot ? 0 : 1);
+}
+const clamp1 = (x) => Math.max(-1, Math.min(1, x));
+// Thigh = hip to knee pivot; shin = knee pivot to the sole when standing (pelvis at 0.98).
+function legLengths(h) {
+  const a = -h.legs[0].kn.position.y;
+  return { a, b: 0.98 + h.legs[0].hip.position.y - a };
 }
