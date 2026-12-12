@@ -3,6 +3,88 @@
 A drone war fought with medieval words. The hardware is modern (rifles, drones, plasma); the people who
 fight over it name everything the old way, as if the world had slid back a thousand years.
 
+## Artheria: the Era of the Iron Sparrows
+Iron Sparrow is set in **Artheria**, the shared world of the Artheria lore (canon:
+[Greiye/Artheria-Lore-Repo-2027](https://github.com/Greiye/Artheria-Lore-Repo-2027), `ARTHERIA.md`). It takes place
+**continents away from the Hymlie Principality** (Caerne), the land of dragons, the Tria Prima and magic. Here there
+is no magic to speak of. It is a later, more modern age, and the robots have taken over.
+
+- **Far from the magic.** Caerne is the richest source of magic on Artheria; this coast is about as far from it as
+  one can be. Nobody in the Burgh casts spells. They have rifles, wind-cells, radios and Familiars.
+- **The Era of the Iron Sparrows.** The Free Folk count their years from the first Sparrow flown on a tether. Before
+  that, the old calendars stop.
+- **The Host is no longer a hive mind.** Once the machines answered to one will: the Host. That will broke. What is
+  left are **rogue hosts**, swarms that roam the Unending Burgh on their own, each keeping its own last orders.
+  The Free Folk still say "the Iron Host" for every machine, the way sailors say "the sea" for every sea.
+- **Why the old words.** The Free Folk name everything the old way, as if the world had slid back a thousand years.
+
+> ⚖ **Sources disagree.** *Eyrie chroniclers* say the Free Folk descend from an expedition out of the Principality
+> that never went home, which is why their words sound like Caerne's old tongue (canon: "no expedition to another
+> continent has returned"). *Burgh-born* Falconers say their people were always here, and the old words came later,
+> as a vow against the machines' speech. The game never says who is right.
+
+### Rogue hosts: how a swarm lives with no master
+With no master and no outside network, a swarm is **local, self-organising and stubborn**. It talks over its own
+radios, decides things on board, and obeys the last orders it heard for a very long time.
+
+| Real-world idea | Burgh term | What it is |
+|---|---|---|
+| A swarm (rogue drone fleet) | **a host** (lowercase) | One band of machines that hunts, rests and recharges together. "The Host" was all of them, once. |
+| Local radio mesh (900 MHz · 2.4 · 5.8 GHz, LoRa) | **the Song** | Every machine relays for its neighbours, so word hops machine to machine. A few hundred metres to a few km per hop. Losing a singer re-routes the Song; it doesn't silence it. |
+| State packets, not video | **verses** | The Song is thin: position, heading, wind, "contact at X", "I take that target". No pictures. (On the slate these are the MAVLink and MQTT lines.) |
+| Decentralised rules (spacing, alignment, goal, avoid) | **the Drill** | Each machine keeps simple rules about its neighbours. Patrols and sweeps emerge from the Drill; no machine flies the others. |
+| Task auction | **the Claim** | "I am nearest and have the most wind: mine." One short verse settles who takes a target. |
+| Local hub (map, sectors, firmware) | **heart-forges** and **muster-masts** | The brain of a host lives in its ward: the forges hold the charge, the map and the sectors; a muster-mast carries the board (the `host/ward/muster` and `host/ward/tasking` topics). |
+| Consensus by gossip | **the Choir** | A host's will is what its forges and masts agree on after the Song has gone round. Nobody rules it. |
+| Inertial / visual navigation, no GPS | **reckoning** | Nothing in the sky answers any more. Machines dead-reckon and drift, then re-anchor on known landmarks: towers, forges, wardstones. |
+| Shared clock | **the Bell** | Hosts keep time among themselves; two hosts' bells rarely agree. |
+| Firmware | **catechism** | The code a machine was taught. It spreads machine to machine, slowly and unevenly, so no two machines are quite alike. |
+| Signing keys | **seals** | Orders are meant to carry a seal. Many seals were lost with the old Host. |
+| Last standing orders | **the Last Word** | What a machine does when the Song goes quiet: the last tasking it heard. Some hosts are still carrying out a Last Word from decades ago. |
+
+**Logistics set the borders.** Machines need charge, so a host **orbits its forges**: its territory is as far as a
+full wind-cell carries it and back. Parts are local, so machines are cannibalised and patched from their dead.
+That is why no two Ironclads look the same.
+
+**Wards are cells.** A ward is the reach of one host's Song. Its edge is where the hops fail, which is why each
+postern feels like a border: past it, a different host, a different Last Word.
+
+### How a host breaks
+- **Witch-static** (jamming) cuts the Song into pieces. Each piece falls back to the Drill and its Last Word: dumber,
+  more predictable, and deaf to any order to fall back.
+- **Sundering.** A host split by distance or static becomes two. When they meet again they argue, then merge.
+  For a while they disagree about where you are.
+- **Stale writs.** With no Host left to cancel them, machines carry out old tasking for ever: guarding an empty
+  square, patrolling a road that flooded years ago, mustering at a mast that no longer answers. The eeriest wards
+  are the ones still obeying.
+- **Forged seals.** Where a host's seals were lost, a forged verse is obeyed as gladly as a true one. That is what a
+  cunning-man does with the Scrying-slate.
+
+### What this explains in the game
+- **Heart-forges are hubs.** Quenching the forges doesn't just cut power: it breaks that ward's Choir.
+- **The Iron Margrave is air-gapped** because it is a command node. It refuses the Song so it can't be lied to,
+  and gives orders only by hard link or line-of-sight laser. That is why the slate can't reach it.
+- **Old catechisms survive.**
+  - **Hornets and Wyverns** still sing unsealed MAVLink, because no one is left to cut new seals.
+  - **Ironclads** still run BusyBox telnet with the default login.
+  - **Siegebreakers and Changelings** are newer catechism: SSH, sealed firmware, a firewall. It spread unevenly,
+    so a hardened machine can walk beside an open one.
+- **The Sparrow as a relay** is the same trick the machines use: you add a singer to your own small Song.
+- **Machines share sightings** (the *Song* sense in the hunting table) over these same short hops, not through
+  any master.
+
+### Design hooks (not yet in the game)
+See [BACKLOG.md](BACKLOG.md#swarm-lore-hooks-awaiting-go-ahead).
+- **Jammer gadget.** Cut the Song locally: machines lose their Claim and squad tactics and fall back to the Drill.
+- **Mast hacking.** Breach a ward's muster-mast and post a false writ: send a whole squad elsewhere instead of
+  turning one machine.
+- **Catechism age.** Show each machine's firmware version in the slate's scanner list as a hint to which exploit
+  will work.
+- **Gossip delay.** Alerts spread hop by hop, not at once: kill the relays and you can outrun the news of where
+  you are.
+- **Stale-writ wards.** A ward modifier where the host obeys a Last Word from long ago (guards nothing, ignores
+  noise until something breaks its pattern).
+
 ## The setting: the Unending Burgh
 A city with no outer wall. Walk out of any gate and the streets go on: new wards, new spires, the same war.
 
@@ -24,8 +106,8 @@ A city with no outer wall. Walk out of any gate and the streets go on: new wards
 | Day · Dusk · Night · Fog | **Lauds · Vespers · Compline · the Murk** |
 
 ## The Tether (why Falconers go down into the ruins)
-- **The Vow.** The Iron Host needs no link: every machine thinks for itself. That is the sin that made them; the
-  first Host was an untethered drone. So the Free Folk fly only **tethered** Sparrows, by oath. An untethered
+- **The Vow.** The Iron Host needs no link: every machine thinks for itself, and since the Host broke, each rogue
+  host keeps its own counsel. That is the sin that made them; the first Host was an untethered drone. So the Free Folk fly only **tethered** Sparrows, by oath. An untethered
   Sparrow is heresy, and autopilot is a last resort that Falconers fear. Because the machines carry their own
   minds, walls and water do not blind them; they blind only the Falconers' links.
 - **The last mile.** Signal-Lanterns can relay a tether, but every hop adds lag and jitter. A Sparrow can be

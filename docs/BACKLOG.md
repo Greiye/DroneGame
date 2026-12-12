@@ -11,6 +11,14 @@
 - **Breakable machine parts + part salvage** — shoot off limbs, weapons and sensors; each part drops as salvage (decide: replaces scrap, or alongside it).
 - **Gadgets** — smoke, lure, zipline, grapple, barricade, snap trap, field crafting (decide: loadout-only or also craftable).
 
+## Swarm lore hooks (awaiting go-ahead)
+From [LORE.md: Rogue hosts](LORE.md#rogue-hosts-how-a-swarm-lives-with-no-master).
+1. **Jammer gadget** — cuts the machines' mesh (the Song) in a radius: squads lose coordination (no Claim, no flush/regroup orders) and fall back to simple patrol rules.
+2. **Mast hacking** — a ward's muster-mast (MQTT broker) is hackable: post false tasking to redirect a whole squad.
+3. **Firmware (catechism) age** — a version column in the slate's scanner list that hints at the working exploit.
+4. **Gossip delay** — alerts spread hop by hop between machines in range of each other instead of instantly; killing relays slows the news.
+5. **Stale-writ ward modifier** — a ward whose host follows an old order: fixed guard posts, ignores noise until its pattern breaks.
+
 ## Water + drone-only spaces (planned; decisions made, awaiting "go")
 Decisions: flooding on **every map** (varying amount), **humans swim**, **boat carries the operator**, plus **drone-only crawlspaces**.
 
