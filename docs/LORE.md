@@ -67,7 +67,7 @@ postern feels like a border: past it, a different host, a different Last Word.
 - **Old catechisms survive.**
   - **Hornets and Wyverns** still sing unsealed MAVLink, because no one is left to cut new seals.
   - **Ironclads** still run BusyBox telnet with the default login.
-  - **Siegebreakers and Changelings** are newer catechism: SSH, sealed firmware, a firewall. It spread unevenly,
+  - **Siegebreakers and Fetches** are newer catechism: SSH, sealed firmware, a firewall. It spread unevenly,
     so a hardened machine can walk beside an open one.
 - **The Sparrow as a relay** is the same trick the machines use: you add a singer to your own small Song.
 - **Machines share sightings** (the *Song* sense in the hunting table) over these same short hops, not through
@@ -117,7 +117,7 @@ A city with no outer wall. Walk out of any gate and the streets go on: new wards
   flood drags debris that cuts it, and the Host follows a cable like a scent trail to whoever is at the end.
 - **The Crown-Web runs on stolen power.** The drowned city's cameras, speakers, doors and pumps still work
   because the Host's **heart-forges** feed the old grid. A Loom-Weaver's Hexes steal the enemy's power, which is
-  why the Host guards its wiring (Black Thorns). Quenching a forge darkens the web around it, so it costs the
+  why the Host guards its wiring (Briars). Quenching a forge darkens the web around it, so it costs the
   Weaver tools as well.
 - **The Eyries.** The high keeps are safe, but not for ever: the Host raids an Eyrie roughly once every five
   years. Between raids the Free Folk live high and fight low.
@@ -151,7 +151,7 @@ S sharp, M medium, — none.
 | **Reaver** | M | — | S | — | — | ✓ climbs and vaults | — | flushes high perches; why barricades and tripwires matter |
 | **Siegebreaker** | short | — | — | S | — | — | walks the bottom underwater | breaks walls, ambushes from canals; vaults aren't safe |
 | **Arbalist** | S (long range) | S | — | — | — | stairs only | — | sits on high ground; spots exposed masts and rooftop blinds |
-| **Changeling** | M | — | M | — | S | ✓ | swims | blind-finder: follows the tether to your body; fooled by Mimic-Beacons |
+| **Fetch** | M | — | M | — | S | ✓ | swims | blind-finder: follows the tether to your body; fooled by Mimic-Beacons |
 | **Iron Margrave** | M | M | M | — | M | — | — | spreads sightings to every machine nearby; calls raids |
 | **Testudo** | short | — | M | S | — | crawls in anywhere | swims | follows Sparrows into crawlspaces; canal hunter |
 | **Wyvern** | S | S (from above) | — | — | — | flies | flies | spots rooftop blinds, generator heat and Longship wakes; can't enter buildings |
@@ -159,17 +159,17 @@ S sharp, M medium, — none.
 
 What this does to each Roost:
 - **High perch**: safe from Ironclads and Siegebreakers; exposed to Reavers, Arbalists, Wyverns and Hornets.
-- **Flooded vault**: invisible to Ember sight; vulnerable to Siegebreakers, Testudos and Changelings following
+- **Flooded vault**: invisible to Ember sight; vulnerable to Siegebreakers, Testudos and Fetches following
   the fibre to the buoy.
 - **Longship**: moves fast; betrayed by tremor and by Wyverns spotting its wake.
 
 No roost is safe from everything; each has two or three counters to plan around.
 
 **Wardens and Iron Reapers are roles, not new machines.** A **Warden** is any machine on patrol (mostly
-Ironclads). An **Iron Reaper** is the elite body-hunter sent once a blind's trace builds up: a heavier Changeling
+Ironclads). An **Iron Reaper** is the elite body-hunter sent once a blind's trace builds up: a heavier Fetch
 with Ember sight and tremor.
 
-## Hollowing, the Changelings and the Unbound
+## Hollowing, the Fetches and the Unbound
 - **Hollowing (forbidden).** A Loom-Weaver can tether their own mind straight into a Host machine and ride it.
   The Free Folk hold it the worst sin short of breaking the Vow, for three reasons:
   1. **The Host learns from being ridden.** A tether runs both ways. While the Weaver reads the machine, the
@@ -181,8 +181,10 @@ with Ember sight and tremor.
   3. **It changes you.** Weavers who Hollow often come back wrong: they hear the Song in silence, flinch at warmth
      the way Ember sight does, speak in clipped machine cadence. The Free Folk treat it as possession and
      witchcraft, a bargain with the damned.
-- **The Changelings.** Whispered, never confirmed: a Changeling is what the Host makes of a Weaver it catches
-  mid-Hollow. That is why Changelings can follow a tether home. They remember the way.
+- **The Fetches.** Whispered, never confirmed: a Fetch is what the Host makes of a Weaver it catches
+  mid-Hollow. That is why Fetches can follow a tether home. They remember the way. (*Fetch* is the old word for
+  a living person's double. The Free Folk never call them Changelings: in the old tales that name belongs to the
+  first sentients of all.)
 - **The Unbound.** A heretic order of Weavers who claim the Host can be turned from inside, and that the Vow is fear
   dressed up as faith. The Eyries' doctrine calls Hollowing damnation; the Unbound call it the only way the war
   ends. The game never says who is right.
@@ -194,7 +196,7 @@ Old words for people, places, machines and gear; firearms keep their names. Swap
 | VR visor / headset | **hood** |
 | LiPo battery | **wind-cell** |
 | Mylar / thermal tarp | **ghillie-shroud** |
-| Black-ICE / defensive programs | **Black Thorns** |
+| Black-ICE / defensive programs | **Briars** |
 | Quickhacks | **Hexes** |
 
 ## The humans: the Free Folk
@@ -246,7 +248,7 @@ once. Solo, being downed with no one to revive you ends the mission.
 | **The Sunken Keeps** | flooded districts: Longships and water Familiars; Siegebreakers and Testudos hunt the canals |
 | **The Whispering Spires** | tall towers and high perches; Arbalists and Wyverns rule the sky; Witch-static whispers through the towers |
 | **The Under-Forge** | underground, where heart-forges crowd together; the Crown-Web is strongest and most dangerous (the Deep Foundry is part of it) |
-| **The Dead Grid** | not a ward: the deepest layer of the Loom, where the Black Thorns nest; only Loom-Weavers go there |
+| **The Dead Grid** | not a ward: the deepest layer of the Loom, where the Briars nest; only Loom-Weavers go there |
 
 ## The machines: the Iron Host
 | Game thing | Term |
@@ -255,7 +257,7 @@ once. Solo, being downed with no one to revive you ends the mission.
 | Machine-side player | **Revenant** |
 | Red machine vision | **Ember sight** |
 | T-Walker · T-Runner · T-Heavy | **Ironclad · Reaver · Siegebreaker** |
-| T-Sniper · T-Infiltrator · T-Commander | **Arbalist · Changeling · the Iron Margrave** |
+| T-Sniper · T-Infiltrator · T-Commander | **Arbalist · Fetch · the Iron Margrave** |
 | Crawler · Aerial HK · Kamikaze FPV | **Testudo · Wyvern · Hornet** |
 | Plasma · minigun · rocket · railgun · EMP · melee | **Wyrmfire · hailgun · fire-arrow · ballista · hex-burst · claws** |
 | Recruit · Veteran · Terminator (difficulty) | **Squire · Knight · Iron Saint** |

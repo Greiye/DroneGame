@@ -55,7 +55,7 @@ any feed to cast quickhacks (Hexes).
 - **Breaching and pathing**: magnetic blast doors, fire escapes, hydraulic bollards for cover, draining bulkheads.
 - **Hexes**: *Arc-Surge* (overload a submerged junction under a wading Warden), *Lure / False Ping* (PA speakers,
   car alarms), *Warden Blind / Scramble* (5 s of optic static).
-- **Counter-intrusion**: Black Thorns patrol deep zones (the Under-Forge, and the Dead Grid in the Loom); a trace
+- **Counter-intrusion**: Briars patrol deep zones (the Under-Forge, and the Dead Grid in the Loom); a trace
   leads back toward the blind, so the Weaver must sever the link or defend the terminal.
 - **Watch role**: from the wireframe the Weaver often sees a Warden climbing the stairs first, and can slam a
   real security door shut.
@@ -70,9 +70,9 @@ cyan-blue dust.
   - Host machines and their wiring: **ember red** (the same red as their Ember sight).
   - Falconers and Familiars: **amber**.
   - Live Crown-Web nodes (cameras, junctions, doors, speakers): bright **cyan sparks** you can fly to.
-  - Black Thorns: jagged **black-red shards** that eat the points around them.
+  - Briars: jagged **black-red shards** that eat the points around them.
 - **Signal artefacts:** vertical light-streak tears, a slow upward drift of loose points, flicker and chromatic
-  smear when a Thorn is near or the trace is rising.
+  smear when a Briar is near or the trace is rising.
 - **Sound:** muffled; the real world comes through only as low hum and the squad's voices.
 - **Build note:** sample points across the city's merged geometry once at build time (weighted to edges), draw them
   as additive GL points with depth fade, and use a separate red point layer for machine bodies. It runs as a camera
@@ -95,9 +95,9 @@ trade: **Carder → Spinner → Weaver → Master of the Loom**; each rank unloc
 
 **Costs.**
 - **Thread** is a refilling pool that pays for Hexes.
-- **Trace** builds with every Hex. As it rises, Black Thorns grow along the wires toward you; past a threshold the
-  Host sends a Changeling, then an Iron Reaper, to the physical blind.
-- **Cutting the thread**: sever the wire behind you to stop the Thorns, which also cuts your route.
+- **Trace** builds with every Hex. As it rises, Briars grow along the wires toward you; past a threshold the
+  Host sends a Fetch, then an Iron Reaper, to the physical blind.
+- **Cutting the thread**: sever the wire behind you to stop the Briars, which also cuts your route.
 
 **Hexes by school.**
 | School | Hexes |
@@ -107,13 +107,13 @@ trade: **Carder → Spinner → Weaver → Master of the Loom**; each rank unloc
 | **Harm** | Arc-Surge through water; overload Perches and transformers |
 | **Guile** | Lure / False Ping (speakers, car alarms); fake Familiar signals that pull signal-hunters away |
 | **Veil** | optic scramble (5 s); **Song-break** cuts machine-to-machine sharing; mute the Margrave |
-| **Wire-relay** | carry a Falconer's tether through Crown-Web cable to extend range past walls; leaves signal-scent on the wire for Changelings |
+| **Wire-relay** | carry a Falconer's tether through Crown-Web cable to extend range past walls; leaves signal-scent on the wire for Fetches |
 
 **Hollowing (forbidden).** Ride a machine directly, e.g. puppet a Testudo for 10 s. Lore (why it is a sin, the
-Changelings, the Unbound): see LORE.md. It is a moral line players choose to cross, not a stat bonus. Costs:
+Fetches, the Unbound): see LORE.md. It is a moral line players choose to cross, not a stat bonus. Costs:
 - **Trace spike**: the trace meter jumps the moment you ride a machine.
 - **The ward adapts**: the Host learns your patterns (hooks into adaptive spawning).
-- **Black Thorns follow you** between wards: the door stays open.
+- **Briars follow you** between wards: the door stays open.
 - **Standing drops** with the squad and the Eyrie.
 - **Hollow-taint** at high use: you start to hear the Song (brief flashes of machine positions). Useful, so it is
   tempting, and it is the slide toward becoming what you hunt.
@@ -131,14 +131,14 @@ of hood transition, so Hexes cannot be chained into Familiar kills for free.
 
 **The Dead Grid.** An optional deep dive from a junction near a forge.
 - *Reward*: knowledge (every forge in the ward, the Margrave's route, sealed-vault codes).
-- *Risk*: Black Thorns at full strength; being caught there trips the body-hunters' trace at once.
+- *Risk*: Briars at full strength; being caught there trips the body-hunters' trace at once.
 
-**The machine side's mirror: the Thornwright.** The Revenant's hacker lays Black Thorns along the wiring and traps
+**The machine side's mirror: the Briarwright.** The Revenant's hacker lays Briars along the wiring and traps
 junctions: hacker against hacker in the Loom.
 
 **How it fits the game now.** The current hack deck becomes the **pocket loom** (short-range Hexes used in
 person); the full Loom needs a junction. Cunning-men (NPC hackers) and the machine hacker robots become lesser
-Weavers and Thornwrights.
+Weavers and Briarwrights.
 
 ---
 ## Canon fixes (adopted)
@@ -166,7 +166,7 @@ no long cables, the Crown-Web runs on stolen heart-forge power, and Eyries are r
 - **T4 Split-Watch**: Sentry-Sparrow / guard-body order, tripwires and HUD claxon, Cold-Drop key, Mimic-Beacons.
 - **T5 Breach**: claxon, smoke, doorway arc-mines, rappel escape, autopilot cover.
 - **T6 Loom-Weaver**: wireframe Loom view, camera nodes, Hexes tied to world objects (doors, junctions, alarms),
-  Black Thorns trace.
+  Briars trace.
 - **T7 Longships**: depends on the water plan (W1-W3).
 - **T8 Naming pass**: drone classes and machine names; see the open questions below.
 

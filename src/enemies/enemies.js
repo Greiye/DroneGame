@@ -18,7 +18,7 @@ export const ENEMY_TYPES = {
   runner: { name: 'Reaver', kind: 'humanoid', style: 'runner', hp: 60, walk: 2.0, run: 8, detect: 90, scale: 0.95, weapons: ['melee', 'emp'], all: true, tint: '#9fb4d4', keep: [0, 1.3], weight: 14 },
   heavy: { name: 'Siegebreaker', kind: 'humanoid', style: 'heavy', hp: 420, walk: 1.0, run: 2.3, detect: 140, scale: 1.35, weapons: ['minigun', 'rocket'], tint: '#7a8089', keep: [15, 70], weight: 9, cover: 0.35 },
   sniper: { name: 'Arbalist', kind: 'humanoid', style: 'sniper', hp: 80, walk: 1.3, run: 3.2, detect: 260, scale: 1, weapons: ['railgun'], tint: '#b5ad98', keep: [70, 200], weight: 6, cover: 1 },
-  infiltrator: { name: 'Changeling', kind: 'humanoid', style: 'sniper', hp: 90, walk: 1.4, run: 3.6, detect: 170, scale: 0.95, weapons: ['plasma'], tint: '#5d7a5a', keep: [30, 60], weight: 5, cover: 1, hacker: true },
+  infiltrator: { name: 'Fetch', kind: 'humanoid', style: 'sniper', hp: 90, walk: 1.4, run: 3.6, detect: 170, scale: 0.95, weapons: ['plasma'], tint: '#5d7a5a', keep: [30, 60], weight: 5, cover: 1, hacker: true },
   commander: { name: 'Iron Margrave', kind: 'humanoid', style: 'commander', hp: 2500, walk: 1.1, run: 2.6, detect: 200, scale: 1.8, weapons: ['rocket', 'plasma'], all: true, tint: '#c9ccd1', keep: [25, 80], weight: 0, boss: true, cover: 0.7 },
   crawler: { name: 'Testudo', kind: 'crawler', hp: 180, walk: 3, run: 7, detect: 120, scale: 1, weapons: ['minigun', 'plasma'], tint: '#4b5058', keep: [12, 50], weight: 12, cover: 0.6 },
   hk: { name: 'Wyvern', kind: 'flyer', hp: 220, speed: 16, detect: 220, weapons: ['plasma', 'rocket'], all: true, alt: [22, 40], keep: [30, 70], radius: 1.1, weight: 6 },
