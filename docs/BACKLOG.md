@@ -19,6 +19,59 @@ From [LORE.md: Rogue hosts](LORE.md#rogue-hosts-how-a-swarm-lives-with-no-master
 4. **Gossip delay** — alerts spread hop by hop between machines in range of each other instead of instantly; killing relays slows the news.
 5. **Stale-writ ward modifier** — a ward whose host follows an old order: fixed guard posts, ignores noise until its pattern breaks.
 
+## Era of the Iron Sparrows bible (planned, awaiting "go")
+Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris, the Unending Burgh). Rules: no magic anywhere: nobody here knows of it, and they never will. The bible is written by humans and is meant to be unreliable, so its loose lines, gaps and contradictions stay as written. "Who tends the forges?" stays unanswered.
+
+**L. Docs (text only)**
+1. Bring the bible into `docs/LORE.md` as the main setting section. It takes over from the current Artheria section where they conflict:
+   - dates: AU plus the Sparrow-year;
+   - the Margrave uses a sealed downlink, not a laser;
+   - machine names are roles, not models;
+   - seals can never be re-cut;
+   - Ada Wren.
+2. Remove every mention of magic, Caerne and the Hymlie Principality from `LORE.md`, `README.md` and `index.html`. Place the setting only as "Southern Emeris".
+3. In `LORE.md`, firearms become loud, rare relics and bolts are the standard weapon. This replaces the line "Falconers carry firearms".
+4. Move the bible's §15 hooks into this backlog.
+5. Optional renames:
+   - the machine "Arbalist" (too close to the weapon "arbalest");
+   - the Abbot "Oswin" (the name is already a canon sellsword).
+
+**T. Flavour text (cheap)**
+1. Slate lines in the Order's voice, e.g. `# invocation granted`, `[+] the Word is rendered`.
+2. A catechism (firmware) column in the scanner. This is the same item as swarm hook 3.
+3. Briefings and HUD dated "150 AU, 31st year of the Sparrows".
+4. Eyrie names for player camps and bastions.
+
+**V. Machine visuals**
+1. Old red and blue paint flecks in the enemy tints.
+2. Ward parts culture: sense-table variants, sigils and plating that differ by ward.
+
+**W. World dressing**
+1. Crows circling over hosts, as a warning that machines are near.
+2. Silent woods and forge-blight moss near forges.
+3. Bone-yards of dead machines.
+4. Bare roads are machine roads, so overgrowth grows everywhere else.
+5. A mature forest that has taken the city: trees inside towers, roads under soil.
+6. Feral dogs and boar as ambient fauna.
+
+**A. Machine AI**
+1. Hosts fight each other: wards attack rival wards' machines.
+2. The old orders ignore smallfolk but target Falconers. This needs a target-class check before machines engage.
+
+**X. Bolt arsenal (own design pass)**
+1. Weapons:
+   - repeating crossbow;
+   - arbalest;
+   - scatter-bow;
+   - hand-bow;
+   - bolt-thrower;
+   - fire-pots.
+2. Bolts that land in the world and can be recovered.
+3. Firearms as loud relics: few rounds, and noise that draws hosts.
+4. This touches `HUMAN_WEAPONS`, viewmodels, mercenary loadouts, the loadout UI and the sounds.
+
+Suggested order: L, T, V, W, A, then X.
+
 ## Water + drone-only spaces (planned; decisions made, awaiting "go")
 Decisions: flooding on **every map** (varying amount), **humans swim**, **boat carries the operator**, plus **drone-only crawlspaces**.
 
