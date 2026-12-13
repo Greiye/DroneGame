@@ -15,7 +15,7 @@ const SEAL_IRON = new THREE.MeshStandardMaterial({ color: '#3b3d40', metalness: 
 export const MISSION_TYPES = {
   exterminate: { name: 'Harrowing', icon: '☠', brief: (p) => `Put ${p.n} of the Iron Host to the scrap heap.` },
   commander: { name: 'Regicide', icon: '♛', brief: () => 'The Iron Margrave leads the Host in this ward. Send your Sparrow to find it, then bring it down.' },
-  sabotage: { name: 'Quench the Forges', icon: '⚡', brief: (p) => `Destroy ${p.n} heart-forges. Each one is guarded.` },
+  sabotage: { name: 'Quench the Forges', icon: '⚡', brief: (p) => `Destroy ${p.n} Demon Forges. Each one is guarded.` },
   recon: { name: 'Scrying Flight', icon: '◎', brief: (p) => `Fly your Sparrow over ${p.n} wardstones (hold 3 s each), then bring it home to a Falconer.` },
   uplink: { name: 'Hold the Beacon', icon: '📡', brief: (p) => `Hold the beacon for ${p.hold} seconds. The Host will converge on it.` },
   survive: { name: 'The Siege', icon: '⛨', brief: (p) => `Endure ${Math.round(p.time / 60)} minutes of rising assaults. Keep at least one Falconer standing.` },
@@ -295,7 +295,7 @@ export class Mission {
       const c = this.commander?.position || this.cmdPos;
       if (this.players().some((p) => [p.bot, p.human].some((q) => q && q.distanceTo(c) < 110))) { this.found = true; g.announce('Iron Margrave spotted!'); }
     }
-    if (t === 'sabotage' && this.cores.every((c) => c.hp <= 0)) this.finish(this.playerCredit >= this.mercCredit, this.playerCredit >= this.mercCredit ? 'All heart-forges destroyed.' : 'The sellswords destroyed most of the cores and claimed the job.');
+    if (t === 'sabotage' && this.cores.every((c) => c.hp <= 0)) this.finish(this.playerCredit >= this.mercCredit, this.playerCredit >= this.mercCredit ? 'All Demon Forges destroyed.' : 'The sellswords destroyed most of the cores and claimed the job.');
     if (t === 'recon') {
       for (const b of this.beacons) {
         if (b.prog >= 3) continue;

@@ -11,7 +11,7 @@
 
 The Host is gone. The one will that commanded every machine broke, leaving rogue hosts: local swarms, self-organising, obeying their last orders. There is no mastermind to kill.
 
-The **Shepherd** is what survived in some wards: a tactical planning intelligence resident in a heart-forge / muster-mast. It is staff software, not a soul — a fragment of the old Host's coordination layer that kept running after the will above it died. It watches the Song, maintains the ward's map and sectors, proposes writs to the Choir, optimises the Claim, and learns how the Free Folk hunt.
+The **Shepherd** is what survived in some wards: a tactical planning intelligence resident in a Demon Forge / muster-mast. It is staff software, not a soul — a fragment of the old Host's coordination layer that kept running after the will above it died. It watches the Song, maintains the ward's map and sectors, proposes writs to the Choir, optimises the Claim, and learns how the Free Folk hunt.
 
 It **guides**; it does not command. Machines ratify its writs through the Choir and execute through the Drill. That distinction is the lore firewall: the Shepherd makes a ward *smarter*, never *unified*. Kill the forge and the ward does not die — it forgets how to think ahead.
 
@@ -49,11 +49,11 @@ It **guides**; it does not command. Machines ratify its writs through the Choir 
 
 | Component | Location | Function | If destroyed |
 | --- | --- | --- | --- |
-| Core process | Heart-forge compute | Planning, map, Trace analysis, adaptation | Shepherd offline → G1/G0 ward |
+| Core process | Demon Forge compute | Planning, map, Trace analysis, adaptation | Shepherd offline → G1/G0 ward |
 | Verse interface | Muster-mast radio | Hears/sings the Song; issues writs | Deaf and mute; plans on stale data, then sleeps |
 | Map & sectors | Forge flash | Ward model, patrol sectors, landmark registry | Amnesia: reckoning drift, patrols re-survey |
 | Seal authority | Forge secure element | Issues/rotates seals, ratifies writs | Cannot rotate; stolen seals stay valid |
-| Charge scheduling | Heart-forge | Charger queues, wind management | Forge-Queue chaos; machines go dark waiting |
+| Charge scheduling | Demon Forge | Charger queues, wind management | Forge-Queue chaos; machines go dark waiting |
 | Cooling | Forge thermal loop | Sustains planning load | Fever rules apply (§6.4) |
 
 **Redundancy rule:** a ward may have a secondary mast. If the primary forge is quenched, the Shepherd may fail over after a delay (initial: 120 s) at reduced capability (G2 → G1.5: planning tick halved, no adaptation). Some wards have no failover. The scanner shows which.
@@ -64,7 +64,7 @@ It **guides**; it does not command. Machines ratify its writs through the Choir 
 
 ### 4.1 It sees verses, not eyes
 
-Inputs are Song packets only: position, heading, contact reports, Claims, charge state, Trace logs. No video, no audio, no direct sensor feeds — the Song cannot carry them. Its ward model is therefore:
+Inputs are Song packets only: sectors, headings, contact rumours, Claims, charge state, Trace logs. No video, no audio, no direct sensor feeds — the Song cannot carry them. Its ward model is therefore:
 
 - **Delayed** by gossip hops (initial: 4 s/hop, 2 s/hop under Shepherd optimisation).
 - **Poisonable** by forged verses, false Claims, false landmarks.
@@ -163,7 +163,7 @@ Rules: adaptation is **ward-local**, **stored in forge flash**, **capped** (neve
 
 ### 8.1 With the Margrave (G3)
 
-The Margrave is air-gapped and does not take the Shepherd's writs. They coordinate only through the mast topics and laser/hard link. Defeating the Shepherd does not defeat the Margrave; it removes its planner, leaving a commander with Drill-tier information. Isolating the Margrave from the mast (jam the laser line, kill relays) splits command from planning.
+The Margrave is air-gapped and does not take the Shepherd's writs. They coordinate only through courier machines posting to the mast, and laser/hard link. Defeating the Shepherd does not defeat the Margrave; it removes its planner, leaving a commander with Drill-tier information. Isolating the Margrave from the mast (break the laser line, intercept couriers) splits command from planning.
 
 ### 8.2 With Hollowing / the Unbound
 
@@ -248,7 +248,7 @@ There is no single kill method. Seven paths, combinable, each with a cost. "Defe
 
 ### 10.1 Shepherd ward anatomy
 
-- Heart-forge (Shepherd body) — defended, warm, powered, lootable.
+- Demon Forge (Shepherd body) — defended, warm, powered, lootable.
 - Muster-mast (voice) — antenna exposed, relays around it.
 - Relay machines — gossip paths; killing them delays Trace and blinds sectors.
 - Charge queues — predictable machine concentrations; siege target.

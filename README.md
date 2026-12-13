@@ -1,6 +1,6 @@
 # Iron Sparrow — *Sword of the Sky*
 
-Falconers on foot, their drones (Sparrows) in the air, and the Iron Host in the streets of the Unending Burgh, a city with no outer wall. Build your Sparrow from parts, then fight the machines solo or in multiplayer. Set in **Artheria**, in the Era of the Iron Sparrows: continents away from the magic of the Hymlie Principality, where robots have taken over and rogue machine swarms roam the Burgh. Setting and terminology: [docs/LORE.md](docs/LORE.md).
+Falconers on foot, their drones (Sparrows) in the air, and the Iron Host in the streets of the Unending Burgh, a city with no outer wall. Build your Sparrow from parts, then fight the machines solo or in multiplayer. Set in **Artheria**, on Southern Emeris in the Era of the Iron Sparrows, where robots have taken over and rogue machine swarms roam the Burgh. Setting and terminology: [docs/LORE.md](docs/LORE.md).
 
 **Play:** https://greiye.github.io/DroneGame/
 

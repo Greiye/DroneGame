@@ -10,7 +10,7 @@ Two-layer loop: physical stealth and fortification for fragile human bodies, plu
 warfare through the Iron Sparrows.
 
 ## 1. Choosing a Roost
-Scout on foot first (light carbines or crossbows: fine against strays, near-useless against heavy Iron Reapers).
+Scout on foot first (light carbines, or crossbows for vermin, perched Hornets and silent special bolts; near-useless against heavy Iron Reapers).
 - **High-ground ruins** (tower lofts, roof shacks): 2-3 storeys above the floodline; out of reach of
   ground-bound Wardens that cannot climb ladders, but the antenna mast is exposed to aerial patrols.
 - **Submerged vaults and culverts**: block thermal and optical scans completely, but telemetry is trapped, so a
@@ -85,7 +85,7 @@ trade: **Carder → Spinner → Weaver → Master of the Loom**; each rank unloc
 **The Loom shows only what has power or senses.** There is no free wallhack:
 - unpowered districts are black void;
 - machines show only near live cameras or wiring, or when they **Song** (a red flash);
-- quenching a heart-forge darkens the Loom around it, so the Weaver and the strikers argue about targets.
+- quenching a Demon Forge darkens the Loom around it, so the Weaver and the strikers argue about targets.
 
 **Moving through the Loom.**
 - Fast along conduits and cables, slow drift through open void; the wiring is the road map.
@@ -143,7 +143,7 @@ Weavers and Briarwrights.
 ---
 ## Canon fixes (adopted)
 See LORE.md, "The Tether": the Vow (the Host is autonomous, humans tethered by oath), the last mile (relay lag),
-no long cables, the Crown-Web runs on stolen heart-forge power, and Eyries are raided about every five years.
+no long cables, the Crown-Web is mostly dead and revived only in pockets, and Eyries are expensive to take (a raid about every five years).
 
 ## Implementation map
 **Already in the game**

@@ -13,7 +13,7 @@
 
 ## Swarm lore hooks (awaiting go-ahead)
 From [LORE.md: Rogue hosts](LORE.md#rogue-hosts-how-a-swarm-lives-with-no-master).
-1. **Jammer gadget** — cuts the machines' mesh (the Song) in a radius: squads lose coordination (no Claim, no flush/regroup orders) and fall back to simple patrol rules.
+1. **Jammer gadget** — cuts the machines' mesh (the Song) in a radius: machines keep the Drill and the Claim but lose the Choir (no flush/regroup orders) and fall back to their Last Word. Loud: blinds your own tether and slate, and works worse the second time in a ward (LORE.md, "Witch-static cuts both ways").
 2. **Mast hacking** — a ward's muster-mast (MQTT broker) is hackable: post false tasking to redirect a whole squad.
 3. **Firmware (catechism) age** — a version column in the slate's scanner list that hints at the working exploit.
 4. **Gossip delay** — alerts spread hop by hop between machines in range of each other instead of instantly; killing relays slows the news.
@@ -57,7 +57,7 @@ Follows each doc's own scope plan.
   - the rest of the Hexes;
   - tool slots with weight, power and scent budgets (HACKER_TOOLS.md).
 - **H3. Shepherd:**
-  - a ward planner in the heart-forge (G0-G3 per ward);
+  - a ward planner in a Demon Forge (G0-G3 per ward);
   - plans on believed state only;
   - adaptation;
   - quench, blind or deceive paths.
@@ -69,12 +69,12 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 **L. Docs (text only)**
 1. Bring the bible into `docs/LORE.md` as the main setting section. It takes over from the current Artheria section where they conflict:
    - dates: AU plus the Sparrow-year;
-   - the Margrave uses a sealed downlink, not a laser;
+   - the Margrave: courier model (no Song radio; dock, laser, couriers) — now merged per the lore fixes;
    - machine names are roles, not models;
    - seals can never be re-cut;
    - Ada Wren.
-2. Remove every mention of magic, Caerne and the Hymlie Principality from `LORE.md`, `README.md` and `index.html`. Place the setting only as "Southern Emeris".
-3. In `LORE.md`, firearms become loud, rare relics and bolts are the standard weapon. This replaces the line "Falconers carry firearms".
+2. ~~Remove every mention of magic, Caerne and the Hymlie Principality~~ Done with the lore fixes (`LORE.md`, `README.md`; `index.html` had none).
+3. ~~Firearms become relics~~ Superseded by lore fix 11: Free Folk guns keep modern names and are normal kit; Host weapons keep old names. Done in `LORE.md`.
 4. Move the bible's §15 hooks into this backlog.
 5. Optional renames:
    - the machine "Arbalist" (too close to the weapon "arbalest");
@@ -102,17 +102,16 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 1. Hosts fight each other: wards attack rival wards' machines.
 2. The old orders ignore smallfolk but target Falconers. This needs a target-class check before machines engage.
 
-**X. Bolt arsenal (own design pass)**
-1. Weapons:
-   - repeating crossbow;
-   - arbalest;
-   - scatter-bow;
-   - hand-bow;
-   - bolt-thrower;
-   - fire-pots.
-2. Bolts that land in the world and can be recovered.
-3. Firearms as loud relics: few rounds, and noise that draws hosts.
-4. This touches `HUMAN_WEAPONS`, viewmodels, mercenary loadouts, the loadout UI and the sounds.
+**X. Crossbow as a tool (revised by lore fixes 11-12)**
+Guns stay normal Free Folk kit with their modern names (rifle, pistol, shotgun). The crossbow is a silent tool,
+not a main weapon.
+1. **Kills:** vermin, perched Hornets, damaged crawlers, exposed internals. **Does not** penetrate Ironclad chest
+   plate or stop a Siegebreaker.
+2. **Disables** (aimed, close range): sensors and Ember eyes, cables, antennae, joint seals, tremor pads.
+3. **Special bolts:** hex-burst tips, cable/tether bolts, flare/marker bolts, Mimic-Beacon bolts.
+4. Bolts that land in the world and can be recovered.
+5. Captured Host weapons keep their old names and become scrap when they break.
+6. Touches `HUMAN_WEAPONS`, viewmodels, mercenary loadouts, the loadout UI and the sounds.
 
 Suggested order: L, T, V, W, A, then X.
 

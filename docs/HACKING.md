@@ -40,7 +40,7 @@ Define a hacking system grounded in real cybersecurity and embedded-systems beha
 | Lore term | System meaning |
 | --- | --- |
 | Song | Machine mesh network (LoRa-class, low bandwidth) |
-| Verse | One state packet: position, heading, contact, Claim |
+| Verse | One state packet: sector, heading in eighths, contact as rumour, Claim (coarse, aged; see LORE.md "Listening to the Song") |
 | Claim | Task-auction bid; settles which machine takes a target |
 | Drill | Decentralised fallback behaviour (spacing, alignment, avoid) |
 | Choir | Host consensus state, reached by gossip |
@@ -105,7 +105,7 @@ Each machine is a stack of layers. Every Hex targets exactly one layer.
 | Flash | Catechism, seals, map, logs, Last Word | Lootable on capture (Seal-Theft) |
 | Radio | Mesh radio (Song) + local Wi-Fi | Verse interface; main hack surface |
 
-Ward-level entities: **muster-mast / heart-forge** (MQTT broker, map, tasking, charging), **neighbour machines** (mesh relays), **Iron Margrave** (air-gapped command node; hard link/laser only).
+Ward-level entities: **muster-masts / Demon Forges** (several per ward: MQTT broker, map, tasking, charging, simple fabrication), **neighbour machines** (mesh relays), **Iron Margrave** (air-gapped command node: no Song radio; hard link, laser and courier only).
 
 ### 3.5 Access tiers (by catechism)
 
@@ -136,7 +136,7 @@ LISTEN (passive, free)
 
 | Stage | Player action | System response | Failure state |
 | --- | --- | --- | --- |
-| 1. Recon | Ear-Trumpet / Listening Map | Verses plotted; sealed hosts give metadata + triangulation only | None (passive) |
+| 1. Recon | Ear-Trumpet / Listening Map | Verses plotted by sector (coarse, minutes old, few hops); sealed hosts give metadata + triangulation only | None (passive) |
 | 2. Fingerprint | Active probe (nmap-equivalent) | Catechism, tier, open services revealed | +Trace; target may go alert |
 | 3. Access | Select vector the tier allows | Session established or verse accepted | Rejected verse; seal flagged |
 | 4. Dwell | Hold range/line/link for dwell seconds | Trace accumulates; Briars log | Interrupt → partial effect or none, Trace kept |
@@ -204,14 +204,14 @@ Values are v0.1 tuning targets. `Trace` = total generated over the dwell unless 
 | HEX-01 | Eavesdrop Verse | Radio | Ear-Trumpet | P | — | 0 | Read unsealed verses; sealed = metadata + triangulation | Seals (metadata only) |
 | HEX-02 | Borrowed Ears | Brain/Radio | Unsealed or root | R2 | 3 s | 2 | Hear audio events/bearings; raw audio at R1 | Sealed audio |
 | HEX-03 | Borrowed Eyes | Brain | Unsealed or root; relay counts | R1 | 5 s | 8 | Machine-vision feed: boxes, Ember overlay, 200–800 ms lag; 1 fps thumbnail at R2 edge | Sealed stream; loud dwell |
-| HEX-04 | Forged Verse | Radio | T0, or stolen seal | R2 | 2 s | 4 | One false order obeyed (contact, return, claim) | Seals; rotation |
-| HEX-05 | False Claim | Choir | T0, or seal | R2 | 2 s | 4 | Win task auction, never arrive; host stands down until re-bid timeout (initial 30 s) | Claim timeout, re-auction |
+| HEX-04 | Forged Verse | Radio | T0, or stolen seal | R2 | 2 s | 4 | One false verse believed: forged gossip moves attention, not obedience; a forged Claim diverts one machine briefly. Contradicting the machine's own senses → questioned | Seals; rotation |
+| HEX-05 | False Claim | Choir | T0, or seal | R2 | 2 s | 4 | Win task auction, never arrive; the other bidders stand down until the Claim lease expires (initial 30 s) | Claim timeout, re-auction |
 | HEX-06 | Stale Verse | Radio | Recorded verse; no nonce | R2 | 2 s | 3 | Replay old "all clear"; stronger vs. drifted Bell | Nonces, timestamps |
 | HEX-07 | Bell-Skew | Choir | Time source/gossip access | R2 | 15 s | 10 | Target clock offset minutes: seals look expired, gossip disordered | Signed time, drift limits |
-| HEX-08 | False Writ | Mast | Mast access (anon/default/seal) | R1–R2 | 10 s | 15 | Task whole squad; retained writ poisons late joiners | Mast auth; audits |
+| HEX-08 | False Writ | Mast | Mast access (anon/default/seal) | R1–R2 | 10 s | 15 | Propose a squad writ; it binds only once the Choir ratifies it (sustain, or launder through captured machines for provenance); retained writ poisons late joiners. Great writs also need a seal and expire | Mast auth; audits |
 | HEX-09 | Honey-Mast | Mast | Honey-Mast item; forge quenched/absent | R1 | 60 s setup | 20 | Machines associate to player mast; player map/writs | Seal-checked masts |
 | HEX-10 | Sundering | Choir | Witch-Static over relay path | R2 | 20 s | 25 | Split host; halves hold divergent maps until merge | Relay redundancy |
-| HEX-11 | Witch-Static | Radio | Jammer item | R1–R2 cone | Channel | 5/s | Song cut: Drill + Last Word fallback, no Claim, deaf to recall | Frequency hopping; jammer is loudest scent |
+| HEX-11 | Witch-Static | Radio | Jammer item | R1–R2 cone | Channel | 5/s | Choir cut: no ratification, Last Word fallback, deaf to recall; Drill and Claim remain. Also blinds your own tether, slate and Hexes inside the static | Frequency hopping; jammer is loudest scent; second jam in a ward weaker (shallow-catechism adaptation) |
 | HEX-12 | Dazzle | Senses | Dazzler or Graffiti Cloak | R3 | Instant | 2 | Blind Sight/Ember in cone 5 s, or classifier misreads wearer | Sensor fusion |
 | HEX-13 | False Landmark | Brain | Placed beacon/moved wardstone | R0 place, then passive | 20 s place | 0–5 | Reckoning drift; patrol routes bend; map warp | Shared-map cross-check |
 | HEX-14 | Tremor-Lie | Senses | Tremor Thumper | R3 (coupled surface) | Channel | 3 | False footsteps/generator/wake for tremor senses | Corroborating senses |
@@ -242,7 +242,7 @@ Slot types: **Tether** (link), **Bird** (Familiar hardware), **Squad** (shared),
 | UPG-03 | Mimic-Beacon | Squad | Decoy tether signature; Fetches path to it | Same ward twice = pattern, effect halved |
 | UPG-04 | Foveated Feed | Tether | Usable feed at 25% bandwidth; survives partial jamming | Peripheral vision removed |
 | UPG-05 | Prophet's Lag | Tether | Control stable to 800 ms lag (2 relay hops) | Prediction error on surprises |
-| UPG-06 | Listening Map | Squad | Passive verses plotted; sealed = triangulation only | T0/T1 hosts only for full verses |
+| UPG-06 | Listening Map | Squad | Passive verses plotted by sector (weather map, not radar); sealed = triangulation only | T0/T1 hosts only for full verses |
 | UPG-07 | Sealed Tether | Tether | Host cannot forge/replay Familiar commands | Captured bird with live keys = door; keys die with bird |
 | UPG-08 | Hardened Familiar | Bird | Familiar immune to T0/T1 turning attempts | Field repair harder; brick risk |
 | UPG-09 | Diversity Ears | Tether | Dropouts −60% in multipath (spires, canals) | Weight, power, scent at blind |
@@ -251,7 +251,7 @@ Slot types: **Tether** (link), **Bird** (Familiar hardware), **Squad** (shared),
 | UPG-12 | Own Wardstones | Squad | No reckoning drift inside anchor net | Anchors placed/powered/defended; spoofable |
 | UPG-13 | Shared Sight | Squad | Multi-bird triangulation + shared map | More tethers = more scent; rack is single point of failure |
 | UPG-14 | Tracker, Not Pilot † | Bird | Target-lock + obstacle avoidance assist | Eyrie standing cost; shades into autopilot |
-| UPG-15 | Link-Loss Perch † | Bird | On link loss: perch + go dark, never fly home | Perched bird findable; autonomy-adjacent |
+| UPG-15 | Link-Loss Perch | Bird | On link loss: perch + go dark, never fly home | Perched bird findable. Reflex, allowed by the Vow (LORE.md), so no standing cost |
 | UPG-16 | Wind-Craft | Bird | +25% endurance; thermal/updraft routing | Capacitor mass vs. payload |
 | UPG-17 | Quiet Wings | Bird | Hearing-signature −40%; motor health telemetry | Slower response; duct windage |
 | UPG-18 | Cold Bird | Bird | Graceful feed throttle before thermal trip | Degraded feed at worst moment; still Ember-visible |
@@ -309,12 +309,12 @@ The slate alone is insufficient: it has compute and display, but no reach, trans
 ## 10. Enemy/host simulation integration
 
 - **Claim auction:** on contact, eligible machines bid (distance, wind, capability). Lowest cost wins; others stand down. HEX-05 injects a winning fake bid; re-bid after timeout or claimant silence.
-- **Drill fallback:** when Song connectivity drops (jamming, partition, range), machines run local rules + Last Word. Predictable, no squad tactics, deaf to recall. This is a *state*, not a debuff timer.
+- **Last Word fallback:** when the Choir loses quorum (jamming, partition, range), machines keep the Drill and the Claim but cannot ratify writs, so they do the last ratified thing they heard. Predictable, no squad tactics, deaf to recall. This is a *state*, not a debuff timer.
 - **Choir gossip:** map updates, Trace, and seal rotation propagate hop-by-hop with per-hop delay. Partitioned halves (HEX-10) hold divergent state until merge; merge resolves by majority/recency and creates a confusion window.
 - **Seal rotation:** triggered by Trace ≥75, discovered forgery, or scheduled interval. Invalidates stolen/forged seals ward-wide. Player must be warned via Listening Map verse spike.
 - **Sensor fusion:** single-sense lies (HEX-12/14/15/16) succeed fully only if no second sense corroborates. UI must show which senses the target has (scanner) so this is plannable, not random.
 - **Watchdog:** independent of Brain compromise. Brain root ≠ body control. Stall/Unbalancing damage is capped by current limits and watchdog cut; killing requires body damage, power loss, or environment.
-- **Margrave:** no Song interface. Interacts via mast writs and laser/hard link. Hexes against it: HEX-08 (via mast), ITM-13 laser, R0 physical, or none.
+- **Margrave:** no Song interface. Takes sightings by dock or laser; its orders travel by courier machines posted to the mast (latency; couriers interceptable). Hexes against it: HEX-08 (via mast), ITM-13 laser, R0 physical, or none.
 
 ## 11. UI/UX requirements
 
@@ -323,7 +323,7 @@ The slate alone is insufficient: it has compute and display, but no reach, trans
 | Scanner list | Machine, tier (T0–T3), catechism version, senses present, Heat state, seal status |
 | Slate Hex panel | Legal Hexes only (greyed with reason: tier/range/prerequisite), dwell time, Trace cost preview |
 | Trace meter | Ward Trace 0–100, thresholds marked, gossip spread indicator (how far the news has travelled) |
-| Listening Map | Verse positions/Claims; sealed hosts as triangulation cones, not dots |
+| Listening Map | Verse sectors/Claims with age; sealed hosts as triangulation cones, not dots |
 | Borrowed Eyes feed | Machine vision: bounding boxes, classifier labels, Ember overlay, lag indicator — never clean human vision |
 | Heat readout | Per-target thermal state (Normal/Throttle/Trip) via Ember Glass or root telemetry |
 | Loadout screen | Weight / power / scent budgets with over-budget penalties stated |
@@ -385,9 +385,9 @@ Feedback rules: every Hex shows its cost before commit; every failure states its
 | 1 | Passive recon | 5 min Eavesdrop in T0 ward: verses plotted, Trace = 0 |
 | 2 | Bandwidth rule | Borrowed Eyes at R2 without relay: refused with reason; thumbnail only |
 | 3 | Forged Verse vs. tier | T0 obeys; T2 without seal rejects; T2 with valid seal obeys; after rotation rejects |
-| 4 | False Claim | Patrol stands down; re-bid occurs at timeout; no machine paths to fake claim |
+| 4 | False Claim | Other bidders stand down; re-bid occurs when the lease expires; no machine paths to fake claim |
 | 5 | Gossip delay | Trace event at ward edge reaches mast after hops × delay; killing relay delays it |
-| 6 | Witch-Static | Jammed machines enter Drill + Last Word; Claim disabled; recovery on jam end |
+| 6 | Witch-Static | Jammed machines keep Drill + Claim, lose the Choir and fall to Last Word; the jammer's own tether/slate is blind; recovery on jam end; second jam weaker |
 | 7 | Fever | Root + Fever: throttle at 85–95 °C, trip/reboot at 105–115 °C, machine recovers; no melt state exists |
 | 8 | Watchdog | Brain root + insane motor command: watchdog cuts power; machine stops, does not die |
 | 9 | BMS invariant | No Hex sequence causes wind-cell explosion |
@@ -411,10 +411,10 @@ Feedback rules: every Hex shows its cost before commit; every failure states its
 ```mermaid
 flowchart TB
     subgraph WARD["The ward"]
-        MAST["Muster-mast / heart-forge<br/>broker · map · tasking · charging"]
+        MAST["Muster-mast / Demon Forge<br/>broker · map · tasking · charging"]
         PEERS["Neighbour machines<br/>Song mesh · verses only"]
         SLATE["Cunning-man's slate + tools"]
-        MARGRAVE["Iron Margrave<br/>air-gapped: hard link / laser"]
+        MARGRAVE["Iron Margrave<br/>air-gapped: hard link / laser / courier"]
     end
     subgraph MACHINE["One machine"]
         SENSORS["SENSES<br/>cameras · Ember · mics · IMU · tremor"]
@@ -438,7 +438,7 @@ flowchart TB
     SOC <--> RADIO
     RADIO <-->|verses| PEERS
     RADIO <-->|writs/gossip| MAST
-    MARGRAVE -. laser/hard link .-> MAST
+    MARGRAVE -. courier · laser · hard link .-> MAST
     SLATE -. Eavesdrop/Forged Verse .-> RADIO
     SLATE -. Borrowed Eyes/Ears .-> SOC
     SLATE -. False Writ .-> MAST
