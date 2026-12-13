@@ -19,6 +19,50 @@ From [LORE.md: Rogue hosts](LORE.md#rogue-hosts-how-a-swarm-lives-with-no-master
 4. **Gossip delay** — alerts spread hop by hop between machines in range of each other instead of instantly; killing relays slows the news.
 5. **Stale-writ ward modifier** — a ward whose host follows an old order: fixed guard posts, ignores noise until its pattern breaks.
 
+## Burgh rework: scavengers, not camps (requested, awaiting "go")
+1. **No human camps.** Remove fences, tents and camp compounds. All humans are out exploring and salvaging.
+2. **Buildings with doors.** NPC scavengers open the doors and go through; the player cannot. This makes the city feel lived-in.
+3. **Scavenger NPC behaviour.**
+   - They watch for robots: crouch, go prone and check corners.
+   - Spotted, they usually run and hide until the robots lose interest.
+   - They avoid fighting. Their goal is to gather salvage and leave.
+4. **Robots don't run.** Remove or cap the machines' run speed so they move at a deliberate walk.
+5. **Player salvage.** Salvage nodes the player gathers, using the same pickups as the NPCs.
+6. **Deployable workbench.** The workbench becomes an item the player places instead of a fixed camp prop.
+7. **Map exits.** Remove the blue gate visuals. An exit is just an opening at the side of the map between two large towers.
+8. **Moddable weapons:** sights, barrels, magazines and stocks, fitted at the workbench.
+9. **Distance blur.** Depth-of-field or haze makes far enemies hard to read.
+10. **Drone gates.**
+    - Remove the flight-course gates.
+    - Keep the circular rings that only the drone pilot can see, and give them a lore reason. Proposal: they are *Wardstone halos*, the old Host's ranging beacons. They still broadcast on the Song, and a Sparrow's receiver draws them as rings. Flying through one re-syncs its reckoning (see False Wardstone and UPG-12 in [HACKING.md](HACKING.md)).
+11. **Main-menu wiki:** short lore pages for the setting, factions, machines, terms and tools, read from the docs.
+12. **Crouch toggles by default** (`crouchMode: 'toggle'`).
+13. **Tablet hands and arms:** fix the viewmodel's grip and arm pose on the slate.
+14. **Pause the packet capture.** A pause/resume key on the slate freezes the packet list, like Wireshark's stop button.
+
+## Hacking rework (design docs: [HACKING.md](HACKING.md), [SHEPHERD.md](SHEPHERD.md), [HACKER_TOOLS.md](HACKER_TOOLS.md))
+Follows each doc's own scope plan.
+- **H1. MVP**, from HACKING.md §14:
+  - tiers T0/T1;
+  - per-ward Trace with hop-by-hop gossip;
+  - passive Eavesdrop at zero Trace;
+  - Borrowed Eyes (R1 only) and Borrowed Ears;
+  - Forged Verse, False Claim, Witch-Static and Fever;
+  - Claim auction and Drill fallback;
+  - tools: Slate, Ear-Trumpet and Song-Harp.
+- **H2. Phase 2:**
+  - T2 sealed machines;
+  - Seal-Theft and Signal Coffin;
+  - seal rotation;
+  - the rest of the Hexes;
+  - tool slots with weight, power and scent budgets (HACKER_TOOLS.md).
+- **H3. Shepherd:**
+  - a ward planner in the heart-forge (G0-G3 per ward);
+  - plans on believed state only;
+  - adaptation;
+  - quench, blind or deceive paths.
+- **H4. Phase 3:** the Margrave hard link, Honey-Mast and Wolf-Mast, Sundering, and Hollowing.
+
 ## Era of the Iron Sparrows bible (planned, awaiting "go")
 Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris, the Unending Burgh). Rules: no magic anywhere: nobody here knows of it, and they never will. The bible is written by humans and is meant to be unreliable, so its loose lines, gaps and contradictions stay as written. "Who tends the forges?" stays unanswered.
 
