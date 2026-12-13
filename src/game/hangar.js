@@ -6,7 +6,6 @@
    - Refitting to a new design, or assembling a new drone from spare parts, is slow in the field and
      quick at a workbench. Work pauses while you have the goggles on. */
 import * as THREE from 'three';
-import { rng } from '../world/arena.js';
 import { R, phys, GROUPS, own, disown } from '../core/physics.js';
 
 export const MAX_DRONES = 2;
@@ -77,20 +76,50 @@ export class Hangar {
   }
 }
 
-/* Workbenches: one inside the base compound, a few in city garages (empty lots). */
+/* Workbenches are deployable: each Falconer carries one folded bench, sets it down where they
+   want (Interact with nothing else around), and packs it back up (Reload beside it). No fixed
+   benches: there are no human camps in the Burgh. Placements are shared with the other peers. */
 export class Workbenches {
-  constructor(game, world, base) {
+  constructor(game, world) {
     this.game = game;
+    this.world = world;
     this.list = [];
+    this.kit = true; // the local player's folded bench
     this.root = new THREE.Group();
     world.root.add(this.root);
-    const r = rng(((world.seed ?? 1) | 0) * 7 + 11);
-    const spots = [];
-    if (base) spots.push(base.center.clone().addScaledVector(base.side, -8).addScaledVector(base.inward, -3));
-    for (const lot of (world.lots || []).slice(0, 12)) if (r() < 0.45) spots.push(new THREE.Vector3(lot.x + (r() - 0.5) * 3, 0, lot.z + (r() - 0.5) * 3));
-    for (const p of spots) this.build(p, world, r);
   }
-  build(p, world, r) {
+  deploy(h) {
+    if (!this.kit) return false;
+    const f = new THREE.Vector3(-Math.sin(h.yaw), 0, -Math.cos(h.yaw));
+    const p = h.pos.clone().addScaledVector(f, 1.6);
+    p.y = Math.max(this.world.groundAt(p.x, p.z), h.pos.y - 0.2);
+    const yaw = h.yaw;
+    const id = `${this.game.selfId || 'solo'}`;
+    this.place(id, p, yaw);
+    this.kit = false;
+    this.game.net?.send({ t: 'bench', id, p: p.toArray().map((v) => +v.toFixed(2)), yaw: +yaw.toFixed(2) });
+    return true;
+  }
+  pack(w) {
+    if (!w || w.id !== `${this.game.selfId || 'solo'}`) return false;
+    this.remove(w.id); this.kit = true;
+    this.game.net?.send({ t: 'bench', id: w.id, p: null });
+    return true;
+  }
+  onMsg(m) { if (m.p) this.place(m.id, new THREE.Vector3(...m.p), m.yaw); else this.remove(m.id); }
+  place(id, p, yaw) {
+    this.remove(id);
+    this.build(p, this.world, () => 0.5, id, yaw);
+  }
+  remove(id) {
+    const w = this.list.find((x) => x.id === id);
+    if (!w) return;
+    disown(w.c); this.root.remove(w.g);
+    w.g.traverse((o) => { o.geometry?.dispose(); });
+    this.list = this.list.filter((x) => x !== w);
+  }
+  mine(w) { return w && w.id === `${this.game.selfId || 'solo'}`; }
+  build(p, world, r, id, yaw) {
     p.y = world.groundAt(p.x, p.z);
     const g = new THREE.Group();
     const wood = new THREE.MeshStandardMaterial({ color: '#7a5a3a', roughness: 0.8 });
@@ -106,12 +135,12 @@ export class Workbenches {
     const lamp = new THREE.PointLight('#ffd9a0', 6, 6); lamp.position.set(0, 2.2, 0); g.add(lamp);
     add(new THREE.BoxGeometry(0.3, 0.06, 0.12), new THREE.MeshStandardMaterial({ color: '#ffd9a0', emissive: '#ffb860', emissiveIntensity: 1.2 }), 0, 2.1, 0.3);
     g.position.copy(p);
-    g.rotation.y = r() * Math.PI * 2;
+    g.rotation.y = yaw ?? r() * Math.PI * 2;
     this.root.add(g);
     const c = own(phys.world.createCollider(R.ColliderDesc.cuboid(1, 0.48, 0.46).setTranslation(p.x, p.y + 0.48, p.z).setRotation(g.quaternion).setCollisionGroups(GROUPS.static)), 'static', null);
-    this.list.push({ pos: p.clone(), g, c });
+    this.list.push({ id, pos: p.clone(), g, c });
   }
   near(pos, r = 2.6) { return this.list.find((w) => Math.hypot(w.pos.x - pos.x, w.pos.z - pos.z) < r) || null; }
-  markers(pos) { return this.list.filter((w) => w.pos.distanceTo(pos) < 120).map((w) => ({ pos: w.pos.clone().setY(w.pos.y + 2.6), label: 'FORGE', color: '#ffd9a0' })); }
+  markers(pos) { return this.list.filter((w) => w.pos.distanceTo(pos) < 120).map((w) => ({ pos: w.pos.clone().setY(w.pos.y + 2.6), label: 'WORKBENCH', color: '#ffd9a0' })); }
   dispose() { for (const w of this.list) { disown(w.c); } this.root.parent?.remove(this.root); }
 }

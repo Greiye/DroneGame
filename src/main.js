@@ -248,7 +248,7 @@ const game = {
     }
     for (const [id, rh] of game.net?.humans || []) if (rh.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: rh.center, vel: rh.vel, vis: rh.stance === 'prone' ? 0.3 : rh.stance === 'crouch' ? 0.6 : 0.9, noiseR: stepNoise(rh.vel.length(), rh.stance, rh.vel.length() > 7), side: rh.side });
     for (const [id, r] of game.net?.remotes || []) if (r.alive) T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3(), vis: 0.8, side: game.net.humans.get(id)?.side });
-    if (!game.net || game.net.isHost) for (const m of game.mercs?.list || []) if (m.alive) T.push({ id: m.id, kind: 'merc', local: true, alive: true, pos: m.center, vel: m.vel, vis: m.anim.crouch ? 0.8 : 1.3, noise: m.firedT > 0, ref: m });
+    if (!game.net || game.net.isHost) for (const m of game.mercs?.list || []) if (m.alive && !m.inside) T.push({ id: m.id, kind: 'merc', local: true, alive: true, pos: m.center, vel: m.vel, vis: m.anim.prone ? 0.25 : m.anim.crouch ? 0.6 : 1.0, noise: m.firedT > 0, ref: m, noiseR: m.vel.length() > 4 ? 18 : m.vel.length() > 0.5 && !m.anim.crouch ? 7 : 0 });
     return T;
   },
 
@@ -1066,6 +1066,7 @@ function interactions(dt, hin) {
   const holdStart = hold && wasHeld < 0.35;
   const phone = w.payphones?.find((p) => p.pos.distanceTo(h.pos) < 2.4);
   const bench = game.benches?.near(h.pos);
+  const door = w.npcDoors?.find((d) => Math.hypot(d.pos.x - h.pos.x, d.pos.z - h.pos.z) < 1.8);
   const loot = game.loot?.nearest(h.pos);
   const mine = [game.bot, ...game.strays].filter(Boolean).find((b) => b.alive && b.pos.distanceTo(h.center) < 3.5 && b.preVel.length() < 3);
   const hg = game.hangar;
@@ -1102,12 +1103,20 @@ function interactions(dt, hin) {
       if (tap && free) game.vehicles.enter(car, h);
     }
   } else if (bench) {
-    prompt = `${key} Forge: redesign & refit · hold ${key} build a Sparrow (${BUILD_PARTS.bench} parts, you have ${h.spareParts}) · ${hg.status(true)}`;
+    const rk = glyph('human', 'reload', input.device);
+    prompt = `${key} Workbench: redesign & refit · hold ${key} build a Sparrow (${BUILD_PARTS.bench} parts, you have ${h.spareParts}) · ${hg.status(true)}${game.benches.mine(bench) ? ` · ${rk} pack it up` : ''}`;
     if (tap) openRedesign(true);
     else if (holdStart && !hg.busy) hg.startBuild(true, h);
+    if (hin.reload && game.benches.pack(bench)) hud.toast('Workbench folded and shouldered', 1200);
+  } else if (door) {
+    prompt = 'Smallfolk door · barred from inside. Only scavengers know the knock.';
   } else if (hg && !hg.count && !game.bot && !hg.busy) {
-    prompt = `Hold ${key} assemble a Sparrow in the field (${BUILD_PARTS.field} scrap, slow) · or find a forge`;
+    prompt = `Hold ${key} assemble a Sparrow in the field (${BUILD_PARTS.field} scrap, slow)${game.benches?.kit ? ` · ${key} deploy your workbench` : ''}`;
     if (holdStart) hg.startBuild(false, h);
+    else if (tap && game.benches?.deploy(h)) hud.toast('Workbench deployed', 1200);
+  } else if (game.benches?.kit && h.weapon !== 'hack' && (h.moved || 0) < 0.3 && h.stance !== 'prone') {
+    prompt = `${key} Deploy workbench`;
+    if (tap && game.benches.deploy(h)) hud.toast('Workbench deployed', 1200);
   }
   if (hin.heal) h.useMedkit();
   const el = $('#prompt');
@@ -1322,7 +1331,7 @@ async function buildZone(cfg) {
   game.killLog = [];
   game.loot = new Loot(game, game.world);
   game.vehicles = new Vehicles(game, game.world);
-  game.benches = new Workbenches(game, game.world, game.gates.base);
+  game.benches = new Workbenches(game, game.world);
   game.hangar ||= new Hangar(game, game.design);
   game.deck ||= new HackDeck(game);
   game.deck.input = input;

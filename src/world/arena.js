@@ -268,6 +268,7 @@ export function createArena(ctx, opts = {}) {
   };
   const wallTint = (tint) => (FV ? tint.clone().lerp(new THREE.Color(1, 1, 1), 0.55) : tint); // painted textures carry their own colour
   const winInst = [], doorInst = []; // local instance matrices for the window / door models
+  const npcDoorLocal = []; // Smallfolk doors on solid buildings (scavengers only)
   // Local frames: geometry made inside inFrame() is built around the origin and then moved/rotated into
   // place (colliders through addStatic, ladders, stair blocks and helipads too). `rise` tags the
   // geometry with its start time for the rising-buildings intro.
@@ -279,7 +280,7 @@ export function createArena(ctx, opts = {}) {
   function inFrame(f, fn) {
     const lists = [cityGeos, roofGeos, concreteGeos, metalGeos, ironGeos, railGeos, vineGeos, tuftGeos, detailMetal, detailConcrete, padGeos, plasterGeos, woodGeos, kitGeos];
     const lens = lists.map((l) => l.length), nL = ladders.length, nB = blocks.length, nP = helipads.length;
-    const nW = winInst.length, nD = doorInst.length, nS = interiorSpots.length;
+    const nW = winInst.length, nD = doorInst.length, nS = interiorSpots.length, nN = npcDoorLocal.length;
     FR = f;
     try { fn(); } finally { FR = null; }
     lists.forEach((l, i) => {
@@ -298,6 +299,7 @@ export function createArena(ctx, opts = {}) {
     for (let k = nS; k < interiorSpots.length; k++) interiorSpots[k].applyMatrix4(f.mat);
     for (let k = nW; k < winInst.length; k++) winInst[k].premultiply(f.mat);
     for (let k = nD; k < doorInst.length; k++) doorInst[k].premultiply(f.mat);
+    for (let k = nN; k < npcDoorLocal.length; k++) { npcDoorLocal[k].p.applyMatrix4(f.mat); npcDoorLocal[k].n.transformDirection(f.mat); }
   }
   // A local rectangle as an oriented box in the world (plus its world AABB for coarse tests).
   function obbRect(f, lx0, lz0, lx1, lz1) {
@@ -512,6 +514,9 @@ export function createArena(ctx, opts = {}) {
   // Solid buildings: a closed door with planks nailed across it on the street face.
   function boardedDoor(ax, az, bz) {
     const z = az + (bz - az) * (0.3 + r() * 0.4);
+    // Some are not boarded: Smallfolk use them, barred from inside. Scavengers come and go through
+    // them; a Falconer can't get in.
+    if (r() < 0.45) { npcDoorLocal.push({ p: new THREE.Vector3(ax, 0, z), n: new THREE.Vector3(-1, 0, 0) }); return; }
     doorInst.push(new THREE.Matrix4().compose(new THREE.Vector3(ax - 0.12, 0, z), new THREE.Quaternion(), new THREE.Vector3(0.5, 1, 1)));
     for (const a of [0.6, -0.6]) {
       const g = new THREE.BoxGeometry(0.06, 0.18, 1.5); g.rotateX(a); g.translate(ax - 0.25, 1.1 + a * 0.3, z);
@@ -1525,6 +1530,27 @@ export function createArena(ctx, opts = {}) {
     im.castShadow = false; im.receiveShadow = true; im.visible = false;
     root.add(im); modelInst.push(im); im.userData.kind = name;
   }
+  // Smallfolk doors: a hinged plank door in a dark frame. It swings open when a scavenger is at it.
+  const npcDoors = [];
+  {
+    const wood = new THREE.MeshStandardMaterial({ color: '#5a4330', roughness: 0.9 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#141210', roughness: 1 });
+    const jamb = new THREE.MeshStandardMaterial({ color: '#2c2824', roughness: 0.9 });
+    for (const d of npcDoorLocal) {
+      const grp = new THREE.Group();
+      const y = d.p.y || heightAt(d.p.x, d.p.z);
+      grp.position.set(d.p.x + d.n.x * 0.02, y, d.p.z + d.n.z * 0.02);
+      grp.rotation.y = Math.atan2(d.n.x, d.n.z);
+      const hole = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 0.02), dark); hole.position.set(0, 1.1, 0.01); grp.add(hole);
+      for (const sx of [-0.66, 0.66]) { const j = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.32, 0.14), jamb); j.position.set(sx, 1.16, 0.05); grp.add(j); }
+      const lin = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.12, 0.14), jamb); lin.position.set(0, 2.32, 0.05); grp.add(lin);
+      const pivot = new THREE.Group(); pivot.position.set(-0.6, 0, 0.06); grp.add(pivot);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 0.06), wood); panel.position.set(0.6, 1.1, 0); panel.castShadow = true; pivot.add(panel);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.03), jamb); bar.position.set(0.6, 1.0, 0.04); pivot.add(bar);
+      root.add(grp);
+      npcDoors.push({ pos: new THREE.Vector3(d.p.x + d.n.x * 0.9, y, d.p.z + d.n.z * 0.9), at: grp.position.clone(), out: d.n.clone(), pivot, open: 0, hold: 0 });
+    }
+  }
   // ---------- destruction ----------
   // Explosions chip facades (debris and scorch marks, on every peer); the authority (host or solo)
   // tracks structural integrity, and low/mid-rise buildings that run out collapse into a rubble mound.
@@ -1741,7 +1767,7 @@ export function createArena(ctx, opts = {}) {
     // Helipads on downtown towers: drone charging pads.
     pads: helipads.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: 'helipad' })),
     interiorSpots, overgrowth,
-    gates, insertion, payphones, rings, ladders, vines, blocks, humvee: { pos: humveePos, group: humvee, doors, inward: insertion.inward.clone() },
+    gates, insertion, payphones, rings, npcDoors, ladders, vines, blocks, humvee: { pos: humveePos, group: humvee, doors, inward: insertion.inward.clone() },
     time: 'day',
     setTime(kind, dark = 'dark') {
       const t = kind === 'night' ? { ...TIMES.night, ...(NIGHTS[dark] || NIGHTS.dark) } : TIMES[kind] || TIMES.day;

@@ -24,6 +24,13 @@ function meshOf(kind) {
     add(new THREE.BoxGeometry(0.42, 0.18, 0.3), MATS.white, 0, 0.09, 0);
     add(new THREE.BoxGeometry(0.2, 0.19, 0.06), MATS.red, 0, 0.09, 0);
     add(new THREE.BoxGeometry(0.06, 0.19, 0.2), MATS.red, 0, 0.09, 0);
+  } else if (kind === 'salvage') {
+    // Salvage cache: cable spool, a bundle of busbars, a junction box torn off a wall.
+    const cu = mat('#b8733f', { metalness: 0.8, roughness: 0.35 });
+    const sp = add(new THREE.CylinderGeometry(0.22, 0.22, 0.2, 12), MATS.dark, 0, 0.22, 0); sp.rotation.x = Math.PI / 2;
+    add(new THREE.TorusGeometry(0.17, 0.05, 6, 14), cu, 0, 0.22, 0);
+    for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.5, 0.03, 0.05), cu, 0.38, 0.02 + i * 0.03, -0.1 + (i % 2) * 0.06, 0.2 * i);
+    add(new THREE.BoxGeometry(0.26, 0.3, 0.12), MATS.box, -0.35, 0.15, 0.15, 0.6);
   } else if (kind === 'scrap' || kind === 'dronescrap') {
     for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.12 + Math.random() * 0.2, 0.05 + Math.random() * 0.08, 0.1 + Math.random() * 0.25), i % 2 ? MATS.scrap : MATS.dark, (Math.random() - 0.5) * 0.5, 0.05, (Math.random() - 0.5) * 0.5, Math.random() * 3);
     add(new THREE.SphereGeometry(0.04, 8, 6), MATS.eye, 0.05, 0.1, 0.05);
@@ -53,12 +60,15 @@ export class Loot {
       const kind = roll < 0.4 ? 'body' : roll < 0.75 ? 'gear' : 'medkit';
       this.add(`s${i}`, kind, p, r);
     }
+    // Salvage: copper, cable and boards worth stripping. The reason anyone comes down here. The
+    // scavengers go after the same caches, so they run out.
+    for (let i = 0; i < Math.round(n * 1.3); i++) { const p = world.randomGroundPoint(r); if (p) this.add(`v${i}`, 'salvage', p, r); }
     // Interiors: supplies left behind inside hollow buildings, upstairs included.
     const spots = world.interiorSpots || [];
     for (let i = 0; i < Math.min(spots.length, Math.round(n * 0.8)); i++) {
       const p = spots[Math.floor(r() * spots.length)];
       const roll = r();
-      this.add(`i${i}`, roll < 0.3 ? 'body' : roll < 0.7 ? 'gear' : 'medkit', p.clone(), r);
+      this.add(`i${i}`, roll < 0.25 ? 'body' : roll < 0.5 ? 'gear' : roll < 0.8 ? 'salvage' : 'medkit', p.clone(), r);
     }
   }
 
@@ -128,7 +138,10 @@ export class Loot {
     return best;
   }
 
-  label(it) { return { body: 'Search body', gear: 'Search gear', medkit: 'Take physick kit', scrap: 'Salvage machine parts', dronescrap: 'Salvage Sparrow parts' }[it.kind]; }
+  label(it) { return { body: 'Search body', gear: 'Search gear', medkit: 'Take physick kit', scrap: 'Salvage machine parts', dronescrap: 'Salvage Sparrow parts', salvage: 'Strip salvage (copper, cable)' }[it.kind]; }
+
+  // A scavenger NPC took it (host): gone for everyone.
+  npcTake(it) { this.remove(it.id); this.game.net?.send({ t: 'loot', id: it.id }); }
 
   // Local player takes it.
   take(it, h) {
@@ -146,6 +159,7 @@ export class Loot {
       if (it.kind === 'body' && rr() < 0.5) { const m = 20 + Math.floor(rr() * 60); this.game.money += m; got.push(`${m} silver`); }
     }
     if (it.kind === 'scrap') { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap`); }
+    if (it.kind === 'salvage') { const m = 15 + Math.floor(rr() * 30); this.game.money += m; got.push(`${m} silver of copper`); if (rr() < 0.5) { h.spareParts++; got.push('1 scrap'); } }
     if (it.kind === 'dronescrap') {
       const n = 2 + Math.floor(rr() * 3); h.spareParts += n; got.push(`${n} Sparrow parts`);
       this.game.hangar?.chargeAll(0.35); got.push('battery cells');
@@ -170,7 +184,7 @@ export class Loot {
     const out = [];
     for (const it of this.items.values()) {
       const d = it.pos.distanceTo(pos);
-      if (d < (this.game.diegetic ? 6 : 18)) out.push({ pos: it.pos.clone().setY(it.pos.y + 0.9), label: it.kind === 'medkit' ? '✚' : it.kind.includes('scrap') ? '⚙' : '⌂', color: it.kind === 'medkit' ? '#ff6b6b' : '#c9d1d9' });
+      if (d < (this.game.diegetic ? 6 : 18)) out.push({ pos: it.pos.clone().setY(it.pos.y + 0.9), label: it.kind === 'medkit' ? '✚' : it.kind.includes('scrap') ? '⚙' : it.kind === 'salvage' ? '◈' : '⌂', color: it.kind === 'medkit' ? '#ff6b6b' : '#c9d1d9' });
     }
     return out;
   }

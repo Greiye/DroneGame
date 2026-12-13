@@ -1,5 +1,7 @@
-/* Rival rebel mercenaries. They fight the machines and chase the same objectives as the players —
-   and turn on any player who shoots them. Killing one pays a bounty. Host-simulated. */
+/* Scavengers: Smallfolk salvage crews. They come in through a map exit, strip salvage, slip through
+   Smallfolk doors the players can't open, avoid the machines (freeze, go prone, flee and hide until
+   forgotten) and walk back out. They fight only when cornered, and turn on any player who shoots
+   them. Killing one pays a bounty. Host-simulated. */
 import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HMATS } from './humanoid.js';
@@ -82,68 +84,91 @@ class Merc {
   }
   see(a, b, d) { const h = raycast(a, b.clone().sub(a).normalize(), d, { groups: LOS }); return !h || h.distance > d - 1; }
 
+  // ---- Scavenger behaviour --------------------------------------------------------------
+  // Smallfolk salvagers, not soldiers. They sneak between salvage caches and Smallfolk doors,
+  // freeze or drop prone when a machine passes, and if one spots them they run and hide until it
+  // forgets them. They only fight when cornered. Once the bags are full they walk out of the map.
+  threats() {
+    const g = this.mgr.game, eye = this.eye;
+    let near = null, nd = 48, spotter = null, sd = 1e9;
+    for (const e of g.enemies?.list || []) {
+      if (!e.alive || e.hackedT > 0) continue;
+      const d = e.position.distanceTo(this.pos);
+      if (e.target?.ref === this && e.visible && d < sd) { sd = d; spotter = e; }
+      if (d < nd && (d < 14 || this.see(eye, e.center, d))) { nd = d; near = e; }
+    }
+    this.near = near; this.nearD = nd; this.spotter = spotter; this.spotD = sd;
+  }
+
   update(dt) {
     if (this.proxy) return this.interpolate(dt);
-    const g = this.mgr.game;
+    if (this.inside) return this.insideTick(dt);
+    const g = this.mgr.game, sq = this.squad;
     this.firedT = Math.max(0, (this.firedT || 0) - dt);
-    if ((this.thinkT -= dt) <= 0) { this.thinkT = 0.4; this.perceive(); }
-    let goal = this.squad.goal, run = false, face = null;
-    const t = this.target;
+    if ((this.thinkT -= dt) <= 0) { this.thinkT = 0.35; this.threats(); }
     this.anim.aim = 0;
-    if (this.role === 'hacker') return this.hackerTick(dt, goal);
-    let crouch = false;
-    const sq = this.squad;
-    // Hurt or out of ammo: fall back to camp (the squad decides when to go as a group).
-    if (sq.state === 'resupply' || this.hp < 30) { goal = sq.camp || goal; this.cover = null; run = true; }
-    else if (t) {
-      const tp = t.kind === 'enemy' ? t.ref.center : t.ref.pos;
-      if (t.kind === 'enemy' && !t.ref.alive) this.target = null;
-      else {
-        face = tp; this.anim.aim = 1;
-        const d = tp.distanceTo(this.pos);
-        // Fight from cover: find a spot that hides us from the target, then hide / peek in turns.
-        if ((this.coverT -= dt) <= 0) {
-          this.coverT = 4 + Math.random() * 2;
-          const c = g.cover?.find(this.pos, tp, { ideal: this.kit.ideal, minD: Math.min(10, this.kit.ideal * 0.6), maxD: this.kit.range + 10, searchR: 20, rays: 3 });
-          this.cover = c || null;
-        }
-        goal = this.cover ? this.cover.pos : d > this.kit.range * 0.55 ? tp : null;
-        const atCover = this.cover && Math.hypot(this.cover.pos.x - this.pos.x, this.cover.pos.z - this.pos.z) < 1.2;
-        if (atCover) {
-          if ((this.peekT -= dt) <= 0) { this.peek = !this.peek; this.peekT = this.peek ? 1.6 + Math.random() : 1 + Math.random(); }
-          crouch = !this.peek;
-          if (this.peek && this.cover.peek) goal = new THREE.Vector3(this.cover.peek.x, this.pos.y, this.cover.peek.y);
-        }
-        this.cd -= dt;
-        if (this.cd <= 0 && this.ammo > 0 && (!atCover || this.peek)) {
-          const K = this.kit;
-          this.burst--; this.cd = this.burst > 0 ? K.gap : K.rest + Math.random(); if (this.burst <= 0) this.burst = K.burst;
-          this.ammo--; this.firedT = 1;
-          // Hit chance against machines is capped at 75% and falls off with range; a miss goes wide.
-          const hitP = t.kind === 'enemy' ? Math.min(MAX_HIT, 0.9 - d / 260 + K.acc) : 0.7 + K.acc;
-          const fall = K.falloff ? Math.max(0.25, 1 - d / K.falloff) : 1;
-          const wide = Math.random() > hitP ? 0.14 : 0.03;
-          const dir = tp.clone().sub(this.eye).normalize().add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(wide)).normalize();
-          const hit = raycast(this.eye, dir, 200, { excludeBody: this.body });
-          const end = hit ? hit.point : this.eye.addScaledVector(dir, 200);
-          g.combat.tracer(this.eye, end);
-          g.net?.fx({ t: 'shot', a: this.eye.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)) });
-          if (Math.random() < 0.5) sfx.shot(false, this.eye);
-          const o = hit?.owner;
-          if (o?.type === 'enemy') g.enemies.damage(o.ref, K.dmgE * fall, dir, hit.point, 'merc');
-          else if (o?.type === 'core') g.mission?.hitCore(o.ref, K.dmgE * fall, 'merc');
-          else if (o && t.kind === 'player') g.damageOwner(o, K.dmgP * fall, `Shot by yeoman ${this.name}`, { merc: true });
-        }
+    let goal = sq.goal, run = false, face = null, crouch = false, prone = false, still = false;
+    const spot = this.spotter;
+    if (spot?.alive) { sq.alarmT = 10; sq.fleeFrom = spot.position.clone(); }
+    if (sq.alarmT > 0) {
+      // Spotted: run away from the machine, then hide until it gives up.
+      if (!this.fleeTo || (this.fleeReT -= dt) <= 0) {
+        this.fleeReT = 3;
+        const from = sq.fleeFrom || this.pos;
+        const away = this.pos.clone().sub(from).setY(0); if (away.lengthSq() < 0.01) away.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+        away.normalize();
+        // Break line of sight first (cover away from it), else just put distance between them.
+        const c = spot ? g.cover?.find(this.pos.clone().addScaledVector(away, 25), spot.center, { ideal: 60, minD: 35, maxD: 110, searchR: 30, rays: 3 }) : null;
+        this.fleeTo = c ? c.pos.clone() : this.pos.clone().addScaledVector(away, 45 + Math.random() * 25);
       }
+      goal = this.fleeTo;
+      const far = Math.hypot(goal.x - this.pos.x, goal.z - this.pos.z) > 2;
+      run = far; crouch = !far; prone = !far; still = !far; // in hiding: flat and still until it forgets
+      // Cornered: a machine right on top of them. Shoot back as a last resort.
+      if (spot?.alive && this.spotD < 8 && this.role !== 'hacker') { face = spot.center; this.anim.aim = 1; this.shoot(spot, dt); }
+      if (this.role === 'hacker' && spot?.alive && this.spotD < 50) return this.hackerTick(dt, null);
+    } else {
+      this.fleeTo = null;
+      const n = this.near;
+      if (n && this.nearD < 22) { prone = this.nearD < 16; crouch = true; still = true; face = n.center; } // freeze; let it pass
+      else if (n) crouch = true; // a machine in sight: sneak
+      if (sq.gatherT > 0 && sq.target && this.pos.distanceTo(sq.target.pos) < 3) { crouch = true; still = true; face = sq.target.pos; }
     }
-    // Move (formation around the squad goal; exact spot when heading to cover).
+    // Check corners: while sneaking, glance left and right of the way they are going.
     let vel = new THREE.Vector3();
-    if (goal) {
-      const off = this.cover && goal !== sq.goal ? new THREE.Vector3() : new THREE.Vector3(Math.cos(this.id * 2.1) * 3, 0, Math.sin(this.id * 2.1) * 3);
-      const to = navSteer(this.mgr.game.nav, this, goal.clone().add(off), dt).clone().sub(this.pos); to.y = 0;
-      if (to.length() > (this.cover ? 0.6 : 1.5)) { run = run || to.length() > 25; vel = to.normalize().multiplyScalar(run ? 5 : crouch ? 1.4 : 2.6); }
+    if (goal && !still) {
+      const off = sq.alarmT > 0 || sq.target ? new THREE.Vector3(Math.cos(this.id * 2.1) * 1.2, 0, Math.sin(this.id * 2.1) * 1.2) : new THREE.Vector3(Math.cos(this.id * 2.1) * 2.5, 0, Math.sin(this.id * 2.1) * 2.5);
+      const to = navSteer(g.nav, this, goal.clone().add(off), dt).clone().sub(this.pos); to.y = 0;
+      if (to.length() > 0.8) vel = to.normalize().multiplyScalar(run ? 5 : crouch ? 1.5 : 2.4);
     }
-    const look = face || (vel.lengthSq() > 0.1 ? this.pos.clone().add(vel) : null);
+    this.scanT = (this.scanT || Math.random() * 6) + dt;
+    let look = face;
+    if (!look && vel.lengthSq() > 0.1) {
+      const glance = crouch || sq.wary > 0 ? Math.sin(this.scanT * 1.4) * 0.75 : 0;
+      look = this.pos.clone().add(vel.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), glance));
+    } else if (!look && still) look = this.pos.clone().add(new THREE.Vector3(-Math.sin(this.yaw + Math.sin(this.scanT * 0.7) * 0.9), 0, -Math.cos(this.yaw + Math.sin(this.scanT * 0.7) * 0.9)));
+    this.move(dt, vel, look, crouch && !prone, prone, run);
+  }
+
+  shoot(t, dt) {
+    const g = this.mgr.game, K = this.kit;
+    this.cd -= dt;
+    if (this.cd > 0 || this.ammo <= 0 || !K.burst) return;
+    this.burst--; this.cd = this.burst > 0 ? K.gap : K.rest + Math.random(); if (this.burst <= 0) this.burst = K.burst;
+    this.ammo--; this.firedT = 1;
+    const tp = t.center, d = tp.distanceTo(this.pos);
+    const hitP = Math.min(MAX_HIT, 0.9 - d / 260 + K.acc);
+    const wide = Math.random() > hitP ? 0.14 : 0.03;
+    const dir = tp.clone().sub(this.eye).normalize().add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(wide)).normalize();
+    const hit = raycast(this.eye, dir, 200, { excludeBody: this.body });
+    const end = hit ? hit.point : this.eye.addScaledVector(dir, 200);
+    g.combat.tracer(this.eye, end);
+    g.net?.fx({ t: 'shot', a: this.eye.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)) });
+    if (Math.random() < 0.5) sfx.shot(false, this.eye);
+    if (hit?.owner?.type === 'enemy') g.enemies.damage(hit.owner.ref, K.dmgE, dir, hit.point, 'merc');
+  }
+
+  move(dt, vel, look, crouch, prone, run) {
     if (look) {
       const want = Math.atan2(-(look.x - this.pos.x), -(look.z - this.pos.z));
       const dy = ((want - this.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -159,8 +184,23 @@ class Merc {
     this.body.setNextKinematicTranslation(next);
     this.pos.set(next.x, next.y - 0.9, next.z);
     this.vel.set(mv.x / dt, 0, mv.z / dt);
-    this.anim.crouch = crouch;
+    this.anim.crouch = crouch; this.anim.prone = prone;
     this.animate(dt, Math.hypot(mv.x, mv.z) / dt, run);
+  }
+
+  // Through a Smallfolk door: out of sight for a while, then back out with whatever was inside.
+  goInside(door, t) {
+    this.inside = { door, t }; this.model.root.visible = false; this.collider.setEnabled(false);
+  }
+  insideTick(dt) {
+    const s = this.inside;
+    if ((s.t -= dt) > 0) return;
+    s.door.hold = 2.5;
+    if (s.t > -0.8) return; // door swings open first
+    this.inside = null; this.model.root.visible = true; this.collider.setEnabled(true);
+    const p = s.door.pos.clone().addScaledVector(s.door.out, 0.4);
+    this.body.setTranslation({ x: p.x, y: p.y + 0.9, z: p.z }, true); this.pos.copy(p);
+    this.squad.haul = (this.squad.haul || 0) + 1;
   }
 
   // Hackers don't shoot: they find a machine in sight, crouch, and run the same pen-test steps the
@@ -237,7 +277,8 @@ class Merc {
     a.phase += dt * Math.min(sp, 6) * (a.run ? 2.2 : 3.2);
     const m = this.model;
     m.root.position.copy(this.pos);
-    m.root.rotation.set(0, this.yaw, 0);
+    m.root.rotation.set(a.prone ? -1.45 : 0, this.yaw, 0, 'YXZ');
+    if (a.prone) m.root.position.y += 0.2;
     poseHumanoid(m, a);
   }
 
@@ -257,80 +298,104 @@ export class Mercs {
     this.ctl.enableSnapToGround(0.6);
   }
 
+  // Crews of three come in through a map exit, strip salvage and slip through Smallfolk doors, then
+  // walk back out. A crew that is gone (out, or dead) is replaced by a new one after a while.
   spawnSquads(n) {
-    const w = this.game.world;
-    const G = w.campGates?.length ? w.campGates : w.gates;
-    for (let s = 0; s < n; s++) {
-      const gate = G[(s + 1) % G.length];
-      const base = gate.pos.clone().addScaledVector(gate.inward, 25);
-      base.y = w.groundAt(base.x, base.z);
-      const squad = { id: s, goal: base.clone(), retarget: 0, camp: base.clone(), state: 'hunt', respawn: [], campT: 0 };
-      this.game.warfront?.addCamp(base, w);
-      this.squads.push(squad);
-      for (let i = 0; i < 4; i++) this.list.push(new Merc(this, base.clone().add(new THREE.Vector3(i * 1.5, 0.3, 0)), squad, undefined, false, rollRole()));
-    }
+    for (let s = 0; s < n; s++) this.squads.push({ id: s, state: 'away', awayT: 2 + s * 9, goal: null, target: null, haul: 0, alarmT: 0, wary: 0, respawn: [] });
   }
 
-  // Squads go looking for machines (nearest first), sometimes chase mission objectives, else roam.
-  pickGoal(sq) {
-    const lead = this.list.find((m) => m.squad === sq && m.alive);
-    const from = lead?.pos || sq.camp;
-    let best = null, bd = 450;
-    for (const e of this.game.enemies?.list || []) {
-      if (!e.alive || e.hackedT > 0 || e.T.boss) continue;
-      const d = e.position.distanceTo(from);
-      if (d < bd) { bd = d; best = e; }
+  exits() { return this.game.world.gates || []; }
+
+  newCrew(sq) {
+    if (this.game.enemyCfg?.npc?.on === false && this.game.side !== 'machine') return;
+    const E = this.exits(); if (!E.length) return;
+    const gate = E[Math.floor(Math.random() * E.length)];
+    const base = gate.pos.clone().addScaledVector(gate.inward, 14); base.y = this.game.world.groundAt(base.x, base.z);
+    Object.assign(sq, { state: 'scavenge', goal: base.clone(), target: null, haul: 0, alarmT: 0, t: 0, gatherT: 0, camp: base.clone() });
+    for (let i = 0; i < 3; i++) this.list.push(new Merc(this, base.clone().add(new THREE.Vector3((i - 1) * 1.4, 0.3, (Math.random() - 0.5) * 2)), sq, undefined, false, rollRole()));
+  }
+
+  // Next job: the nearest salvage worth stripping, or a Smallfolk door to slip into.
+  pickTarget(sq, from) {
+    const g = this.game, hp = g.human?.alive ? g.human.pos : null;
+    const doors = g.world.npcDoors || [];
+    if (doors.length && Math.random() < 0.35) {
+      const cand = doors.filter((d) => !(d.usedT > 0) && d.pos.distanceTo(from) < 110);
+      if (cand.length) { cand.sort((a, b) => a.pos.distanceTo(from) - b.pos.distanceTo(from)); const d = cand[Math.floor(Math.random() * Math.min(3, cand.length))]; return { door: d, pos: d.pos }; }
     }
-    const pts = this.game.mission?.mercGoals?.() || [];
-    if (best && Math.random() < 0.75) sq.goal = best.position.clone();
-    else if (pts.length && Math.random() < 0.6) sq.goal = pts[Math.floor(Math.random() * pts.length)].clone();
-    else sq.goal = this.game.world.randomGroundPoint();
+    let best = null, bd = 180;
+    for (const it of g.loot?.items.values() || []) {
+      if (!['salvage', 'gear', 'scrap', 'dronescrap'].includes(it.kind) || it.falling) continue;
+      if (hp && it.pos.distanceTo(hp) < 8) continue; // not from under a Falconer's nose
+      const d = it.pos.distanceTo(from) * (0.7 + Math.random() * 0.6);
+      if (d < bd) { bd = d; best = it; }
+    }
+    return best ? { item: best, pos: best.pos } : null;
   }
 
   squadTick(sq, dt) {
+    const g = this.game;
     const members = this.list.filter((m) => m.squad === sq && m.alive);
-    const shooters = members.filter((m) => m.role !== 'hacker');
-    const ammo = shooters.reduce((a, m) => a + m.ammo, 0) / Math.max(1, shooters.length);
-    // Regroup at camp when ammo runs low or the squad is down to one or two.
-    if (sq.state === 'hunt' && (ammo < MERC_AMMO * 0.25 || members.length < 2)) { sq.state = 'resupply'; sq.goal = sq.camp.clone(); }
-    if (sq.state === 'resupply') {
-      const home = members.length ? members.every((m) => m.pos.distanceTo(sq.camp) < 12) : true;
-      if (home && (sq.campT += dt) > 4) {
-        // Resupplied, patched up, reinforced: everyone who died comes back now.
-        for (const m of members) { m.ammo = MERC_AMMO; m.hp = 80; }
-        for (const role of sq.respawn.splice(0)) this.spawnAt(sq, role.role);
-        sq.state = 'hunt'; sq.campT = 0; sq.retarget = 0;
-      }
+    const outside = members.filter((m) => !m.inside);
+    sq.alarmT = Math.max(0, (sq.alarmT || 0) - (outside.some((m) => m.spotter?.alive) ? 0 : dt));
+    sq.wary = outside.some((m) => m.near) ? 3 : Math.max(0, (sq.wary || 0) - dt);
+    if (sq.state === 'away') {
+      if ((sq.awayT -= dt) <= 0) this.newCrew(sq);
+      return;
     }
-    // Dead squadmates also trickle back on a timer (lives never run out).
-    for (const r of sq.respawn) r.t -= dt;
-    const due = sq.respawn.filter((r) => r.t <= 0);
-    if (due.length) { sq.respawn = sq.respawn.filter((r) => r.t > 0); for (const r of due) this.spawnAt(sq, r.role); }
+    if (!members.length) { sq.state = 'away'; sq.awayT = 35 + Math.random() * 40; return; }
+    sq.t = (sq.t || 0) + dt;
+    const lead = outside[0] || members[0];
+    if (sq.state === 'scavenge' && ((sq.haul || 0) >= 4 || sq.t > 240)) {
+      sq.state = 'leave'; sq.target = null;
+      const E = this.exits(); let best = null, bd = Infinity;
+      for (const e of E) { const d = e.pos.distanceTo(lead.pos); if (d < bd) { bd = d; best = e; } }
+      sq.goal = best ? best.pos.clone() : lead.pos.clone();
+    }
+    if (sq.state === 'leave') {
+      // Out through the exit: gone from this ward, with the salvage.
+      for (const m of outside) if (Math.hypot(m.pos.x - sq.goal.x, m.pos.z - sq.goal.z) < 9) this.despawn(m);
+      return;
+    }
+    if (sq.alarmT > 0) return; // running and hiding: the job waits
+    const T = sq.target;
+    if (T?.item && !g.loot?.items.has(T.item.id)) sq.target = null;
+    if (!sq.target) { sq.target = this.pickTarget(sq, lead.pos); sq.gatherT = 0; sq.goal = sq.target ? sq.target.pos.clone() : g.world.randomGroundPoint(); if (!sq.target) sq.haul = (sq.haul || 0) + 0.5; return; }
+    if (sq.target.door) {
+      const d = sq.target.door;
+      for (const m of outside) {
+        const dd = Math.hypot(m.pos.x - d.pos.x, m.pos.z - d.pos.z);
+        if (dd < 3) d.hold = 1.5;
+        if (dd < 1.4 && d.open > 0.8) m.goInside(d, 12 + Math.random() * 18 + m.id % 3 * 2);
+      }
+      if (!outside.length) { d.usedT = 120; sq.target = null; }
+      return;
+    }
+    if (Math.hypot(lead.pos.x - sq.target.pos.x, lead.pos.z - sq.target.pos.z) < 2.6) {
+      sq.gatherT += dt;
+      if (sq.gatherT > 4) { g.loot.npcTake(sq.target.item); sq.haul = (sq.haul || 0) + 1; sq.target = null; }
+    }
   }
 
-  spawnAt(sq, role) {
-    if (this.game.enemyCfg?.npc?.on === false && this.game.side !== 'machine') return;
-    const p = sq.camp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0.3, (Math.random() - 0.5) * 6));
-    this.list.push(new Merc(this, p, sq, undefined, false, role));
-  }
+  despawn(m) { m.alive = false; m.remove(); this.list = this.list.filter((x) => x !== m); }
 
   update(dt) {
     if (this.isHost) {
-      for (const sq of this.squads) {
-        sq.retarget -= dt;
-        const members = this.list.filter((m) => m.squad === sq && m.alive);
-        const lead = members[0];
-        if (!lead) { this.squadTick(sq, dt); continue; }
-        this.squadTick(sq, dt);
-        if (sq.state === 'hunt' && (sq.retarget <= 0 || lead.pos.distanceTo(sq.goal) < 6)) { sq.retarget = 15 + Math.random() * 15; this.pickGoal(sq); }
-      }
+      for (const sq of this.squads) this.squadTick(sq, dt);
       this.snapT -= dt;
       if (this.snapT <= 0 && this.game.net) {
         this.snapT = 0.12;
-        this.game.net.send({ t: 'mc', m: this.list.filter((m) => m.alive).map((m) => [m.id, Math.round(m.pos.x * 10) / 10, Math.round(m.pos.y * 10) / 10, Math.round(m.pos.z * 10) / 10, Math.round(m.yaw * 100) / 100, (m.anim.aim ? 1 : 0) | (m.role === 'hacker' ? 2 : 0) | (m.anim.crouch ? 4 : 0) | (ROLES.indexOf(m.role) << 3)]) });
+        this.game.net.send({ t: 'mc', m: this.list.filter((m) => m.alive && !m.inside).map((m) => [m.id, Math.round(m.pos.x * 10) / 10, Math.round(m.pos.y * 10) / 10, Math.round(m.pos.z * 10) / 10, Math.round(m.yaw * 100) / 100, (m.anim.aim ? 1 : 0) | (m.role === 'hacker' ? 2 : 0) | (m.anim.crouch ? 4 : 0) | (ROLES.indexOf(m.role) << 3) | (m.anim.prone ? 64 : 0)]) });
       }
     }
     for (const m of this.list) if (m.alive) m.update(dt);
+    // Smallfolk doors swing open while a scavenger is at them (on every peer).
+    for (const d of this.game.world?.npcDoors || []) {
+      d.hold = Math.max(0, (d.hold || 0) - dt); d.usedT = Math.max(0, (d.usedT || 0) - dt);
+      const want = d.hold > 0 || this.list.some((m) => m.alive && !m.inside && Math.abs(m.pos.x - d.pos.x) < 1.6 && Math.abs(m.pos.z - d.pos.z) < 1.6);
+      const o = Math.min(1, Math.max(0, d.open + (want ? 2.5 : -1.5) * dt));
+      if (o !== d.open) { d.open = o; d.pivot.rotation.y = -1.45 * o; }
+    }
   }
 
   // Host only.
@@ -368,8 +433,8 @@ export class Mercs {
     for (const [id, x, y, z, yaw, aim] of arr) {
       seen.add(id);
       let m = this.list.find((q) => q.id === id);
-      if (!m) { m = new Merc(this, new THREE.Vector3(x, y, z), { goal: null }, id, true, ROLES[aim >> 3] || (aim & 2 ? 'hacker' : 'rifle')); this.list.push(m); }
-      m.anim.crouch = !!(aim & 4);
+      if (!m) { m = new Merc(this, new THREE.Vector3(x, y, z), { goal: null }, id, true, ROLES[(aim >> 3) & 7] || (aim & 2 ? 'hacker' : 'rifle')); this.list.push(m); }
+      m.anim.crouch = !!(aim & 4); m.anim.prone = !!(aim & 64);
       m.buffer.push({ t: now, p: new THREE.Vector3(x, y, z), yaw, aim: aim & 1 });
       if (m.buffer.length > 10) m.buffer.shift();
     }
