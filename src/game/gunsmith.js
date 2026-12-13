@@ -1,0 +1,94 @@
+/* Gunsmith: weapon mods fitted at a workbench. Four slots per firearm (sight, barrel, magazine, stock);
+   each option scales the base HUMAN_WEAPONS stats. Fitted mods persist between runs; fitting costs silver.
+   A few mods also show on the viewmodel (suppressor, long glass, drum). */
+import * as THREE from 'three';
+import { HUMAN_WEAPONS } from './human.js';
+
+export const MOD_SLOTS = {
+  sight: {
+    name: 'Sight',
+    opts: {
+      iron: { name: 'Iron', cost: 0, info: 'Bodycam aim.' },
+      reflex: { name: 'Reflex', cost: 60, info: 'Aimed spread −20%.', fx: { adsSpread: 0.8 } },
+      glass: { name: 'Long glass', cost: 120, info: 'Aimed spread −40%, hip spread +15%.', fx: { adsSpread: 0.6, spread: 1.15 } },
+    },
+  },
+  barrel: {
+    name: 'Barrel',
+    opts: {
+      std: { name: 'Standard', cost: 0, info: '' },
+      long: { name: 'Long', cost: 80, info: 'Range +30%, spread −15%, recoil +10%.', fx: { range: 1.3, spread: 0.85, adsSpread: 0.85, recoil: 1.1 } },
+      hush: { name: 'Hush-can', cost: 140, info: 'Machines hear shots at 40% range. Damage −8%.', fx: { dmg: 0.92, noise: 0.4 } },
+    },
+  },
+  mag: {
+    name: 'Magazine',
+    opts: {
+      std: { name: 'Standard', cost: 0, info: '' },
+      ext: { name: 'Extended', cost: 90, info: 'Capacity +50%, reload +20%.', fx: { mag: 1.5, reload: 1.2 } },
+      quick: { name: 'Taped pair', cost: 70, info: 'Reload −30%.', fx: { reload: 0.7 } },
+    },
+  },
+  stock: {
+    name: 'Stock',
+    opts: {
+      std: { name: 'Standard', cost: 0, info: '' },
+      heavy: { name: 'Weighted', cost: 70, info: 'Recoil −30%, swap slower.', fx: { recoil: 0.7, swap: 1.3 } },
+      skel: { name: 'Skeleton', cost: 50, info: 'Swap faster, recoil +15%.', fx: { recoil: 1.15, swap: 0.7 } },
+    },
+  },
+};
+export const MODDABLE = ['rifle', 'pistol', 'shotgun'];
+const DEFAULT = { sight: 'iron', barrel: 'std', mag: 'std', stock: 'std' };
+const KEY = 'skydrone.mods';
+
+export function loadMods() {
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { m = {}; }
+  const out = {};
+  for (const w of MODDABLE) {
+    out[w] = { ...DEFAULT };
+    for (const s of Object.keys(MOD_SLOTS)) if (MOD_SLOTS[s].opts[m[w]?.[s]]) out[w][s] = m[w][s];
+  }
+  out._owned = Array.isArray(m._owned) ? m._owned.filter((x) => typeof x === 'string') : [];
+  return out;
+}
+export function saveMods(mods) { try { localStorage.setItem(KEY, JSON.stringify(mods)); } catch (e) { /* private mode */ } }
+
+// Base stats × every fitted mod. Cached per (weapon, mod string).
+const cache = new Map();
+export function modStats(key, fit) {
+  const W = HUMAN_WEAPONS[key];
+  if (!fit || !MODDABLE.includes(key)) return W;
+  const id = key + JSON.stringify(fit);
+  let s = cache.get(id);
+  if (s) return s;
+  s = { ...W, noise: 1, swap: 1 };
+  for (const slot of Object.keys(MOD_SLOTS)) {
+    const fx = MOD_SLOTS[slot].opts[fit[slot]]?.fx;
+    if (fx) for (const [k, v] of Object.entries(fx)) s[k] = (s[k] ?? 1) * v;
+  }
+  s.mag = Math.round(s.mag);
+  cache.set(id, s);
+  return s;
+}
+
+/* Viewmodel attachments, parented to the gun's muzzle so they follow the detailed model's offsets. */
+export function applyModVisuals(vm, fit) {
+  if (!vm) return;
+  vm.userData.modGroup?.removeFromParent();
+  const grp = new THREE.Group(); vm.userData.modGroup = grp;
+  if (!fit) return;
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.55, metalness: 0.6 });
+  const muzzle = vm.userData.muzzle;
+  if (muzzle) {
+    const m = new THREE.Group(); m.position.copy(muzzle.position); grp.add(m);
+    if (fit.barrel === 'hush') { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 12), dark); c.rotation.x = Math.PI / 2; c.position.z = -0.08; m.add(c); }
+    if (fit.barrel === 'long') { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.12, 10), dark); c.rotation.x = Math.PI / 2; c.position.z = -0.06; m.add(c); }
+    if (fit.sight === 'glass') {
+      const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.15, 12), dark); sc.rotation.x = Math.PI / 2;
+      sc.position.set(0, 0.035, Math.max(0.1, -muzzle.position.z * 0.55)); m.add(sc);
+    }
+  }
+  vm.add(grp);
+}

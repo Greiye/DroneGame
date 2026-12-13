@@ -238,7 +238,7 @@ export class Hud {
   }
 
   humanReadouts(game, h) {
-    const W = HUMAN_WEAPONS[h.weapon], a = h.ammo[h.weapon];
+    const W = h.W ? h.W(h.weapon) : HUMAN_WEAPONS[h.weapon], a = h.ammo[h.weapon];
     $('#hh-weapon').textContent = W.name.toUpperCase();
     const now = performance.now(), dg = game.diegetic;
     // Diegetic: the ammo readout is a mag check (estimate, like feeling the magazine), shown when you

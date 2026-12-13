@@ -19,8 +19,8 @@ From [LORE.md: Rogue hosts](LORE.md#rogue-hosts-how-a-swarm-lives-with-no-master
 4. **Gossip delay** — alerts spread hop by hop between machines in range of each other instead of instantly; killing relays slows the news.
 5. **Stale-writ ward modifier** — a ward whose host follows an old order: fixed guard posts, ignores noise until its pattern breaks.
 
-## Burgh rework: scavengers, not camps (in progress)
-Done: 1 (no camps/tents/fences), 4 (robots walk), 7 (tower exits), 9 (distance blur on by default), 10 (race course and slot walls removed; Wardstone halos), 12 (crouch toggle default), 13 (tablet grip), 14 (R pauses the capture).
+## Burgh rework: scavengers, not camps (done)
+Done: all 14. Scavenger crews (`mercs.js`) enter by exits, strip salvage, slip through Smallfolk doors, hide and flee from machines, and leave with a haul. Salvage (◈) pays silver. Workbench is a deployable kit (R packs it). Workbench tap opens the gunsmith: sight, barrel, magazine and stock mods per firearm (`gunsmith.js`), bought once in silver, persisted. Codex pane in the main menu.
 1. **No human camps.** Remove fences, tents and camp compounds. All humans are out exploring and salvaging.
 2. **Buildings with doors.** NPC scavengers open the doors and go through; the player cannot. This makes the city feel lived-in.
 3. **Scavenger NPC behaviour.**

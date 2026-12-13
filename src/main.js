@@ -14,7 +14,7 @@ import { glyph } from './core/input.js';
 import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
 import { resolve, computeStats } from './bots/parts.js';
 import { Combat } from './game/combat.js';
-import { Human, AURA_RADIUS, partAt } from './game/human.js';
+import { Human, AURA_RADIUS, partAt, HUMAN_WEAPONS } from './game/human.js';
 import { LOADOUT_WEAPONS, ARMOR, CYBER, RUST_HEAL, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
 import { Mission, generateMission } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS } from './enemies/enemies.js';
@@ -28,6 +28,7 @@ import { NavGrid } from './ai/nav.js';
 import { AlertMap, ALERT_NAMES } from './ai/alert.js';
 import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
+import { MOD_SLOTS, MODDABLE, loadMods, saveMods } from './game/gunsmith.js';
 import { Loot } from './game/loot.js';
 import { Warfront } from './game/warfront.js';
 import { HackDeck } from './game/hacking.js';
@@ -183,6 +184,7 @@ const game = {
   rangeScale: 1,
   crouchMode: settings.crouchMode || 'toggle',
   money: 0,
+  mods: loadMods(),
   mercs: null,
   mode: settings.mode || 'skirmish',
   mapIndex: 0,
@@ -742,6 +744,51 @@ function switchDrone() {
 }
 
 // In-game redesign: opens the Bot Builder over the game (paused in solo, live in multiplayer).
+// ---------- gunsmith (workbench) ----------
+let gsWeapon = null;
+function openGunsmith() {
+  if (!game.running || !$('#gunsmith').hidden) return;
+  game.paused = !game.net; input.enabled = false; document.exitPointerLock?.(); silenceMotor();
+  const h = game.human;
+  const carried = (h?.weapons || []).filter((w) => MODDABLE.includes(w));
+  gsWeapon = carried.includes(h?.weapon) ? h.weapon : carried[0] || null;
+  $('#gs-msg').textContent = carried.length ? '' : 'No moddable firearm carried.';
+  $('#gunsmith').hidden = false;
+  renderGunsmith();
+}
+function closeGunsmith(resume = true) {
+  $('#gunsmith').hidden = true;
+  if (!resume) return;
+  game.paused = false; input.enabled = $('#mission-end').hidden; last = performance.now();
+}
+function renderGunsmith() {
+  const h = game.human, owned = new Set(game.mods._owned || []);
+  const carried = (h?.weapons || []).filter((w) => MODDABLE.includes(w));
+  $('#gs-tabs').innerHTML = carried.map((w) => `<button type="button" data-w="${w}" aria-pressed="${w === gsWeapon}">${HUMAN_WEAPONS[w].name}</button>`).join('');
+  const fit = game.mods[gsWeapon];
+  $('#gs-slots').innerHTML = !fit ? '' : Object.entries(MOD_SLOTS).map(([sk, S]) => `<section><label>${S.name}</label><div class="gs-opts">${
+    Object.entries(S.opts).map(([ok, o]) => { const id = `${gsWeapon}.${sk}.${ok}`, have = !o.cost || owned.has(id);
+      return `<button type="button" class="gs-opt${fit[sk] === ok ? ' on' : ''}" data-s="${sk}" data-o="${ok}"><b>${o.name}</b><small>${have ? (fit[sk] === ok ? 'fitted' : 'owned') : `${o.cost} silver`}</small>${o.info ? `<i>${o.info}</i>` : ''}</button>`; }).join('')
+  }</div></section>`).join('') + `<p class="hint">Silver: ${game.money}</p>`;
+}
+$('#gs-tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-w]'); if (b) { gsWeapon = b.dataset.w; renderGunsmith(); } });
+$('#gs-slots').addEventListener('click', (e) => {
+  const b = e.target.closest('.gs-opt'); if (!b || !gsWeapon) return;
+  const sk = b.dataset.s, ok = b.dataset.o, o = MOD_SLOTS[sk].opts[ok], id = `${gsWeapon}.${sk}.${ok}`;
+  const owned = new Set(game.mods._owned || []);
+  if (o.cost && !owned.has(id)) {
+    if (game.money < o.cost) { $('#gs-msg').textContent = `${o.name} costs ${o.cost} silver; you have ${game.money}. Strip salvage (◈) for more.`; return; }
+    game.money -= o.cost; owned.add(id); game.mods._owned = [...owned];
+  }
+  game.mods[gsWeapon][sk] = ok; saveMods(game.mods);
+  game.human?.refitMods(); sfx.click?.();
+  $('#gs-msg').textContent = `${HUMAN_WEAPONS[gsWeapon].name}: ${o.name} ${MOD_SLOTS[sk].name.toLowerCase()} fitted.`;
+  renderGunsmith();
+});
+game.openGunsmith = openGunsmith;
+$('#gs-close').addEventListener('click', () => closeGunsmith());
+$('#gs-mews').addEventListener('click', () => { closeGunsmith(false); openRedesign(true); });
+
 function openRedesign(atBench = false) {
   if (!game.running || !$('#builder').hidden) return;
   const before = JSON.stringify(currentDesign());
@@ -1104,8 +1151,8 @@ function interactions(dt, hin) {
     }
   } else if (bench) {
     const rk = glyph('human', 'reload', input.device);
-    prompt = `${key} Workbench: redesign & refit · hold ${key} build a Sparrow (${BUILD_PARTS.bench} parts, you have ${h.spareParts}) · ${hg.status(true)}${game.benches.mine(bench) ? ` · ${rk} pack it up` : ''}`;
-    if (tap) openRedesign(true);
+    prompt = `${key} Workbench: gunsmith & Mews · hold ${key} build a Sparrow (${BUILD_PARTS.bench} parts, you have ${h.spareParts}) · ${hg.status(true)}${game.benches.mine(bench) ? ` · ${rk} pack it up` : ''}`;
+    if (tap) openGunsmith();
     else if (holdStart && !hg.busy) hg.startBuild(true, h);
     if (hin.reload && game.benches.pack(bench)) hud.toast('Workbench folded and shouldered', 1200);
   } else if (door) {
@@ -1533,7 +1580,8 @@ function pair(a, b) {
 const HOLD_REDESIGN = 0.5; // seconds the deploy button must be held to open the Bot Builder
 function handleActions(dt) {
   if (!$('#builder').hidden) { if (input.pressed('menu')) builder.close(); return; }
-  if (input.pressed('menu')) { $('#menu').hidden ? openMenu() : resume(); }
+  if (input.pressed('menu') && !$('#gunsmith').hidden) closeGunsmith();
+  else if (input.pressed('menu')) { $('#menu').hidden ? openMenu() : resume(); }
   if (game.paused || !$('#mission-end').hidden) { game.deployHold = 0; return; }
   if (input.pressed('redeploy') || input.pressed('launch')) launchDrone(true);
   if (input.pressed('hop')) frequencyHop();

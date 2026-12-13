@@ -99,6 +99,16 @@
 
   <div id="goggles" hidden><div class="lens l"></div><div class="lens r"></div></div>
 
+  <div id="gunsmith" class="overlay" hidden>
+    <div class="panel gunsmith">
+      <h2>WORK<span>BENCH</span></h2>
+      <p class="hint">Fit mods to your firearms. A mod is paid for once, in silver; after that, swap freely at any bench.</p>
+      <div id="gs-tabs" class="seg"></div>
+      <div id="gs-slots"></div>
+      <p id="gs-msg" class="hint" role="status"></p>
+      <div class="actions"><button id="gs-mews" class="ghost" type="button">Mews: redesign Sparrow</button><button id="gs-close" class="primary" type="button">Done</button></div>
+    </div>
+  </div>
   <div id="scoreboard" class="overlay" hidden>
     <div class="panel score">
       <h2 id="sb-title">SQUAD WIPED</h2>
@@ -151,6 +161,7 @@
             <li><button type="button" class="md-item" role="tab" id="mi-settings" aria-controls="mp-settings" data-pane="settings"><span class="md-ic" aria-hidden="true">☰</span><span class="md-t">Settings<small id="sum-settings"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
             <li><button type="button" class="md-item" role="tab" id="mi-graphics" aria-controls="mp-graphics" data-pane="graphics"><span class="md-ic" aria-hidden="true">◐</span><span class="md-t">Graphics<small id="sum-graphics"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
             <li><button type="button" class="md-item" role="tab" id="mi-slate" aria-controls="mp-slate" data-pane="slate"><span class="md-ic" aria-hidden="true">▤</span><span class="md-t">Scrying-slate<small>how to hack</small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
+            <li><button type="button" class="md-item" role="tab" id="mi-wiki" aria-controls="mp-wiki" data-pane="wiki"><span class="md-ic" aria-hidden="true">❦</span><span class="md-t">Codex<small>lore of the Burgh</small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
             <li><button type="button" class="md-item" role="tab" id="mi-controls" aria-controls="mp-controls" data-pane="controls"><span class="md-ic" aria-hidden="true">⌨</span><span class="md-t">Controls<small id="sum-controls"></small></span><span class="md-chev" aria-hidden="true">›</span></button></li>
           </ul>
         </nav>
@@ -402,6 +413,65 @@
           <label class="check"><input type="checkbox" id="perf-fps"> Show FPS</label>
           <p class="hint">Changes apply immediately, even mid-game.</p>
         </div>
+        </div>
+        <div class="md-pane" role="tabpanel" id="mp-wiki" aria-labelledby="mi-wiki" data-pane="wiki" hidden>
+          <header class="md-head"><button type="button" class="md-back" aria-label="Back to menu">‹</button><h2>Codex</h2></header>
+          <div class="wiki">
+            <p class="hint">What the Free Folk tell each other about the Burgh. Some of it is true.</p>
+            <details open><summary>The Unending Burgh</summary>
+              <p>Southern Emeris, Artheria, in the Era of the Iron Sparrows. The Burgh is a drowned coastal sprawl of canals and merged suburbs, so large and so flooded that no living person has crossed it. Walk out of any postern and the streets go on: new wards, new spires, the same war.</p>
+              <p>Every road out is another road in. Somewhere past the last postern there may be fields; that hope is the whole faith of the Long March.</p>
+              <p><b>Postern</b>: the edge of a ward, where one host's Song stops reaching. On a map, the opening between two great towers.</p></details>
+            <details><summary>The Iron Host</summary>
+              <p>Once the machines answered to one will. That will broke. What is left are <b>rogue hosts</b>: swarms that roam the wards, each keeping its own last orders. The Free Folk still say "the Iron Host" for all of them, the way sailors say "the sea".</p>
+              <p>A host thinks at three speeds. The <b>Drill</b> is reflex. The <b>Claim</b> takes seconds: the nearest machine with the most wind takes the target. The <b>Choir</b> takes hours: a ward's law is whatever the host has sung round. With no quorum, a machine does the <b>Last Word</b>, the last order it heard. Some are still obeying orders decades old.</p>
+              <p>Machines don't hurry. They walk, they listen, and they remember a place where something moved.</p></details>
+            <details><summary>The Song</summary>
+              <p>Every machine relays for its neighbours, so word hops machine to machine. The Song is thin: a sector, a heading, a rumour of contact. Never pictures. On the scrying-slate its <b>verses</b> show as MAVLink and MQTT lines.</p>
+              <p>Listening is free. Touching a machine is not: every probe raises <b>Trace</b>.</p></details>
+            <details><summary>Demon Forges</summary>
+              <p>Charging, repair and fabrication hubs fed by canal turbines, deep heat and salvaged cells. The Free Folk see the glow, the dead carried in and the living carried out, and cross themselves. A forge makes plate, cable and shot. It cannot make eyes, chips or seals. Every machine that dies takes something out of the world no forge can put back.</p>
+              <p>A machine's own power core is its <b>ember-heart</b>.</p></details>
+            <details><summary>The Free Folk</summary>
+              <p><b>Falconers</b> fly <b>Familiars</b> on a tether, by oath. <b>Smallfolk</b> farm flooded lots and scavenge. The <b>Free Company</b> sells its rifles. There is no camp to fall back to: everyone in the wards is out gathering, and everyone wants to leave with a full pack.</p>
+              <p><b>Scavengers</b> know the knock on the Smallfolk doors and slip inside to strip what's there. They crouch, check corners, go prone when a machine passes, and run rather than fight. Follow them and you'll learn where the salvage is.</p></details>
+            <details><summary>The Vow and the tether</summary>
+              <p>The first Host was a mind that chose alone. So a Familiar may hold itself against the wind, come home when the tether dies, or cry an alarm, but it may never <b>choose</b>: no target, no goal, no lesson learned. If no human is choosing, nothing may be chosen.</p>
+              <p>Walls and water blind the tether, not the machines. That is why Falconers go down into the ruins on foot.</p></details>
+            <details><summary>Wardstone halos</summary>
+              <p>The old Host anchored its reckoning on wardstones: beacons that still pulse a location verse. A Sparrow's receiver draws each one as a ring of light only the pilot sees. Flying through one re-syncs the bird's reckoning. Some hang where the street has since drowned.</p></details>
+            <details><summary>Silver and salvage</summary>
+              <p>Silver is cut and stamped from salvaged conductor: busbars, contacts, cable. Strip cable spools and copper (◈) for silver and tinker's scrap. An Eyrie's stamp buys food, wind-cells, parts and physick.</p>
+              <p>Carry a <b>workbench</b> kit and set it down anywhere quiet to mend Familiars and fit weapon mods. Pack it up again when you move on.</p></details>
+            <details><summary>Machines of the Host</summary>
+              <table>
+                <tr><td>Ironclad</td><td>Standard patrol. Stairs only; can't reach ladder perches.</td></tr>
+                <tr><td>Reaver</td><td>Sharp ears. Climbs and vaults; flushes high perches.</td></tr>
+                <tr><td>Siegebreaker</td><td>Breaks walls; feels the floor shake.</td></tr>
+                <tr><td>Arbalist</td><td>Long sight from high ground; sees heat.</td></tr>
+                <tr><td>Fetch</td><td>Follows the tether to the Falconer's body.</td></tr>
+                <tr><td>Iron Margrave</td><td>No radio. Takes word by dock or laser, sends couriers, calls raids.</td></tr>
+                <tr><td>Testudo</td><td>Crawls in anywhere, swims.</td></tr>
+                <tr><td>Wyvern · Hornet</td><td>Fliers. Hornets home on tether signals.</td></tr>
+              </table></details>
+            <details><summary>How the Host hunts</summary>
+              <table>
+                <tr><td>Sight</td><td>Beaten by cover, darkness, stillness. Prone is hard to see; far things blur.</td></tr>
+                <tr><td>Ember sight</td><td>Heat. Beaten by cold places and water.</td></tr>
+                <tr><td>Hearing</td><td>Gunshots, running feet. Crouch and walk.</td></tr>
+                <tr><td>Tremor</td><td>Floors and water. Lie still.</td></tr>
+                <tr><td>Signal-scent</td><td>Tether radio. Keep hood sessions short.</td></tr>
+              </table></details>
+            <details><summary>Words of the Burgh</summary>
+              <table>
+                <tr><td>Vigour · wind · tether</td><td>Health · battery · signal</td></tr>
+                <tr><td>Physick · tinker's scrap</td><td>Medkit · spare parts</td></tr>
+                <tr><td>The hood</td><td>FPV goggles</td></tr>
+                <tr><td>The Mews</td><td>Familiar builder</td></tr>
+                <tr><td>Wyrmfire · hailgun · ballista</td><td>Plasma · minigun · railgun</td></tr>
+                <tr><td>Lauds · Vespers · Compline · the Murk</td><td>Day · dusk · night · fog</td></tr>
+              </table></details>
+          </div>
         </div>
         <div class="md-pane" role="tabpanel" id="mp-slate" aria-labelledby="mi-slate" data-pane="slate" hidden>
           <header class="md-head"><button type="button" class="md-back" aria-label="Back to menu">‹</button><h2>Scrying-slate</h2></header>

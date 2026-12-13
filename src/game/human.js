@@ -5,6 +5,7 @@ import { R, phys, GROUPS, own, removeBody, raycast, groups, GROUP } from '../cor
 import { buildHumanoid, buildWeapon, poseHumanoid } from './humanoid.js';
 import { buildViewModel, buildWristArm, ViewModelAnimator } from './viewmodel.js';
 import { loadoutStats } from './loadout.js';
+import { modStats, applyModVisuals } from './gunsmith.js';
 import { sfx } from '../core/audio.js';
 
 const DEG = Math.PI / 180;
@@ -83,7 +84,7 @@ export class Human {
     this.lean = 0;
     this.slideT = 0; this.mantle = null; this.climbing = null;
     this.hurtT = 99; this.flash = 0; this.noiseT = 0;
-    this.ammo = Object.fromEntries(Object.entries(HUMAN_WEAPONS).map(([k, w]) => [k, { mag: w.mag, reserve: w.reserve }]));
+    this.ammo = Object.fromEntries(Object.entries(HUMAN_WEAPONS).map(([k, w]) => [k, { mag: this.W(k).mag, reserve: w.reserve }]));
     this.grenades = GRENADES;
     this.spareParts = 4;
     this.medkits = 1; this.healT = 0;
@@ -128,6 +129,7 @@ export class Human {
 
     this.vmGroup = new THREE.Group();
     this.vms = Object.fromEntries(this.weapons.map((w) => [w, buildViewModel(w)]));
+    this.refitMods();
     for (const v of Object.values(this.vms)) this.vmGroup.add(v);
     this.blade = machete();
     this.blade.visible = false;
@@ -398,7 +400,7 @@ export class Human {
       this.reloading -= dt;
       if (this.reloading > 0 && this.reloadMax) this.reloadP = 1 - this.reloading / this.reloadMax; else this.reloadP = -1;
       if (this.reloading <= 0) {
-        const a = this.ammo[this.weapon], W = HUMAN_WEAPONS[this.weapon];
+        const a = this.ammo[this.weapon], W = this.W(this.weapon);
         const take = Math.min(W.mag - a.mag, a.reserve);
         if (this.weapon === 'shotgun') sfx.rack(); else sfx.magIn();
         a.mag += take; a.reserve -= take;
@@ -485,7 +487,7 @@ export class Human {
     if (inp.swap || inp.weapon1 || inp.weapon2 || inp.weapon3) {
       const W = this.weapons;
       const next = inp.weapon1 ? W[0] : inp.weapon2 ? W[1] : inp.weapon3 ? W[2] : W[(W.indexOf(this.weapon) + 1) % W.length];
-      if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35; this.showWeapon(); sfx.swap(); }
+      if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35 * (this.W(next).swap || 1); this.showWeapon(); sfx.swap(); }
     }
     if (inp.check) g.checkT = performance.now(); // diegetic HUD: look over your mag and yourself
     if (inp.flashlight) { if (this.machine) { g.redVision = !g.redVision; sfx.beep(); } else this.flashlight = !this.flashlight; }
@@ -497,7 +499,7 @@ export class Human {
     }
     if (this.meleeT > 0) return;
     this.blade.visible = false;
-    const W = HUMAN_WEAPONS[this.weapon], a = this.ammo[this.weapon];
+    const W = this.W(this.weapon), a = this.ammo[this.weapon];
     if (inp.reload && this.weapon === 'hack' && g.deck) g.deck.togglePause();
     if (inp.reload && this.reloading <= 0 && a.mag < W.mag && a.reserve > 0) this.startReload(W);
     if (inp.grenade && this.grenades > 0 && this.cool <= 0) {
@@ -520,7 +522,7 @@ export class Human {
       if (a.mag <= 0) { if (a.reserve > 0) this.startReload(W); else sfx.dry(); return; }
       a.mag--;
       this.cool = 1 / W.rate;
-      this.noiseT = 2;
+      this.noiseT = 2 * (W.noise ?? 1);
       const stanceK = { stand: 1, crouch: 0.75, prone: 0.5 }[this.stance];
       const spread = ((this.ads > 0.5 ? W.adsSpread : W.spread) + this.bloom + (this.vel.length() > 1 ? 0.8 : 0)) * stanceK * (this.cyber.has('steady-servos') ? 0.7 : [1, 1.8, 2.5][this.armsHurt]) + (this.crippled('head') ? 0.6 : 0);
       const aim = this.freeAim ? this.aimDir : this.forward;
@@ -534,7 +536,7 @@ export class Human {
       for (let p = 0; p < (W.pellets || 1); p++) {
         const dir = aim.clone();
         if (cone) dir.add(new THREE.Vector3((Math.random() - 0.5) * cone * 2, (Math.random() - 0.5) * cone * 2, (Math.random() - 0.5) * cone * 2)).normalize();
-        const res = g.combat.hitscan(origin, dir, W.range, W.dmg, this, false, W.tracer);
+        const res = g.combat.hitscan(origin, dir, W.range, W.dmg, this, false, W.tracer, 70 * (W.noise ?? 1));
         headshot ||= !!res?.headshot;
       }
       if (headshot) g.hud.toast('HEADSHOT', 500);
@@ -639,6 +641,13 @@ export class Human {
         if (!hit || hit.distance > d - 1.2) { if (!(e.spottedT > 0)) sfx.graft(); e.spottedT = Math.max(e.spottedT || 0, 20); }
       }
     }
+  }
+
+  // Base weapon stats with this Falconer's fitted mods (see gunsmith.js).
+  W(k) { return modStats(k, this.game.mods?.[k]); }
+  refitMods() {
+    for (const [k, vm] of Object.entries(this.vms || {})) applyModVisuals(vm, this.game.mods?.[k]);
+    for (const [k, a] of Object.entries(this.ammo || {})) { const m = this.W(k).mag; if (a.mag > m) { a.reserve += a.mag - m; a.mag = m; } }
   }
 
   startReload(W) { this.reloadMax = W.reload * (1 + 0.3 * this.armsHurt) * (this.cyber.has('grip-hands') ? 0.65 : 1); this.reloading = this.reloadMax; this.reloadP = 0; sfx.magOut(); }

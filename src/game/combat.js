@@ -135,7 +135,7 @@ export class Combat {
   get scene() { return this.game.scene; }
 
   // ---------- guns ----------
-  hitscan(origin, dir, range, damage, shooter, remote = false, color) {
+  hitscan(origin, dir, range, damage, shooter, remote = false, color, noiseR = 70) {
     const hit = raycast(origin, dir, range, {
       excludeBody: shooter?.body,
       filter: (c) => { const o = this.game.ownerOf(c); return !o || (o.type !== 'bomb' && o.type !== 'grenade' && o.type !== 'fence'); },
@@ -145,7 +145,7 @@ export class Combat {
     if (hit) { this.sparks(hit.point, hit.normal, 8); sfx.hit(); }
     this.game.enemies?.suppress(origin, end);
     if (remote) return null;
-    this.game.enemies?.noise(origin, 70);
+    this.game.enemies?.noise(origin, noiseR);
     let headshot = false;
     if (hit?.owner) {
       const o = hit.owner;

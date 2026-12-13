@@ -525,3 +525,21 @@ body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40de
 .guide td:first-child { white-space: nowrap; color: var(--ink, #d9d2c3); }
 
 .sl-dot.off { color: #8a8f98 !important; animation: none !important; }
+
+/* Codex (menu wiki) */
+.wiki details { border-bottom: 1px solid rgba(255,255,255,.08); padding: 6px 0; }
+.wiki summary { cursor: pointer; font-weight: 600; letter-spacing: .04em; padding: 4px 0; }
+.wiki p { margin: 6px 0; line-height: 1.45; font-size: .92em; opacity: .9; }
+.wiki table { width: 100%; border-collapse: collapse; font-size: .88em; margin: 4px 0; }
+.wiki td { padding: 3px 6px; vertical-align: top; border-top: 1px solid rgba(255,255,255,.05); }
+.wiki td:first-child { white-space: nowrap; opacity: .75; }
+
+/* Gunsmith (workbench) */
+.panel.gunsmith { max-width: 640px; width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; }
+.gunsmith section { margin: 10px 0; }
+.gs-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+.gs-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 10px; background: rgba(10,14,18,.75); color: #e6e2d6; border: 1px solid rgba(255,255,255,.14); border-radius: 3px; cursor: pointer; font: inherit; }
+.gs-opt:hover { border-color: rgba(255,255,255,.35); }
+.gs-opt small { opacity: .7; font-size: .78em; }
+.gs-opt i { font-style: normal; font-size: .78em; opacity: .85; line-height: 1.3; }
+.gs-opt.on { border-color: #8cc4d8; background: rgba(60,110,130,.35); }
