@@ -1666,7 +1666,7 @@ function updateFeed(now) {
   document.body.classList.toggle('diegetic', game.diegetic);
   const bodycam = !!settings.bodycam && game.controlMode !== 'drone';
   u.bodycam.value = bodycam ? 1 : 0;
-  u.dof.value = settings.dof ? 1 : 0;
+  u.dof.value = settings.blur !== false ? 1 : 0; // distance blur: far machines are hard to read
   u.camDamage.value = game.controlMode === 'drone' && bot ? 1 - bot.parts.camera / 100 : 0;
   document.body.classList.toggle('bodycam', bodycam);
   const ts = $('#bodycam-ts');
@@ -2056,7 +2056,7 @@ function syncMenu() {
   $('#opt-grade').value = String(settings.grade || 0);
   $('#opt-fogd').value = Math.round((settings.fogMult || 1) * 100); $('#fogd-label').textContent = `${$('#opt-fogd').value}%`;
   $('#opt-bodycam').checked = !!settings.bodycam;
-  $('#opt-dof').checked = !!settings.dof;
+  $('#opt-dof').checked = settings.blur !== false;
   $('#opt-crouch').value = settings.crouchMode || 'toggle';
   $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
   $('#opt-adsmode').value = settings.adsMode || 'hold';
@@ -2089,7 +2089,7 @@ function readMenu() {
   settings.grade = +$('#opt-grade').value;
   settings.fogMult = +$('#opt-fogd').value / 100;
   settings.bodycam = $('#opt-bodycam').checked;
-  settings.dof = $('#opt-dof').checked;
+  settings.blur = $('#opt-dof').checked;
   settings.crouchMode = $('#opt-crouch').value; game.crouchMode = settings.crouchMode;
   settings.adsSens = +$('#opt-adssens').value; game.adsSens = settings.adsSens; $('#adssens-label').textContent = `${Math.round(settings.adsSens * 100)}%`;
   settings.adsMode = $('#opt-adsmode').value; game.adsMode = settings.adsMode;
@@ -2294,8 +2294,8 @@ window.__fps = () => fpsAvg;
 // A function (hoisted): menu code runs before this part of the module does.
 function perfPresets() { return {
   low: { scale: '0.5', dist: 300, shadows: false, shadowQ: 1024, pixel: true, detail: false, grow: false, grass: false, grassD: 0.3, fx: false, fires: false, pip: false, dof: false },
-  medium: { scale: 'auto', dist: 700, shadows: true, shadowQ: 1024, pixel: true, detail: true, grow: true, grass: true, grassD: 0.6, fx: true, fires: true, pip: true, dof: false },
-  high: { scale: 'auto', dist: 4000, shadows: true, shadowQ: 2048, pixel: true, detail: true, grow: true, grass: true, grassD: 1, fx: true, fires: true, pip: true, dof: false },
+  medium: { scale: 'auto', dist: 700, shadows: true, shadowQ: 1024, pixel: true, detail: true, grow: true, grass: true, grassD: 0.6, fx: true, fires: true, pip: true, dof: true },
+  high: { scale: 'auto', dist: 4000, shadows: true, shadowQ: 2048, pixel: true, detail: true, grow: true, grass: true, grassD: 1, fx: true, fires: true, pip: true, dof: true },
 }; }
 // Phones start on Medium the first time, everything else on High.
 function perf() { if (!settings.perf) { const k = matchMedia('(pointer: coarse)').matches ? 'medium' : 'high'; settings.perf = { preset: k, ...perfPresets()[k], fps: false }; } return settings.perf; }
@@ -2305,7 +2305,7 @@ function writePerfUI() {
   $('#perf-shadowq').value = String(p.shadowQ); $('#perf-pixel').checked = p.pixel; $('#perf-detail').checked = p.detail; $('#perf-grow').checked = p.grow;
   $('#perf-grass').checked = p.grass; $('#perf-grassd').value = String(p.grassD); $('#perf-fx').checked = p.fx; $('#perf-fires').checked = p.fires;
   $('#perf-pip').checked = p.pip; $('#perf-fps').checked = !!p.fps;
-  $('#opt-shadows').checked = settings.shadows !== false; $('#opt-dof').checked = !!settings.dof;
+  $('#opt-shadows').checked = settings.shadows !== false; $('#opt-dof').checked = settings.blur !== false;
 }
 function readPerf() {
   const p = perf();
@@ -2314,7 +2314,7 @@ function readPerf() {
     grow: $('#perf-grow').checked, grass: $('#perf-grass').checked, grassD: +$('#perf-grassd').value, fx: $('#perf-fx').checked, fires: $('#perf-fires').checked,
     pip: $('#perf-pip').checked, fps: $('#perf-fps').checked,
   });
-  p.shadows = settings.shadows = $('#opt-shadows').checked; p.dof = settings.dof = $('#opt-dof').checked;
+  p.shadows = settings.shadows = $('#opt-shadows').checked; p.dof = settings.blur = $('#opt-dof').checked;
 }
 function applyPerf() {
   const p = perf();
@@ -2329,7 +2329,7 @@ function applyPerf() {
 }
 $('#perf-preset').addEventListener('change', () => {
   const k = $('#perf-preset').value;
-  const P = perfPresets(); if (P[k]) { Object.assign(perf(), P[k], { preset: k }); settings.shadows = perf().shadows; settings.dof = perf().dof; } else perf().preset = 'custom';
+  const P = perfPresets(); if (P[k]) { Object.assign(perf(), P[k], { preset: k }); settings.shadows = perf().shadows; settings.blur = perf().dof; } else perf().preset = 'custom';
   writePerfUI(); applyPerf(); saveSettings();
 });
 ['#perf-scale', '#perf-dist', '#perf-shadowq', '#perf-pixel', '#perf-detail', '#perf-grow', '#perf-grass', '#perf-grassd', '#perf-fx', '#perf-fires', '#perf-pip', '#opt-shadows', '#opt-dof']

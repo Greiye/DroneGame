@@ -228,6 +228,31 @@ function buildShotgun() {
   return g;
 }
 
+// Two hands gripping the slate's sides like a tablet: palms and fingers behind it, a thumb on the front
+// bezel, wrists and forearms angling back and down toward the elbows outside the view. Hand parts
+// live in the tablet's frame (x across, y = out of the screen, z = down the screen) so they follow
+// its tilt; forearms are built in the deck frame from the wrist to an elbow point.
+function tabletHands(g, tab) {
+  const hw = SLATE_SCREEN.w / 2 + 0.015;
+  tab.updateMatrix();
+  for (const sd of [-1, 1]) {
+    const h = new THREE.Group(); tab.add(h);
+    add(h, box(0.06, 0.02, 0.095), M.glove(), sd * (hw - 0.012), -0.02, 0.03);            // palm behind
+    add(h, box(0.024, 0.05, 0.095), M.glove(), sd * (hw + 0.01), -0.005, 0.03);           // heel of the hand round the edge
+    for (let i = 0; i < 4; i++) add(h, box(0.055, 0.013, 0.017), M.glove(), sd * (hw - 0.05), -0.017, -0.005 + i * 0.021); // fingers behind
+    add(h, box(0.02, 0.014, 0.052), M.glove(), sd * (hw - 0.006), 0.014, 0.012, 0, sd * 0.35, 0); // thumb on the bezel
+    // Forearm: wrist (behind the lower side of the grip) back to an elbow down and outside the view.
+    const wrist = new THREE.Vector3(sd * (hw + 0.012), -0.03, 0.09).applyMatrix4(tab.matrix);
+    const elbow = new THREE.Vector3(sd * 0.29, -0.3, 0.3);
+    const dir = elbow.clone().sub(wrist), len = dir.length(); dir.normalize();
+    const arm = new THREE.Group(); arm.position.copy(wrist).addScaledVector(dir, len / 2);
+    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir); g.add(arm);
+    add(arm, cyl(0.03, 0.06, 10), M.glove(), 0, 0, -len / 2 + 0.03);                      // cuff
+    add(arm, cyl(0.034, len - 0.04, 10, 0.04), M.sleeve(), 0, 0, 0.02);                  // sleeve, wider toward the elbow
+    if (sd < 0) { const w = watch(arm); w.position.set(0, 0.032, -len / 2 + 0.075); w.rotation.z = -0.5; g.userData.watch = w; }
+  }
+}
+
 // Ruggedised hack deck (the Scrying-slate): a tablet held up to read, with a directional antenna.
 // The slate's live UI (DOM) is projected onto `screenMesh` each frame by main.js (mapSlate).
 export const SLATE_SCREEN = { w: 0.3, h: 0.1875 }; // metres, 16:10
@@ -245,7 +270,7 @@ function buildHack() {
   tab.add(scr);
   add(g, box(0.012, 0.012, 0.16), M.dark(), 0.13, 0.1, -0.12, 0.5);   // antenna mast
   add(g, box(0.06, 0.004, 0.06), M.metal(), 0.13, 0.13, -0.19, 0.5);  // panel antenna
-  hands(g, new THREE.Vector3(0.17, -0.03, 0.05), new THREE.Vector3(-0.17, -0.03, 0.05));
+  tabletHands(g, tab);
   const muzzle = new THREE.Object3D(); muzzle.position.set(0.13, 0.13, -0.2); g.add(muzzle);
   g.userData.muzzle = muzzle; g.userData.screen = tex; g.userData.screenMesh = scr;
   return g;

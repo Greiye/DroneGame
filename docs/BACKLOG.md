@@ -20,7 +20,7 @@ From [LORE.md: Rogue hosts](LORE.md#rogue-hosts-how-a-swarm-lives-with-no-master
 5. **Stale-writ ward modifier** — a ward whose host follows an old order: fixed guard posts, ignores noise until its pattern breaks.
 
 ## Burgh rework: scavengers, not camps (in progress)
-Done: 1 (no camps/tents/fences), 4 (robots walk), 7 (tower exits), 10 (race course and slot walls removed; Wardstone halos), 12 (crouch toggle default), 14 (R pauses the capture).
+Done: 1 (no camps/tents/fences), 4 (robots walk), 7 (tower exits), 9 (distance blur on by default), 10 (race course and slot walls removed; Wardstone halos), 12 (crouch toggle default), 13 (tablet grip), 14 (R pauses the capture).
 1. **No human camps.** Remove fences, tents and camp compounds. All humans are out exploring and salvaging.
 2. **Buildings with doors.** NPC scavengers open the doors and go through; the player cannot. This makes the city feel lived-in.
 3. **Scavenger NPC behaviour.**

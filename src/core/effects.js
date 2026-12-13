@@ -72,15 +72,19 @@ const FeedShader = {
       vec4 c = texture2D(tDiffuse, uv);
       vec3 col = c.rgb;
       if (dof > 0.5) {
-        // Cheap distance blur: blend in a small blur for far pixels.
+        // Distance blur: past ~35 m things soften, and by ~180 m a machine is a smear. Two rings of
+        // taps whose radius grows with distance; the sky (far plane) gets the full blur.
         float d = viewDepth(uv);
-        float k = smoothstep(60.0, 220.0, d);
+        float k = smoothstep(35.0, 180.0, d);
         if (k > 0.01) {
-          vec2 o = 2.0 / res;
-          vec3 b = (texture2D(tDiffuse, uv + vec2(o.x, o.y)).rgb + texture2D(tDiffuse, uv + vec2(-o.x, o.y)).rgb +
-                    texture2D(tDiffuse, uv + vec2(o.x, -o.y)).rgb + texture2D(tDiffuse, uv + vec2(-o.x, -o.y)).rgb +
-                    texture2D(tDiffuse, uv + vec2(2.0 * o.x, 0.0)).rgb + texture2D(tDiffuse, uv - vec2(2.0 * o.x, 0.0)).rgb) / 6.0;
-          col = mix(col, b, k);
+          vec2 o = (1.0 + 2.5 * k) / res;
+          vec3 b = vec3(0.0);
+          for (int i = 0; i < 8; i++) {
+            float a = float(i) * 0.785398;
+            vec2 dv = vec2(cos(a), sin(a));
+            b += texture2D(tDiffuse, uv + dv * o).rgb + texture2D(tDiffuse, uv + dv * o * 2.2).rgb;
+          }
+          col = mix(col, b / 16.0, min(1.0, k * 1.1));
         }
       }
       if (bodycam > 0.5) {
