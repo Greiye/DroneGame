@@ -181,7 +181,7 @@ const game = {
   staticOn: settings.static !== false,
   flightMode: settings.flightMode || 'beginner',
   rangeScale: 1,
-  crouchMode: settings.crouchMode || 'hold',
+  crouchMode: settings.crouchMode || 'toggle',
   money: 0,
   mercs: null,
   mode: settings.mode || 'skirmish',
@@ -1254,7 +1254,7 @@ function styleTick(dt) {
     const s = p.clone().sub(r.pos).dot(r.normal);
     const prev = r._side ?? s;
     r._side = s;
-    if (Math.sign(prev) !== Math.sign(s) && p.distanceTo(r.pos) < r.rad + 0.3 && p.distanceTo(r.pos) < r.rad * 1.2) addStyle(r.slot ? STYLE.slot : STYLE.ring, r.slot ? 'THREAD THE SLOT' : 'RING');
+    if (Math.sign(prev) !== Math.sign(s) && p.distanceTo(r.pos) < r.rad + 0.3 && p.distanceTo(r.pos) < r.rad * 1.2) addStyle(r.slot ? STYLE.slot : STYLE.ring, r.slot ? 'THREAD THE SLOT' : 'HALO · RECKONING SYNCED');
   }
   // Tight gaps between obstacles at speed.
   if (sp > 9 && hud.frame % 3 === 0) {
@@ -2057,7 +2057,7 @@ function syncMenu() {
   $('#opt-fogd').value = Math.round((settings.fogMult || 1) * 100); $('#fogd-label').textContent = `${$('#opt-fogd').value}%`;
   $('#opt-bodycam').checked = !!settings.bodycam;
   $('#opt-dof').checked = !!settings.dof;
-  $('#opt-crouch').value = settings.crouchMode || 'hold';
+  $('#opt-crouch').value = settings.crouchMode || 'toggle';
   $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
   $('#opt-adsmode').value = settings.adsMode || 'hold';
   $('#opt-aimstyle').value = settings.aimStyle || 'bodycam';

@@ -48,9 +48,11 @@ export class Gates {
     };
     const seed = (world.seed ?? 1) | 0;
     this.r = rng(seed * 31 + 7);
+    // No fences, camp gates or drone race course any more (no human camps in the Burgh). The
+    // insertion frame is kept because the workbench and spawns are placed from it.
     this.buildPerimeter();
-    this.buildCity();
-    this.race = new RaceCourse(this, rng(seed * 17 + 3));
+    this.race = { update() {}, markers: () => [], dispose() {}, hide() { const el = document.getElementById('race-hud'); if (el) el.hidden = true; } };
+    this.race.hide();
   }
 
   // ---------- helpers ----------
@@ -126,10 +128,6 @@ export class Gates {
     const half = 13;
     const corner = (u, v) => c.clone().addScaledVector(side, u * half).addScaledVector(inward, v * half);
     const A = corner(-1, -1), B = corner(1, -1), C = corner(1, 1), D = corner(-1, 1);
-    this.fenceWithGate(A, B, 6, 'base');   // back, toward the map-edge gate
-    this.fenceWithGate(B, C, 5, 'base');   // side
-    this.fenceWithGate(C, D, 6, 'base');   // front, toward the city
-    this.fenceWithGate(D, A, 5, 'base');   // side
     this.base = { center: c, half, inward, side };
   }
 

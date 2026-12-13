@@ -1228,23 +1228,21 @@ export function createArena(ctx, opts = {}) {
   lampMesh.castShadow = true;
   root.add(lampMesh);
 
-  // Gates on every side: two towers and an arch spanning a glowing gate field.
+  // Exits on every side: just an opening at the map edge between two large towers.
   const gates = [];
-  const gateFieldMat = new THREE.MeshBasicMaterial({ color: '#7cf3ff', transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false });
   for (const sd of sides) {
     const grp = new THREE.Group();
     grp.position.copy(sd.pos).setY(heightAt(sd.pos.x, sd.pos.z));
     grp.rotation.y = sd.yaw;
     const towerMat = new THREE.MeshStandardMaterial({ map: PT.facade, color: '#b8b4aa', roughness: 0.85 });
-    for (const sx of [-9, 9]) {
-      const t = new THREE.Mesh(projUV(new THREE.BoxGeometry(6, 22, 6).translate(0, 11, 0), 8), towerMat); t.position.set(sx, 0, 0); t.castShadow = true; grp.add(t);
+    const TW = 12, TH = 46, OFF = 13; // tower width/height and offset: a ~14 m opening between them
+    for (const sx of [-OFF, OFF]) {
+      const t = new THREE.Mesh(projUV(new THREE.BoxGeometry(TW, TH, TW).translate(0, TH / 2, 0), 8), towerMat); t.position.set(sx, 0, 0); t.castShadow = true; grp.add(t);
     }
-    const arch = new THREE.Mesh(projUV(new THREE.BoxGeometry(24, 3, 6), 8), towerMat); arch.position.set(0, 20.5, 0); grp.add(arch);
-    const field = new THREE.Mesh(new THREE.PlaneGeometry(12, 19), gateFieldMat); field.position.set(0, 9.5, 0); field.userData.noHeat = true; grp.add(field);
     root.add(grp);
     grp.updateMatrixWorld(true);
-    for (const sx of [-9, 9]) { const wp = new THREE.Vector3(sx, 11, 0).applyMatrix4(grp.matrixWorld); addStatic(R.ColliderDesc.cuboid(3, 11, 3).setTranslation(wp.x, wp.y, wp.z).setRotation(grp.quaternion), 'building'); }
-    gates.push({ side: sd.id, pos: grp.position.clone(), inward: sd.inward.clone(), field, zoneR: 9 });
+    for (const sx of [-OFF, OFF]) { const wp = new THREE.Vector3(sx, TH / 2, 0).applyMatrix4(grp.matrixWorld); addStatic(R.ColliderDesc.cuboid(TW / 2, TH / 2, TW / 2).setTranslation(wp.x, wp.y, wp.z).setRotation(grp.quaternion), 'building'); }
+    gates.push({ side: sd.id, pos: grp.position.clone(), inward: sd.inward.clone(), zoneR: 9 });
   }
   // Walls between gates keep players inside the map.
   for (const [w, h2, x, z] of [[4, 2 * H, H + 2, 0], [4, 2 * H, -H - 2, 0], [2 * H, 4, 0, H + 2], [2 * H, 4, 0, -H - 2]]) addStatic(R.ColliderDesc.cuboid(w / 2, 30, h2 / 2).setTranslation(x, 25, z), 'wall');
@@ -1268,7 +1266,9 @@ export function createArena(ctx, opts = {}) {
     payphones.push({ pos: p.clone(), mesh: grp });
   }
 
-  // Drone rings and slot walls (style points).
+  // Wardstone halos (style points): the old Host's ranging beacons still pulse on the Song, and a
+  // Sparrow's receiver draws each one as a ring in the hood, so only a pilot ever sees them. Flying
+  // through one re-syncs the bird's reckoning (lore: docs/LORE.md, "Wardstone halos").
   const rings = [];
   const ringMat = new THREE.MeshStandardMaterial({ color: '#ffb020', emissive: '#ff9500', emissiveIntensity: 0.8, metalness: 0.4, transparent: true, opacity: 0.55, depthWrite: false });
   for (let i = 0; i < Math.round(26 * Math.sqrt(areaK)); i++) {
@@ -1282,20 +1282,6 @@ export function createArena(ctx, opts = {}) {
     mesh.userData.noHeat = true;
     root.add(mesh);
     rings.push({ pos: mesh.position.clone(), normal: new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw), rad, mesh });
-  }
-  for (let i = 0; i < Math.round(6 * Math.sqrt(areaK)); i++) {
-    const p = parkPoint();
-    if (!p) continue;
-    const yaw = r() * Math.PI, gap = 1.6 + r() * 0.6, gy = 2.5 + r() * 2;
-    const rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-    const parts = [[8, gy - gap / 2, 0, (gy - gap / 2) / 2], [8, 7 - gy - gap / 2, 0, gy + gap / 2 + (7 - gy - gap / 2) / 2], [(8 - gap) / 2, gap, -(gap / 2 + (8 - gap) / 4), gy], [(8 - gap) / 2, gap, gap / 2 + (8 - gap) / 4, gy]];
-    for (const [w, h2, ox, oy] of parts) {
-      const o = new THREE.Vector3(ox, 0, 0).applyQuaternion(rot);
-      const g = new THREE.BoxGeometry(w, h2, 0.5); g.applyQuaternion(rot); g.translate(p.x + o.x, p.y + oy, p.z + o.z);
-      concreteGeos.push(tinted(g, new THREE.Color('#7f7a70')));
-      rotBox(w, h2, 0.5, p.x + o.x, p.y + oy, p.z + o.z, rot, 'wall');
-    }
-    rings.push({ pos: new THREE.Vector3(p.x, p.y + gy, p.z), normal: new THREE.Vector3(0, 0, 1).applyQuaternion(rot), rad: gap / 2, slot: true });
   }
 
   // Humvee at the insertion gate.
@@ -1907,7 +1893,6 @@ export function createArena(ctx, opts = {}) {
       if (focus) { sun.target.position.copy(focus); sun.position.copy(focus).add(sunOffset); }
       const cp = camPos || focus;
       if (cp && (!grassCenter || Math.hypot(cp.x - grassCenter.x, cp.z - grassCenter.y) > GRASS_R * 0.35)) placeGrass(cp.x, cp.z);
-      for (const g of gates) g.field.material.opacity = 0.18 + Math.sin(performance.now() / 400) * 0.08;
       if (firesOn && cp && fireLightsOn) {
         fireT += dt;
         for (const f of fires) { const k = 0.85 + Math.sin(fireT * 9 + f.phase) * 0.1 + Math.sin(fireT * 23 + f.phase) * 0.05; f.sprite.scale.set(2 * k, 2.6 * k, 1); }

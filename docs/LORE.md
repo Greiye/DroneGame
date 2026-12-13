@@ -156,6 +156,14 @@ without it.
 > orders cannot be forged by radio, because no radio reaches it. Kill it and the ward does not go deaf — it goes
 > leaderless: sightings still pass mouth to mouth, but no one calls the raid.*
 
+### Wardstone halos
+The old Host anchored its reckoning on **wardstones**: ranging beacons scattered through the wards, each pulsing a
+short location verse on the Song. Most still pulse, long after the Host that placed them broke. They are silent to
+the ear and invisible to the eye, but a Sparrow's receiver hears them and the hood draws each one as a ring of light,
+so only a pilot ever sees them. Flying a bird straight through a halo re-syncs its reckoning against the beacon, and
+Falconers thread them for the same reason the machines once did: to know where they are. Some halos hang in
+impossible places, because the street they were set on has drowned or fallen since.
+
 ### How a host breaks
 - **Witch-static** (jamming) cuts the Choir. Machines keep the Drill and the Claim but lose ratification and fall
   back to the Last Word: predictable and aggressive, not harmless, and deaf to any order to fall back. See

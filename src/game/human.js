@@ -498,6 +498,7 @@ export class Human {
     if (this.meleeT > 0) return;
     this.blade.visible = false;
     const W = HUMAN_WEAPONS[this.weapon], a = this.ammo[this.weapon];
+    if (inp.reload && this.weapon === 'hack' && g.deck) g.deck.togglePause();
     if (inp.reload && this.reloading <= 0 && a.mag < W.mag && a.reserve > 0) this.startReload(W);
     if (inp.grenade && this.grenades > 0 && this.cool <= 0) {
       this.grenades--; sfx.pin(); sfx.whoosh(0.6);

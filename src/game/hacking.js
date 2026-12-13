@@ -229,7 +229,7 @@ export class HackDeck {
      machines, a Wireshark-style capture of the machines' chatter, hex dump, and the breach terminal. */
   buildSlate() {
     this.el.innerHTML = `<div class="sl-bezel"><div class="sl-screen">
-      <div class="sl-head"><b>SCRYING-SLATE</b><span class="sl-if">Capturing from wlan0mon</span><span class="sl-bat"></span><span class="sl-clock"></span></div>
+      <div class="sl-head"><b>SCRYING-SLATE</b><span class="sl-if">Capturing from wlan0mon · [R] pause</span><span class="sl-bat"></span><span class="sl-clock"></span></div>
       <div class="sl-filter"><span class="sl-fi">⏵</span><span class="sl-ftxt"></span></div>
       <div class="sl-top"><div class="sl-rwrap"><pre class="sl-radar"></pre><div class="sl-feed" hidden><canvas width="192" height="120"></canvas><i class="sl-br"></i><span class="sl-flab"></span></div></div>
         <div class="sl-near"><div class="sl-cap">airodump-ng · wlan0mon · CH 6</div><table class="sl-tab"><thead><tr><th>ID</th><th>TYPE</th><th>PWR</th><th>RNG</th><th>BRG</th><th>ADDR</th><th>ENC</th><th>SVC</th></tr></thead><tbody></tbody></table></div></div>
@@ -255,7 +255,7 @@ export class HackDeck {
     // Traffic: nearby machines chatter on their services; our own probes during a session.
     this.near = (g.enemies?.list || []).filter((e) => e.alive && e.position.distanceTo(h.pos) < 140)
       .map((e) => ({ e, d: e.position.distanceTo(h.pos) })).sort((a, b) => a.d - b.d).slice(0, 12);
-    if ((this.pkT -= dt) <= 0) {
+    if (!this.paused && (this.pkT -= dt) <= 0) {
       this.pkT = 0.08 + Math.random() * 0.22;
       const p = this.s && Math.random() < 0.65 ? this.sessionPacket() : this.ambientPacket();
       if (p) { p.no = ++this.pkN; p.t = ((performance.now() - this.t0) / 1000).toFixed(3); this.pk.push(p); if (this.pk.length > 120) this.pk.shift(); this.dirty = true; }
@@ -263,6 +263,16 @@ export class HackDeck {
     if ((this.uiT -= dt) > 0 && !this.dirty) return;
     this.uiT = 0.1; this.dirty = false;
     this.draw(h);
+  }
+
+  // Stop/start the capture, like Wireshark's red square: the list freezes so a row can be read.
+  togglePause() {
+    if (!this.built) return;
+    this.paused = !this.paused;
+    this.q('.sl-st1').textContent = this.paused ? 'wlan0mon: <capture stopped>' : 'wlan0mon: <live capture in progress>';
+    this.q('.sl-dot').classList.toggle('off', this.paused);
+    this.q('.sl-if').textContent = this.paused ? 'Capture stopped · [R] resume' : 'Capturing from wlan0mon · [R] pause';
+    this.dirty = true;
   }
 
   ambientPacket() {

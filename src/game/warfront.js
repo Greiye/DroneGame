@@ -55,24 +55,14 @@ export class Warfront {
   addCamp(p, world) {
     p = p.clone(); p.y = world.groundAt(p.x, p.z);
     if (this.camps.some((c) => c.distanceTo(p) < 15)) return;
-    const g = new THREE.Group(); g.position.copy(p);
-    const canvas = new THREE.MeshStandardMaterial({ color: '#5b5a3c', roughness: 0.95, side: THREE.DoubleSide });
-    const crate = new THREE.MeshStandardMaterial({ color: '#4d5a3a', roughness: 0.8 });
-    const flag = new THREE.MeshStandardMaterial({ color: '#c0392b', side: THREE.DoubleSide });
-    for (const [x, z, ry] of [[-4, 0, 0.3], [3, -3, -0.5]]) {
-      const tent = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.4, 4, 1, true), canvas); tent.position.set(x, 1.2, z); tent.rotation.y = ry + Math.PI / 4; tent.castShadow = true; g.add(tent);
-    }
-    for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.6), crate); c.position.set(1 + (i % 2) * 0.95, 0.3 + Math.floor(i / 2) * 0.6, 2.5); c.castShadow = true; g.add(c); }
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 5, 6), crate); pole.position.set(0, 2.5, -1); g.add(pole);
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), flag); f.position.set(0.7, 4.5, -1); g.add(f);
-    this.root.add(g);
+    // No human camps in the Burgh: everyone is out salvaging. This is just the rally point inside the
+    // map exit where a squad regroups before heading back out; nothing is built there.
     this.camps.push(p);
   }
 
   markers(pos) {
     const out = [];
     if (this.factory.distanceTo(pos) < 400) out.push({ pos: this.factory.clone().setY(this.factory.y + 24), label: `MACHINE FACTORY ${Math.round(this.factory.distanceTo(pos))}m`, color: '#ff4d5e', edge: false });
-    for (const c of this.camps) if (c.distanceTo(pos) < 250) out.push({ pos: c.clone().setY(c.y + 5.5), label: 'BASTION', color: '#e0b020' });
     return out;
   }
 

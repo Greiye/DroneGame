@@ -523,3 +523,5 @@ body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40de
 @keyframes card-on { 40% { transform: scale(1.04); } }
 @keyframes toast-pop { from { opacity: 0; transform: translateX(-50%) translateY(6px) scale(.92); } to { opacity: 1; transform: translateX(-50%); } }
 .guide td:first-child { white-space: nowrap; color: var(--ink, #d9d2c3); }
+
+.sl-dot.off { color: #8a8f98 !important; animation: none !important; }
