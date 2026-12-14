@@ -82,11 +82,11 @@ export function createArena(ctx, opts = {}) {
     const b = 0.5 + 0.5 * Math.sin((x + z) * 0.031 + seed * 1.3);
     return 8 * a + 3 * b;
   }
-  function heightAt(x, z) {
+  function baseHeight(x, z) {
     let h = x < 12 ? cityHill(x, z) * cityW(x) : 0;
     if (x > 20) {
       const k = smooth(20, 60, x);
-      h = k * (1.6 * Math.sin(x * 0.021 + seed) * Math.cos(z * 0.017) + 0.8 * Math.sin(x * 0.05 + z * 0.03) + 0.6);
+      h = k * (1.6 * Math.sin(x * 0.021 + seed) * Math.cos(z * 0.017) + 0.8 * Math.sin(x * 0.05 + z * 0.03) + 2.6); // the park is a raised meadow; its hollows hold the flood
       h *= smooth(RUNWAY.half + 2, RUNWAY.half + 22, Math.abs(x - RUNWAY.x));
     }
     const d = pondD(x, z);
@@ -96,12 +96,44 @@ export function createArena(ctx, opts = {}) {
     return h;
   }
 
+  // ---------- flood line ----------
+  // The Burgh is drowned: every ward floods to its own line. Pick it as a seeded share of the ward's
+  // ground (6-26% under water, plus the pond), but keep each postern no more than knee deep.
+  const FLOOD_Y = (() => {
+    if (opts.flood === false) return WATER_Y;
+    const fr = rng(seed + 91), want = 0.1 + fr() * 0.16, hs = [];
+    for (let x = -H; x <= H; x += 10) for (let z = -H; z <= H; z += 10) hs.push(baseHeight(x, z));
+    hs.sort((a, b) => a - b);
+    return Math.max(WATER_Y + 0.6, Math.min(3.5, hs[Math.floor(hs.length * want)]));
+  })();
+  // Posterns stand on causeways: the ground within ~34 m of each exit is banked up out of the flood.
+  const FORDS = [0.04 * H, -0.55 * H, 0.6 * H];
+  const POSTERNS = [[H - 2, 0, -1, 0], [-H + 2, 0, 1, 0], [-4, -H + 2, 0, 1], [-4, H - 2, 0, -1]];
+  function heightAt(x, z) {
+    let h = baseHeight(x, z);
+    if (h > FLOOD_Y + 0.3) return h;
+    for (const [gx, gz, ix, iz] of POSTERNS) {
+      const t = (x - gx) * ix + (z - gz) * iz, lat = Math.abs((x - gx) * iz - (z - gz) * ix);
+      if (t < -40 || t > 40) continue;
+      const k = smooth(40, 24, Math.abs(t)) * smooth(26, 14, lat);
+      if (k > 0) h = Math.max(h, mix(h, FLOOD_Y + 0.3, k));
+    }
+    // Old causeways cross the canals east-west, so the city and the meadow stay joined on foot.
+    if (x > -40) for (const fz of FORDS) { const k = smooth(8, 4, Math.abs(z - fz)); if (k > 0) h = Math.max(h, mix(h, FLOOD_Y + 0.15, k)); }
+    return h;
+  }
+  const waterLevelAt = (x, z) => (pondD(x, z) < 1.0 || heightAt(x, z) < FLOOD_Y ? FLOOD_Y : -Infinity);
+  const waterDepthAt = (x, z) => Math.max(0, FLOOD_Y - heightAt(x, z));
+  const DEEP = 0.6; // deeper than this: swim, boat or fly
+  const deepAt = (x, z) => waterDepthAt(x, z) > DEEP;
+
   function groundColor(x, z, h, out) {
     const n = (Math.sin(x * 0.7) * Math.cos(z * 0.9) + Math.sin(x * 0.13 + z * 0.17)) * 0.03;
     // Overgrowth: grass creeping through the asphalt in patches.
     const moss = veg * smooth(0.2, 0.8, 0.5 + 0.5 * Math.sin(x * 0.11 + Math.cos(z * 0.07) * 3) * Math.cos(z * 0.09 + x * 0.02));
     const asphalt = (o, base) => o.setRGB(mix(base, 0.24, moss) + n, mix(base, 0.36, moss) + n, mix(base + 0.01, 0.16, moss) + n);
     if (Math.max(Math.abs(x), Math.abs(z)) > H + 18) return out.setRGB(0.34 + n, 0.34 + n, 0.3 + n);
+    if (h < FLOOD_Y + 0.15) { const k = smooth(FLOOD_Y + 0.15, FLOOD_Y - 1.2, h); return out.setRGB(mix(0.3, 0.17, k) + n, mix(0.29, 0.18, k) + n, mix(0.22, 0.12, k) + n); } // silt and tide-wrack
     if (x <= 8) {
       if (inCityBlock(x, z)) return asphalt(out, 0.38);
       const crack = Math.abs(Math.sin(x * 0.9 + Math.sin(z * 0.3) * 2)) < 0.03 ? -0.06 : 0;
@@ -226,11 +258,12 @@ export function createArena(ctx, opts = {}) {
   skylineLit.visible = false;
 
   // ---------- water ----------
-  const waterGeo = new THREE.CircleGeometry(1, 64);
+  // One sheet at the flood line over the whole ward; higher ground and floors hide it by depth.
+  const waterGeo = new THREE.PlaneGeometry(2 * H + 90, 2 * H + 90);
   waterGeo.rotateX(-Math.PI / 2);
-  const water = new THREE.Mesh(waterGeo, new THREE.MeshStandardMaterial({ color: '#2f5f5a', transparent: true, opacity: 0.78, roughness: 0.15, metalness: 0.2 }));
-  water.scale.set(POND.rx, 1, POND.rz);
-  water.position.set(POND.x, WATER_Y, POND.z);
+  const water = new THREE.Mesh(waterGeo, new THREE.MeshStandardMaterial({ color: '#2b4f4a', transparent: true, opacity: 0.8, roughness: 0.12, metalness: 0.25, depthWrite: false }));
+  water.position.set(0, FLOOD_Y, 0);
+  water.renderOrder = 2;
   water.userData.noHeat = true;
   root.add(water);
 
@@ -1808,7 +1841,7 @@ export function createArena(ctx, opts = {}) {
       scene.fog = fogCfg.on ? new THREE.FogExp2(t.fog, t.density * fogCfg.mult) : null;
     },
     get fogDensity() { return scene.fog ? scene.fog.density : 0; },
-    waterLevelAt: (x, z) => (pondD(x, z) < 1.0 ? WATER_Y : -Infinity),
+    waterLevelAt, waterDepthAt, deepAt, floodY: FLOOD_Y,
     groundAt: heightAt,
     // Geometry the AI can hide behind (see src/ai/cover.js).
     coverSources() {
@@ -1889,7 +1922,7 @@ export function createArena(ctx, opts = {}) {
     randomGroundPoint(rand = Math.random) {
       for (let i = 0; i < 40; i++) {
         const x = -H + 10 + rand() * (2 * H - 20), z = -H + 10 + rand() * (2 * H - 20);
-        if (pondD(x, z) < 1.15 || inCityBlock(x, z)) continue;
+        if (pondD(x, z) < 1.15 || inCityBlock(x, z) || deepAt(x, z)) continue;
         return new THREE.Vector3(x, heightAt(x, z), z);
       }
       return new THREE.Vector3(30, heightAt(30, 20), 20);

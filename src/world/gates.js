@@ -361,7 +361,7 @@ class RaceCourse {
     let pos = base ? base.center.clone().addScaledVector(base.inward, base.half + 14) : new THREE.Vector3(0, 0, 0);
     let heading = Math.atan2(startDir.z, startDir.x);
     const clearOfTrees = (p) => !(world.trees || []).some((t) => Math.abs(t.x - p.x) < 4.5 && Math.abs(t.z - p.z) < 4.5);
-    const ok = (p) => Math.abs(p.x) < bounds && Math.abs(p.z) < bounds && !sys.insideBuilding(p.x, p.z, 4) && world.waterLevelAt(p.x, p.z) === -Infinity && clearOfTrees(p);
+    const ok = (p) => Math.abs(p.x) < bounds && Math.abs(p.z) < bounds && !sys.insideBuilding(p.x, p.z, 4) && !(world.deepAt ? world.deepAt(p.x, p.z) : world.waterLevelAt(p.x, p.z) > -Infinity) && clearOfTrees(p);
     for (let k = 0; k < 8 && !ok(pos); k++) pos.addScaledVector(startDir, 3).addScaledVector(new THREE.Vector3(startDir.z, 0, -startDir.x), k % 2 ? 4 : -4);
     const pts = [pos.clone()];
     const N = 10;

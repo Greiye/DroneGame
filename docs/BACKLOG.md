@@ -119,7 +119,7 @@ Suggested order: L, T, V, W, A, then X.
 ## Water + drone-only spaces (planned; decisions made, awaiting "go")
 Decisions: flooding on **every map** (varying amount), **humans swim**, **boat carries the operator**, plus **drone-only crawlspaces**.
 
-1. **Water system** — per-map flood line (seeded, ~+0.5 to +3.5 m over the 0-11 m hills) so low streets become canals; several bodies (river, canals, flooded basins); `waterLevelAt()` generalised; depth bands: shallow (<0.6 m wade), deep (swim/boat), submerged interiors.
+1. **Done:** seeded flood line per ward (10–26% of the ward under water), one water sheet hidden by higher ground, silt colouring, causeways at the posterns and three fords across the canals; `waterDepthAt`/`deepAt`; nav blocks deep water and charges for wading; wading slows you and wet boots are louder for 6 s. Was: **Water system** — per-map flood line (seeded, ~+0.5 to +3.5 m over the 0-11 m hills) so low streets become canals; several bodies (river, canals, flooded basins); `waterLevelAt()` generalised; depth bands: shallow (<0.6 m wade), deep (swim/boat), submerged interiors.
 2. **Rendering** — water plane per tile faded where ground rises above it; waterline grime on facades; underwater tint, fog and low-passed audio.
 3. **Human swimming** — capsule floats at the surface, slow stroke, no ADS/shooting (pistol only?), breath meter when diving, wet = louder footsteps for a few seconds after; climb-out on terraces, stairs and ladders.
 4. **Boat carries the operator** — a boat/barge vehicle with driver + passenger seats reusing the car system; the operator can also stand on a large drone boat hull.

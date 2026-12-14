@@ -330,7 +330,10 @@ export class Human {
       const legs = this.legsHurt;
       const hare = this.cyber.has('hare-tendons');
       const sprint = inp.sprint && inp.moveY > 0.3 && this.stance === 'stand' && this.ads < 0.5 && (legs === 0 || hare);
-      const speed = (swimming ? 2.5 : sprint ? SPRINT_SPEED * (hare ? 1.15 : 1) : this.S.speed) * (hare ? [1, 0.85, 0.85] : [1, 0.7, 0.5])[legs] * this.speedK;
+      const wade = swimming ? 0 : Math.min(1, Math.max(0, (wl - this.pos.y) / 1.2)); // knee to chest deep
+      if (wade > 0.15 && this.stance === 'prone') this.setStance('crouch');
+      const speed = (swimming ? 2.5 : sprint ? SPRINT_SPEED * (hare ? 1.15 : 1) : this.S.speed) * (hare ? [1, 0.85, 0.85] : [1, 0.7, 0.5])[legs] * this.speedK * (1 - 0.5 * wade);
+      this.wetT = wade > 0.1 || swimming ? 6 : Math.max(0, (this.wetT || 0) - dt); // wet boots squelch for a while
       move.set(inp.moveX, 0, -inp.moveY);
       if (move.lengthSq() > 1) move.normalize();
       move.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(speed * (this.ads > 0.5 ? 0.7 : 1));

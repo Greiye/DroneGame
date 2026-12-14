@@ -12,6 +12,7 @@ import { outlineMat, hullGeo } from '../game/outline.js';
 
 const DEG = Math.PI / 180;
 const LOS_GROUPS = groups(0xffff, GROUP.STATIC);
+const deepWater = (w, p) => (w.deepAt ? w.deepAt(p.x, p.z) : w.waterLevelAt(p.x, p.z) > -Infinity);
 
 export const ENEMY_TYPES = {
   walker: { name: 'Ironclad', kind: 'humanoid', style: 'terminator', hp: 100, walk: 1.4, run: 2.3, detect: 120, scale: 1, weapons: ['plasma'], tint: '#a3aab3', keep: [20, 60], weight: 38, cover: 0.9 },
@@ -397,7 +398,7 @@ class Enemy {
       const r = 6 + Math.min(25, this.seenT * 1.2);
       const a = Math.random() * Math.PI * 2;
       p = this.lastSeen.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
-      if (this.mgr.game.world.waterLevelAt(p.x, p.z) > -Infinity) p = this.lastSeen.clone();
+      if (deepWater(this.mgr.game.world, p)) p = this.lastSeen.clone();
       this.searchPts.push(p); this.searchI = this.searchPts.length - 1;
     }
     o.goal = p; o.run = this.seenT < 6;
@@ -693,7 +694,7 @@ class Enemy {
         const p = base.clone().add(new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d));
         const B = this.mgr.game.world.bounds || 330;
         if (Math.abs(p.x) > B || Math.abs(p.z) > B) continue;
-        if (this.T.kind !== 'flyer' && world.waterLevelAt(p.x, p.z) > -Infinity) continue;
+        if (this.T.kind !== 'flyer' && deepWater(world, p)) continue;
         this.wp = p; break;
       }
       this.idle = 1 + Math.random() * 3;
@@ -993,7 +994,7 @@ export class Enemies {
     for (let i = 0; i < 10 && !p; i++) {
       const c = opts.near ? opts.near.clone().add(new THREE.Vector3().setFromCylindricalCoords(opts.rMin + Math.random() * (opts.rMax - opts.rMin), Math.random() * Math.PI * 2, 0)) : null;
       const B = this.game.world.bounds || 330;
-      const q = c && Math.abs(c.x) < B && Math.abs(c.z) < B && this.game.world.waterLevelAt(c.x, c.z) === -Infinity ? c.setY(this.game.world.groundAt(c.x, c.z)) : this.game.world.randomGroundPoint();
+      const q = c && Math.abs(c.x) < B && Math.abs(c.z) < B && !deepWater(this.game.world, c) ? c.setY(this.game.world.groundAt(c.x, c.z)) : this.game.world.randomGroundPoint();
       if (!q) continue;
       if (!opts.near && this.targets.some((t) => t.pos.distanceTo(q) < 70)) continue;
       p = q;

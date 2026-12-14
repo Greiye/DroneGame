@@ -99,7 +99,7 @@ export class CoverMap {
       if (dThreat < minD || dThreat > maxD) return;
       if (opts.needPeek && !c.peek) return;
       if (opts.claimed?.(c.key)) return;
-      if (world.waterLevelAt(c.pos.x, c.pos.z) > -Infinity) return;
+      if (world.deepAt ? world.deepAt(c.pos.x, c.pos.z) : world.waterLevelAt(c.pos.x, c.pos.z) > -Infinity) return;
       let score = dAgent + Math.abs(dThreat - (opts.ideal ?? dThreat)) * 0.6;
       if (opts.away) score -= dThreat * 0.8;
       if (opts.flankFrom) {

@@ -56,7 +56,9 @@ export class NavGrid {
     // Map edge and water.
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = -this.H + (i + 0.5) * CELL, z = -this.H + (j + 0.5) * CELL;
-      if (Math.abs(x) > this.H - 8 || Math.abs(z) > this.H - 8 || world.waterLevelAt(x, z) > -Infinity) this.cost[j * n + i] = 255;
+      const wd = world.waterDepthAt ? world.waterDepthAt(x, z) : world.waterLevelAt(x, z) > -Infinity ? 9 : 0;
+      if (Math.abs(x) > this.H - 8 || Math.abs(z) > this.H - 8 || wd > 0.6) this.cost[j * n + i] = 255;
+      else if (wd > 0.05) this.cost[j * n + i] = 6; // wading: slow and loud, taken only when it saves a long way round
     }
     for (const b of world.buildings || []) if (b.c !== undefined) this.blockBox(b.cx, b.cz, b.hx + 0.6, b.hz + 0.6, b.c, b.s); else this.blockRect(b.ax - 0.6, b.az - 0.6, b.bx + 0.6, b.bz + 0.6);
     for (const t of world.trees || []) this.blockRect(t.x - 0.5, t.z - 0.5, t.x + 0.5, t.z + 0.5);

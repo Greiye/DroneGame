@@ -241,7 +241,7 @@ export async function createGoogleWorld(ctx, { key, lat, lng, seed = 1 }) {
     gates: [],
     campGates: [],
     insertion: { id: 'none', inward: new THREE.Vector3(0, 0, -1) },
-    waterLevelAt: () => -Infinity,
+    waterLevelAt: () => -Infinity, waterDepthAt: () => 0, deepAt: () => false,
     groundAt(x, z) {
       const k = cellIdx(x, z);
       if (k >= 0) return ground[k];
