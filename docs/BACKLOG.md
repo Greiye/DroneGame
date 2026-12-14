@@ -91,7 +91,7 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 
 **V. Machine visuals**
 1. (done: a quarter of machines carry red or blue livery) Old red and blue paint flecks in the enemy tints.
-2. (done in part: per-ward plating hue; rival host wears rust. Sigils not yet) Ward parts culture: sense-table variants, sigils and plating that differ by ward.
+2. (done: per-ward plating hue; rival host wears rust; canvas sigils on humanoid chest plates, bone-white host 0, rust host 1. Sense-table variants not yet) Ward parts culture: sense-table variants, sigils and plating that differ by ward.
 
 **W. World dressing**
 1. (done, `src/world/dressing.js`) Crows circling over hosts, as a warning that machines are near.

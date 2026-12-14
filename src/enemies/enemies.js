@@ -131,6 +131,49 @@ function buildFlyer(small) {
   return g;
 }
 
+// ---------- ward sigils (V2) ----------
+/* Every ward's forge stamps its own sigil on the chest plate; a rival host carries another. Drawn on a
+   canvas from the ward seed: a ring or a shield, a cross, a bar, chevrons or a wheel, a few pips. */
+const SIGIL_GEO = new THREE.PlaneGeometry(1, 1);
+const _sm = new THREE.Matrix4();
+const SIGIL = { seed: null, tex: [null, null], mats: [null, null] };
+function sigilMat(k) {
+  if (!SIGIL.mats[k]) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    SIGIL.tex[k] = new THREE.CanvasTexture(c); SIGIL.tex[k].colorSpace = THREE.SRGBColorSpace; SIGIL.tex[k].magFilter = THREE.NearestFilter;
+    SIGIL.mats[k] = new THREE.MeshStandardMaterial({ map: SIGIL.tex[k], transparent: true, alphaTest: 0.4, roughness: 0.6, emissive: new THREE.Color('#ff4a2a'), emissiveMap: SIGIL.tex[k], emissiveIntensity: 0.25, polygonOffset: true, polygonOffsetFactor: -2 });
+  }
+  return SIGIL.mats[k];
+}
+function sigilFor(seed) {
+  if (SIGIL.seed === seed) return;
+  SIGIL.seed = seed;
+  for (const k of [0, 1]) {
+    sigilMat(k);
+    const tex = SIGIL.tex[k], x = tex.image.getContext('2d');
+    let st = ((seed | 0) * 2654435761 + k * 97 + 13) >>> 0;
+    const r = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 4294967296);
+    x.clearRect(0, 0, 64, 64);
+    x.strokeStyle = x.fillStyle = k ? '#c8743a' : '#e4dccb'; x.lineWidth = 5; x.lineCap = 'square';
+    const frame = Math.floor(r() * 3);
+    x.beginPath();
+    if (frame === 0) x.arc(32, 32, 26, 0, Math.PI * 2);
+    else if (frame === 1) { x.moveTo(8, 8); x.lineTo(56, 8); x.lineTo(56, 34); x.lineTo(32, 58); x.lineTo(8, 34); x.closePath(); }
+    else { x.moveTo(32, 5); x.lineTo(59, 32); x.lineTo(32, 59); x.lineTo(5, 32); x.closePath(); }
+    x.stroke();
+    const mark = Math.floor(r() * 4);
+    x.beginPath();
+    if (mark === 0) { x.moveTo(32, 14); x.lineTo(32, 50); x.moveTo(16, 30); x.lineTo(48, 30); }
+    else if (mark === 1) { for (let i = 0; i < 2; i++) { x.moveTo(16, 24 + i * 12); x.lineTo(32, 16 + i * 12); x.lineTo(48, 24 + i * 12); } }
+    else if (mark === 2) { x.arc(32, 32, 10, 0, Math.PI * 2); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; x.moveTo(32 + Math.cos(a) * 10, 32 + Math.sin(a) * 10); x.lineTo(32 + Math.cos(a) * 19, 32 + Math.sin(a) * 19); } }
+    else { x.moveTo(18, 32); x.lineTo(46, 32); x.moveTo(32, 18); x.lineTo(46, 32); x.lineTo(32, 46); }
+    x.stroke();
+    const pips = Math.floor(r() * 4);
+    for (let i = 0; i < pips; i++) x.fillRect(22 + i * 8, 52, 4, 4);
+    tex.needsUpdate = true;
+  }
+}
+
 // ---------- GPU-instanced humanoid renderer ----------
 class Instanced {
   constructor(game, style, tint, max) {
@@ -142,6 +185,13 @@ class Instanced {
     const t = this.tpl;
     const regionOf = (piv) => { for (let o = piv; o; o = o.parent) { if (o === t.head) return 'head'; if (o === t.arms[0].sh) return 'armR'; if (o === t.arms[1].sh) return 'armL'; if (o === t.legs[0].hip || o === t.legs[1].hip) return 'legs'; } return 'body'; };
     this.regions = t.parts.map((p) => regionOf(p.pivot));
+    // Ward sigil on the chest plate (V2): one instanced quad per host, its emblem drawn from the ward seed.
+    t.root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(t.chest.matrixWorld).invert(), bb = new THREE.Box3(), tmp = new THREE.Box3();
+    t.chest.traverse((o) => { if (!o.isMesh) return; for (let q = o; q && q !== t.chest; q = q.parent) if (q === t.head || t.arms.some((a) => a.sh === q)) return; o.geometry.computeBoundingBox(); tmp.copy(o.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); bb.union(tmp); });
+    const front = bb.isEmpty() ? -0.15 : bb.min.z - 0.006, mid = bb.isEmpty() ? 0.05 : (bb.min.y + bb.max.y) / 2 + 0.03;
+    this.sigilLocal = new THREE.Matrix4().compose(new THREE.Vector3(0, mid, front), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI), new THREE.Vector3(0.17, 0.17, 1));
+    this.sigils = [0, 1].map((k) => { const im = new THREE.InstancedMesh(SIGIL_GEO, sigilMat(k), this.max); im.count = 0; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.userData.heat = 0.5; this.gameScene().add(im); return im; });
     // Blue hull drawn around machines the hack deck can reach (outline.js); not in the thermal view.
     this.outlines = this.tpl.parts.map((p) => {
       const im = new THREE.InstancedMesh(hullGeo(p.mesh.geometry), outlineMat, this.max);
@@ -182,7 +232,8 @@ class Instanced {
   }
   render(list, camPos) {
     let n = 0, no = 0;
-    const wCounts = {};
+    const wCounts = {}, sg = [0, 0];
+    sigilFor(this.game?.world?.seed ?? Instanced.seed ?? 1);
     for (const e of list) {
       if (n >= this.max) break;
       if (e.position.distanceToSquared(camPos) > 700 * 700) continue;
@@ -192,6 +243,7 @@ class Instanced {
       const paint = e.paint ||= paintOf(e, this.game);
       for (const im of this.meshes) if (im.userData.tint) im.setColorAt(n, paint);
       if (e.hackOutline) { this.tpl.parts.forEach((p, j) => this.outlines[j].setMatrixAt(no, p.mesh.matrixWorld)); no++; }
+      { const k = e.host === 1 ? 1 : 0; sg[k] = sg[k] || 0; this.sigils[k].setMatrixAt(sg[k]++, _sm.multiplyMatrices(this.tpl.chest.matrixWorld, this.sigilLocal)); }
       if (e.weaponModel && !((e.broken || 0) & PART_BIT.armR)) {
         const parts = this.weaponMesh(e.weaponModel);
         const k = wCounts[e.weaponModel] || 0;
@@ -203,6 +255,7 @@ class Instanced {
     }
     for (const im of this.meshes) { im.count = n; im.instanceMatrix.needsUpdate = true; if (im.userData.tint && im.instanceColor) im.instanceColor.needsUpdate = true; }
     for (const im of this.outlines) { im.count = no; if (no) im.instanceMatrix.needsUpdate = true; }
+    this.sigils.forEach((im, k) => { im.count = sg[k]; im.instanceMatrix.needsUpdate = true; });
     for (const [kind, parts] of Object.entries(this.weapons)) for (const wp of parts) { wp.im.count = wCounts[kind] || 0; wp.im.instanceMatrix.needsUpdate = true; }
   }
   // Real meshes in world space for death debris.
@@ -219,6 +272,7 @@ class Instanced {
   dispose() {
     for (const im of [...this.meshes, ...Object.values(this.weapons).flat().map((w) => w.im)]) { this.gameThermal().remove(im); this.gameScene().remove(im); }
     for (const im of this.outlines) { this.gameScene().remove(im); im.dispose(); }
+    for (const im of this.sigils) { this.gameScene().remove(im); im.dispose(); }
   }
 }
 
