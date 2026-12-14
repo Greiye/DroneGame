@@ -84,20 +84,20 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 **T. Flavour text (cheap)**
 1. (done: invocation granted, the Word is rendered) Slate lines in the Order's voice, e.g. `# invocation granted`, `[+] the Word is rendered`.
 2. (done) A catechism (firmware) column in the scanner. This is the same item as swarm hook 3.
-3. Briefings and HUD dated "150 AU, 31st year of the Sparrows".
-4. Eyrie names for player camps and bastions.
+3. (done) Briefings and HUD dated "150 AU, 31st year of the Sparrows".
+4. (done: briefing names the Eyrie flown out of) Eyrie names for player camps and bastions.
 
 **V. Machine visuals**
-1. Old red and blue paint flecks in the enemy tints.
-2. Ward parts culture: sense-table variants, sigils and plating that differ by ward.
+1. (done: a quarter of machines carry red or blue livery) Old red and blue paint flecks in the enemy tints.
+2. (done in part: per-ward plating hue; rival host wears rust. Sigils not yet) Ward parts culture: sense-table variants, sigils and plating that differ by ward.
 
 **W. World dressing**
-1. Crows circling over hosts, as a warning that machines are near.
-2. Silent woods and forge-blight moss near forges.
-3. Bone-yards of dead machines.
+1. (done, `src/world/dressing.js`) Crows circling over hosts, as a warning that machines are near.
+2. (done: blight moss ring round each Demon Forge) Silent woods and forge-blight moss near forges.
+3. (done: 2-3 seeded heaps) Bone-yards of dead machines.
 4. Bare roads are machine roads, so overgrowth grows everywhere else.
 5. A mature forest that has taken the city: trees inside towers, roads under soil.
-6. Feral dogs and boar as ambient fauna.
+6. (done: packs bolt from people, and the Host hears the bolt) Feral dogs and boar as ambient fauna.
 
 **A. Machine AI**
 1. (done: 30% of wards hold two hosts by machine id parity; rivals fight within 70 m) Hosts fight each other: wards attack rival wards' machines.

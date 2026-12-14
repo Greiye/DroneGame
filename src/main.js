@@ -32,6 +32,7 @@ import { MOD_SLOTS, MODDABLE, loadMods, saveMods } from './game/gunsmith.js';
 import { WaterMines } from './game/watermines.js';
 import { Blinds } from './game/blinds.js';
 import { Song } from './game/song.js';
+import { Dressing } from './world/dressing.js';
 import { Vaults } from './world/vaults.js';
 import { Loot } from './game/loot.js';
 import { Warfront } from './game/warfront.js';
@@ -1009,6 +1010,7 @@ function simStep(dt) {
   game.mines?.update(dt);
   game.blinds?.update(dt);
   game.song?.update(dt);
+  game.dressing?.update(dt);
   game.vaults?.update(dt);
   if (game.bot) {
     game.bot.syncMesh(dt);
@@ -1417,6 +1419,7 @@ async function buildZone(cfg) {
   game.mines = new WaterMines(game, game.world);
   game.blinds = new Blinds(game, hud);
   game.song = new Song(game, hud);
+  game.dressing = new Dressing(game);
   game.vaults = new Vaults(game, game.world);
   game.hangar ||= new Hangar(game, game.design);
   game.deck ||= new HackDeck(game);
@@ -1540,6 +1543,7 @@ function teardownZone() {
   game.mines?.dispose(); game.mines = null;
   game.blinds?.dispose(); game.blinds = null;
   game.song?.dispose(); game.song = null;
+  game.dressing?.dispose(); game.dressing = null;
   game.vaults?.dispose(); game.vaults = null;
   for (const s of game.strays || []) s.dispose();
   game.strays = [];

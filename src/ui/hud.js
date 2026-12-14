@@ -9,6 +9,14 @@ import { ALERT_NAMES } from '../ai/alert.js';
 const $ = (s) => document.querySelector(s);
 const DEG = Math.PI / 180;
 
+// Dated the Free Folk way: Unending years, and the year of the Sparrows. Flown out of a named Eyrie.
+const EYRIES = ['Kestrel Loft', 'Gorse Eyrie', 'Cinder Mews', 'Highwater Eyrie', 'Rook Tower', 'Saltmarsh Perch', 'Lantern Hill Eyrie', 'Brackenfold'];
+function eyrieDate(game) {
+  const seed = ((game?.world?.seed ?? 1) | 0) >>> 0, day = 1 + (seed % 28) + (game?.mapIndex || 0);
+  const ord = (n) => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+  return `${ord(day)} day · 150 AU · 31st year of the Sparrows · flown out of ${EYRIES[seed % EYRIES.length]}`;
+}
+
 export class Hud {
   constructor() {
     this.readouts = [];
@@ -516,6 +524,7 @@ export class Hud {
   briefing(m) {
     const el = $('#briefing');
     el.innerHTML = `<small>MISSION</small><h2>${m.T.icon} ${m.name}</h2><p>${m.brief}</p>`
+      + `<p class="meta">${eyrieDate(m.game)}</p>`
       + `<p class="meta">Ward ${(m.game.mapIndex || 0) + 1} of 5 · bounty ${m.game.missionReward?.() ?? ''} silver · then reach the postern</p>`
       + `<p class="meta">${{ day: 'Lauds · daylight', dusk: 'Vespers · dusk', night: 'Compline · night — use thermal and your lantern (L)', fog: 'The Murk · heavy fog' }[m.cfg.time]}</p>`
       + (m.cfg.mods.length || m.game?.wardLore ? `<ul>${m.cfg.mods.map((k) => `<li><b>${m.modInfo[k].name}</b> — ${m.modInfo[k].desc}</li>`).join('')}${m.game?.wardLore ? `<li><b>Ward lore</b> — ${m.game.wardLore}</li>` : ''}</ul>` : '');

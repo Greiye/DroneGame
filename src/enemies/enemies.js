@@ -112,7 +112,7 @@ class Instanced {
     const im = new THREE.InstancedMesh(geo, mat, this.max);
     im.count = 0; im.castShadow = true; im.frustumCulled = false;
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if (tint) { const c = new THREE.Color(tint); for (let i = 0; i < this.max; i++) im.setColorAt(i, c); }
+    if (tint) { const c = new THREE.Color(tint); for (let i = 0; i < this.max; i++) im.setColorAt(i, c); im.userData.tint = tint; }
     im.userData.heat = heat;
     this.gameScene().add(im);
     this.gameThermal().add(im, heat);
@@ -146,6 +146,8 @@ class Instanced {
       if (e.position.distanceToSquared(camPos) > 700 * 700) continue;
       this.pose(e);
       this.tpl.parts.forEach((p, j) => this.meshes[j].setMatrixAt(n, p.mesh.matrixWorld));
+      const paint = e.paint ||= paintOf(e, this.game);
+      for (const im of this.meshes) if (im.userData.tint) im.setColorAt(n, paint);
       if (e.hackOutline) { this.tpl.parts.forEach((p, j) => this.outlines[j].setMatrixAt(no, p.mesh.matrixWorld)); no++; }
       if (e.weaponModel) {
         const parts = this.weaponMesh(e.weaponModel);
@@ -156,7 +158,7 @@ class Instanced {
       }
       n++;
     }
-    for (const im of this.meshes) { im.count = n; im.instanceMatrix.needsUpdate = true; }
+    for (const im of this.meshes) { im.count = n; im.instanceMatrix.needsUpdate = true; if (im.userData.tint && im.instanceColor) im.instanceColor.needsUpdate = true; }
     for (const im of this.outlines) { im.count = no; if (no) im.instanceMatrix.needsUpdate = true; }
     for (const [kind, parts] of Object.entries(this.weapons)) for (const wp of parts) { wp.im.count = wCounts[kind] || 0; wp.im.instanceMatrix.needsUpdate = true; }
   }
@@ -945,6 +947,19 @@ class Enemy {
 }
 
 // ---------- manager ----------
+/* Paint: each ward's forge finishes its plating a little differently (hue and wear), a rival host
+   wears rust, and old red and blue livery still flecks a quarter of the machines. */
+const FLECK = [new THREE.Color('#8a2a22'), new THREE.Color('#2a3a7a')];
+function paintOf(e, game) {
+  const c = new THREE.Color(e.T.tint), seed = ((game?.world?.seed ?? 1) | 0) >>> 0;
+  const hsl = {}; c.getHSL(hsl);
+  hsl.h = (hsl.h + ((seed % 17) - 8) * 0.012 + 1) % 1; hsl.s = Math.min(1, hsl.s + ((seed >> 3) % 5) * 0.03);
+  c.setHSL(hsl.h, hsl.s, hsl.l);
+  if (e.host === 1) c.lerp(new THREE.Color('#8a5a3a'), 0.35);
+  const r = (e.id * 2654435761 >>> 0) % 100;
+  if (r < 25) c.lerp(FLECK[r % 2], 0.2);
+  return c;
+}
 const TIER_OF = { swarmer: 0, hk: 0, runner: 0, crawler: 0 };
 export class Enemies {
   constructor(game, isHost, cfg) {
@@ -1156,7 +1171,7 @@ export class Enemies {
   // Ward lore, seeded per ward: two hosts contesting it, or a host still keeping an old, stale writ.
   setWard(rival, stale) {
     this.rival = rival; this.staleWrit = stale;
-    for (const e of this.list) e.host = rival ? e.id % 2 : undefined;
+    for (const e of this.list) { e.host = rival ? e.id % 2 : undefined; e.paint = null; }
   }
 
   engagedOn(key) { let n = 0; for (const e of this.list) if (e.targetKey === key && e.alive) n++; return n; }
