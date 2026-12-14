@@ -64,6 +64,12 @@ export const PAYLOADS = [
   { id: 'halt', name: 'Watchdog → it shuts down (10 s)', trace: 12 },
   { id: 'beacon', name: 'Implant beacon → tracked through walls (90 s)', trace: 4 },
   { id: 'iff', name: 'Rewrite IFF table → fights for you (25 s)', trace: 25 },
+  { id: 'stale', name: 'Stale Verse → replay all-clear: it and kin within 30 m drop the hunt', trace: 3 },
+  { id: 'unbal', name: 'Unbalancing → PID tamper: its aim goes wide (60 s)', trace: 12 },
+  { id: 'starve', name: 'Watchdog Starve → kneels and reboots in a loop (30 s)', trace: 10 },
+  { id: 'rollback', name: 'Catechism Rollback → downgrade to T0 for good (T1 only)', trace: 20, need: (s) => s.tier === 1 },
+  { id: 'friend', name: 'Friend-Sign → "I am of the host": holds fire 8 s (needs a seal)', trace: 4, need: (s, g) => (g.song?.seals || 0) > 0 },
+  { id: 'busoff', name: 'Bus-Off → CAN flood: limbs go limp (Joint-Tapper only)', trace: 5, need: (s) => s.exploit === 'jtag' || s.e.center.distanceTo(s.h?.eye || s.e.center) < 4 },
 ];
 const MORE = 'more';
 const payPage = (n) => [...PAYLOADS.slice(n * 2, n * 2 + 2).map((p) => p.id), MORE];
@@ -137,6 +143,7 @@ export class HackDeck {
     } else if (s.stage === 'pick-payload') {
       if (c === MORE) { s.page = ((s.page || 0) + 1) % Math.ceil(PAYLOADS.length / 2); s.choices = payPage(s.page); this.render(); return; }
       const p = PAYLOADS.find((x) => x.id === c);
+      if (p.need && !p.need({ ...s, h: this.game.human }, this.game)) { s.lines.push(`[-] ${p.name.split(' →')[0]} refused: ${{ rollback: 'only a T1 catechism rolls back', friend: 'no seal to sign with', busoff: 'needs bus contact (Joint-Tapper, 4 m)' }[p.id]}`); s.choices = payPage(s.page || 0); this.render(); sfx.fail(); return; }
       if (c === 'eyes' && s.relay) { s.lines.push('[-] Borrowed Eyes refused: a relayed link cannot carry the feed (R1 only). Get within 90 m.'); s.choices = payPage(s.page || 0); this.render(); sfx.fail(); return; }
       s.lines.push(`# ${p.name}`);
       s.stage = 'payload'; s.t = 0; s.dur = 1.2; s.payload = p;
@@ -234,10 +241,11 @@ export class HackDeck {
       let pid = s.payload.id;
       if (pid === 'verse') { const a = this.game.human.aimPoint?.() || h.pos.clone().addScaledVector(h.forward, 45); pid = `verse:${a.x.toFixed(1)}:${a.z.toFixed(1)}`; }
       this.game.applyHack(e, pid);
+      if (pid === 'rollback') e.rollback = true;
       this.game.song?.raiseTrace(s.payload.trace * 0.5, e.position);
       if (s.payload.id === 'iff') this.game.hackCam = { e, until: performance.now() + 25000 };
       if (s.payload.id === 'eyes') this.game.hackCam = { e, until: performance.now() + 20000 };
-      s.lines.push(`[+] the Word is rendered. ${{ iff: 'Target now treats machines as hostile.', halt: 'Watchdog cut its power.', beacon: 'Beacon live.', verse: 'Verse sung: they walk to your mark.', claim: 'Claim posted: the bidders stand down.', eyes: 'Feed open.', ears: 'Every voice near it plotted.', fever: 'Its cores run hot.' }[s.payload.id]}`);
+      s.lines.push(`[+] the Word is rendered. ${{ iff: 'Target now treats machines as hostile.', halt: 'Watchdog cut its power.', beacon: 'Beacon live.', verse: 'Verse sung: they walk to your mark.', claim: 'Claim posted: the bidders stand down.', eyes: 'Feed open.', ears: 'Every voice near it plotted.', fever: 'Its cores run hot.', stale: 'Old all-clear replayed.', unbal: 'Its gimbals drift.', starve: 'Heartbeat starved.', rollback: 'Catechism rolled back to an old version.', friend: 'It takes you for kin, for now.', busoff: 'The bus floods; its limbs fall slack.' }[s.payload.id]}`);
       s.lines.push('logout');
       sfx.ok();
       this.lastLines = s.lines.slice(-6);

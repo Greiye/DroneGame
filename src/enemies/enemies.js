@@ -403,6 +403,9 @@ class Enemy {
     if (this.standT > 0) this.standT -= dt;
     if (this.blindT > 0) this.blindT -= dt;
     if (this.lameT > 0) this.lameT -= dt;
+    if (this.unbalT > 0) this.unbalT -= dt;
+    // Watchdog starved: heartbeat lost, motor cut, reboot; it kneels and rises in a loop.
+    if (this.starveT > 0) { this.starveT -= dt; if ((this.starveCy = (this.starveCy ?? 0) - dt) <= 0) { this.starveCy = 6; this.stunT = Math.max(this.stunT || 0, 2.6); this.vel?.set(0, 0, 0); } }
     if (this.feverT > 0 && (this.feverT -= dt) <= 0) { this.stunT = 6; this.vel?.set(0, 0, 0); mgr.game.hud?.toast(`${this.T.name} tripped on heat · rebooting`, 1400); }
     // Lost them for too long: give up and go back to patrolling (still a bit jumpy for a while).
     if (this.target && !this.visible && this.seenT > this.memory) this.forget();
@@ -819,7 +822,7 @@ class Enemy {
     const travel = W.speed ? d / W.speed : 0;
     const aim = t.pos.clone().addScaledVector(t.vel || new THREE.Vector3(), travel * diff.lead);
     const dir = aim.sub(muzzle).normalize();
-    const spread = ((W.spread || 0) + diff.spread) * (this.broken & 1 ? 3 : 1) * (this.broken & 4 ? 1.3 : 1);
+    const spread = ((W.spread || 0) + diff.spread) * (this.broken & 1 ? 3 : 1) * (this.broken & 4 ? 1.3 : 1) * (this.unbalT > 0 ? 3.5 : 1);
     dir.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(Math.tan(spread * DEG) * 2)).normalize();
     // Against human NPCs machines hit at most ~75% of the time: a miss goes wide.
     if (t.kind === 'merc' && Math.random() > 0.75) dir.add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.3, Math.random() - 0.5).multiplyScalar(0.25)).normalize();
@@ -1210,6 +1213,18 @@ export class Enemies {
     else if (payload === 'halt') { e.stunT = 10; e.vel.set(0, 0, 0); e.dropHack?.(true); }
     else if (payload === 'beacon') e.beaconT = 90;
     else if (payload === 'fever') { e.feverT = 9; }
+    else if (payload === 'unbal') { e.unbalT = 60; if (e.T.kind === 'flyer') e.lameT = Math.max(e.lameT || 0, 60); }
+    else if (payload === 'starve') { e.starveT = 30; e.starveCy = 0; }
+    else if (payload === 'rollback') e.rollback = true;
+    else if (payload === 'friend') { if (e.target?.kind === 'human' || e.target?.kind === 'bot') e.forget?.(); e.standT = Math.max(e.standT || 0, 8); }
+    else if (payload === 'stale') {
+      // Replayed all-clear: it and the machines near it stand down from the hunt they had.
+      for (const o of this.list) if (o.alive && !o.proxy && o.position.distanceTo(e.position) < 30 && !o.visible) { o.forget?.(); o.standT = Math.max(o.standT || 0, 5); o.heard = null; }
+    } else if (payload === 'busoff') {
+      e.stunT = Math.max(e.stunT || 0, 6); e.vel.set(0, 0, 0);
+      if (e.T.kind === 'humanoid') for (const r of ['legs', 'armR', 'armL']) this.breakPart?.(e, r, e.position.clone());
+      else e.lameT = Infinity;
+    }
     else if (payload === 'ears') { for (const o of this.list) if (o.alive && o.position.distanceTo(e.position) < 50) o.beaconT = Math.max(o.beaconT || 0, 30); }
     else if (payload === 'claim') {
       // It announces a claim on the Free Folk it hunts: other bidders stand down until the lease runs out.
@@ -1218,7 +1233,7 @@ export class Enemies {
       // Forged Verse: "go and look there". T0 neighbours sing along; T1 only obey their own channel.
       const [, x, z] = payload.split(':').map(Number);
       const pt = new THREE.Vector3(x, this.game.world.groundAt(x, z), z);
-      const flock = this.list.filter((o) => o.alive && !o.proxy && (o === e || (o.position.distanceTo(e.position) < 25 && (TIER_OF[o.type] ?? 1) === 0)));
+      const flock = this.list.filter((o) => o.alive && !o.proxy && (o === e || (o.position.distanceTo(e.position) < 25 && (o.rollback ? 0 : TIER_OF[o.type] ?? 1) === 0)));
       for (const o of flock) { o.forget?.(); o.heard = pt.clone(); o.heardT = 0; o.standT = 10; }
     }
   }

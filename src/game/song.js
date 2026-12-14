@@ -18,7 +18,7 @@ import { phys, R, GROUPS, own, disown } from '../core/physics.js';
 import { rng } from '../world/arena.js';
 
 export const TIER = { swarmer: 0, hk: 0, runner: 0, crawler: 0, walker: 1, sniper: 1, heavy: 2, infiltrator: 2, commander: 3 };
-export const tierOf = (e) => TIER[e.type] ?? 1;
+export const tierOf = (e) => (e.rollback && (TIER[e.type] ?? 1) <= 1 ? 0 : TIER[e.type] ?? 1);
 export const catechism = (e) => { const t = tierOf(e); return t === 3 ? 'none (air-gap)' : `${[2, 4, 6][t]}.${(e.id * 7) % 9}.${(e.id * 3) % 5}`; };
 const ROTATE_T = 360;
 // The catechism library: every version you have breached or coffined, kept between sorties.

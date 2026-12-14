@@ -56,7 +56,8 @@ Follows each doc's own scope plan.
   - done: T2 sealed machines (heavy, infiltrator; seal / catechism flaw / Joint-Tapper);
   - done: Seal-Theft and Signal Coffin (kit item);
   - done: seal rotation (Trace 75, every 6 min);
-  - the rest of the Hexes;
+  - done: Stale Verse, Unbalancing, Watchdog Starve, Catechism Rollback, Friend-Sign (seal), Bus-Off (Joint-Tapper) as payloads;
+  - the rest of the Hexes (Bell-Skew, False Writ, Honey-Mast, Sundering, Dazzle, False Landmark, Tremor-Lie, Whisper, Gyro-Song, Stall, Wakefulness, Forge-Queue Lie);
   - tool slots with weight, power and scent budgets (HACKER_TOOLS.md).
 - **H3. Shepherd:**
   - a ward planner in a Demon Forge (G0-G3 per ward);
