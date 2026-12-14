@@ -36,6 +36,7 @@ import { Shepherd } from './game/shepherd.js';
 import { Rites } from './game/rites.js';
 import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
+import { Cables } from './game/cables.js';
 import { Song } from './game/song.js';
 import { Dressing } from './world/dressing.js';
 import { Crossbow } from './game/crossbow.js';
@@ -286,7 +287,7 @@ const game = {
     // noiseR: how far your movement can be heard (sprinting is loud, prone is silent; drones whine).
     const stepNoise = (sp, stance, sprint) => (sprint ? 24 : sp < 0.5 ? 0 : stance === 'prone' ? 1.5 : stance === 'crouch' ? 5 : 10);
     const cv = h?.alive && game.blinds ? game.blinds.cover(h.pos) : { vis: 1, noise: 1 }, shroud = cv.vis;
-    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility() * shroud, noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : (h.weapon === 'hack' ? (h.scent || 0) * 5 : 0) + stepNoise(h.moved || 0, h.stance, h.sprinting) * (h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1) * cv.noise + (cv.hot ? 14 : 0), side: game.side });
+    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility() * shroud, noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : (h.weapon === 'hack' ? (h.scent || 0) * 5 : 0) + stepNoise(h.moved || 0, h.stance, h.sprinting) * (h.swimNow ? 0.3 : h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1) * cv.noise + (cv.hot ? 14 : 0), side: game.side });
     if (b?.alive) {
       const sp = b.preVel.length(), lvl = b.loco.level || 0;
       // Cold frames are seen late; cable-crawlers are near silent; fibre has no radio to hack.
@@ -1235,6 +1236,10 @@ function interactions(dt, hin) {
     if (tap) openGunsmith();
     else if (holdStart && !hg.busy) hg.startBuild(true, h);
     if (hin.reload && game.benches.pack(bench)) hud.toast('Workbench folded and shouldered', 1200);
+  } else if (game.cables?.near(h)) {
+    const cb = game.cables, c = cb.near(h);
+    prompt = `Hold ${key} cut the Host cable${cb.t > 0 ? ` · ${Math.round((cb.t / 3) * 100)}%` : ' (that block goes deaf to the Song)'}`;
+    if (hold) cb.work(dt, h, c); else cb.t = 0;
   } else if (game.loom?.near(h)) {
     const j = game.loom.near(h);
     prompt = `Hold ${key} plug the slate into the Crown-Web junction: walk the Loom`;
@@ -1501,6 +1506,7 @@ async function buildZone(cfg) {
   game.loot = new Loot(game, game.world);
   game.relics = new Relics(game, game.world, game.loot, rng(((game.world.seed ?? 1) | 0) * 31 + 3));
   game.loom = new Loom(game, hud, rng(((game.world.seed ?? 1) | 0) * 37 + 5));
+  game.cables = new Cables(game, hud, rng(((game.world.seed ?? 1) | 0) * 41 + 7));
   game.vehicles = new Vehicles(game, game.world);
   game.benches = new Workbenches(game, game.world);
   game.mines = new WaterMines(game, game.world);
@@ -1643,6 +1649,7 @@ function teardownZone() {
   game.song?.dispose(); game.song = null;
   game.shepherd?.dispose(); game.shepherd = null; game.rites = null;
   game.loom?.dispose(); game.loom = null;
+  game.cables?.dispose(); game.cables = null;
   game.dressing?.dispose(); game.dressing = null;
   game.crossbow?.dispose(); game.crossbow = null;
   game.gadgets?.clear(); game.gadgets = null;

@@ -176,7 +176,16 @@ export function createArena(ctx, opts = {}) {
     if (x > -40) for (const fz of FORDS) { const k = smooth(8, 4, Math.abs(z - fz)); if (k > 0) h = Math.max(h, mix(h, FLOOD_Y + 0.15, k)); }
     return h;
   }
-  const waterLevelAt = (x, z) => (pondD(x, z) < 1.0 || heightAt(x, z) < FLOOD_Y ? FLOOD_Y : -Infinity);
+  // Flooded hollow ground floors (filled in after the buildings are made): their own water line indoors.
+  const floodRooms = [];
+  const roomWater = (x, z) => {
+    for (const f of floodRooms) {
+      const dx = x - f.cx, dz = z - f.cz, lx = dx * f.c - dz * f.s, lz = dx * f.s + dz * f.c;
+      if (Math.abs(lx) < f.hx && Math.abs(lz) < f.hz) return f.y;
+    }
+    return -Infinity;
+  };
+  const waterLevelAt = (x, z) => (pondD(x, z) < 1.0 || heightAt(x, z) < FLOOD_Y ? FLOOD_Y : floodRooms.length ? roomWater(x, z) : -Infinity);
   // Over a tunnel deck the street is dry (nav, spawns, wading); under it the water is still there.
   const waterDepthAt = (x, z) => (deckAt(x, z) !== null ? 0 : Math.max(0, FLOOD_Y - heightAt(x, z)));
   const DEEP = 0.6; // deeper than this: swim, boat or fly
@@ -932,6 +941,23 @@ export function createArena(ctx, opts = {}) {
     });
   }
   for (const lot of city.lots) if (!isReserved(lot.x, lot.z, 6)) lotProps.push(lot);
+  // Flooded hollow interiors: hollow buildings that stand low or by the water take the canal in on the ground floor
+  // (0.9 m: wading; machines wade too, which the Loom's Arc-Surge likes).
+  {
+    const fr = rng(seed + 131), murk = new THREE.MeshStandardMaterial({ color: '#25372f', roughness: 0.4, metalness: 0.1, transparent: true, opacity: 0.84, depthWrite: false });
+    for (const b of buildings) {
+      if (!b.hollow || floodRooms.length >= 4) continue;
+      let wet = b.y0 - FLOOD_Y < 1.2;
+      for (let k = 0; k < 8 && !wet; k++) { const a = (k / 8) * Math.PI * 2, R = Math.max(b.hx, b.hz) + 6; if (waterLevelAt(b.cx + Math.cos(a) * R, b.cz + Math.sin(a) * R) > -Infinity) wet = true; }
+      if (!wet || fr() > 0.6) continue;
+      const f = { b, cx: b.cx, cz: b.cz, c: b.c, s: b.s, hx: b.hx - 0.25, hz: b.hz - 0.25, y: b.y0 + 0.9 };
+      floodRooms.push(f);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(f.hx * 2, f.hz * 2), murk);
+      m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, b.yaw, 0);
+      m.position.copy(b.toWorld(0, 0, 0.9)); m.renderOrder = 2;
+      root.add(m); f.mesh = m;
+    }
+  }
   const lotPt = (lot, u, v) => ({ x: lot.x + u * Math.cos(lot.yaw) + v * Math.sin(lot.yaw), z: lot.z - u * Math.sin(lot.yaw) + v * Math.cos(lot.yaw) });
 
   // Collapsed buildings leaning across streets at 30/45/60 degrees.
@@ -1996,7 +2022,7 @@ export function createArena(ctx, opts = {}) {
       scene.fog = fogCfg.on ? new THREE.FogExp2(t.fog, t.density * fogCfg.mult) : null;
     },
     get fogDensity() { return scene.fog ? scene.fog.density : 0; },
-    waterLevelAt, waterDepthAt, deepAt, floodY: FLOOD_Y, machineRoad, greenwood,
+    waterLevelAt, waterDepthAt, deepAt, floodY: FLOOD_Y, machineRoad, greenwood, floodRooms,
     get roofTreesPlanted() { return roofPlantedAt; },
     groundAt: (x, z) => deckAt(x, z) ?? heightAt(x, z), tunnels: TUNNELS,
     // Geometry the AI can hide behind (see src/ai/cover.js).

@@ -184,6 +184,7 @@ export class Human {
     if (this.stance !== 'stand') v *= 1 - cov.grass;
     if (this.flashlight) v *= 1.6;
     if (this.under) v *= 0.08; // under the surface: no silhouette, no heat
+    else if (this.swimNow) v *= 0.45; // canal lanes: only a head in the water
     return v;
   }
 

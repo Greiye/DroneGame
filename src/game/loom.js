@@ -326,7 +326,7 @@ body.in-loom #hud>*:not(#toast):not(#poster){visibility:hidden}
     return true;
   }
 
-  markers() { return this.junctions.filter((j) => !j.dead).map((j) => ({ pos: j.pos, label: 'Crown-Web junction' })); }
+  markers(pos, slate) { if (!slate || this.active || this.game.diegetic) return []; return this.junctions.filter((j) => !j.dead && j.pos.distanceTo(pos) < 45).map((j) => ({ pos: j.pos.clone().setY(j.pos.y + 0.6), label: '⌁ Crown-Web junction', color: '#4fe8ff' })); }
 
   dispose() {
     this.exit();

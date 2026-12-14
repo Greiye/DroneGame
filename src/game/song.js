@@ -114,12 +114,15 @@ export class Song {
   // Seconds a hop: a Shepherd ward relays twice as fast.
   get hopT() { return this.game.shepherd?.active ? HOP_T / 2 : HOP_T; }
 
+  // Cut Host cables (cables.js): the block around the cut is deaf to the Song for the rest of the ward.
+  cutAt(p) { if (!p) return false; for (const c of this.cuts || []) if (Math.hypot(p.x - c.pos.x, p.z - c.pos.z) < c.r) return true; return false; }
+  cut(pos, r) { (this.cuts ||= []).push({ pos: pos.clone(), r }); }
   jammed(p) { if (!p) return false; for (const j of this.jams) if (j.t > 0 && Math.hypot(p.x - j.pos.x, p.z - j.pos.z) < j.r) return true; return false; }
 
   // A machine raises the alarm: neighbours hear it a hop at a time.
   gossip(from, pos, radius) {
     const src = (from.position || from).clone();
-    if (this.jammed(src)) return; // its Last Word stays with it
+    if (this.jammed(src) || this.cutAt(src)) return; // its Last Word stays with it (or the wire is cut)
     this.game.shepherd?.hear(pos, 'gossip');
     this.waves.push({ at: this.t + this.hopT, pos: pos.clone(), nodes: [src], seen: new Set([from]), origin: src, r: radius * 1.6 });
   }
@@ -130,7 +133,7 @@ export class Song {
     const m = this.mast(), hops = Math.max(1, Math.ceil(Math.hypot(pos.x - m.x, pos.z - m.z) / HOP));
     // Gossip needs machines to carry it: fewer machines alive, slower news.
     const alive = (this.game.enemies?.list || []).filter((e) => e.alive).length;
-    const delay = hops * this.hopT * (alive < 6 ? 2 : 1) + (this.jammed(pos) ? 12 : 0);
+    const delay = hops * this.hopT * (alive < 6 ? 2 : 1) + (this.jammed(pos) || this.cutAt(pos) ? 12 : 0);
     this.pend.push({ at: this.t + delay, amount, pos: pos.clone() });
   }
 
