@@ -14,10 +14,10 @@
 ## Swarm lore hooks (awaiting go-ahead)
 From [LORE.md: Rogue hosts](LORE.md#rogue-hosts-how-a-swarm-lives-with-no-master).
 1. **(done, Witch-Static)** **Jammer gadget** — cuts the machines' mesh (the Song) in a radius: machines keep the Drill and the Claim but lose the Choir (no flush/regroup orders) and fall back to their Last Word. Loud: blinds your own tether and slate, and works worse the second time in a ward (LORE.md, "Witch-static cuts both ways").
-2. **Mast hacking** — a ward's muster-mast (MQTT broker) is hackable: post false tasking to redirect a whole squad.
+2. **(done: shootable muster-mast; hold F with slate at its foot for false tasking)** **Mast hacking** — a ward's muster-mast (MQTT broker) is hackable: post false tasking to redirect a whole squad.
 3. **(done)** **Firmware (catechism) age** — a version column in the slate's scanner list that hints at the working exploit.
 4. **(done)** **Gossip delay** — alerts spread hop by hop between machines in range of each other instead of instantly; killing relays slows the news.
-5. **Stale-writ ward modifier** — a ward whose host follows an old order: fixed guard posts, ignores noise until its pattern breaks.
+5. **(done, 30% of non-rival wards)** **Stale-writ ward modifier** — a ward whose host follows an old order: fixed guard posts, ignores noise until its pattern breaks.
 
 ## Burgh rework: scavengers, not camps (done)
 Done: all 14. Scavenger crews (`mercs.js`) enter by exits, strip salvage, slip through Smallfolk doors, hide and flee from machines, and leave with a haul. Salvage (◈) pays silver. Workbench is a deployable kit (R packs it). Workbench tap opens the gunsmith: sight, barrel, magazine and stock mods per firearm (`gunsmith.js`), bought once in silver, persisted. Codex pane in the main menu.
@@ -100,8 +100,8 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 6. Feral dogs and boar as ambient fauna.
 
 **A. Machine AI**
-1. Hosts fight each other: wards attack rival wards' machines.
-2. The old orders ignore smallfolk but target Falconers. This needs a target-class check before machines engage.
+1. (done: 30% of wards hold two hosts by machine id parity; rivals fight within 70 m) Hosts fight each other: wards attack rival wards' machines.
+2. (done: sellswords/smallfolk score ×2.5 unless the machine is aggro'd) The old orders ignore smallfolk but target Falconers. This needs a target-class check before machines engage.
 
 **X. Crossbow as a tool (revised by lore fixes 11-12)**
 Guns stay normal Free Folk kit with their modern names (rifle, pistol, shotgun). The crossbow is a silent tool,

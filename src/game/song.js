@@ -11,6 +11,8 @@
    Host-side simulation; clients only see its effects. */
 import * as THREE from 'three';
 import { sfx } from '../core/audio.js';
+import { phys, R, GROUPS, own, disown } from '../core/physics.js';
+import { rng } from '../world/arena.js';
 
 export const TIER = { swarmer: 0, hk: 0, runner: 0, crawler: 0, walker: 1, sniper: 1, heavy: 1, infiltrator: 1, commander: 2 };
 export const tierOf = (e) => TIER[e.type] ?? 1;
@@ -21,12 +23,83 @@ export class Song {
   constructor(game, hud) {
     this.game = game; this.hud = hud;
     this.t = 0; this.trace = 0; this.floor = 0; this.waves = []; this.pend = []; this.jams = []; this.fx = [];
-    this.harps = 2; this.jamUses = 0; this.stirred = false;
+    this.harps = 2; this.jamUses = 0; this.stirred = false; this.taskT = 0;
+    this.buildMast();
+  }
+
+  /* The ward's muster-mast: a lattice pole that brokers the Song. Gossip must reach it to count.
+     Shoot it down and the ward goes deaf; stand at its foot with the slate and post false tasking. */
+  buildMast() {
+    const w = this.game.world; if (!w?.randomGroundPoint) return;
+    const r = rng(((w.seed ?? 1) | 0) * 13 + 7);
+    let pos = null;
+    for (let i = 0; i < 40 && !pos; i++) { const p = w.randomGroundPoint(r); if (p && Math.hypot(p.x, p.z) < (w.bounds || 245) * 0.7) pos = p; }
+    if (!pos) return;
+    pos.y = w.groundAt(pos.x, pos.z);
+    const g = new THREE.Group();
+    const iron = new THREE.MeshStandardMaterial({ color: '#3a3532', metalness: 0.7, roughness: 0.5 });
+    for (const [x, z] of [[-0.35, -0.35], [0.35, -0.35], [0, 0.4]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 11, 5), iron); leg.position.set(x * (1 - 0), 5.5, z); g.add(leg);
+    }
+    for (let k = 1; k < 6; k++) { const bar = new THREE.Mesh(new THREE.BoxGeometry(1.6 - k * 0.15, 0.07, 0.07), iron); bar.position.y = k * 1.9; bar.rotation.y = k * 0.9; g.add(bar); }
+    const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.2, 0.25, 10, 1, true), iron); dish.position.y = 10.4; dish.rotation.z = 0.5; g.add(dish);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshStandardMaterial({ color: '#ff3020', emissive: '#ff3020', emissiveIntensity: 2 }));
+    lamp.position.y = 11.2; g.add(lamp);
+    g.position.copy(pos); this.game.scene.add(g);
+    const col = own(phys.world.createCollider(R.ColliderDesc.cuboid(0.45, 5.5, 0.45).setTranslation(pos.x, pos.y + 5.5, pos.z).setCollisionGroups(GROUPS.prop)), 'mast', this);
+    this.m = { pos, g, lamp, col, hp: 260, down: false, tasked: false };
   }
 
   mast() {
+    if (this.m && !this.m.down) return this.m.pos;
     const c = this.game.mission?.cores?.find((x) => x.hp > 0);
     return c?.pos || new THREE.Vector3();
+  }
+
+  hitMast(d) {
+    const m = this.m; if (!m || m.down) return;
+    m.hp -= d;
+    this.game.combat?.sparks?.(m.pos.clone().setY(m.pos.y + 3 + Math.random() * 6), new THREE.Vector3(0, 1, 0), 4);
+    if (m.hp > 0) return;
+    m.down = true;
+    disown(m.col); phys.world.removeCollider(m.col, true); m.col = null;
+    m.g.rotation.z = 1.35; m.g.position.y += 0.3; m.lamp.material.emissiveIntensity = 0;
+    sfx.explosion?.(this.game.camera?.position.distanceTo(m.pos) || 0);
+    this.pend = []; this.waves = [];
+    this.game.enemies?.alert(m.pos, m.pos, 80);
+    this.game.alert?.raise?.(m.pos, 0.4);
+    this.hud?.poster?.({ k: 'The muster-mast', t: 'Mast Felled', s: 'The ward is deaf. Trace can no longer reach the broker.', m: 'Gossip dies at the next hop', tone: 'win', ms: 2400 });
+  }
+
+  // Stand at its foot with the slate: post false tasking. Every machine within 180 m walks to a decoy.
+  task(dt, h) {
+    const m = this.m; if (!m || m.down || m.tasked) return -1;
+    this.taskT += dt;
+    if (Math.random() < dt * 12) sfx.key?.();
+    if (this.taskT < 3) return this.taskT / 3;
+    this.taskT = 0; m.tasked = true;
+    const away = m.pos.clone().sub(h.pos).setY(0); if (away.lengthSq() < 0.01) away.set(1, 0, 0);
+    const B = (this.game.world.bounds || 245) - 15;
+    const decoy = m.pos.clone().addScaledVector(away.normalize(), 90);
+    decoy.x = THREE.MathUtils.clamp(decoy.x, -B, B); decoy.z = THREE.MathUtils.clamp(decoy.z, -B, B);
+    decoy.y = this.game.world.groundAt(decoy.x, decoy.z);
+    let n = 0;
+    for (const e of this.game.enemies?.list || []) {
+      if (!e.alive || e.proxy || e.position.distanceTo(m.pos) > 180 || (e.visible && e.target)) continue;
+      e.forget?.(); e.heard = decoy.clone(); e.heardT = 0; e.standT = 20; n++;
+    }
+    this.bump(20, m.pos);
+    sfx.ok?.();
+    this.hud?.toast(`False tasking posted: ${n} machines sent to muster ${Math.round(decoy.distanceTo(h.pos))} m away`, 2400);
+    return 1;
+  }
+
+  markers(pos, slate) {
+    const m = this.m;
+    if (!m || m.down || this.game.diegetic) return [];
+    const d = m.pos.distanceTo(pos);
+    if (d > (slate ? 220 : 45)) return [];
+    return [{ pos: m.pos.clone().setY(m.pos.y + 12), label: 'Ψ MAST', color: '#ff6a5a' }];
   }
 
   jammed(p) { if (!p) return false; for (const j of this.jams) if (j.t > 0 && Math.hypot(p.x - j.pos.x, p.z - j.pos.z) < j.r) return true; return false; }
@@ -40,7 +113,7 @@ export class Song {
 
   // Trace news travels to the mast; it only counts when it gets there.
   raiseTrace(amount, pos) {
-    if (!amount) return;
+    if (!amount || (this.m && this.m.down)) return; // a felled mast hears nothing
     const m = this.mast(), hops = Math.max(1, Math.ceil(Math.hypot(pos.x - m.x, pos.z - m.z) / HOP));
     // Gossip needs machines to carry it: fewer machines alive, slower news.
     const alive = (this.game.enemies?.list || []).filter((e) => e.alive).length;
@@ -66,6 +139,7 @@ export class Song {
 
   update(dt) {
     this.t += dt;
+    if (this.m && !this.m.down) this.m.lamp.material.emissiveIntensity = Math.sin(this.t * 2.5) > 0.3 ? 2.2 : 0.2;
     for (const j of this.jams) j.t -= dt;
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i];
@@ -119,5 +193,8 @@ export class Song {
     }
   }
 
-  dispose() { for (const f of this.fx) this.game.scene.remove(f.ring); this.fx = []; }
+  dispose() {
+    for (const f of this.fx) this.game.scene.remove(f.ring); this.fx = [];
+    if (this.m) { this.game.scene.remove(this.m.g); if (this.m.col) { disown(this.m.col); phys.world.removeCollider(this.m.col, true); } this.m = null; }
+  }
 }

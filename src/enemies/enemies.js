@@ -278,8 +278,10 @@ class Enemy {
     let best = null, bestScore = Infinity, bestVisible = false;
     const alert = mgr.game.alert?.level(this.position) || 0;
     for (const t of targets) {
+      if (t.rival && (t.ref === this || t.ref.host === this.host)) continue; // our own host
       const key = t.kind + t.id;
       const d = t.pos.distanceTo(eye);
+      if (t.rival && d > 70) continue; // rival hosts only fight where their patrols meet
       const range = this.T.detect * 1.3 * (1 + alert * 0.1);
       let aw = this.aw[key] || 0;
       if (beh === 'swarm' || (this.aggroT > 0 && d < this.T.detect * 2 && aw < 1 && this.aggroKey === key)) aw = Math.max(aw, 1);
@@ -290,9 +292,10 @@ class Enemy {
         const rate = 2.2 * (t.vis ?? 1) * light * fog * Math.max(0, 1 - d / range) ** 1.2 * (1 + alert * 0.25);
         aw += rate * dtp;
       } else aw -= (this.targetKey === key && this.seenT < this.memory * 0.6 ? 0.08 : 0.3) * dtp; // stays keyed up while searching
-      if (t.noise && d < 90) aw += 0.6 * dtp * (1 - d / 90); // heard gunfire
+      const deaf = mgr.staleWrit; // a stale writ ignores noise until its pattern breaks
+      if (t.noise && d < 90 && !deaf) aw += 0.6 * dtp * (1 - d / 90); // heard gunfire
       // Hearing: footsteps, sprinting, landings, drone motors. Turns them toward the sound.
-      if (!see && t.noiseR && d < t.noiseR) {
+      if (!see && t.noiseR && d < t.noiseR && !deaf) {
         aw += 0.5 * dtp * (1 - d / t.noiseR);
         if (!this.target) { const err = d * 0.18; this.heard = t.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * err, 0, (Math.random() - 0.5) * err)); this.heardT = 0; this.heardAir = t.kind === 'bot' && t.pos.y - this.position.y > 3; }
       }
@@ -303,6 +306,8 @@ class Enemy {
       if (this.standT > 0 && (t.kind === 'human' || t.kind === 'bot')) continue; // a forged claim: someone else has this one
       const visible = see && aw >= 1;
       let score = d * (visible ? 1 : 2.5);
+      // The old orders name Falconers. Smallfolk and sellswords are only fought when they make trouble.
+      if (t.kind === 'merc' && !(this.aggroT > 0)) score *= 2.5;
       // Claim auction: three bidders hold a target; the rest drill unless it is on top of them.
       if (this.targetKey !== key && d > 15 && mgr.engagedOn(key) >= 3) score *= 3;
       if (score < bestScore) { bestScore = score; best = t; bestVisible = visible; }
@@ -313,6 +318,7 @@ class Enemy {
       this.target = best;
       this.visible = bestVisible;
       if (bestVisible && !this.wasVisible) mgr.alert(this, best.pos, 45);
+      if (bestVisible && mgr.staleWrit && (best.kind === 'human' || best.kind === 'bot')) { mgr.staleWrit = false; mgr.game.hud?.toast('The stale writ breaks: the ward wakes', 2200); }
       if (bestVisible) { mgr.bb.put('seen:' + key, { pos: best.pos.clone(), vel: (best.vel || new THREE.Vector3()).clone(), from: this.position.clone(), squad: this.squad }, 3); this.lastVel = (best.vel || new THREE.Vector3()).clone(); }
       if (bestVisible && !this.wasVisible) mgr.game.alert?.raise(this.position, best.kind === 'merc' ? 0.05 : 0.2); // players worry them more than rebels
       // Squadmates only hear about a sighting over short-range radio.
@@ -692,6 +698,8 @@ class Enemy {
 
   wanderGoal(dt) {
     const world = this.mgr.game.world;
+    // A stale writ: every machine keeps the post its old order gave it.
+    if (this.mgr.staleWrit && !this.anchor) { this.post ||= this.position.clone(); return this.flat(this.position, this.post) > 2.5 ? this.post : null; }
     if (!this.wp || this.position.distanceTo(this.wp) < 2.5) {
       if ((this.idle -= dt) > 0) return null;
       const base = this.anchor || this.position;
@@ -1001,6 +1009,7 @@ export class Enemies {
     if (this.list.length >= (this.cfg.maxCount || 100) + 60) return null;
     const e = new Enemy(this, type, pos, { hpScale: this.hpScale, ...opts });
     this.list.push(e);
+    if (this.rival) e.host = e.id % 2;
     return e;
   }
 
@@ -1050,6 +1059,8 @@ export class Enemies {
     if (this.isHost && (this.squadT = (this.squadT || 0) - dt) <= 0) { this.squadT = 2; this.squadSeq ||= 0; this.formSquads(); }
     if (this.isHost && (this.adaptT = (this.adaptT ?? 120) - dt) <= 0) { this.adaptT = 120; this.game.adaptSpawns?.(); }
     for (const e of this.list) if (e.hackedT > 0 && e.alive) this.targets.push({ id: 'e' + e.id, kind: 'enemy', local: true, alive: true, pos: e.center, vel: e.vel, ref: e });
+    // Two hosts in one ward: each side's machines are prey to the other's.
+    if (this.rival) for (const e of this.list) if (e.alive && !e.proxy && !(e.hackedT > 0) && e.host !== undefined) this.targets.push({ id: 'r' + e.id, kind: 'enemy', rival: true, local: true, alive: true, pos: e.center, vel: e.vel, ref: e, vis: 1, lit: true });
     const near = (e) => this.targets.some((t) => t.pos.distanceToSquared(e.position) < 300 * 300);
     this.tick = (this.tick || 0) + 1;
     this.bb.advance(dt);
@@ -1140,6 +1151,12 @@ export class Enemies {
       const flock = this.list.filter((o) => o.alive && !o.proxy && (o === e || (o.position.distanceTo(e.position) < 25 && (TIER_OF[o.type] ?? 1) === 0)));
       for (const o of flock) { o.forget?.(); o.heard = pt.clone(); o.heardT = 0; o.standT = 10; }
     }
+  }
+
+  // Ward lore, seeded per ward: two hosts contesting it, or a host still keeping an old, stale writ.
+  setWard(rival, stale) {
+    this.rival = rival; this.staleWrit = stale;
+    for (const e of this.list) e.host = rival ? e.id % 2 : undefined;
   }
 
   engagedOn(key) { let n = 0; for (const e of this.list) if (e.targetKey === key && e.alive) n++; return n; }

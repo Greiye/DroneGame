@@ -7,7 +7,7 @@ import { Input } from './core/input.js';
 import { Feed, Thermal } from './core/effects.js';
 import { SLATE_SCREEN } from './game/viewmodel.js';
 import { initAudio, sfx, motorSound, silenceMotor, setListener } from './core/audio.js';
-import { createArena } from './world/arena.js';
+import { createArena, rng } from './world/arena.js';
 import { createGoogleWorld, PLACES } from './world/google.js';
 import { Mercs } from './game/mercs.js';
 import { glyph } from './core/input.js';
@@ -401,6 +401,7 @@ const game = {
     if (!opts.merc && game.alliedOwner(o)) return; // machines don't hurt their own
     if (o.type === 'gate') { game.gates?.damage(o.ref, d, false); return; }
     if (o.type === 'lantern') { game.breakLantern(o.ref, d); return; }
+    if (o.type === 'mast') { o.ref.hitMast(d); return; }
     if (o.type === 'vehicle') { game.vehicles?.damage(o.ref, d); return; }
     if (o.type === 'merc') { if (!game.net || game.net.isHost) game.mercs?.damage(o.ref, d, 'machine'); return; }
     if (o.type === 'human') game.human?.damage(d, cause, opts);
@@ -1180,6 +1181,10 @@ function interactions(dt, hin) {
     if (tap) openGunsmith();
     else if (holdStart && !hg.busy) hg.startBuild(true, h);
     if (hin.reload && game.benches.pack(bench)) hud.toast('Workbench folded and shouldered', 1200);
+  } else if (h.weapon === 'hack' && game.song?.m && !game.song.m.down && !game.song.m.tasked && game.song.m.pos.distanceTo(h.pos) < 4) {
+    const sg = game.song;
+    prompt = `Hold ${key} post false tasking on the muster-mast${sg.taskT > 0 ? ` · ${Math.round((sg.taskT / 3) * 100)}%` : ' (Trace +20)'}`;
+    if (hold) sg.task(dt, h); else sg.taskT = 0;
   } else if (door) {
     prompt = 'Smallfolk door · barred from inside. Only scavengers know the knock.';
   } else if (hg && !hg.count && !game.bot && !hg.busy) {
@@ -1421,6 +1426,11 @@ async function buildZone(cfg) {
   const isAuthority = !game.net || game.net.isHost;
   if (game.mode === 'campaign') game.enemyCfg = { ...game.enemyCfg, types: campaignTypes(game.mapIndex) };
   game.enemies = new Enemies(game, isAuthority, game.enemyCfg);
+  {
+    const r = rng(((game.world.seed ?? 1) | 0) * 17 + 3), rival = r() < 0.3, stale = !rival && r() < 0.3;
+    game.enemies.setWard(rival, stale);
+    game.wardLore = rival ? 'Two hosts contest this ward: where their patrols meet, they fight.' : stale ? 'This ward keeps a stale writ: fixed posts, deaf to noise, until a Falconer is seen.' : '';
+  }
   game.mercs = new Mercs(game, isAuthority);
   game.net?.rebuildProxies?.();
   game.exitSide = OPPOSITE[game.world.insertion?.id];

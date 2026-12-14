@@ -423,7 +423,7 @@ export class Hud {
     for (const p of game.world?.payphones || []) if (p.pos.distanceTo(cam.position) < 40) marks.push({ p: p.pos.clone().setY(p.pos.y + 2.8), label: '☎ BELL-POST · 150 silver', cls: 'mk obj', color: '#9fd0ff' });
     for (const m of game.vaults?.markers(drone ? bot.pos : game.human?.pos || cam.position, !!drone) || []) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
     if (!drone && game.human) {
-      for (const m of [...(game.loot?.markers(game.human.pos) || []), ...(game.benches?.markers(game.human.pos) || []), ...(game.vehicles?.markers(game.human.pos) || []), ...(game.mines?.markers(game.human.pos) || []), ...(game.blinds?.markers(game.human.pos) || [])]) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
+      for (const m of [...(game.loot?.markers(game.human.pos) || []), ...(game.benches?.markers(game.human.pos) || []), ...(game.vehicles?.markers(game.human.pos) || []), ...(game.mines?.markers(game.human.pos) || []), ...(game.blinds?.markers(game.human.pos) || []), ...(game.song?.markers(game.human.pos, game.human.weapon === 'hack') || [])]) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
       for (const s of game.strays || []) if (s.alive) marks.push({ p: s.pos.clone().setY(s.pos.y + 0.6), label: `${s.deadBattery ? 'DEAD SPARROW' : 'PARKED SPARROW'} ${Math.round(s.pos.distanceTo(cam.position))}m`, cls: 'mk op', edge: true });
     }
     for (const e of game.enemies?.list || []) {
@@ -518,7 +518,7 @@ export class Hud {
     el.innerHTML = `<small>MISSION</small><h2>${m.T.icon} ${m.name}</h2><p>${m.brief}</p>`
       + `<p class="meta">Ward ${(m.game.mapIndex || 0) + 1} of 5 · bounty ${m.game.missionReward?.() ?? ''} silver · then reach the postern</p>`
       + `<p class="meta">${{ day: 'Lauds · daylight', dusk: 'Vespers · dusk', night: 'Compline · night — use thermal and your lantern (L)', fog: 'The Murk · heavy fog' }[m.cfg.time]}</p>`
-      + (m.cfg.mods.length ? `<ul>${m.cfg.mods.map((k) => `<li><b>${m.modInfo[k].name}</b> — ${m.modInfo[k].desc}</li>`).join('')}</ul>` : '');
+      + (m.cfg.mods.length || m.game?.wardLore ? `<ul>${m.cfg.mods.map((k) => `<li><b>${m.modInfo[k].name}</b> — ${m.modInfo[k].desc}</li>`).join('')}${m.game?.wardLore ? `<li><b>Ward lore</b> — ${m.game.wardLore}</li>` : ''}</ul>` : '');
     el.hidden = false;
     el.onclick = () => { el.hidden = true; };
     clearTimeout(this.briefT);
