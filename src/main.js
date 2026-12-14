@@ -2168,7 +2168,7 @@ function syncMenu() {
   $('#opt-time').value = settings.timeOfDay || (settings.nightRun ? 'night' : 'random');
   $('#opt-dark').value = settings.nightDark || 'dark';
   $('#opt-hud').value = settings.hudStyle || 'diegetic';
-  $('#opt-hudskin').value = settings.hudSkin || 'vellum';
+  $('#opt-hudskin').value = settings.hudSkin || 'terminal';
   applyHudSkin();
   $('#opt-fog').checked = settings.fogOn !== false;
   $('#opt-mvdither').checked = settings.mvDither !== false;
@@ -2601,7 +2601,7 @@ function applySide(side) {
 }
 // HUD skin: Vellum (manuscript) for the Falconer, the Host always speaks in terminal.
 function applyHudSkin() {
-  const skin = settings.hudSkin || 'vellum', machine = document.body.classList.contains('side-machine');
+  const skin = settings.hudSkin || 'terminal', machine = document.body.classList.contains('side-machine');
   document.body.classList.toggle('hud-term', skin === 'terminal' || (skin === 'vellum' && machine));
   document.body.classList.toggle('hud-vellum', skin === 'vellum' && !machine);
 }
