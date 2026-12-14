@@ -25,7 +25,7 @@ export const MISSION_TYPES = {
 };
 export const TIMES = { day: 'Lauds', dusk: 'Vespers', night: 'Compline', fog: 'The Murk' };
 export const MODIFIERS = {
-  elite: { name: 'Black Knights', desc: 'More Siegebreakers and Arbalists; the Host wears +25% armour.' },
+  elite: { name: 'Black Knights', desc: 'More Siegebreakers and Longeyes; the Host wears +25% armour.' },
   interference: { name: 'Witch-static', desc: 'Sparrow tether range −40%.' },
   swarm: { name: 'Hornet Season', desc: "Hornets — the Host's kamikaze drones — everywhere." },
   air: { name: 'Wyvern Sky', desc: 'Wyvern gunships patrol the sky.' },

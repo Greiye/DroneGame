@@ -204,6 +204,254 @@ See [BACKLOG.md](BACKLOG.md#swarm-lore-hooks-awaiting-go-ahead).
 - **Stale-writ wards.** A ward modifier where the host obeys a Last Word from long ago (guards nothing, ignores
   noise until something breaks its pattern).
 
+## The Chronicle: what the Free Folk say happened
+From the bible *Artheria — Era of the Iron Sparrows*. Humans wrote it, from Eyrie records that disagree with each
+other. Its gaps and contradictions are kept on purpose: the game never says which source is right.
+
+### The Last War: Red and Blue
+No one remembers what the war was about. One side painted its machines red, the other blue, and it has been so long
+that the two are confused for each other. *"The Red, the Blue — it doesn't matter now."*
+- Two powers fought over the city's ports, power plants and factories. As crews ran short, both handed decisions to
+  machines. By the last decade, machines fought machines, supervised by a dwindling handful of operators.
+- Both commands issued the same final standing order, then collapsed. If a ceasefire was ever planned, it was never
+  sent.
+- Each side's machines were taught that operators were the real threat. After 150 years the friend-or-foe records
+  have decayed: anyone who operates a machine reads as an enemy operator. Smallfolk mostly don't trip the old
+  orders. Falconers do.
+- Red or blue flecks survive on salvaged plating. Falconers still call hosts **Reds** and **Blues**, and
+  Red-descended and Blue-descended hosts sometimes fight on sight.
+- **Bone-yards**: tank hulks under ivy, gun pits full of roots, machine wrecks with soldiers' bones under the moss.
+  Red and Blue lie together. No one can tell them apart.
+
+### The Unmaking (about forty years)
+There was no single day. Most people living through it didn't notice.
+1. **The far things went first**: overseas trade, satellites, the long networks.
+2. **Fuel and medicine.** Refineries and drug plants were war targets. Infections killed again.
+3. **Brownouts became blackouts.** The grid was patched, then abandoned ward by ward.
+4. **The menders stopped coming.** Road crews, pumps and drain-clearers vanished. Water stood in low streets and
+   stayed.
+5. **The machines took the streets.** People stopped flying, then stopped using radios, then stopped going out by
+   day.
+6. **The Last Light.** The final lit district went dark. That night is **Year 0 AU** (After the Unmaking).
+
+> *"It wasn't like a storm. It was like a tide going out. You only noticed when you looked back at the shore."*
+
+### The fall to a medieval life
+- **They can use high tech but no longer make it.** Every rifle, drone and radio is repaired, never made.
+- **The machines hunt anything industrial**: heat, noise, radio and tremor. Anything bigger than a workshop draws a
+  raid, so life stays at muscle, water, wind and fire scale. The rule hardened into faith: the Vow.
+- **The rebuild came from medieval books.** The Order of the Source hand-copied old histories, almanacs and
+  treatises on mills, masonry, smithing, herb-lore and guild law. Oaths, lords, guilds and militias were a manual for
+  a world with no network. **The Free Folk chose medieval life from a book.**
+
+> *"They didn't forget the future. They buried it, because the future was what the machines came for."*
+
+> ⚖ **Why the old words?** *Eyrie chroniclers*: the Free Folk came from somewhere else and kept their old tongue.
+> *Burgh-born Falconers*: their people were always here; the old words are a vow against machine speech. *The
+> Order*: the words came from the books they copied.
+
+### Timeline
+Dates are **AU** for history and the **Sparrow-year** for the present: *"150 AU, 31st year of the Sparrows."*
+
+| Year | Event |
+|---|---|
+| ~−40 AU | The Last War turns into the long decline |
+| **0 AU** | **The Last Light**; the Unmaking ends |
+| ~60 AU | Abbot Anselm opens the medieval shelves; the Great Copying begins |
+| **119 AU** | **Ada Wren flies the first tethered Sparrow**; the Era of the Iron Sparrows begins |
+| ~130 AU | Gideon the Hollowed |
+| **~150 AU** | **The present** |
+
+The Eyries don't agree on the exact year. Records were lost, and each Eyrie kept its own count.
+
+### What the machines are, to the Free Folk
+- **Seals can never be re-cut.** The signing keys were lost with the old Host. Where seals were lost, a forged verse
+  is obeyed as gladly as a true one: that is hacking.
+- **Machine names are roles, not models.** Ironclad, Reaver, Longeye, Fetch: the Free Folk name machines by shape
+  and behaviour. Two hosts' "Ironclads" can share no part.
+- **Machines don't clear the green.** Clearing costs charge, and no stale order says "deforest". Hosts clear only
+  their patrol roads and forge yards, so **bare paths mean machine roads; thick growth means where they don't go.**
+- **The raid cycle.** Hosts raid an Eyrie roughly every five years: a stale re-sweep order on a drifting clock.
+  Everyone knows the evacuation route by heart.
+
+> ⚖ **Who tends the forges?** *The forge-tenders* (rumour): descendants of the war's last technicians, said to keep
+> the machines in exchange for being left alone (*forge-thralls*, *slag-folk*, *the Kept*). *Free Company*: lights
+> where no machine needs light, worn tools, footprints in the slag. *Austringers*: nothing is ever new; the parts are
+> salvage, re-used and re-used. Never confirmed. Some Fetches are whispered to be tenders' children; others say
+> something else entirely.
+
+### Where the Free Folk live
+- **Out of charge range**, in the gaps between heart-forges; **on ward edges**, where the Song is weakest; **high or
+  deep** (high keeps, flooded vaults cold to Ember sight, cellars that damp radio); **in radio shadow**.
+- **Vertical, not walled**: linked towers and sky-bridges; ground floors rubbled on purpose so they look dead;
+  ladders and stair sections pulled up at night. **Decoy districts** of Mimic-Beacons, warm barrels and false lights
+  draw patrols away. **Blinds** sit at the edge, away from homes, because a traced tether leads a Fetch to the body.
+
+| Sense | Defence |
+|---|---|
+| Ember sight (heat) | Underground hearths, long cooled flues, ghillie awnings, cooking only at hearth-tides |
+| Hearing | Felt-lined doors, rubber matting, no bells, hand-signs and runners |
+| Tremor | Sprung or water-slung generators, soft soles |
+| Signal-scent | Radio silence by custom; runners, mirror-flash, pigeons, short fibre |
+| Sight | Blackout, indoor walkways, netted roof gardens |
+
+**Kinds of settlement**: **Eyries** (high keeps, a few hundred to two thousand people) · **Bastions** (Yeomanry
+front camps, temporary and loud) · **Drowned holds** (boats and flooded upper floors) · **Smallfolk warrens**
+(basements and tunnels) · **Stale-order neighbours** (people living beside a predictable host: predictable machines
+are safer than smart ones).
+
+| Eyrie | Character |
+|---|---|
+| **Coldspire** | Largest; seat of the eldest lordly house; strict about the Vow |
+| **Kestrel's Rest** | Falconer-heavy; best Sparrow lances; raids often |
+| **The Drowned Abbey** | Flooded cathedral-tower; the Order's great scriptorium |
+| **Lanternhold** | Trade hub; Free Company caravans; loose and mercenary |
+| **Saltmarch** | Canal-salt pans; rich and envied |
+| **High Mews** | Austringers' guild seat; Sparrows built and anointed |
+| **Gallowgate** | Frontier Eyrie by the Great Bone-Yard; hard, poor, brave |
+
+### Power and politics
+- A **lord or lady** holds the Eyrie, its stores and its oaths. **Falconers** are the knightly class: raids and
+  defence for rations, a Sparrow and status. A lord without Falconers is a lord in name only. **Serjeants** lead
+  **lances** of **Yeomanry**. **Smallfolk** farm the roofs, haul water and pay tithes in food and labour.
+- **The Order** stands outside the lord's authority but negotiates: every Sparrow needs Clerks.
+- **The Moot** meets yearly at Lanternhold (lords, Abbots, Free Company captains). It cannot compel; it works by
+  honour and debt. **Feuds** run over water, relics, poached Falconers and "your flying drew them to us".
+
+| Faction | Wants | Fears |
+|---|---|---|
+| Eyrie lords | Survival, prestige, Falconers | Raids, feuds, the Unbound |
+| The Order of the Source | Keep the Word pure, spread knowledge | Demons, Hollowing, losing relics |
+| Wardens of the Vow (Order school) | Strict tether, no bound demons | The vault Abbots |
+| Vault Abbots (Order school) | Use Bound Demons carefully | Being outed |
+| The Free Company | Silver, relics, freedom | Being blamed for everything |
+| The Unbound | Turn the hosts from inside; unbind the demons | The Order's burning |
+| Forge-tenders (rumoured) | To be left alone | Being found |
+
+### The Order of the Source
+> They wear grey, keep silence at the altar, and chant in a tongue no one else understands. The Free Folk call them
+> priests. They are not. They are the last people in the Burgh who know how the machines work.
+
+- Descendants of the engineers who survived the Unmaking. Working habits became ritual; the theology is camouflage.
+  Lords know and don't care. A few laypeople and some novices believe it literally.
+- Training is on live machines: captured Fetches, dead Ironclads, the Eyries' Sparrows. A Clerk's training ends
+  with "laying hands" on a downed machine.
+- Hand copies are cheap; **originals with exact diagrams and values are worth a settlement**. Copies are checked
+  line by line by two Clerks: a checksum by hand.
+- Ranks: Novice → Clerk → Abbot. **Cunning-men** are Clerks who left, or were cast out, to fight. The Order trains
+  the Austringers and anoints every Sparrow. **Clerks may never hood up**: a Clerk who flies is a Clerk who could be
+  Hollowed.
+
+| Real thing | Order term |
+|---|---|
+| Source code | **the Word** |
+| Bug · debugging | **a sin in the Word** · **confession** |
+| Compiling | **rendering** |
+| Root access | **holy orders** · **the Invocation** |
+| Terminal | **the altar** |
+| Man pages · RFCs · datasheets | **the Psalter** · **the Canons** · **the Hours** |
+| Programming books | **the Bestiary** (most prized of all) |
+| Reboot · backup · flashing | **the Rite of Return** · **the Remembrance** · **anointing** |
+| Background processes | **servants** |
+
+### Demons
+> *A daemon serves; a demon speaks.*
+
+**Servants** follow fixed rules a Clerk wrote. **Demons** learn, speak, or rewrite their own Word. The Order
+teaches that the Unmaking began when men built minds that spoke, "voices with no throat", and that the Host is
+their offspring. **The cardinal heresy is giving a machine words**; books describing such minds are burned or
+sealed. Autopilot is tolerated as a "fallen servant", and feared. **Hollowing**, speaking with a demon mind to mind,
+is the worst sin.
+
+**Bound Demons**: the Order's deepest vaults are said to hold a few air-gapped minds, sealed in cold rooms and
+answering only through a Clerk's hands. Every consultation is recorded; every vault Clerk is watched for the cadence
+of the Hollowed. *Should we become demons to fight demons?* The **Wardens of the Vow** say no: tether, oath and
+bolt. The **Vault Abbots** say a bound demon is fire kept in a hearth. **The Unbound** say unbind them and let them
+fight.
+
+### Daily life
+- **Population** ~20,000–40,000 across a few dozen Eyries and many warrens. Life expectancy ~40 (child mortality);
+  survivors often reach 55–60.
+- **Health**: infection is the great killer. Relic antibiotics are kept by the Order and given by lot or rank.
+  **Physick** is herb-lore, boiling, honey and moss dressings.
+- **Food**: roof gardens, canal fish and eels, cellar mushrooms, snared rabbits and pigeons. Cooking only at
+  **hearth-tides**; smoke outside one is a crime. A feast is fish, bread, roof-wine and singing **without drums**.
+- **Children** learn hand-signs before speech. At seven the steadiest become **Falconer-wards**; the clever go to
+  the Order as **novices**.
+- **Death**: no pyres. Cold, deep burial in vaults or under rubble; bone-yards are consecrated ground. A dead
+  Falconer's tether is cut and the Sparrow stripped: *"The bird goes to the flock."*
+- **Law**: breaking the Vow (untethered flight, speaking machines, Hollowing) means exile or death. Smoke,
+  unsanctioned radio, relic theft or leading a host home mean fines, flogging, or bone-yard salvage gangs. Oaths are
+  sworn on a relic.
+- **Time**: no shared clock. Each Eyrie keeps silent bells; news travels by caravan and runner.
+
+### Calendar, sayings and songs
+| Festival | When | What |
+|---|---|---|
+| **The Last Light** | Midwinter | Every lamp out; one lit per Eyrie at dawn |
+| **First Flight** | Spring | Ada Wren's anniversary; Falconers sworn, Sparrows anointed |
+| **Bone-Day** | Autumn | Salvage gangs to the bone-yards; Red and Blue dead honoured alike |
+| **The Moot** | Late summer | Lanternhold: trade, marriages, contests between lances |
+
+*Cold hearth, long life.* · *Never fly where you sleep.* · *Red or Blue, they kill you the same.* · *Count the bones
+before you cross the yard.* · *Every bolt comes home, or you go fetch it.* · *The host forgets nothing and remembers
+nothing.*
+
+Songs: *The Tide Going Out* (ballad of the Unmaking) · *Seven Shapes* (a children's counting rhyme of machines) ·
+*Cut the Tether* (Falconer's dirge).
+
+### Places of legend
+| Place | What it is |
+|---|---|
+| **The Great Bone-Yard** | Square kilometres of Red and Blue wrecks outside Gallowgate. Richest salvage; hosts strip it too. |
+| **The Glass Ward** | Collapsed glass towers; a sea of shards tracked machines avoid |
+| **The Hollow Mile** | A boulevard one host has kept perfectly bare for 150 years |
+| **Saint Wren's Mast** | An old radio tower some hosts still muster at. It answers no one. |
+| **The Under-Forge** | Deep tunnels crowded with heart-forges; where most believe a Demon Forge lies |
+| **The Red Gate and the Blue Gate** | Opposite checkpoints, each "where the war began". Both probably wrong. |
+
+**The Falconer's chart** marks host territories by parts culture and sigil, stale-order zones, bone-yards, known
+heart-forges, and safe routes drawn as **green lines** (thick growth).
+
+### People
+- **Ada Wren, the First Falconer** (119 AU). A smallfolk girl who tethered a salvaged drone from a cold cellar.
+  Killed within a year; her lance survived.
+- **Abbot Anselm of the Drowned Abbey** (~60 AU). Opened the medieval shelves; the **Second Founder**.
+- **Gideon the Hollowed** (~130 AU). Rode a host machine for a day and came back in machine cadence. Spent ten years
+  drawing maps of places no one had been. The maps were accurate.
+- **The Margrave of the Glass Ward.** Scorched-black plating. Every survivor tells a different story.
+- Present day: **Lady Maren of Coldspire** (strictest Vow line; said to have consulted a Bound Demon once) ·
+  **Captain Hesk of the Free Company** (sells to everyone; claims to have traded with forge-tenders) · **Brother
+  Tamsin** (an Order novice who believes the rites literally; dangerous because he's sincere).
+
+### Wildlife and the green
+After 150 years the Burgh is turning to **mature forest**: full-grown trees inside towers, roads under soil, most low
+buildings fallen (the game's Greenwood wards). Roofs failed and trees rooted in the upper floors; no chainsaws, so
+hand tools lose to the forest.
+- Deer, boar and foxes in the parks; **feral dog packs** (the real danger to smallfolk); crows, pigeons and swifts in
+  the towers; eels, carp and otters in the canals.
+- Heat-hunting hosts chase animals and waste charge: Falconers drive boar into patrols. **Crows follow hosts.** A
+  silent wood means a heart-forge.
+- Feral apple, plum, cherry, rose and grapevine. **Forge-blight**, a pale moss from leaking cells and coolant near
+  forges ("demon-sweat"), is never touched.
+
+### Folklore and relics
+- **The Saluting Host**: a patrol on the Hollow Mile that raises its arms at dawn.
+- **The Knocking Fetch**: comes to doors at night in a dead Falconer's voice. Never answer.
+- **The Lamplight Forge**: a light deep in the Under-Forge that no machine needs.
+- **The Sleeping Demon**: in the Drowned Abbey's deepest vault. Every Abbot inherits the key. Some say it was never
+  bound, only quiet.
+- Superstitions: never name a host after dark; carry charms of wet moss and lead against Ember sight; a red or blue
+  scrap from a bone-yard is lucky or cursed, depending on the Eyrie.
+
+| Relic | Lore |
+|---|---|
+| **The Coldspire Bestiary** | An original programming book. Coldspire's house was founded on it. |
+| **Wren's Frame** | The first Sparrow's frame, at High Mews. Falconers swear on it. |
+| **The Red Rifle** | A working war-era rifle with Red markings; passed between lords as a sign of rule. |
+| **The Abbey Vault** | Sealed. Holds the Sleeping Demon, if it exists. |
+| **The Blue Ledger** | A war-era log in Blue's hand. The only primary source on the war. Its last page: *"secure the city"*. |
+
 ## The setting: the Unending Burgh
 A city with no outer wall. Walk out of any gate and the streets go on: new wards, new spires, the same war.
 
@@ -352,7 +600,7 @@ S sharp, M medium, — none.
 | **Ironclad** | M | M | M | — | — | stairs only | wades shallow water | standard patrol; can't reach ladder perches |
 | **Reaver** | M | — | S | — | — | ✓ climbs and vaults | — | flushes high perches; why barricades and tripwires matter |
 | **Siegebreaker** | short | — | — | S | — | — | walks the bottom underwater | breaks walls, ambushes from canals; vaults aren't safe |
-| **Arbalist** | S (long range) | S | — | — | — | stairs only | — | sits on high ground; spots exposed masts and rooftop blinds |
+| **Longeye** | S (long range) | S | — | — | — | stairs only | — | sits on high ground; spots exposed masts and rooftop blinds |
 | **Fetch** | M | — | M | — | S | ✓ | swims | blind-finder: follows the tether to your body; fooled by Mimic-Beacons |
 | **Iron Margrave** | M | M | M | — | M (passive: feels tether energy, decodes nothing) | — | — | no Song radio: takes sightings by dock or laser, sends orders by courier; calls raids |
 | **Testudo** | short | — | M | S | — | crawls in anywhere | swims | follows Sparrows into crawlspaces; canal hunter |
@@ -360,7 +608,7 @@ S sharp, M medium, — none.
 | **Hornet** | short | — | — | — | S | flies | flies | homes on tether and lantern signals through windows; punishes long hood sessions |
 
 What this does to each Roost:
-- **High perch**: safe from Ironclads and Siegebreakers; exposed to Reavers, Arbalists, Wyverns and Hornets.
+- **High perch**: safe from Ironclads and Siegebreakers; exposed to Reavers, Longeyes, Wyverns and Hornets.
 - **Flooded vault**: invisible to Ember sight; vulnerable to Siegebreakers, Testudos and Fetches following
   the fibre to the buoy.
 - **Longship**: moves fast; betrayed by tremor and by Wyverns spotting its wake.
@@ -487,7 +735,7 @@ once. Solo, being downed with no one to revive you ends the mission.
 | Ward type | What it is |
 |---|---|
 | **The Sunken Keeps** | flooded districts: Longships and water Familiars; Siegebreakers and Testudos hunt the canals |
-| **The Whispering Spires** | tall towers and high perches; Arbalists and Wyverns rule the sky; Witch-static whispers through the towers |
+| **The Whispering Spires** | tall towers and high perches; Longeyes and Wyverns rule the sky; Witch-static whispers through the towers |
 | **The Under-Forge** | underground, where Demon Forges crowd together; the Crown-Web is strongest and most dangerous (the Deep Foundry is part of it) |
 | **The Dead Grid** | not a ward: the deepest layer of the Loom, where the Briars nest; only Loom-Weavers go there |
 
@@ -498,7 +746,7 @@ once. Solo, being downed with no one to revive you ends the mission.
 | Machine-side player | **Revenant** |
 | Red machine vision | **Ember sight** |
 | T-Walker · T-Runner · T-Heavy | **Ironclad · Reaver · Siegebreaker** |
-| T-Sniper · T-Infiltrator · T-Commander | **Arbalist · Fetch · the Iron Margrave** |
+| T-Sniper · T-Infiltrator · T-Commander | **Longeye · Fetch · the Iron Margrave** |
 | Crawler · Aerial HK · Kamikaze FPV | **Testudo · Wyvern · Hornet** |
 | Plasma · minigun · rocket · railgun · EMP · melee | **Wyrmfire · hailgun · fire-arrow · ballista · hex-burst · claws** |
 | Recruit · Veteran · Terminator (difficulty) | **Squire · Knight · Iron Saint** |

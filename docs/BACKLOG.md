@@ -70,7 +70,7 @@ Follows each doc's own scope plan.
 Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris, the Unending Burgh). Rules: no magic anywhere: nobody here knows of it, and they never will. The bible is written by humans and is meant to be unreliable, so its loose lines, gaps and contradictions stay as written. "Who tends the forges?" stays unanswered.
 
 **L. Docs (text only)**
-1. Bring the bible into `docs/LORE.md` as the main setting section. It takes over from the current Artheria section where they conflict:
+1. (done: `LORE.md` › The Chronicle — the Last War, the Unmaking, the AU/Sparrow-year timeline, seals, roles not models, the Order, demons, Eyries, daily life, calendar, places, people, folklore, relics; magic and the guns-as-relics line left out, forge-tenders kept as rumour) Bring the bible into `docs/LORE.md` as the main setting section. It takes over from the current Artheria section where they conflict:
    - dates: AU plus the Sparrow-year;
    - the Margrave: courier model (no Song radio; dock, laser, couriers) — now merged per the lore fixes;
    - machine names are roles, not models;
@@ -78,8 +78,17 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
    - Ada Wren.
 2. ~~Remove every mention of magic, Caerne and the Hymlie Principality~~ Done with the lore fixes (`LORE.md`, `README.md`; `index.html` had none).
 3. ~~Firearms become relics~~ Superseded by lore fix 11: Free Folk guns keep modern names and are normal kit; Host weapons keep old names. Done in `LORE.md`.
-4. Move the bible's §15 hooks into this backlog.
-5. Optional renames:
+4. (done) Move the bible's §15 hooks into this backlog. Status of each:
+   - Jammer gadget, mast hacking, catechism age, gossip delay, stale-writ wards: done (swarm hooks 1-5).
+   - Per-ward parts culture: done in part (V2: plating, rust rival, sigils; sense tables not yet).
+   - Red vs Blue infighting: done (A1, rival hosts).
+   - Bolt arsenal: superseded by lore fix 11 (guns stay); the crossbow is a tool (X).
+   - Bone-yard dressing: done (W3).
+   - Order phrasing on the slate: done (T1).
+   - **Relic loot and a codex unlocked by recovered books**: not yet.
+   - Animal decoys and crow tells: crows done (W1); fauna bolt and the Host hears it (W6). Driving boar into a
+     patrol on purpose: not yet.
+5. (done: the machine Arbalist is now the **Longeye**; the bible's Abbot Oswin is **Abbot Anselm** in `LORE.md`) Optional renames:
    - the machine "Arbalist" (too close to the weapon "arbalest");
    - the Abbot "Oswin" (the name is already a canon sellsword).
 

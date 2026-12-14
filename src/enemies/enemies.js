@@ -20,7 +20,7 @@ export const ENEMY_TYPES = {
   walker: { name: 'Ironclad', kind: 'humanoid', style: 'terminator', hp: 100, walk: 1.4, run: 2.3, detect: 120, scale: 1, weapons: ['plasma'], tint: '#a3aab3', keep: [20, 60], weight: 38, cover: 0.9 },
   runner: { name: 'Reaver', kind: 'humanoid', style: 'runner', hp: 60, walk: 2.0, run: 3.6, detect: 90, scale: 0.95, weapons: ['melee', 'emp'], all: true, tint: '#9fb4d4', keep: [0, 1.3], weight: 14 },
   heavy: { name: 'Siegebreaker', kind: 'humanoid', style: 'heavy', hp: 420, walk: 1.0, run: 1.5, detect: 140, scale: 1.35, weapons: ['minigun', 'rocket'], tint: '#7a8089', keep: [15, 70], weight: 9, cover: 0.35, amphib: 'bottom' },
-  sniper: { name: 'Arbalist', kind: 'humanoid', style: 'sniper', hp: 80, walk: 1.3, run: 2.1, detect: 260, scale: 1, weapons: ['railgun'], tint: '#b5ad98', keep: [70, 200], weight: 6, cover: 1 },
+  sniper: { name: 'Longeye', kind: 'humanoid', style: 'sniper', hp: 80, walk: 1.3, run: 2.1, detect: 260, scale: 1, weapons: ['railgun'], tint: '#b5ad98', keep: [70, 200], weight: 6, cover: 1 },
   infiltrator: { name: 'Fetch', kind: 'humanoid', style: 'sniper', hp: 90, walk: 1.4, run: 2.4, detect: 170, scale: 0.95, weapons: ['plasma'], tint: '#5d7a5a', keep: [30, 60], weight: 5, cover: 1, hacker: true, amphib: 'swim' },
   commander: { name: 'Iron Margrave', kind: 'humanoid', style: 'commander', hp: 2500, walk: 1.1, run: 1.7, detect: 200, scale: 1.8, weapons: ['rocket', 'plasma'], all: true, tint: '#c9ccd1', keep: [25, 80], weight: 0, boss: true, cover: 0.7 },
   crawler: { name: 'Testudo', kind: 'crawler', hp: 180, walk: 3, run: 4.5, detect: 120, scale: 1, weapons: ['minigun', 'plasma'], tint: '#4b5058', keep: [12, 50], weight: 12, cover: 0.6, amphib: 'swim' },
