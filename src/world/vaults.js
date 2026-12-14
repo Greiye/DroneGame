@@ -106,13 +106,28 @@ export class Vaults {
   }
   onMsg(m) { const v = this.list[m.id]; if (v) this.openVault(v, false); }
 
+  // The vault a point is inside, if any.
+  inside(p) {
+    for (const v of this.list) {
+      const dx = p.x - v.pos.x, dz = p.z - v.pos.z, c = Math.cos(v.yaw), s = Math.sin(v.yaw);
+      const lx = dx * c - dz * s, lz = dx * s + dz * c, ly = p.y - v.pos.y;
+      if (Math.abs(lx) < IN + T && Math.abs(lz) < IN + T && ly > -0.5 && ly < HGT + 0.2) return v;
+    }
+    return null;
+  }
+  // A fibre spool or a Signal-Lantern by the duct patches a glass tail through to the strongroom.
+  fibred(v) {
+    const near = (q) => Math.hypot(q.x - v.duct.x, q.z - v.duct.z) < 4;
+    return (this.game.lanterns || []).some((l) => near(l.pos)) || (this.game.gadgets?.list || []).some((g) => g.k === 'fibre' && !g.done && near(g.mesh.position));
+  }
+
   markers(pos, drone) {
     const out = [];
     for (const v of this.list) {
       const d = v.pos.distanceTo(pos);
       if (d > (drone ? 45 : 30)) continue;
-      if (drone && !v.open) { out.push({ pos: v.duct.clone().setY(v.duct.y + 0.6), label: 'DRONE ONLY', color: '#f2c230' }); if (pos.distanceTo(v.latch) < 8) out.push({ pos: v.latch.clone().setY(v.latch.y + 0.4), label: 'LATCH', color: '#3cff6a' }); }
-      if (!drone) out.push({ pos: v.front.clone().setY(v.front.y + 2.6), label: v.open ? 'VAULT (open)' : 'VAULT · barred; a Sparrow fits the duct round the back', color: v.open ? '#7cf3ff' : '#c9a27a' });
+      if (drone && !v.open) { out.push({ pos: v.duct.clone().setY(v.duct.y + 0.6), label: this.fibred(v) ? 'DRONE ONLY · FIBRE PATCHED' : 'DRONE ONLY · NO RADIO INSIDE', color: '#f2c230' }); if (pos.distanceTo(v.latch) < 8) out.push({ pos: v.latch.clone().setY(v.latch.y + 0.4), label: 'LATCH', color: '#3cff6a' }); }
+      if (!drone) out.push({ pos: v.front.clone().setY(v.front.y + 2.6), label: v.open ? 'VAULT (open)' : `VAULT · barred; a Sparrow fits the duct round the back${this.fibred(v) ? ' (fibre patched)' : ': set a fibre spool there'}`, color: v.open ? '#7cf3ff' : '#c9a27a' });
     }
     return out;
   }

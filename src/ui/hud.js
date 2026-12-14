@@ -189,7 +189,7 @@ export class Hud {
     if (bot.type === 'quad') bits.push(game.flightMode.toUpperCase());
     if (game.heatOn) bits.push(game.blackHot ? 'BLACK-HOT' : 'WHITE-HOT');
     if (bot.pos.y < game.world.waterLevelAt(bot.pos.x, bot.pos.z) - 0.25) bits.push('UNDERWATER');
-    if (bot.tetherCause) bits.push({ stone: 'STONE DAMPS TETHER', hall: 'WALLS DAMP TETHER', water: 'WATER DAMPS TETHER', canopy: 'CANOPY DAMPS TETHER', 'WITCH-STATIC': 'WITCH-STATIC DROWNS TETHER' }[bot.tetherCause]);
+    if (bot.tetherCause) bits.push({ stone: 'STONE DAMPS TETHER', hall: 'WALLS DAMP TETHER', water: 'WATER DAMPS TETHER', canopy: 'CANOPY DAMPS TETHER', vault: 'VAULT SMOTHERS TETHER: SPOOL FIBRE AT THE DUCT', 'WITCH-STATIC': 'WITCH-STATIC DROWNS TETHER' }[bot.tetherCause]);
     if (bot.empT > 0) bits.push('EMP!');
     else if (!bot.powered && bot.alive) bits.push('BATTERY DEAD');
     if (bat < 20) bits.push('RTB');

@@ -4,6 +4,7 @@
    Pavise: a standing shield of scrap plate; blocks sight and fire until shot apart.
    Mimic-Beacon: a stolen link-whistle that sings an operator's carrier for half a minute; machines
    hunting you without sight go to it instead, and a link trace resolves to it.
+   Fibre spool: set at a vault's duct, it pays a glass tail inside so a Sparrow keeps its link there.
    Grapnel: aimed up or level it reels you to the hook and over the ledge (the hook comes back);
    aimed well below you it strings a zipline you ride at once and anyone can ride for two minutes.
    K tap uses the selected item, K hold cycles; hold U to make one from scrap anywhere.
@@ -19,6 +20,7 @@ export const KIT = {
   pavise: { name: 'Pavise', icon: '▮', cost: 3, start: 1 },
   grapnel: { name: 'Grapnel', icon: '⚓', cost: 2, start: 2 },
   mimic: { name: 'Mimic-Beacon', icon: '⌁', cost: 2, start: 1 },
+  fibre: { name: 'Fibre spool', icon: '∿', cost: 1, start: 1 },
 };
 export const KIT_MAX = 3;
 const HOOK_RANGE = 34, ZIP_LIFE = 120;
@@ -103,6 +105,17 @@ export class Gadgets {
     h.cool = 0.5;
     const id = `${this.game.selfId}-${++this.n}`, dir = h.forward;
     if (k === 'grapnel') return this.grapnel(h, id, dir);
+    if (k === 'fibre') {
+      const at = h.pos.clone().addScaledVector(tmp.set(dir.x, 0, dir.z).normalize(), 0.8);
+      at.y = this.game.world.groundAt(at.x, at.z);
+      h.kit[k]--;
+      this.spawn({ k, id, p: at.toArray(), yaw: h.yaw });
+      this.game.net?.fx({ t: 'kit', k, id, p: at.toArray().map((v) => +v.toFixed(2)), yaw: +h.yaw.toFixed(3) });
+      sfx.clamp();
+      const v = this.game.vaults?.list.find((x) => Math.hypot(x.duct.x - at.x, x.duct.z - at.z) < 4);
+      this.hud?.toast(v ? 'Fibre patched through the duct: a Sparrow keeps its link inside the vault' : 'Fibre spool set · it only helps by a vault duct (within 4 m)', 1800);
+      return;
+    }
     if (k === 'pavise') {
       const at = h.pos.clone().addScaledVector(tmp.set(dir.x, 0, dir.z).normalize(), 1.4);
       const hit = raycast(at.clone().add(new THREE.Vector3(0, 1.5, 0)), new THREE.Vector3(0, -1, 0), 4, { excludeBody: h.body });
@@ -172,7 +185,9 @@ export class Gadgets {
     }
     const mesh = this.model(m.k);
     this.game.scene.add(mesh); g.mesh = mesh;
-    if (m.k === 'pavise') {
+    if (m.k === 'fibre') {
+      mesh.position.fromArray(m.p); mesh.rotation.y = m.yaw; g.live = true;
+    } else if (m.k === 'pavise') {
       mesh.position.fromArray(m.p); mesh.rotation.y = m.yaw;
       const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), m.yaw);
       const body = phys.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(m.p[0], m.p[1] + 0.55, m.p[2]).setRotation(q));
@@ -194,6 +209,11 @@ export class Gadgets {
     const M = this.mats, grp = new THREE.Group();
     if (k === 'smoke') { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.16, 8), M.pot); grp.add(c); const l = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 6), M.brass); l.position.y = 0.09; grp.add(l); }
     if (k === 'rattler') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.12), M.brass); grp.add(b); const w = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 4, 8), M.iron); w.position.y = 0.07; w.name = 'wind'; grp.add(w); }
+    if (k === 'fibre') {
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 10), M.iron); d.rotation.x = Math.PI / 2; d.position.y = 0.17; grp.add(d);
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.125, 10), new THREE.MeshStandardMaterial({ color: '#c8d8c0', roughness: 0.3, emissive: '#1a3a1a' })); w.rotation.x = Math.PI / 2; w.position.y = 0.17; grp.add(w);
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.2), M.iron); st.position.y = 0.08; grp.add(st);
+    }
     if (k === 'mimic') {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.14, 8), M.iron); grp.add(b);
       const a = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.4, 4), M.brass); a.position.y = 0.27; grp.add(a);

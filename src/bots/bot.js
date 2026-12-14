@@ -373,7 +373,11 @@ export class Bot {
       // Tether physics: stone, flood water and canopy between source and bird eat the signal.
       this._tq = (this._tq || 0) - dt;
       const sources = [home];
-      const path = (src) => { const a = src.clone(); a.y += 1.5; return tetherPath(game.world, a, this.pos); };
+      // Strongrooms smother radio; a fibre tail patched at the duct carries the link inside.
+      const vin = game.vaults?.inside(this.pos), fib = vin && game.vaults.fibred(vin);
+      const tp = fib ? vin.duct : this.pos, vLoss = vin && !fib ? (vin.open ? 70 : 240) : 0;
+      this.fibreTail = !!fib;
+      const path = (src) => { const a = src.clone(); a.y += 1.5; return tetherPath(game.world, a, tp); };
       let best;
       // Lantern-link: hop through Signal-Lanterns (up to 4) chained from the operator.
       const L = C.lanternLink ? (game.lanterns || []) : [];
@@ -394,8 +398,8 @@ export class Bot {
         for (const src of sources) { const t = path(src); if (!bt || t.eff < bt.eff) bt = t; }
         this._tl = bt;
       }
-      best = this._tl.eff / R0;
-      this.tetherCause = best > 0.35 ? this._tl.cause : null;
+      best = (this._tl.eff + vLoss) / R0;
+      this.tetherCause = best > 0.35 ? (vLoss ? 'vault' : this._tl.cause) : null;
       if (this.game.song?.jammed(this.pos)) { best = Math.max(best, 0.92); this.tetherCause = 'WITCH-STATIC'; }
       this.signalRatio = best;
       this.lost = best > 1;
