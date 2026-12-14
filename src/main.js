@@ -41,6 +41,7 @@ mountSpin(document.querySelector('#menu .menu-spin'), { cols: 54, rows: 26 });
 import { eyrieName } from './ui/hud.js';
 import { Vaults } from './world/vaults.js';
 import { Drains } from './world/drains.js';
+import { Voids } from './world/voids.js';
 import { Loot } from './game/loot.js';
 import { Warfront } from './game/warfront.js';
 import { HackDeck } from './game/hacking.js';
@@ -1048,6 +1049,7 @@ function simStep(dt) {
   game.gadgets?.update(dt);
   game.vaults?.update(dt);
   game.drains?.update(dt);
+  game.voids?.update(dt);
   if (game.bot) {
     game.bot.syncMesh(dt);
     if (hud.frame % 4 === 0) {
@@ -1477,6 +1479,7 @@ async function buildZone(cfg) {
   game.gadgets = new Gadgets(game, hud);
   game.vaults = new Vaults(game, game.world);
   game.drains = new Drains(game, game.world);
+  game.voids = new Voids(game, game.world);
   game.hangar ||= new Hangar(game, game.design);
   game.deck ||= new HackDeck(game);
   game.deck.input = input;
@@ -1604,6 +1607,7 @@ function teardownZone() {
   game.gadgets?.clear(); game.gadgets = null;
   game.vaults?.dispose(); game.vaults = null;
   game.drains?.dispose(); game.drains = null;
+  game.voids?.dispose(); game.voids = null;
   for (const s of game.strays || []) s.dispose();
   game.strays = [];
   game.ambient?.dispose(); game.ambient = null;
