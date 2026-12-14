@@ -398,7 +398,7 @@ export class Mercs {
     }
     let best = null, bd = 180;
     for (const it of g.loot?.items.values() || []) {
-      if (!['salvage', 'gear', 'scrap', 'dronescrap'].includes(it.kind) || it.falling) continue;
+      if (!['salvage', 'gear', 'scrap', 'dronescrap'].includes(it.kind) || it.falling || it.droneOnly) continue;
       if (hp && it.pos.distanceTo(hp) < 8) continue; // not from under a Falconer's nose
       const d = it.pos.distanceTo(from) * (0.7 + Math.random() * 0.6);
       if (d < bd) { bd = d; best = it; }

@@ -180,7 +180,7 @@ export class Loot {
 
   nearest(pos, r = 2.2) {
     let best = null, bd = r;
-    for (const it of this.items.values()) { const d = it.pos.distanceTo(pos); if (d < bd) { bd = d; best = it; } }
+    for (const it of this.items.values()) { if (it.droneOnly) continue; const d = it.pos.distanceTo(pos); if (d < bd) { bd = d; best = it; } }
     return best;
   }
 
