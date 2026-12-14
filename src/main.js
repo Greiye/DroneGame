@@ -1244,6 +1244,10 @@ function interactions(dt, hin) {
     prompt = `Hold ${key} assemble a Sparrow in the field (${BUILD_PARTS.field} scrap, slow)${game.benches?.kit ? ` · ${key} deploy your workbench` : ''}`;
     if (holdStart) hg.startBuild(false, h);
     else if (tap && game.benches?.deploy(h)) hud.toast('Workbench deployed', 1200);
+  } else if (game.blinds?.canBar(h)) {
+    const bl = game.blinds, enough = (h.spareParts || 0) >= 2;
+    prompt = enough ? `Hold ${key} raise a barricade where you look (2 scrap · ${bl.blind.bars.length}/2)${bl.barT > 0 ? ` · ${Math.round((bl.barT / 2.5) * 100)}%` : ''}` : `Barricade: needs 2 scrap (you have ${h.spareParts || 0})`;
+    if (hold && enough) bl.barricade(dt, h); else bl.barT = 0;
   } else if (game.blinds?.canRig(h)) {
     const bl = game.blinds, kit = game.benches?.kit;
     if ((bl.roostT = (bl.roostT || 0) - dt) <= 0) { bl.roostT = 0.5; bl.here = bl.roost(h.pos, h.body); }

@@ -5,12 +5,14 @@
    (PHYSICAL PROXIMITY BREACH) and the stake's arc-charge stuns it. Each stake fires once.
    One blind per Falconer; rigging a new one strikes the old. Local only.
    Roost choice: overhead stone and close walls make a better hide than open ground (vis ×0.15–0.4).
+   Barricades: under your own shroud, hold Interact to raise rebar and furniture where you look
+   (2 scrap, 2 per blind): blocks shots and machine paths; a blast breaks it.
    Generator heat: a Sparrow charging off the body under the shroud runs the generator hot and loud. */
 import * as THREE from 'three';
 import { sfx } from '../core/audio.js';
-import { raycast } from '../core/physics.js';
+import { raycast, R, phys, GROUPS, own, disown } from '../core/physics.js';
 
-export const RIG_TIME = 4, SHROUD_R = 2.6, STAKE_R = 9, STAKES = 4;
+export const RIG_TIME = 4, SHROUD_R = 2.6, STAKE_R = 9, STAKES = 4, BAR_TIME = 2.5, BAR_COST = 2, BAR_MAX = 2;
 
 export class Blinds {
   constructor(game, hud) { this.game = game; this.hud = hud; this.blind = null; this.rigT = 0; this.alarmT = 0; this.t = 0; }
@@ -78,7 +80,7 @@ export class Blinds {
       sg.position.copy(sp); this.game.scene.add(sg);
       stakes.push({ pos: sp, g: sg, lamp, live: true });
     }
-    this.blind = { pos, g, stakes, inside: new Set(), roost };
+    this.blind = { pos, g, stakes, inside: new Set(), roost, bars: [] };
     this.hud?.toast(`Field-Blind rigged · ${roost.label}`, 2200);
   }
 
@@ -86,7 +88,58 @@ export class Blinds {
     const b = this.blind; if (!b) return;
     this.game.scene.remove(b.g);
     for (const s of b.stakes) this.game.scene.remove(s.g);
+    for (const bar of b.bars) this.unbar(bar);
     this.blind = null;
+  }
+
+  // ---------- barricades ----------
+  canBar(h) {
+    const b = this.blind;
+    return !!b && h?.alive && !h.vehicle && !h.swimNow && h.weapon !== 'hack' && this.covers(h.pos) && b.bars.length < BAR_MAX;
+  }
+  barricade(dt, h) {
+    if ((h.spareParts || 0) < BAR_COST) { this.barT = 0; return -2; }
+    this.barT = (this.barT || 0) + dt;
+    if (Math.random() < dt * 5) sfx.rack?.();
+    if (this.barT < BAR_TIME) return this.barT / BAR_TIME;
+    this.barT = 0;
+    h.spareParts -= BAR_COST;
+    // Facing: where the Falconer looks, flattened.
+    const yaw = h.yaw || 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    this.raise(this.blind, new THREE.Vector3(this.blind.pos.x + fx * 2.3, 0, this.blind.pos.z + fz * 2.3), Math.atan2(fx, fz));
+    return -1;
+  }
+  raise(b, at, yaw) {
+    const w = this.game.world, g = new THREE.Group();
+    at.y = w.groundAt(at.x, at.z);
+    const wood = new THREE.MeshStandardMaterial({ color: '#5a4430', roughness: 0.95 });
+    const iron = new THREE.MeshStandardMaterial({ color: '#3a3a3c', metalness: 0.7, roughness: 0.5 });
+    const add = (geo, m, x, y, z, rz = 0, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(0, ry, rz); o.castShadow = o.receiveShadow = true; g.add(o); };
+    add(new THREE.BoxGeometry(1.3, 0.9, 0.08), wood, -0.55, 0.45, 0, 0.05);          // a door off its hinges
+    add(new THREE.BoxGeometry(1.0, 0.06, 0.7), wood, 0.7, 0.75, 0.1, 0.35);          // a table on its side
+    for (const x of [0.35, 1.0]) add(new THREE.BoxGeometry(0.06, 0.75, 0.06), wood, x, 0.4, 0.35, 0.35);
+    for (let i = 0; i < 5; i++) add(new THREE.CylinderGeometry(0.018, 0.018, 1.4, 5), iron, -1.1 + i * 0.55, 0.6, -0.08, 0.5 * (i % 2 ? 1 : -1));
+    g.position.copy(at); g.rotation.y = yaw; g.userData.noHeat = true;
+    this.game.scene.add(g);
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const col = own(phys.world.createCollider(R.ColliderDesc.cuboid(1.3, 0.6, 0.25).setTranslation(at.x, at.y + 0.6, at.z).setRotation(q).setCollisionGroups(GROUPS.static)), 'barricade');
+    // Machines path round it; the old nav costs come back when it goes.
+    const nav = this.game.nav, before = nav?.cost?.slice?.(), changed = [];
+    nav?.blockBox?.(at.x, at.z, 1.3, 0.3, Math.cos(yaw), Math.sin(yaw));
+    if (before) for (let i = 0; i < before.length; i++) if (before[i] !== nav.cost[i]) changed.push(i, before[i]);
+    b.bars.push({ pos: at, g, col, changed });
+    this.hud?.toast(`Barricade raised (${b.bars.length}/${BAR_MAX})`, 1400);
+  }
+  unbar(bar) {
+    this.game.scene.remove(bar.g);
+    if (bar.col) { disown(bar.col); phys.world.removeCollider(bar.col, true); bar.col = null; }
+    const nav = this.game.nav;
+    if (nav?.cost) for (let i = 0; i < bar.changed.length; i += 2) nav.cost[bar.changed[i]] = bar.changed[i + 1];
+  }
+  // A blast close by throws the barricade down.
+  blast(pos, radius, dmg) {
+    const b = this.blind; if (!b || dmg < 40) return;
+    for (const bar of [...b.bars]) if (bar.pos.distanceTo(pos) < radius * 0.7 + 1.3) { this.unbar(bar); b.bars.splice(b.bars.indexOf(bar), 1); this.hud?.toast('A barricade is down', 1200); }
   }
 
   // Is this point under the shroud?

@@ -212,6 +212,7 @@ export class Combat {
     this.blast(pos, radius, damage);
     this.game.gadgets?.blast(pos, radius, damage);
     this.game.lampreys?.blast(pos, radius, damage, remote);
+    this.game.blinds?.blast(pos, radius, damage);
     // Our own bot and operator take blast damage (always from our own, from others only with friendly fire).
     if (sourceId === this.game.selfId || !remote || this.game.friendlyFire) {
       const own = sourceId === this.game.selfId ? 0.3 : 0.6;
