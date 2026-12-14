@@ -41,7 +41,7 @@ function buildSoldier(opts) {
   const piv = (name, parent) => {
     const g = new THREE.Group(); g.position.fromArray(soldierJoint(name)); parent.add(g);
     const mesh = new THREE.Mesh(soldierGeo(name), mat);
-    mesh.castShadow = true; mesh.userData.heat = HEAT.fabric; mesh.userData.matKey = 'fabric';
+    mesh.castShadow = true; mesh.userData.heat = HEAT.fabric; mesh.userData.matKey = 'fabric'; mesh.userData.keepGeometry = true; // shared soldierGeo
     g.add(mesh); parts.push({ mesh, pivot: g, mat: 'fabric' });
     return g;
   };

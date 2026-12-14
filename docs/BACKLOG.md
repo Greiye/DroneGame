@@ -1,10 +1,10 @@
 # Backlog
 
 ## Rendering / memory optimisation
-1. **Cache + instance machine meshes** — Testudo (crawler), Wyvern (flyer), Hornet: build each body's geometry once, share it, and draw with `InstancedMesh` per type instead of a mesh tree per enemy.
-2. **Yeomen (mercs) on the instanced humanoid renderer** — move merc figures onto the same batched/instanced soldier renderer the other humanoids use.
-3. **Shared FX geometry + material cache** — explosions, rockets, grenades and bombs reuse a handful of shared `BufferGeometry`s and a material cache (tint via uniforms/vertex colour), so `freeTree` disposes nothing per shot.
-4. **Instance static props** — parked cars, bins, crates, barricades and kit yard props as `InstancedMesh` per type (one draw call each) rather than merged or individual meshes.
+1. ~~**Cache + instance machine meshes**~~ (done: Testudo/Wyvern/Hornet bodies baked once into vertex-coloured merged geometry, 3 draw calls each, shared materials) — Testudo (crawler), Wyvern (flyer), Hornet: build each body's geometry once, share it, and draw with `InstancedMesh` per type instead of a mesh tree per enemy.
+2. ~~**Yeomen (mercs) on the instanced humanoid renderer**~~ (done: MercRenderer, one InstancedMesh per kit part and weapon part) — move merc figures onto the same batched/instanced soldier renderer the other humanoids use.
+3. ~~**Shared FX geometry + material cache**~~ (done: shared ball/emp/rocket/bomb/grenade geometry; sprite quad no longer disposed per puff) — explosions, rockets, grenades and bombs reuse a handful of shared `BufferGeometry`s and a material cache (tint via uniforms/vertex colour), so `freeTree` disposes nothing per shot.
+4. ~~**Instance static props**~~ (done: physics crates/barrels/bins/cones as one InstancedMesh per kind; static dressing was already merged) — parked cars, bins, crates, barricades and kit yard props as `InstancedMesh` per type (one draw call each) rather than merged or individual meshes.
 5. **(Optional) Bake AO into vertex colours** — at arena build time, sample a cheap ambient-occlusion term (ground contact, inner corners, under overhangs) into the `color` attribute of merged geometry.
 
 ## Gameplay (planned, awaiting go-ahead)

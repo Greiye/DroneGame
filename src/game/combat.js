@@ -101,6 +101,22 @@ class SparkPool {
   dispose() { this.scene.remove(this.obj); this.obj.geometry.dispose(); this.obj.material.dispose(); }
 }
 
+// Shared FX geometry and static materials: one buffer each for the whole session. Meshes made from them
+// are flagged keepGeometry so freeTree and the fx clean-up never dispose them.
+const FXG = {
+  ball: new THREE.SphereGeometry(1, 16, 12),
+  emp: new THREE.SphereGeometry(1, 16, 10),
+  rocket: new THREE.CylinderGeometry(0.04, 0.04, 0.35, 8).rotateX(Math.PI / 2),
+  bomb: new THREE.CapsuleGeometry(0.035, 0.07, 4, 8),
+  grenade: new THREE.SphereGeometry(0.06, 10, 8),
+};
+const FXM = {
+  rocket: new THREE.MeshStandardMaterial({ color: '#4a4f3a' }),
+  bomb: new THREE.MeshStandardMaterial({ color: '#3f4a2a' }),
+  grenade: new THREE.MeshStandardMaterial({ color: '#3b4a2c', roughness: 0.7 }),
+};
+const fxMesh = (geo, mat) => { const o = new THREE.Mesh(geo, mat); o.userData.keepGeometry = true; return o; };
+
 export class Combat {
   constructor(game) {
     this.game = game;
@@ -230,7 +246,7 @@ export class Combat {
 
   // ---------- bombs & grenades ----------
   dropBomb(pos, vel, owner, remote = false) {
-    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.07, 4, 8), new THREE.MeshStandardMaterial({ color: '#3f4a2a' }));
+    const mesh = fxMesh(FXG.bomb, FXM.bomb);
     this.scene.add(mesh);
     const body = phys.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
       .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setAngularDamping(2));
@@ -251,7 +267,7 @@ export class Combat {
   }
 
   throwGrenade(pos, vel, ownerId, remote = false) {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshStandardMaterial({ color: '#3b4a2c', roughness: 0.7 }));
+    const mesh = fxMesh(FXG.grenade, FXM.grenade);
     this.scene.add(mesh);
     const body = phys.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
       .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setAngularDamping(1).setLinearDamping(0.1));
@@ -346,7 +362,7 @@ export class Combat {
   explosionFx(pos, radius) {
     const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false }));
     flash.position.copy(pos);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: '#ff8c2a', transparent: true }));
+    const ball = fxMesh(FXG.ball, new THREE.MeshBasicMaterial({ color: '#ff8c2a', transparent: true }));
     ball.position.copy(pos);
     this.scene.add(flash, ball);
     this.game.thermal.add(ball, 1);
@@ -366,8 +382,7 @@ export class Combat {
 
   // Player rocket: flies straight, explodes on contact.
   fireRocket(pos, vel, ownerId, dmg, radius, remote = false) {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.35, 8), new THREE.MeshStandardMaterial({ color: '#4a4f3a' }));
-    mesh.geometry.rotateX(Math.PI / 2);
+    const mesh = fxMesh(FXG.rocket, FXM.rocket);
     const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false }));
     flame.scale.setScalar(0.5);
     this.scene.add(mesh, flame);
@@ -385,7 +400,7 @@ export class Combat {
   }
 
   empFx(pos, radius) {
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: '#7dd3fc', wireframe: true, transparent: true }));
+    const ball = fxMesh(FXG.emp, new THREE.MeshBasicMaterial({ color: '#7dd3fc', wireframe: true, transparent: true }));
     ball.position.copy(pos);
     this.scene.add(ball);
     this.flashLight(pos, '#7dd3fc', 30, radius * 4, 0.4);
@@ -433,7 +448,7 @@ export class Combat {
         if (!r.remote) this.explode(at, r.radius, r.dmg, r.owner);
         this.game.thermal.remove(r.mesh);
         this.scene.remove(r.mesh, r.flame);
-        freeTree(r.mesh, true); r.flame.material.dispose();
+        r.flame.material.dispose();
         this.rockets.splice(i, 1);
         continue;
       }
@@ -447,7 +462,7 @@ export class Combat {
       g.t += dt;
       if (!g.done && g.t >= g.fuse) { g.done = true; if (!g.remote) this.explode(v3(g.body.translation()), 7, 220, g.owner); }
       if (g.done || g.t > g.fuse + 1) {
-        this.game.thermal.remove(g.mesh); this.scene.remove(g.mesh); freeTree(g.mesh, true); removeBody(g.body);
+        this.game.thermal.remove(g.mesh); this.scene.remove(g.mesh); removeBody(g.body);
         this.grenades.splice(i, 1);
         continue;
       }
@@ -472,7 +487,8 @@ export class Combat {
       if (f.life <= 0) {
         this.scene.remove(o);
         if (f.kind === 'ball') this.game.thermal.remove(o);
-        o.geometry?.dispose();
+        // Sprites share three's one quad: disposing it would re-upload it on the next sprite drawn.
+        if (!o.isSprite && !o.userData.keepGeometry) o.geometry?.dispose();
         if (o.material && o.material !== this.sparkMat) o.material.dispose();
         this.fx.splice(i, 1);
       }
@@ -484,7 +500,6 @@ export class Combat {
       if (b.done) {
         this.game.thermal.remove(b.mesh);
         this.scene.remove(b.mesh);
-        freeTree(b.mesh, true);
         removeBody(b.body);
         this.bombs.splice(i, 1);
         continue;

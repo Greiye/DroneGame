@@ -1738,18 +1738,37 @@ export function createArena(ctx, opts = {}) {
   const binMat = new THREE.MeshStandardMaterial({ map: PT.metal, color: '#6f9a74', roughness: 0.6, metalness: 0.4 });
   const coneMat = new THREE.MeshStandardMaterial({ color: '#d9661a' });
   const barrels = [];
+  // Physics props are drawn as one InstancedMesh per kind (built after placement); each prop keeps
+  // its instance index and the per-frame sync writes the awake ones' matrices.
+  const PROP_KIND = {
+    crate: { geo: () => new THREE.BoxGeometry(0.9, 0.9, 0.9), mat: crateMat },
+    barrel: { geo: () => new THREE.CylinderGeometry(0.3, 0.3, 0.9, 12), mat: barrelMat },
+    bin: { geo: () => new THREE.BoxGeometry(1.8, 1.2, 1.0), mat: binMat },
+    cone: { geo: () => new THREE.ConeGeometry(0.22, 0.6, 10), mat: coneMat },
+  };
   function addProp(kind, x, z, y0 = 0) {
     const y = heightAt(x, z) + y0;
-    let mesh, desc, mass;
-    if (kind === 'crate') { mesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), crateMat); desc = R.ColliderDesc.cuboid(0.45, 0.45, 0.45); mass = 4; }
-    else if (kind === 'barrel') { mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 12), barrelMat); desc = R.ColliderDesc.cylinder(0.45, 0.3); mass = 6; barrels.push(new THREE.Vector3(x, y + 0.9, z)); }
-    else if (kind === 'bin') { mesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.2, 1.0), binMat); desc = R.ColliderDesc.cuboid(0.9, 0.6, 0.5); mass = 120; }
-    else { mesh = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.6, 10), coneMat); desc = R.ColliderDesc.cone(0.3, 0.22); mass = 0.8; }
-    mesh.castShadow = mesh.receiveShadow = true;
-    root.add(mesh);
+    let desc, mass;
+    if (kind === 'crate') { desc = R.ColliderDesc.cuboid(0.45, 0.45, 0.45); mass = 4; }
+    else if (kind === 'barrel') { desc = R.ColliderDesc.cylinder(0.45, 0.3); mass = 6; barrels.push(new THREE.Vector3(x, y + 0.9, z)); }
+    else if (kind === 'bin') { desc = R.ColliderDesc.cuboid(0.9, 0.6, 0.5); mass = 120; }
+    else { kind = 'cone'; desc = R.ColliderDesc.cone(0.3, 0.22); mass = 0.8; }
     const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y + 1, z).setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6, 0))).setCanSleep(true));
     own(world.createCollider(desc.setMass(mass).setFriction(0.7).setCollisionGroups(GROUPS.prop), body), 'prop', null);
-    props.push({ mesh, body, kind });
+    props.push({ body, kind });
+  }
+  const propMeshes = {};
+  const propM = new THREE.Matrix4(), propQ = new THREE.Quaternion(), propP = new THREE.Vector3(), PROP_S = new THREE.Vector3(1, 1, 1);
+  function propMatrix(p) { const t = p.body.translation(), q = p.body.rotation(); propM.compose(propP.set(t.x, t.y, t.z), propQ.set(q.x, q.y, q.z, q.w), PROP_S); p.im.setMatrixAt(p.i, propM); p.im.instanceMatrix.needsUpdate = true; }
+  function buildPropMeshes() {
+    const by = {};
+    for (const p of props) (by[p.kind] ||= []).push(p);
+    for (const [kind, list] of Object.entries(by)) {
+      const K = PROP_KIND[kind], im = new THREE.InstancedMesh(K.geo(), K.mat, list.length);
+      im.castShadow = im.receiveShadow = true; im.frustumCulled = false; // props wander; one draw call either way
+      list.forEach((p, i) => { p.im = im; p.i = i; propMatrix(p); });
+      root.add(im); propMeshes[kind] = im;
+    }
   }
   for (let i = 0; i < Math.round(40 * areaK); i++) {
     const b = buildings[Math.floor(r() * buildings.length)];
@@ -1759,6 +1778,7 @@ export function createArena(ctx, opts = {}) {
   }
   for (const lot of lotProps) if (!isReserved(lot.x, lot.z)) for (let i = 0; i < 5; i++) { const p = lotPt(lot, (r() - 0.5) * lot.w * 0.6, (r() - 0.5) * lot.d * 0.6); addProp(r() < 0.5 ? 'crate' : 'barrel', p.x, p.z, (i % 2) * 1); }
   for (let i = 0; i < 8; i++) addProp(r() < 0.5 ? 'crate' : 'barrel', humveePos.x + (r() - 0.5) * 16 + insertion.inward.x * 8, humveePos.z + (r() - 0.5) * 16 + insertion.inward.z * 8);
+  buildPropMeshes();
 
   // ---------- fires (night) ----------
   const fireSpots = [...cars.filter(() => r() < 0.35).map((cc) => cc.pos.clone()), ...barrels.filter(() => r() < 0.3)];
@@ -1943,12 +1963,7 @@ export function createArena(ctx, opts = {}) {
         riseT.value = Math.min(riseEnd, riseT.value + Math.min(dt, 0.05));
         if (riseT.value >= riseEnd) { sun.castShadow = this._shadow; modelInst.forEach((m) => { m.visible = true; }); }
       }
-      for (const p of props) {
-        if (p.body.isSleeping()) continue;
-        const t = p.body.translation(), rq = p.body.rotation();
-        p.mesh.position.set(t.x, t.y, t.z);
-        p.mesh.quaternion.set(rq.x, rq.y, rq.z, rq.w);
-      }
+      for (const p of props) if (p.im && !p.body.isSleeping()) propMatrix(p);
       if (focus) { sun.target.position.copy(focus); sun.position.copy(focus).add(sunOffset); }
       const cp = camPos || focus;
       if (cp && (!grassCenter || Math.hypot(cp.x - grassCenter.x, cp.z - grassCenter.y) > GRASS_R * 0.35)) placeGrass(cp.x, cp.z);

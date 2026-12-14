@@ -59,8 +59,11 @@ class Merc {
     this.anim = { phase: Math.random() * 6, move: 0, aim: 0, run: false };
     this.model = buildHumanoid('soldier', { kit: this.role, jitter: Math.round((Math.random() - 0.5) * 4) * 0.03 });
     if (this.role === 'hacker') this.model.chest.add(hackKit()); else this.model.hand.add(buildWeapon(this.kit.model));
-    mgr.game.scene.add(this.model.root);
-    mgr.game.thermal.add(this.model.root, 0.92);
+    this.kitKey = this.role;
+    // The posed skeleton stays off-scene: MercRenderer draws every scavenger's parts as instances.
+    // A hacker's chest kit is drawn as a normal object that follows the chest.
+    this.model.root.updateMatrixWorld(true);
+    if (this.role === 'hacker') { this.extra = this.model.chest.children.at(-1); this.extraLocal = this.extra.matrix.clone(); }
     this.body = phys.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y + 0.9, pos.z));
     this.collider = own(phys.world.createCollider(R.ColliderDesc.capsule(0.55, 0.3).setCollisionGroups(GROUPS.remote), this.body), 'merc', this);
   }
@@ -307,16 +310,62 @@ class Merc {
   }
 
   remove() {
-    this.mgr.game.thermal.remove(this.model.root);
-    this.mgr.game.scene.remove(this.model.root);
+    if (this.extra) { this.extra.removeFromParent(); freeTree(this.extra); }
     freeTree(this.model.root);
     removeBody(this.body);
+  }
+}
+
+/* One InstancedMesh per kit and body part (and per weapon part), filled each frame from each
+   scavenger's posed off-scene skeleton: ~20 draw calls for the whole Yeomanry instead of ~15 each. */
+const MAX_MERCS = 48;
+class MercRenderer {
+  constructor(game) { this.game = game; this.kits = {}; this.weapons = {}; this.extras = new THREE.Group(); game.scene.add(this.extras); }
+  inst(geo, mat) {
+    const im = new THREE.InstancedMesh(geo, mat, MAX_MERCS);
+    im.count = 0; im.visible = false; im.castShadow = true; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.game.scene.add(im); this.game.thermal.add(im, 0.92);
+    return im;
+  }
+  kit(m) {
+    return this.kits[m.kitKey] ||= m.model.parts.map((p) => ({ im: this.inst(p.mesh.geometry, p.mesh.material), n: 0 }));
+  }
+  weapon(m) {
+    const k = m.kit.model; if (!k) return null;
+    if (!this.weapons[k]) {
+      const w = m.model.hand.children.at(-1); this.weapons[k] = [];
+      if (!w) return null;
+      const inv = new THREE.Matrix4().copy(m.model.hand.matrixWorld).invert();
+      w.traverse((o) => { if (o.isMesh) this.weapons[k].push({ im: this.inst(o.geometry, o.material), local: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), n: 0 }); });
+    }
+    return this.weapons[k];
+  }
+  render(list) {
+    const all = [...Object.values(this.kits).flat(), ...Object.values(this.weapons).flat()];
+    for (const s of all) s.n = 0;
+    const tmp = new THREE.Matrix4();
+    for (const m of list) {
+      const show = m.alive && !m.inside;
+      if (m.extra) { if (m.extra.parent !== this.extras) { m.extra.removeFromParent(); m.extra.matrixAutoUpdate = false; this.extras.add(m.extra); } m.extra.visible = show; }
+      if (!show) continue;
+      m.model.root.updateMatrixWorld(true);
+      const parts = this.kit(m);
+      m.model.parts.forEach((p, j) => { const s = parts[j]; if (s.n < MAX_MERCS) s.im.setMatrixAt(s.n++, p.mesh.matrixWorld); });
+      if (m.extra) m.extra.matrix.multiplyMatrices(m.model.chest.matrixWorld, m.extraLocal);
+      else for (const s of this.weapon(m) || []) if (s.n < MAX_MERCS) s.im.setMatrixAt(s.n++, tmp.multiplyMatrices(m.model.hand.matrixWorld, s.local));
+    }
+    for (const s of all) { s.im.count = s.n; s.im.visible = s.n > 0; if (s.n) s.im.instanceMatrix.needsUpdate = true; }
+  }
+  dispose() {
+    for (const s of [...Object.values(this.kits).flat(), ...Object.values(this.weapons).flat()]) { this.game.thermal.remove(s.im); this.game.scene.remove(s.im); s.im.dispose(); }
+    this.game.scene.remove(this.extras);
   }
 }
 
 export class Mercs {
   constructor(game, isHost) {
     this.game = game; this.isHost = isHost; this.list = []; this.squads = []; this.snapT = 0;
+    this.view = new MercRenderer(game);
     this.ctl = phys.world.createCharacterController(0.05);
     this.ctl.enableAutostep(0.45, 0.25, false);
     this.ctl.enableSnapToGround(0.6);
@@ -413,6 +462,7 @@ export class Mercs {
       }
     }
     for (const m of this.list) if (m.alive) m.update(dt);
+    this.view.render(this.list);
     // Smallfolk doors swing open while a scavenger is at them (on every peer).
     for (const d of this.game.world?.npcDoors || []) {
       d.hold = Math.max(0, (d.hold || 0) - dt); d.usedT = Math.max(0, (d.usedT || 0) - dt);
@@ -469,6 +519,7 @@ export class Mercs {
   clear() {
     for (const m of this.list) m.remove();
     this.list = [];
+    this.view.dispose();
     phys.world.removeCharacterController(this.ctl);
   }
 }

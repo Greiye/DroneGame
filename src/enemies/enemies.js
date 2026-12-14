@@ -10,6 +10,7 @@ import { sel, seq, cond, act, SUCCESS, FAILURE, RUNNING } from '../ai/bt.js';
 import { Blackboard } from '../ai/blackboard.js';
 import { navSteer } from '../ai/nav.js';
 import { outlineMat, hullGeo } from '../game/outline.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const DEG = Math.PI / 180;
 const LOS_GROUPS = groups(0xffff, GROUP.STATIC);
@@ -60,37 +61,71 @@ export const BEHAVIORS = {
 };
 
 // ---------- non-humanoid meshes ----------
-const m = (geo, color, opts = {}) => { const o = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, metalness: 0.7, roughness: 0.4, ...opts })); o.castShadow = true; o.userData.ownMat = true; return o; };
-const eyeMat = { emissive: '#ff0000', emissiveIntensity: 4 };
+/* Built once per body type: each part's colour baked into vertex colours, the parts merged into a few
+   shared geometries (hull, turret, eye, glow) drawn with shared materials. A machine is 3-4 draw calls
+   instead of a dozen, and spawning one allocates no GPU buffers. keepGeometry stops freeTree (debris
+   clean-up, removal) from disposing the shared buffers. */
+const NH_MATS = {
+  hull: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.4 }),
+  eye: new THREE.MeshStandardMaterial({ color: '#ff1a1a', emissive: '#ff0000', emissiveIntensity: 4, metalness: 0.7, roughness: 0.4 }),
+  glow: new THREE.MeshStandardMaterial({ color: '#ffae42', emissive: '#ff8a00', emissiveIntensity: 3, metalness: 0.7, roughness: 0.4 }),
+};
+const NH_GEO = {};
+// parts: [geometry, colour, position, rotation(euler xyz), scale]
+function bake(parts) {
+  const list = parts.map(([geo, color, pos = [0, 0, 0], rot = [0, 0, 0], scl = [1, 1, 1]]) => {
+    const g = (geo.index ? geo.toNonIndexed() : geo);
+    g.deleteAttribute('uv');
+    g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(...scl)));
+    const c = new THREE.Color(color), n = g.attributes.position.count, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  });
+  const out = mergeGeometries(list); out.computeBoundingSphere(); return out;
+}
+function nhMesh(geo, mat) { const o = new THREE.Mesh(geo, mat); o.castShadow = true; o.userData.keepGeometry = true; return o; }
+function crawlerGeo() {
+  return NH_GEO.crawler ||= (() => {
+    const hull = [[new THREE.BoxGeometry(1.1, 0.4, 1.6), '#3a3f47', [0, 0.55, 0]]];
+    for (const x of [-0.62, 0.62]) for (const z of [-0.55, 0, 0.55]) hull.push([new THREE.CylinderGeometry(0.24, 0.24, 0.18, 12), '#151515', [x, 0.24, z], [0, 0, Math.PI / 2]]);
+    const turret = [[new THREE.CylinderGeometry(0.32, 0.38, 0.25, 10), '#2a2d33']];
+    for (const x of [-0.12, 0.12]) turret.push([new THREE.CylinderGeometry(0.04, 0.04, 0.8, 8), '#1f2125', [x, 0, -0.6], [Math.PI / 2, 0, 0]]);
+    const eye = new THREE.BoxGeometry(0.3, 0.06, 0.04); eye.translate(0, 0.05, -0.36);
+    return { hull: bake(hull), turret: bake(turret), eye };
+  })();
+}
 function buildCrawler() {
-  const g = new THREE.Group();
-  const body = m(new THREE.BoxGeometry(1.1, 0.4, 1.6), '#3a3f47'); body.position.y = 0.55; g.add(body);
-  for (const x of [-0.62, 0.62]) for (const z of [-0.55, 0, 0.55]) { const w = m(new THREE.CylinderGeometry(0.24, 0.24, 0.18, 12), '#151515'); w.rotation.z = Math.PI / 2; w.position.set(x, 0.24, z); g.add(w); }
+  const G = crawlerGeo(), g = new THREE.Group();
+  g.add(nhMesh(G.hull, NH_MATS.hull));
   const turret = new THREE.Group(); turret.position.y = 0.85; g.add(turret);
-  turret.add(m(new THREE.CylinderGeometry(0.32, 0.38, 0.25, 10), '#2a2d33'));
-  const eye = m(new THREE.BoxGeometry(0.3, 0.06, 0.04), '#ff1a1a', eyeMat); eye.position.set(0, 0.05, -0.36); turret.add(eye);
-  for (const x of [-0.12, 0.12]) { const b = m(new THREE.CylinderGeometry(0.04, 0.04, 0.8, 8), '#1f2125'); b.rotation.x = Math.PI / 2; b.position.set(x, 0, -0.6); turret.add(b); }
+  turret.add(nhMesh(G.turret, NH_MATS.hull), nhMesh(G.eye, NH_MATS.eye));
   g.userData.turret = turret;
   return g;
 }
+function flyerGeo(small) {
+  const k = small ? 'hornet' : 'wyvern';
+  return NH_GEO[k] ||= small ? (() => {
+    const body = bake([[new THREE.BoxGeometry(0.18, 0.07, 0.24), '#111'], [new THREE.CylinderGeometry(0.05, 0.05, 0.2, 8), '#5a4a2a', [0, -0.06, 0], [Math.PI / 2, 0, 0]]]);
+    const prop = bake([[new THREE.BoxGeometry(0.28, 0.006, 0.03), '#888']]);
+    const eye = new THREE.BoxGeometry(0.05, 0.03, 0.02); eye.translate(0, 0, -0.13);
+    return { body, prop, eye };
+  })() : (() => {
+    const parts = [[new THREE.SphereGeometry(0.9, 14, 10), '#2e3239', [0, 0, 0], [0, 0, 0], [1.1, 0.45, 1.5]], [new THREE.CylinderGeometry(0.06, 0.06, 0.9, 8), '#1f2125', [0, -0.35, -0.8], [Math.PI / 2, 0, 0]]];
+    for (const x of [-1.25, 1.25]) parts.push([new THREE.CylinderGeometry(0.32, 0.38, 0.5, 12), '#3a3f47', [x, 0.05, 0]]);
+    const glows = [-1.25, 1.25].map((x) => { const c = new THREE.CircleGeometry(0.3, 12); c.rotateX(Math.PI / 2); c.translate(x, -0.21, 0); c.deleteAttribute('uv'); return c; });
+    const eye = new THREE.BoxGeometry(0.5, 0.08, 0.05); eye.translate(0, 0.05, -1.3);
+    return { body: bake(parts), glow: mergeGeometries(glows), eye };
+  })();
+}
 function buildFlyer(small) {
-  const g = new THREE.Group();
+  const G = flyerGeo(small), g = new THREE.Group();
+  g.add(nhMesh(G.body, NH_MATS.hull), nhMesh(G.eye, NH_MATS.eye));
   if (small) {
-    g.add(m(new THREE.BoxGeometry(0.18, 0.07, 0.24), '#111'));
     for (const [x, z] of [[0.18, 0.18], [-0.18, 0.18], [0.18, -0.18], [-0.18, -0.18]]) {
-      const p = m(new THREE.BoxGeometry(0.28, 0.006, 0.03), '#888'); p.position.set(x, 0.05, z); g.add(p); (g.userData.props ||= []).push(p);
+      const p = nhMesh(G.prop, NH_MATS.hull); p.position.set(x, 0.05, z); p.castShadow = false; g.add(p); (g.userData.props ||= []).push(p);
     }
-    const eye = m(new THREE.BoxGeometry(0.05, 0.03, 0.02), '#ff1a1a', eyeMat); eye.position.set(0, 0, -0.13); g.add(eye);
-    const warhead = m(new THREE.CylinderGeometry(0.05, 0.05, 0.2, 8), '#5a4a2a'); warhead.rotation.x = Math.PI / 2; warhead.position.y = -0.06; g.add(warhead);
-    return g;
-  }
-  const hull = m(new THREE.SphereGeometry(0.9, 14, 10), '#2e3239'); hull.scale.set(1.1, 0.45, 1.5); g.add(hull);
-  for (const x of [-1.25, 1.25]) {
-    const pod = m(new THREE.CylinderGeometry(0.32, 0.38, 0.5, 12), '#3a3f47'); pod.position.set(x, 0.05, 0); g.add(pod);
-    const glow = m(new THREE.CircleGeometry(0.3, 12), '#ffae42', { emissive: '#ff8a00', emissiveIntensity: 3 }); glow.rotation.x = Math.PI / 2; glow.position.set(x, -0.21, 0); glow.userData.heat = 1; g.add(glow);
-  }
-  const eye = m(new THREE.BoxGeometry(0.5, 0.08, 0.05), '#ff1a1a', eyeMat); eye.position.set(0, 0.05, -1.3); g.add(eye);
-  const gun = m(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 8), '#1f2125'); gun.rotation.x = Math.PI / 2; gun.position.set(0, -0.35, -0.8); g.add(gun);
+  } else { const gl = nhMesh(G.glow, NH_MATS.glow); gl.userData.heat = 1; gl.castShadow = false; g.add(gl); }
   return g;
 }
 
