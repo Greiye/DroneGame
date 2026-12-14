@@ -435,7 +435,7 @@ export class Hud {
     for (const m of game.drains?.markers(drone ? bot.pos : game.human?.pos || cam.position, !!drone) || []) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
     for (const m of game.voids?.markers(drone ? bot.pos : game.human?.pos || cam.position, !!drone) || []) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
     if (!drone && game.human) {
-      for (const m of [...(game.loot?.markers(game.human.pos) || []), ...(game.benches?.markers(game.human.pos) || []), ...(game.vehicles?.markers(game.human.pos) || []), ...(game.mines?.markers(game.human.pos) || []), ...(game.blinds?.markers(game.human.pos) || []), ...(game.song?.markers(game.human.pos, game.human.weapon === 'hack') || [])]) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
+      for (const m of [...(game.loot?.markers(game.human.pos) || []), ...(game.benches?.markers(game.human.pos) || []), ...(game.vehicles?.markers(game.human.pos) || []), ...(game.mines?.markers(game.human.pos) || []), ...(game.lampreys?.markers(game.human.pos) || []), ...(game.blinds?.markers(game.human.pos) || []), ...(game.song?.markers(game.human.pos, game.human.weapon === 'hack') || [])]) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
       for (const s of game.strays || []) if (s.alive) marks.push({ p: s.pos.clone().setY(s.pos.y + 0.6), label: `${s.deadBattery ? 'DEAD SPARROW' : 'PARKED SPARROW'} ${Math.round(s.pos.distanceTo(cam.position))}m`, cls: 'mk op', edge: true });
     }
     for (const e of game.enemies?.list || []) {

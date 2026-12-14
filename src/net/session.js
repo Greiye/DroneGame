@@ -190,6 +190,7 @@ export class Session {
       case 'ldrop': g.loot?.add(m.id, m.k, new THREE.Vector3(...m.p), Math.random, true); break;
       case 'bench': g.benches?.onMsg(m); break;
       case 'wmine': g.mines?.onMsg(m); break;
+      case 'lamprey': g.lampreys?.onMsg(m); break;
       case 'vault': g.vaults?.onMsg(m); break;
       case 'bwreck': if (!this.isHost) g.wreckBuilding(m.i); break;
       case 'hackm': if (this.isHost) g.enemies?.applyHack(g.enemies.byId(m.id), m.p, from); break;

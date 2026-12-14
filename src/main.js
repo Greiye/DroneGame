@@ -30,6 +30,7 @@ import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
 import { MOD_SLOTS, MODDABLE, loadMods, saveMods } from './game/gunsmith.js';
 import { WaterMines } from './game/watermines.js';
+import { Lampreys } from './game/lampreys.js';
 import { Blinds } from './game/blinds.js';
 import { Song } from './game/song.js';
 import { Dressing } from './world/dressing.js';
@@ -1042,6 +1043,7 @@ function simStep(dt) {
   for (const s of game.strays || []) s.syncMesh(dt);
   game.vehicles?.post(dt);
   game.mines?.update(dt);
+  game.lampreys?.update(dt);
   game.blinds?.update(dt);
   game.song?.update(dt);
   game.dressing?.update(dt);
@@ -1472,6 +1474,7 @@ async function buildZone(cfg) {
   game.vehicles = new Vehicles(game, game.world);
   game.benches = new Workbenches(game, game.world);
   game.mines = new WaterMines(game, game.world);
+  game.lampreys = new Lampreys(game, game.world);
   game.blinds = new Blinds(game, hud);
   game.song = new Song(game, hud);
   game.dressing = new Dressing(game);
@@ -1600,6 +1603,7 @@ function teardownZone() {
   game.vehicles?.dispose(); game.vehicles = null;
   game.benches?.dispose(); game.benches = null;
   game.mines?.dispose(); game.mines = null;
+  game.lampreys?.dispose(); game.lampreys = null;
   game.blinds?.dispose(); game.blinds = null;
   game.song?.dispose(); game.song = null;
   game.dressing?.dispose(); game.dressing = null;
