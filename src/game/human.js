@@ -238,6 +238,53 @@ export class Human {
     return true;
   }
 
+  // Grapnel line (gadgets.js). mode 'reel': pulled to the anchor b, then vault the ledge if there is one.
+  // mode 'zip': hang from a line a→b and slide down it under gravity. Jump lets go either way.
+  startRope(mode, a, b) {
+    this.rope = { mode, a: a.clone(), b: b.clone(), t: 0, s: 0, v: mode === 'zip' ? 3 : 0, stuck: 0 };
+    this.mantle = null; this.climbing = null; this.slideT = 0;
+    if (this.stance !== 'stand') this.setStance('stand');
+    sfx.whoosh(1);
+  }
+
+  ropeStep(dt, inp) {
+    const r = this.rope, g = this.game;
+    r.t += dt;
+    const let_go = (vel, vy) => { this.rope = null; this.vel.copy(vel); this.vy = vy; g.gadgets?.ropeDone?.(this); };
+    if (inp.jump && r.t > 0.15) { let_go(this.vel.clone(), 4); return; }
+    if (r.mode === 'reel') {
+      const hand = this.pos.clone().setY(this.pos.y + 1.5), to = r.b.clone().sub(hand), d = to.length();
+      if (d < 1.3 || r.t > 4) { let_go(new THREE.Vector3(), 2); this.tryMantle(); return; }
+      const sp = Math.min(14, 4 + r.t * 30);
+      to.multiplyScalar(sp / d);
+      this.ctl.computeColliderMovement(this.collider, { x: to.x * dt, y: to.y * dt, z: to.z * dt }, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, (c) => {
+        const o = g.ownerOf(c); return !o || (o.type !== 'bot' && o.type !== 'grenade' && o.type !== 'bomb' && o.type !== 'kit');
+      });
+      const mv = this.ctl.computedMovement(), got = Math.hypot(mv.x, mv.y, mv.z);
+      // Hard against the wall below the anchor: try to vault; if that fails, hang and climb the line.
+      if (got < sp * dt * 0.25) { if (this.tryMantle()) { this.rope = null; g.gadgets?.ropeDone?.(this); return; } if ((r.stuck += dt) > 0.6) { let_go(new THREE.Vector3(), 0); return; } } else r.stuck = 0;
+      const t = this.body.translation(), next = { x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z };
+      this.body.setNextKinematicTranslation(next);
+      this.pos.set(next.x, next.y - this.S.center, next.z);
+      this.vel.set(to.x, 0, to.z); this.vy = to.y; this.grounded = false;
+      this.moved = sp;
+      return;
+    }
+    // Zipline: the hand rides the line; the body hangs 1.9 m below it.
+    const ab = r.b.clone().sub(r.a), len = ab.length(), dir = ab.multiplyScalar(1 / len);
+    r.v = Math.min(17, Math.max(2, r.v + (-dir.y * 9.81 - 0.6) * dt));
+    r.s += r.v * dt;
+    if (r.s >= len - 1.2) { let_go(new THREE.Vector3(dir.x, 0, dir.z).multiplyScalar(r.v * 0.6), Math.min(0, dir.y * r.v * 0.3)); return; }
+    const hand = r.a.clone().addScaledVector(dir, r.s), p = hand.setY(hand.y - 1.9);
+    // A roof or the ground under the feet ends the ride (trees and poles just brush past).
+    const below = raycast(p.clone().setY(p.y + 0.4), new THREE.Vector3(0, -1, 0), 0.45, { excludeBody: this.body });
+    if (below && r.s > 1.5 && (!below.owner || below.owner.type === 'building')) { let_go(new THREE.Vector3(dir.x, 0, dir.z).multiplyScalar(r.v * 0.5), 0); return; }
+    this.body.setNextKinematicTranslation({ x: p.x, y: p.y + this.S.center, z: p.z });
+    this.pos.copy(p);
+    this.vel.copy(dir).multiplyScalar(r.v); this.vy = 0; this.grounded = false; this.moved = r.v;
+    if (Math.random() < dt * 6) sfx.slide?.();
+  }
+
   // A ladder you can grab: at its foot / along it ('side'), or from the landing at its top ('top').
   nearLadder() {
     let top = null;
@@ -378,7 +425,10 @@ export class Human {
     } else this.lean *= 0.8;
 
     if (!active && this.climbing) this.climbing = null;
-    if (this.mantle) {
+    if (this.rope && (!active || !this.alive || this.vehicle)) { this.rope = null; this.game.gadgets?.ropeDone?.(this); }
+    if (this.rope) {
+      this.ropeStep(dt, inp);
+    } else if (this.mantle) {
       const m = this.mantle;
       m.t += dt / m.dur;
       const k = Math.min(1, m.t);

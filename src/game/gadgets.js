@@ -2,6 +2,8 @@
    Smoke pot: a cloud that machines cannot see through. Rattler: a clockwork noisemaker that draws
    idle machines to it. Snap-jaw: a leg trap that stuns, lames and shears a walker's legs.
    Pavise: a standing shield of scrap plate; blocks sight and fire until shot apart.
+   Grapnel: aimed up or level it reels you to the hook and over the ledge (the hook comes back);
+   aimed well below you it strings a zipline you ride at once and anyone can ride for two minutes.
    K tap uses the selected item, K hold cycles; hold U to make one from scrap anywhere.
    Every peer runs every gadget; gameplay effects that touch machines run on the host. */
 import * as THREE from 'three';
@@ -13,8 +15,10 @@ export const KIT = {
   rattler: { name: 'Rattler', icon: '♪', cost: 1, start: 1 },
   snapjaw: { name: 'Snap-jaw', icon: '⋀', cost: 2, start: 1 },
   pavise: { name: 'Pavise', icon: '▮', cost: 3, start: 1 },
+  grapnel: { name: 'Grapnel', icon: '⚓', cost: 2, start: 2 },
 };
 export const KIT_MAX = 3;
+const HOOK_RANGE = 34, ZIP_LIFE = 120;
 const SMOKE_R = 5.5, SMOKE_LIFE = 18, RATTLE_LIFE = 14, RATTLE_R = 45, CRAFT_T = 1.6, HOLD_CYCLE = 0.35;
 const tmp = new THREE.Vector3();
 
@@ -55,6 +59,8 @@ export class Gadgets {
   // Per frame from main: K tap uses, K hold cycles, U hold crafts.
   input(dt, inp, h) {
     if (h && !h.kit && !h.machine) this.issue(h);
+    if (h?.kit && !('grapnel' in h.kit)) h.kit.grapnel = KIT.grapnel.start;
+    if ((this.zipT = (this.zipT || 0) - dt) <= 0 && h?.alive && !h.rope) { this.zipT = 0.5; const z = this.zipNear(h); if (z && !this.zipSaid) { this.hud?.toast(this.sel === 'grapnel' ? 'A strung line: K to ride it' : 'A strung line: select the Grapnel (hold K) and tap K to ride', 1400); } this.zipSaid = !!z; }
     if (!h?.alive || !h.kit || h.vehicle || h.machine) { this.holdT = 0; this.craftT = 0; return; }
     if (inp.kit) {
       this.holdT += dt;
@@ -87,10 +93,13 @@ export class Gadgets {
 
   use(h = this.h) {
     const k = this.sel;
+    if (k === 'grapnel' && h.rope) return;
+    if (k === 'grapnel') { const z = this.zipNear(h); if (z) { h.startRope('zip', z.a, z.b); this.hud?.toast('Riding the line · Space lets go', 1000); return; } }
     if (!(h.kit[k] > 0)) { sfx.dry(); this.hud?.toast(`No ${KIT[k].name} left · hold U to make one (${KIT[k].cost} scrap)`, 1300); return; }
     if ((h.cool || 0) > 0) return;
     h.cool = 0.5;
     const id = `${this.game.selfId}-${++this.n}`, dir = h.forward;
+    if (k === 'grapnel') return this.grapnel(h, id, dir);
     if (k === 'pavise') {
       const at = h.pos.clone().addScaledVector(tmp.set(dir.x, 0, dir.z).normalize(), 1.4);
       const hit = raycast(at.clone().add(new THREE.Vector3(0, 1.5, 0)), new THREE.Vector3(0, -1, 0), 4, { excludeBody: h.body });
@@ -110,9 +119,54 @@ export class Gadgets {
     this.game.net?.fx({ t: 'kit', k, id, p: p.toArray().map((x) => +x.toFixed(2)), v: v.toArray().map((x) => +x.toFixed(2)) });
   }
 
+  // Fire the hook along the aim. Up or level: reel in. Well below and far enough: string a zipline.
+  grapnel(h, id, dir) {
+    const from = h.eye, hit = raycast(from, dir, HOOK_RANGE, { excludeBody: h.body });
+    if (!hit) { sfx.twang?.(); this.hud?.toast(`The hook found nothing to bite (${HOOK_RANGE} m)`, 1000); h.cool = 0.3; return; }
+    const o = hit.owner?.type;
+    if (o === 'enemy' || o === 'merc' || o === 'remote' || o === 'rhuman' || o === 'kit') { sfx.twang?.(); this.hud?.toast('The hook skates off: it needs stone or timber', 1000); return; }
+    const p = hit.point.clone().addScaledVector(hit.normal || dir.clone().negate(), 0.05);
+    const drop = from.y - p.y, flat = Math.hypot(p.x - from.x, p.z - from.z);
+    sfx.twang?.(); sfx.clamp();
+    if (drop > 3 && flat > 8 && flat > drop * 1.2) {
+      // A downhill line: anchor at the hand, hook end at the point (lifted so the body clears the ground).
+      const a = from.clone().setY(h.pos.y + 1.9 + 0.3), b = p.clone().setY(p.y + 2.1);
+      h.kit.grapnel--;
+      this.spawn({ k: 'zipline', id, a: a.toArray(), b: b.toArray() });
+      this.game.net?.fx({ t: 'kit', k: 'zipline', id, a: a.toArray().map((v) => +v.toFixed(2)), b: b.toArray().map((v) => +v.toFixed(2)) });
+      h.startRope('zip', a, b);
+      this.hud?.toast(`Line strung (${Math.round(flat)} m) · it stays for anyone to ride · Space lets go`, 1600);
+      return;
+    }
+    h.startRope('reel', h.pos, p);
+    this.reel = this.reel || this.lineMesh(0x3a3226);
+    this.reel.visible = true;
+  }
+
+  lineMesh(color) {
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]);
+    const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color }));
+    l.frustumCulled = false; l.userData.noHeat = true; this.game.scene.add(l); return l;
+  }
+  setLine(l, a, b) { const p = l.geometry.attributes.position; p.setXYZ(0, a.x, a.y, a.z); p.setXYZ(1, b.x, b.y, b.z); p.needsUpdate = true; }
+  ropeDone() { if (this.reel) this.reel.visible = false; }
+  // The top end of a standing zipline within reach.
+  zipNear(h) {
+    for (const g of this.list) if (g.k === 'zipline' && !g.done && Math.hypot(h.pos.x - g.a.x, h.pos.z - g.a.z) < 2.4 && Math.abs(h.pos.y + 1.9 - g.a.y) < 1.6) return g;
+    return null;
+  }
+
   // Create a gadget from a local use or a peer's fx.
   spawn(m) {
     const g = { k: m.k, id: m.id, t: 0, live: false, done: false };
+    if (m.k === 'zipline') {
+      g.a = new THREE.Vector3(...m.a); g.b = new THREE.Vector3(...m.b); g.live = true; g.life = ZIP_LIFE;
+      g.mesh = new THREE.Group();
+      const line = this.lineMesh(0x2e2820); this.setLine(line, g.a, g.b); this.game.scene.remove(line); g.mesh.add(line);
+      for (const p of [g.a, g.b]) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 5), this.mats.iron); s.position.copy(p); g.mesh.add(s); }
+      this.game.scene.add(g.mesh); this.list.push(g);
+      return g;
+    }
     const mesh = this.model(m.k);
     this.game.scene.add(mesh); g.mesh = mesh;
     if (m.k === 'pavise') {
@@ -183,7 +237,8 @@ export class Gadgets {
   }
 
   update(dt) {
-    const cam = this.game.camera.position, E = this.game.enemies;
+    const cam = this.game.camera.position, E = this.game.enemies, h = this.h;
+    if (this.reel?.visible) { if (h?.rope?.mode === 'reel') this.setLine(this.reel, h.pos.clone().setY(h.pos.y + 1.35), h.rope.b); else this.reel.visible = false; }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const g = this.list[i];
       g.t += dt;
@@ -194,7 +249,7 @@ export class Gadgets {
         if (!g.live && (g.t > 3 || (g.t > 0.5 && sp < 0.6))) this.activate(g);
       }
       if (g.live && !g.done) this.tick(g, dt, cam, E);
-      if (g.k === 'pavise' && !g.done && (g.life -= dt) <= 0) g.done = true;
+      if ((g.k === 'pavise' || g.k === 'zipline') && !g.done && (g.life -= dt) <= 0) g.done = true;
       if (g.cloud) this.smoke(g, dt);
       if (g.done && (!g.cloud || g.cloud.gone)) { this.dispose(g); this.list.splice(i, 1); }
     }
@@ -274,5 +329,5 @@ export class Gadgets {
     }
   }
 
-  clear() { for (const g of this.list) this.dispose(g); this.list = []; }
+  clear() { for (const g of this.list) this.dispose(g); this.list = []; if (this.reel) { this.game.scene.remove(this.reel); this.reel.geometry.dispose(); this.reel = null; } }
 }
