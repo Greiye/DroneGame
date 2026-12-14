@@ -455,8 +455,17 @@ export class Human {
       this.diving = swimming && !!inp.crouch && active;
       if (swimming) { this.vy += (wl - (this.diving ? 3.4 : 1.4) - this.pos.y) * 3 * dt; this.vy *= 0.9; }
       const desired = { x: this.vel.x * dt, y: this.vy * dt, z: this.vel.z * dt };
+      // Riding a Raft Hull: the deck carries you (and you weigh it down a little).
+      const deck = this.rideBot?.alive ? this.rideBot : null;
+      if (!deck) this.rideFrom = null;
+      if (deck) {
+        const dp = deck.body.translation();
+        if (this.rideFrom) { desired.x += dp.x - this.rideFrom.x; desired.z += dp.z - this.rideFrom.z; if (dp.y > this.rideFrom.y) desired.y += dp.y - this.rideFrom.y; }
+        this.rideFrom = { x: dp.x, y: dp.y, z: dp.z };
+        deck.body.applyImpulseAtPoint({ x: 0, y: -3 * 9.81 * dt, z: 0 }, { x: this.pos.x, y: this.pos.y, z: this.pos.z }, true);
+      }
       this.ctl.computeColliderMovement(this.collider, desired, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, (c) => {
-        const o = g.ownerOf(c); return !o || (o.type !== 'bot' && o.type !== 'grenade' && o.type !== 'bomb');
+        const o = g.ownerOf(c); return !o || ((o.type !== 'bot' || !!o.ref?.P?.frame?.barge) && o.type !== 'grenade' && o.type !== 'bomb');
       });
       const mv = this.ctl.computedMovement();
       const wasGrounded = this.grounded, impact = -this.vy;
@@ -468,6 +477,9 @@ export class Human {
         if (impact > 10 && !this.cyber.has('spring-shanks')) this.damage((impact - 10) * 7, 'Fell', { part: 'legs' });
       }
       if (this.grounded && this.vy < 0) this.vy = 0;
+      // What are we standing on? (a barge deck carries us next frame)
+      this.rideBot = null;
+      if (this.grounded) { const hit = raycast(this.pos.clone().setY(this.pos.y + 0.15), new THREE.Vector3(0, -1, 0), 0.5, { excludeBody: this.body }); if (hit?.owner?.type === 'bot' && hit.owner.ref?.P?.frame?.barge) this.rideBot = hit.owner.ref; }
       const t = this.body.translation();
       const next = { x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z };
       this.body.setNextKinematicTranslation(next);

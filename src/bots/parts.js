@@ -26,6 +26,7 @@ export const PARTS = {
     { id: 'frame-light', name: 'Light', mass: 0.45, hp: 60, armor: 0, ram: 0.8, scale: 1, handling: 1.15, float: 1.2, desc: 'Carbon plates. Fast and fragile.' },
     { id: 'frame-cold', name: 'Cold Frame', mass: 0.5, hp: 45, armor: 0, ram: 0.7, scale: 1, handling: 1.1, float: 1.1, heat: 0.12, cold: true, desc: 'Insulated, heat-sunk shell: barely shows on thermal and machines notice it late. Fragile.' },
     { id: 'frame-sealed', name: 'Sealed Hull', mass: 0.9, hp: 90, armor: 0.15, ram: 1.2, scale: 1.05, handling: 0.95, float: 0.8, sealed: true, desc: 'Gasketed and potted: survives diving. Unsealed flyers drown underwater.' },
+    { id: 'frame-barge', name: 'Raft Hull', mass: 4.5, hp: 220, armor: 0.25, ram: 1.4, scale: 2.6, handling: 0.6, float: 14, barge: true, desc: 'A raft-sized hull. With a boat propeller the Falconer can stand on its deck and ride it while piloting. Slow; water only.' },
     { id: 'frame-heavy', name: 'Heavy', mass: 1.4, hp: 160, armor: 0.35, ram: 1.7, scale: 1.15, handling: 0.8, float: 1.6, desc: 'Armoured steel. Rams hard, takes hits.' },
   ],
   battery: [
@@ -89,6 +90,7 @@ export const PRESETS = [
   { id: 'preset-rammer', name: 'Heavy Rammer', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-heavy', battery: 'bat-10', locomotion: 'loco-quad', camera: 'cam-analog', tools: ['tool-chainsaw'] } },
   { id: 'preset-subtruck', name: 'Sub Truck', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-heavy', battery: 'bat-20', locomotion: 'loco-wheels', camera: 'cam-digital-th', tools: ['tool-revolver'] } },
   { id: 'preset-drift', name: 'Saw Buggy', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-wheels', camera: 'cam-analog', tools: ['tool-chainsaw'] } },
+  { id: 'preset-barge', name: 'Raft Barge', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-barge', battery: 'bat-20', locomotion: 'loco-boat', camera: 'cam-digital', tools: [] } },
   { id: 'preset-boat', name: 'Patrol Boat', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-boat', camera: 'cam-digital', tools: ['tool-pistol'] } },
   { id: 'preset-spider', name: 'Wall Spider', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-spider', camera: 'cam-analog-th', tools: ['tool-target', 'tool-c4'] } },
   { id: 'preset-scorpion', name: 'Scorpion', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-heavy', battery: 'bat-20', locomotion: 'loco-scorpion', camera: 'cam-digital-th', tools: ['tool-pistol'] } },
