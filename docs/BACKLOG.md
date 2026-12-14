@@ -132,7 +132,7 @@ Decisions: flooding on **every map** (varying amount), **humans swim**, **boat c
    - *Reward:* sealed rooms with loot and spare parts, flanking routes behind forges, a hack terminal that opens a door for the operator, scouting a forge interior.
    - *Readability:* a marked opening (hazard paint, a grate, light spill) and a `DRONE ONLY` tag in the drone HUD when one is near.
    - *Rules:* the nav grid already blocks these for walkers; no crawl or prone for humans (the opening is too low to stand up in, by design); machine crawlers (Testudo) may follow drones in as a threat.
-9. **Pockets, not levels** — flooded metro or underpass tunnels joining parts of the map; flooded hollow interiors.
+9. **Done (part):** 1-2 cut-and-cover underpasses per ward (`TUNNELS` in arena.js): 64 m under a straight street, 15 m ramps, retaining walls, a deck carrying the street over the drowned middle (floor 2.2 m under the flood line: swim or dive it). Not yet: flooded hollow interiors, storm drains (the terrain heightfield has no holes, so drains need the same cut-and-cover trick). Was: **Pockets, not levels** — flooded metro or underpass tunnels joining parts of the map; flooded hollow interiors.
 
 ## The Tether (Field-Blinds, Relay Chain, Loom-Weaver)
 See [TETHER.md](TETHER.md), phases T1-T8. Suggested order: T1, T2, T4 (Cold-Drop, tripwires), T3, T5, then T6 Loom and T7 Longships after the water work.

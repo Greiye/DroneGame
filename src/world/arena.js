@@ -109,7 +109,56 @@ export function createArena(ctx, opts = {}) {
   // Posterns stand on causeways: the ground within ~34 m of each exit is banked up out of the flood.
   const FORDS = [0.04 * H, -0.55 * H, 0.6 * H];
   const POSTERNS = [[H - 2, 0, -1, 0], [-H + 2, 0, 1, 0], [-4, -H + 2, 0, 1], [-4, H - 2, 0, -1]];
-  function heightAt(x, z) {
+  // ---------- flooded underpasses (BACKLOG W7) ----------
+  /* Cut-and-cover tunnels under straight street runs: ramps down from street level at both ends, a
+     concrete deck carries the street over the middle. The floor is below the flood line, so the middle
+     is drowned: swim it, dive it when the water meets the deck, or go over the top. The terrain
+     heightfield takes the trench; walls and deck are static boxes. */
+  const TUN = { L: 64, RAMP: 15, HW: 4.5 };
+  const TUNNELS = (() => {
+    const out = [];
+    if (opts.flood === false) return out;
+    const tr = rng(seed + 313), { L, RAMP, HW } = TUN;
+    const clear = (x, z) => city.isStreet(x, z) && !city.occupied(x, z);
+    for (let tries = 0; tries < 1500 && out.length < 2; tries++) {
+      const cx = CITY.x0 + 45 + tr() * (CITY.x1 - CITY.x0 - 90), cz = CITY.z0 + 45 + tr() * (CITY.z1 - CITY.z0 - 90);
+      if (!clear(cx, cz)) continue;
+      if (GATE_RES.some(([a, b]) => Math.hypot(cx - a, cz - b) < 70) || out.some((t) => Math.hypot(cx - t.cx, cz - t.cz) < 130)) continue;
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 8 + tr() * 0.05, ux = Math.cos(a), uz = Math.sin(a), px = uz, pz = -ux;
+        let ok = true, lo = Infinity, hi = -Infinity;
+        for (let t = -L / 2; t <= L / 2 && ok; t += 3) for (const l of [-HW, 0, HW]) {
+          const x = cx + ux * t + px * l, z = cz + uz * t + pz * l;
+          if (!clear(x, z)) { ok = false; break; }
+          for (const w of [-HW - 2.5, HW + 2.5]) if (city.occupied(cx + ux * t + px * w, cz + uz * t + pz * w)) { ok = false; break; }
+          if (Math.abs(t) < L / 2 - RAMP) { const g = baseHeight(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+        }
+        if (!ok || hi - lo > 2.6) continue;
+        const e0 = baseHeight(cx - ux * L / 2, cz - uz * L / 2), e1 = baseHeight(cx + ux * L / 2, cz + uz * L / 2);
+        if (Math.min(e0, e1) < FLOOD_Y + 0.6 || lo < FLOOD_Y + 1.2) continue; // dry street at both mouths and over the top
+        out.push({ cx, cz, ux, uz, px, pz, floorY: Math.min(lo - 5, FLOOD_Y - 2.2), deckY: hi + 0.1, cover: L / 2 - RAMP });
+        break;
+      }
+    }
+    return out;
+  })();
+  const tunnelLocal = (T, x, z) => ({ t: (x - T.cx) * T.ux + (z - T.cz) * T.uz, l: (x - T.cx) * T.px + (z - T.cz) * T.pz });
+  function tunnelCut(x, z, h) {
+    for (const T of TUNNELS) {
+      const { t, l } = tunnelLocal(T, x, z), at = Math.abs(t), al = Math.abs(l);
+      if (at > TUN.L / 2 || al > TUN.HW + 3.5) continue;
+      const k = smooth(TUN.L / 2, TUN.L / 2 - TUN.RAMP, at) * smooth(TUN.HW + 3.5, TUN.HW + 0.5, al);
+      if (k > 0) h = Math.min(h, mix(h, T.floorY, k));
+    }
+    return h;
+  }
+  // The street on the deck over a tunnel's drowned middle (null elsewhere).
+  function deckAt(x, z) {
+    for (const T of TUNNELS) { const { t, l } = tunnelLocal(T, x, z); if (Math.abs(t) < T.cover && Math.abs(l) < TUN.HW + 0.8) return T.deckY; }
+    return null;
+  }
+  const heightAt = (x, z) => tunnelCut(x, z, heightAt0(x, z));
+  function heightAt0(x, z) {
     let h = baseHeight(x, z);
     if (h > FLOOD_Y + 0.3) return h;
     for (const [gx, gz, ix, iz] of POSTERNS) {
@@ -123,7 +172,8 @@ export function createArena(ctx, opts = {}) {
     return h;
   }
   const waterLevelAt = (x, z) => (pondD(x, z) < 1.0 || heightAt(x, z) < FLOOD_Y ? FLOOD_Y : -Infinity);
-  const waterDepthAt = (x, z) => Math.max(0, FLOOD_Y - heightAt(x, z));
+  // Over a tunnel deck the street is dry (nav, spawns, wading); under it the water is still there.
+  const waterDepthAt = (x, z) => (deckAt(x, z) !== null ? 0 : Math.max(0, FLOOD_Y - heightAt(x, z)));
   const DEEP = 0.6; // deeper than this: swim, boat or fly
   const deepAt = (x, z) => waterDepthAt(x, z) > DEEP;
 
@@ -1145,6 +1195,25 @@ export function createArena(ctx, opts = {}) {
     }
     highCover.push({ cx: x, cz: z, hx: 1.22, hz: 3.03, c: Math.cos(yaw), s: Math.sin(yaw) });
   }
+  // Flooded underpasses: retaining walls with a parapet, the deck over the middle, lintels at the mouths.
+  const TUN_WALL = new THREE.Color('#8e8a80'), TUN_DECK = new THREE.Color('#77746c');
+  for (const T of TUNNELS) {
+    const yaw = Math.atan2(-T.uz, T.ux), half = TUN.L / 2, HW = TUN.HW;
+    const W = (t, l) => [T.cx + T.ux * t + T.px * l, T.cz + T.uz * t + T.pz * l];
+    for (let t = -half + 2; t < half - 1; t += 4) {
+      const tm = t + 2, [x0, z0] = W(tm, 0), floor = heightAt(x0, z0);
+      for (const side of [-1, 1]) {
+        const [x, z] = W(tm, side * (HW + 0.35)), top = heightAt0(x, z) + 0.9, hgt = top - floor + 0.6;
+        if (hgt < 1.2) continue;
+        wbox(4.05, hgt, 0.7, x, floor - 0.6 + hgt / 2, z, yaw, concreteGeos, TUN_WALL, 'static', true);
+      }
+    }
+    const [dx, dz] = W(0, 0);
+    // Deck: the street over the top (no nav block: it is walkable).
+    wbox(T.cover * 2 + 0.4, 0.6, HW * 2 + 1.4, dx, T.deckY - 0.3, dz, yaw, concreteGeos, TUN_DECK, 'static', false);
+    for (const s of [-1, 1]) { const [x, z] = W(s * T.cover, 0); wbox(0.6, 1.1, HW * 2 + 1.4, x, T.deckY - 0.85, z, yaw, concreteGeos, TUN_WALL, 'static', false); }
+  }
+
   // Checkpoints: barricade clusters on the arterials (and the odd street corner).
   const nCheck = Math.round(9 * areaK);
   for (let k = 0, made = 0; k < nCheck * 6 && made < nCheck; k++) {
@@ -1721,7 +1790,9 @@ export function createArena(ctx, opts = {}) {
       const inPark = x > 12 && pondD(x, z) > 1.05 && !onPath(x, z) && Math.abs(x - RUNWAY.x) > RUNWAY.half;
       const cityGrass = x <= 8 && veg > 0.3 && hue < veg * 0.55 && !inCityBlock(x, z);
       if (!inPark && !cityGrass) continue;
-      mtx.compose(new THREE.Vector3(x, heightAt(x, z), z), qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), sc.set(s, s * (0.8 + veg), s));
+      const gy = heightAt(x, z);
+      if (gy < FLOOD_Y - 0.4 && heightAt0(x, z) - gy > 0.5) continue; // no grass on a drowned tunnel floor
+      mtx.compose(new THREE.Vector3(x, gy, z), qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), sc.set(s, s * (0.8 + veg), s));
       grass.setMatrixAt(n, mtx);
       grass.setColorAt(n, c.setHSL(0.2 + hue * 0.08, 0.3, 0.65 + hue * 0.3));
       n++;
@@ -1862,7 +1933,7 @@ export function createArena(ctx, opts = {}) {
     },
     get fogDensity() { return scene.fog ? scene.fog.density : 0; },
     waterLevelAt, waterDepthAt, deepAt, floodY: FLOOD_Y,
-    groundAt: heightAt,
+    groundAt: (x, z) => deckAt(x, z) ?? heightAt(x, z), tunnels: TUNNELS,
     // Geometry the AI can hide behind (see src/ai/cover.js).
     coverSources() {
       const R0 = { bin: 0.75, crate: 0.5, barrel: 0.35 };
