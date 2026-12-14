@@ -3,9 +3,12 @@
    Warden-Bane stakes on a ring around it. Under the shroud the body is hard to see and
    hard to hear. A machine that crosses the stake ring trips the claxon in the hood
    (PHYSICAL PROXIMITY BREACH) and the stake's arc-charge stuns it. Each stake fires once.
-   One blind per Falconer; rigging a new one strikes the old. Local only. */
+   One blind per Falconer; rigging a new one strikes the old. Local only.
+   Roost choice: overhead stone and close walls make a better hide than open ground (vis ×0.15–0.4).
+   Generator heat: a Sparrow charging off the body under the shroud runs the generator hot and loud. */
 import * as THREE from 'three';
 import { sfx } from '../core/audio.js';
+import { raycast } from '../core/physics.js';
 
 export const RIG_TIME = 4, SHROUD_R = 2.6, STAKE_R = 9, STAKES = 4;
 
@@ -18,17 +21,28 @@ export class Blinds {
       && h.weapon !== 'hack' && !(this.blind && this.blind.pos.distanceTo(h.pos) < STAKE_R);
   }
 
+  // How good a roost is this spot? Overhead cover and close walls hide a body better.
+  roost(pos, excludeBody) {
+    const o = pos.clone().setY(pos.y + 1.2);
+    const roof = !!raycast(o, new THREE.Vector3(0, 1, 0), 25, { excludeBody });
+    let walls = 0;
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (raycast(o, new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), 4, { excludeBody })) walls++; }
+    const vis = Math.max(0.15, 0.4 - (roof ? 0.13 : 0) - walls * 0.02);
+    const grade = vis <= 0.2 ? 'Good' : vis <= 0.3 ? 'Fair' : 'Poor';
+    return { roof, walls, vis, noise: roof ? 0.3 : 0.4, grade, label: `${grade} roost${roof ? ' · roofed' : ' · open sky'} · ${walls}/8 walls` };
+  }
+
   // Hold to rig; returns progress 0..1, or -1 when finished this frame.
   rig(dt, h) {
     this.rigT += dt;
     if (Math.random() < dt * 6) sfx.rack?.();
     if (this.rigT < RIG_TIME) return this.rigT / RIG_TIME;
     this.rigT = 0;
-    this.build(h.pos.clone(), h.yaw || 0);
+    this.build(h.pos.clone(), h.yaw || 0, this.roost(h.pos, h.body));
     return -1;
   }
 
-  build(pos, yaw) {
+  build(pos, yaw, roost = { vis: 0.3, noise: 0.4, label: '' }) {
     this.strike();
     const w = this.game.world, g = new THREE.Group();
     pos.y = w.groundAt(pos.x, pos.z);
@@ -64,8 +78,8 @@ export class Blinds {
       sg.position.copy(sp); this.game.scene.add(sg);
       stakes.push({ pos: sp, g: sg, lamp, live: true });
     }
-    this.blind = { pos, g, stakes, inside: new Set() };
-    this.hud?.toast('Field-Blind rigged · shroud up, stakes armed', 1600);
+    this.blind = { pos, g, stakes, inside: new Set(), roost };
+    this.hud?.toast(`Field-Blind rigged · ${roost.label}`, 2200);
   }
 
   strike() {
@@ -78,10 +92,22 @@ export class Blinds {
   // Is this point under the shroud?
   covers(p) { const b = this.blind; return !!b && Math.hypot(p.x - b.pos.x, p.z - b.pos.z) < SHROUD_R && Math.abs(p.y - b.pos.y) < 2.5; }
 
+  // Shroud multipliers for a body at p: visibility and noise (1 = no blind).
+  cover(p) {
+    if (!this.covers(p)) return { vis: 1, noise: 1 };
+    const r = this.blind.roost, hot = this.genHot ? 1 : 0;
+    return { vis: Math.min(1, r.vis * (1 + hot * 0.8)), noise: hot ? 0.9 : r.noise, hot };
+  }
+
   update(dt) {
     const b = this.blind; this.t += dt;
     if (this.alarmT > 0) this.alarmT -= dt;
     if (!b) return;
+    // Generator: the body's aura charging a Sparrow under the shroud runs hot.
+    const bot = this.game.bot, h = this.game.human;
+    const hot = !!(bot?.charging && h?.alive && this.covers(h.pos) && bot.pos.distanceTo(h.pos) < 8);
+    if (hot && !this.genHot) this.hud?.toast('Generator running: the blind glows hot and hums (machines notice)', 2000);
+    this.genHot = hot;
     for (const s of b.stakes) if (s.live) s.lamp.material.emissiveIntensity = 0.4 + 0.8 * (Math.sin(this.t * 3 + s.pos.x) > 0.6 ? 1 : 0);
     const host = !this.game.net || this.game.net.isHost;
     const E = this.game.enemies?.list || [];

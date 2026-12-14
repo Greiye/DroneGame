@@ -276,8 +276,8 @@ const game = {
     // vis: how conspicuous the target is (stance, motion, cover); noise: recent gunfire; lit: own light source.
     // noiseR: how far your movement can be heard (sprinting is loud, prone is silent; drones whine).
     const stepNoise = (sp, stance, sprint) => (sprint ? 24 : sp < 0.5 ? 0 : stance === 'prone' ? 1.5 : stance === 'crouch' ? 5 : 10);
-    const shroud = h?.alive && game.blinds?.covers(h.pos) ? 0.3 : 1;
-    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility() * shroud, noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : stepNoise(h.moved || 0, h.stance, h.sprinting) * (h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1) * (shroud < 1 ? 0.4 : 1), side: game.side });
+    const cv = h?.alive && game.blinds ? game.blinds.cover(h.pos) : { vis: 1, noise: 1 }, shroud = cv.vis;
+    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility() * shroud, noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : stepNoise(h.moved || 0, h.stance, h.sprinting) * (h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1) * cv.noise + (cv.hot ? 14 : 0), side: game.side });
     if (b?.alive) {
       const sp = b.preVel.length(), lvl = b.loco.level || 0;
       // Cold frames are seen late; cable-crawlers are near silent; fibre has no radio to hack.
@@ -1227,7 +1227,8 @@ function interactions(dt, hin) {
     else if (tap && game.benches?.deploy(h)) hud.toast('Workbench deployed', 1200);
   } else if (game.blinds?.canRig(h)) {
     const bl = game.blinds, kit = game.benches?.kit;
-    prompt = `Hold ${key} rig a Field-Blind${bl.rigT > 0 ? ` · ${Math.round((bl.rigT / 4) * 100)}%` : bl.blind ? ' (strikes the old one)' : ''}${kit ? ` · ${key} deploy workbench` : ''}`;
+    if ((bl.roostT = (bl.roostT || 0) - dt) <= 0) { bl.roostT = 0.5; bl.here = bl.roost(h.pos, h.body); }
+    prompt = `Hold ${key} rig a Field-Blind (${bl.here.label})${bl.rigT > 0 ? ` · ${Math.round((bl.rigT / 4) * 100)}%` : bl.blind ? ' (strikes the old one)' : ''}${kit ? ` · ${key} deploy workbench` : ''}`;
     if (hold) bl.rig(dt, h); else bl.rigT = 0;
     if (tap && kit && game.benches.deploy(h)) hud.toast('Workbench deployed', 1200);
   } else if (game.benches?.kit && h.weapon !== 'hack' && (h.moved || 0) < 0.3 && h.stance !== 'prone' && !h.swimNow && !(h.wetT > 5.5)) {
