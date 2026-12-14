@@ -35,6 +35,7 @@ import { Blinds } from './game/blinds.js';
 import { Shepherd } from './game/shepherd.js';
 import { Rites } from './game/rites.js';
 import { Relics } from './game/relics.js';
+import { Loom } from './game/loom.js';
 import { Song } from './game/song.js';
 import { Dressing } from './world/dressing.js';
 import { Crossbow } from './game/crossbow.js';
@@ -896,7 +897,7 @@ function frame(now) {
     updateFeed(now);
     goggleFx(dt);
     hud.update(game);
-    feed.render(now / 1000, camera);
+    if (!game.loom?.render(renderer, now / 1000)) feed.render(now / 1000, camera);
     mapSlate();
     if (!game.paused) animateWorld(dt);
     renderPip();
@@ -978,7 +979,10 @@ function simStep(dt) {
   const droneCtl = game.controlMode === 'drone' && bot;
   if (simulate) {
     input.hackMode = !!(game.human?.weapon === 'hack' && game.deck?.s?.choices);
-    const hin = !droneCtl ? input.human(dt) : { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
+    let hin = !droneCtl ? input.human(dt) : { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
+    // In the Loom the operator's input flies the weaver's view; the body crouches at the junction.
+    const inLoom = !!game.loom?.active;
+    if (inLoom) { if (!game.paused) game.loom.control(dt, hin); hin = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, crouch: true }; }
     const axes = droneCtl ? input.axes(bot.air ? (bot.type === 'wing' ? 'wing' : 'quad') : bot.type === 'sub' ? 'sub' : 'ground') : null;
     game.enemies.targets = game.machineTargets();
     if (game.nav) game.nav.budget = 5; // A* searches allowed this frame
@@ -990,8 +994,8 @@ function simStep(dt) {
       const crate = h.machine && game.warfront ? h.pos.distanceTo(game.warfront.factoryDoor) < 7 : game.world.ammoPos && h.pos.distanceTo(game.world.ammoPos) < 3;
       if (h.alive && crate) { h.resupply(dt); if (game.deck) game.deck.battery = Math.min(100, game.deck.battery + 30 * dt); }
       if (h.alive) game.deck?.update(dt, h); else { if (game.deck?.active) game.deck.abort('Falconer down.'); game.deck?.idleTick(dt, h); }
-      if (h.alive && !droneCtl) interactions(dt, hin); else $('#prompt').hidden = true;
-      if (!droneCtl && !introOn && !game.paused) game.gadgets?.input(dt, hin, h);
+      if (h.alive && !droneCtl && !inLoom) interactions(dt, hin); else $('#prompt').hidden = true;
+      if (!droneCtl && !introOn && !game.paused && !inLoom) game.gadgets?.input(dt, hin, h);
     }
     game.mercs?.update(dt);
     updateDrops(dt);
@@ -1053,6 +1057,7 @@ function simStep(dt) {
   game.shepherd?.update(dt);
   game.rites?.update(dt);
   game.relics?.update(dt);
+  game.loom?.update(dt);
   game.dressing?.update(dt);
   game.crossbow?.update(dt);
   game.gadgets?.update(dt);
@@ -1230,6 +1235,10 @@ function interactions(dt, hin) {
     if (tap) openGunsmith();
     else if (holdStart && !hg.busy) hg.startBuild(true, h);
     if (hin.reload && game.benches.pack(bench)) hud.toast('Workbench folded and shouldered', 1200);
+  } else if (game.loom?.near(h)) {
+    const j = game.loom.near(h);
+    prompt = `Hold ${key} plug the slate into the Crown-Web junction: walk the Loom`;
+    if (holdStart) game.loom.enter(j);
   } else if (game.rites?.margrave(h)) {
     const rt = game.rites, mg = rt.margrave(h);
     prompt = `Hold ${key} hard-link the Margrave's service port: forge a courier writ${rt.linkT > 0 ? ` · ${Math.round((rt.linkT / 4) * 100)}%` : ' (Trace +25)'}`;
@@ -1491,6 +1500,7 @@ async function buildZone(cfg) {
   game.killLog = [];
   game.loot = new Loot(game, game.world);
   game.relics = new Relics(game, game.world, game.loot, rng(((game.world.seed ?? 1) | 0) * 31 + 3));
+  game.loom = new Loom(game, hud, rng(((game.world.seed ?? 1) | 0) * 37 + 5));
   game.vehicles = new Vehicles(game, game.world);
   game.benches = new Workbenches(game, game.world);
   game.mines = new WaterMines(game, game.world);
@@ -1632,6 +1642,7 @@ function teardownZone() {
   game.blinds?.dispose(); game.blinds = null;
   game.song?.dispose(); game.song = null;
   game.shepherd?.dispose(); game.shepherd = null; game.rites = null;
+  game.loom?.dispose(); game.loom = null;
   game.dressing?.dispose(); game.dressing = null;
   game.crossbow?.dispose(); game.crossbow = null;
   game.gadgets?.clear(); game.gadgets = null;

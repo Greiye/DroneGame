@@ -1339,6 +1339,16 @@ export class Enemies {
       const [, x, z] = payload.split(':').map(Number);
       this.game.rites?.courier(e, new THREE.Vector3(x, 0, z));
     } else if (payload === 'hollow') this.game.rites?.hollow(e);
+    // The Loom-Weaver's Hexes (loom.js), cast through a Crown-Web node.
+    else if (payload?.startsWith?.('lure:')) { const [, x, z] = payload.split(':').map(Number); if (!e.visible || !e.target) { e.heard = new THREE.Vector3(x, this.game.world.groundAt(x, z), z); e.heardT = 0; e.baitT = 6; } }
+    else if (payload === 'scram') { e.blindT = Math.max(e.blindT || 0, 5); e.forget?.(); }
+    else if (payload === 'arc') { this.game.hitEnemy?.(e, 45, new THREE.Vector3(0, 2, 0), e.center.clone()); e.stunT = Math.max(e.stunT || 0, 1.5); }
+    else if (payload?.startsWith?.('loomfetch:')) {
+      const [, x, z] = payload.split(':').map(Number), w = this.game.world, B = (w.bounds || 245) - 10, a = Math.random() * Math.PI * 2;
+      const sx = THREE.MathUtils.clamp(x + Math.cos(a) * 70, -B, B), sz = THREE.MathUtils.clamp(z + Math.sin(a) * 70, -B, B);
+      const f = this.spawn('infiltrator', new THREE.Vector3(sx, w.groundAt(sx, sz), sz));
+      if (f) { f.heard = new THREE.Vector3(x, w.groundAt(x, z), z); f.heardT = 0; f.standT = 0; }
+    }
     else if (payload === 'sunder') { let k = 0; for (const o of this.near(e, 50)) { o.sunderT = 20; o.split = k++ % 2; o.forget?.(); } }
     else if (payload === 'dazzle') {
       const h = this.game.human, f = h?.forward;
