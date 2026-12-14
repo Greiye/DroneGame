@@ -32,6 +32,7 @@ import { MOD_SLOTS, MODDABLE, loadMods, saveMods } from './game/gunsmith.js';
 import { WaterMines } from './game/watermines.js';
 import { Lampreys } from './game/lampreys.js';
 import { Blinds } from './game/blinds.js';
+import { Shepherd } from './game/shepherd.js';
 import { Song } from './game/song.js';
 import { Dressing } from './world/dressing.js';
 import { Crossbow } from './game/crossbow.js';
@@ -428,6 +429,7 @@ const game = {
     if (o.type === 'pavise') { game.gadgets?.damage(o.ref, d); return; }
     if (o.type === 'lantern') { game.breakLantern(o.ref, d); return; }
     if (o.type === 'mast') { o.ref.hitMast(d); return; }
+    if (o.type === 'shepherd') { o.ref.hit(d); return; }
     if (o.type === 'vehicle') { game.vehicles?.damage(o.ref, d); return; }
     if (o.type === 'merc') { if (!game.net || game.net.isHost) game.mercs?.damage(o.ref, d, 'machine'); return; }
     if (o.type === 'human') game.human?.damage(d, cause, opts);
@@ -1046,6 +1048,7 @@ function simStep(dt) {
   game.lampreys?.update(dt);
   game.blinds?.update(dt);
   game.song?.update(dt);
+  game.shepherd?.update(dt);
   game.dressing?.update(dt);
   game.crossbow?.update(dt);
   game.gadgets?.update(dt);
@@ -1481,6 +1484,7 @@ async function buildZone(cfg) {
   game.lampreys = new Lampreys(game, game.world);
   game.blinds = new Blinds(game, hud);
   game.song = new Song(game, hud);
+  game.shepherd = new Shepherd(game, hud);
   game.dressing = new Dressing(game);
   game.crossbow = new Crossbow(game, hud);
   game.gadgets = new Gadgets(game, hud);
@@ -1611,6 +1615,7 @@ function teardownZone() {
   game.lampreys?.dispose(); game.lampreys = null;
   game.blinds?.dispose(); game.blinds = null;
   game.song?.dispose(); game.song = null;
+  game.shepherd?.dispose(); game.shepherd = null;
   game.dressing?.dispose(); game.dressing = null;
   game.crossbow?.dispose(); game.crossbow = null;
   game.gadgets?.clear(); game.gadgets = null;

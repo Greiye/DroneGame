@@ -111,13 +111,17 @@ export class Song {
     return [{ pos: m.pos.clone().setY(m.pos.y + 12), label: 'Ψ MAST', color: '#ff6a5a' }];
   }
 
+  // Seconds a hop: a Shepherd ward relays twice as fast.
+  get hopT() { return this.game.shepherd?.active ? HOP_T / 2 : HOP_T; }
+
   jammed(p) { if (!p) return false; for (const j of this.jams) if (j.t > 0 && Math.hypot(p.x - j.pos.x, p.z - j.pos.z) < j.r) return true; return false; }
 
   // A machine raises the alarm: neighbours hear it a hop at a time.
   gossip(from, pos, radius) {
     const src = (from.position || from).clone();
     if (this.jammed(src)) return; // its Last Word stays with it
-    this.waves.push({ at: this.t + HOP_T, pos: pos.clone(), nodes: [src], seen: new Set([from]), origin: src, r: radius * 1.6 });
+    this.game.shepherd?.hear(pos, 'gossip');
+    this.waves.push({ at: this.t + this.hopT, pos: pos.clone(), nodes: [src], seen: new Set([from]), origin: src, r: radius * 1.6 });
   }
 
   // Trace news travels to the mast; it only counts when it gets there.
@@ -126,7 +130,7 @@ export class Song {
     const m = this.mast(), hops = Math.max(1, Math.ceil(Math.hypot(pos.x - m.x, pos.z - m.z) / HOP));
     // Gossip needs machines to carry it: fewer machines alive, slower news.
     const alive = (this.game.enemies?.list || []).filter((e) => e.alive).length;
-    const delay = hops * HOP_T * (alive < 6 ? 2 : 1) + (this.jammed(pos) ? 12 : 0);
+    const delay = hops * this.hopT * (alive < 6 ? 2 : 1) + (this.jammed(pos) ? 12 : 0);
     this.pend.push({ at: this.t + delay, amount, pos: pos.clone() });
   }
 
@@ -134,7 +138,8 @@ export class Song {
     if (this.harps <= 0) { this.hud?.toast('Song-Harp spent: no witch-static left this ward', 1600); return false; }
     this.harps--;
     const weak = this.jamUses++ > 0;
-    const j = { pos: h.pos.clone(), r: weak ? 16 : 26, t: weak ? 7 : 12 };
+    const j = { pos: h.pos.clone(), r: (weak ? 16 : 26) * (this.game.shepherd?.countered('static') ? 0.8 : 1), t: weak ? 7 : 12 };
+    this.game.shepherd?.noteHex('static');
     this.jams.push(j);
     sfx.short?.(); sfx.alarm?.();
     // A shimmering ring on the ground shows the edge.
@@ -179,7 +184,7 @@ export class Song {
           w.seen.add(e); next.push(p.clone());
           if (!e.target && !(e.standT > 0)) { e.heard = w.pos.clone(); e.heardT = 0; }
         }
-        if (!next.length) this.waves.splice(i, 1); else { w.nodes = next; w.at = this.t + HOP_T; }
+        if (!next.length) this.waves.splice(i, 1); else { w.nodes = next; w.at = this.t + this.hopT; }
       }
     }
     for (let i = this.pend.length - 1; i >= 0; i--) {

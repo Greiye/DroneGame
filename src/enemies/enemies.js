@@ -1298,6 +1298,7 @@ export class Enemies {
   applyHack(e, payload, by) {
     if (!e?.alive) return;
     if (!this.isHost) { this.game.net?.send({ t: 'hackm', id: e.id, p: payload }); return; }
+    const shep = this.game.shepherd; shep?.noteHex?.(String(payload));
     if (payload === 'iff') { e.hackedT = 25; e.target = null; e.targetKey = null; e.releaseCover?.(); e.dropHack?.(true); }
     else if (payload === 'halt') { e.stunT = 10; e.vel.set(0, 0, 0); e.dropHack?.(true); }
     else if (payload === 'beacon') e.beaconT = 90;
@@ -1325,7 +1326,7 @@ export class Enemies {
       const h = this.game.human, f = h?.forward;
       for (const o of this.near(e, 25)) {
         const d = o.center.clone().sub(h.eye), dist = d.length();
-        if (o === e || (f && dist < 25 && d.normalize().dot(f) > 0.94)) { o.blindT = Math.max(o.blindT || 0, 5); o.forget?.(); }
+        if (o === e || (f && dist < 25 && d.normalize().dot(f) > 0.94)) { o.blindT = Math.max(o.blindT || 0, shep?.countered('dazzle') ? 2.5 : 5); o.forget?.(); }
       }
     } else if (payload === 'landmark') {
       const a = (e.id * 2.39) % (Math.PI * 2), pt = e.position.clone().add(new THREE.Vector3(Math.cos(a) * 40, 0, Math.sin(a) * 40));
@@ -1353,13 +1354,14 @@ export class Enemies {
     else if (payload === 'ears') { for (const o of this.list) if (o.alive && o.position.distanceTo(e.position) < 50) o.beaconT = Math.max(o.beaconT || 0, 30); }
     else if (payload === 'claim') {
       // It announces a claim on the Free Folk it hunts: other bidders stand down until the lease runs out.
-      for (const o of this.list) if (o !== e && o.alive && o.position.distanceTo(e.position) < 45 && (o.target?.kind === 'human' || o.target?.kind === 'bot' || !o.target)) { o.forget?.(); o.standT = 15; }
+      for (const o of this.list) if (o !== e && o.alive && o.position.distanceTo(e.position) < 45 && (o.target?.kind === 'human' || o.target?.kind === 'bot' || !o.target)) { o.forget?.(); o.standT = shep?.countered('claim') ? 8 : 15; }
     } else if (payload?.startsWith?.('verse')) {
       // Forged Verse: "go and look there". T0 neighbours sing along; T1 only obey their own channel.
       const [, x, z] = payload.split(':').map(Number);
       const pt = new THREE.Vector3(x, this.game.world.groundAt(x, z), z);
       const flock = this.list.filter((o) => o.alive && !o.proxy && (o === e || (o.position.distanceTo(e.position) < 25 && (o.rollback ? 0 : TIER_OF[o.type] ?? 1) === 0)));
       for (const o of flock) { o.forget?.(); o.heard = pt.clone(); o.heardT = 0; o.standT = 10; }
+      shep?.hear(pt, 'forged'); // the lie is on the Song now: a Shepherd believes it like any rumour
     }
   }
 
