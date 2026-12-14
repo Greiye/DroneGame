@@ -137,6 +137,17 @@ export class Dressing {
         pk.goal = c.clone().addScaledVector(away, 30);
         if ((pk.cd -= 1) <= 0 && (!g.net || g.net.isHost)) { pk.cd = 2; g.enemies?.noise?.(c.clone(), pk.kind === 'dog' ? 45 : 30); }
       }
+      // Heat-hunters take the bait: machines near a bolting pack chase its warmth instead of you. Drive
+      // the boar into a patrol and the patrol runs after the boar.
+      if (pk.fleeT > 0 && (!g.net || g.net.isHost) && (pk.baitT = (pk.baitT || 0) - dt) <= 0) {
+        pk.baitT = 0.5; let n = 0;
+        for (const e of g.enemies?.list || []) {
+          if (!e.alive || e.proxy || e.position.distanceTo(c) > 24 || (e.target && e.visible) || e.hackedT > 0) continue;
+          e.heard = c.clone(); e.heardT = 0; e.baitT = 6; n++;
+        }
+        if (n && !this.baitTold) { this.baitTold = true; g.hud?.toast(`The machines take the bait: ${n} heat-hunter${n > 1 ? 's' : ''} chase the ${pk.kind === 'dog' ? 'dogs' : 'boar'}`, 2200); }
+        pk.baited = (pk.baited || 0) + n;
+      }
       pk.fleeT -= dt;
       if (pk.fleeT <= 0 && c.distanceTo(pk.goal) < 2) pk.goal = pk.home.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
       const B = (w.bounds || 245) - 10;

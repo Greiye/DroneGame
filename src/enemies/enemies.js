@@ -12,6 +12,16 @@ import { navSteer } from '../ai/nav.js';
 import { outlineMat, hullGeo } from '../game/outline.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+/* Sense tables: a host builds its eyes and ears from what its forge salvages (bible §3.3, parts culture).
+   sight scales sight range, hear scales gunfire and footstep radii, night is the exponent on darkness,
+   heat ignores the dark (Ember eyes). */
+export const SENSE_TABLES = {
+  plain: { name: 'common sense-tables', sight: 1, hear: 1, night: 1 },
+  ember: { name: 'Ember-eyed: sees heat in the dark, hears less', sight: 0.95, hear: 0.75, night: 1, heat: true },
+  deaf: { name: 'Deaf rust-treads: barely hear a shot, sharp by day', sight: 1.1, hear: 0.35, night: 1 },
+  glass: { name: 'Glass-eyed: long sight by day, blind at night', sight: 1.25, hear: 1, night: 1.6 },
+};
+
 const DEG = Math.PI / 180;
 const LOS_GROUPS = groups(0xffff, GROUP.STATIC);
 const deepWater = (w, p) => (w.deepAt ? w.deepAt(p.x, p.z) : w.waterLevelAt(p.x, p.z) > -Infinity);
@@ -393,21 +403,23 @@ class Enemy {
       const key = t.kind + t.id;
       const d = t.pos.distanceTo(eye);
       if (t.rival && d > 70) continue; // rival hosts only fight where their patrols meet
-      const range = this.T.detect * 1.3 * (1 + alert * 0.1) * (this.broken & 1 ? 0.35 : 1);
+      const S = mgr.senseOf(this); // the ward forge's sense table (parts culture)
+      const range = this.T.detect * 1.3 * S.sight * (1 + alert * 0.1) * (this.broken & 1 ? 0.35 : 1);
       let aw = this.aw[key] || 0;
       if (beh === 'swarm' || (this.aggroT > 0 && d < this.T.detect * 2 && aw < 1 && this.aggroKey === key)) aw = Math.max(aw, 1);
       const see = d < range && this.canSee(eye, t.pos, d);
       if (see) {
         const fog = Math.exp(-fogD * d * 1.4);
-        const light = t.lit ? 1 : night;
+        const light = t.lit ? 1 : S.heat ? Math.max(night, 0.9) : night ** S.night;
         const rate = 2.2 * (t.vis ?? 1) * light * fog * Math.max(0, 1 - d / range) ** 1.2 * (1 + alert * 0.25);
         aw += rate * dtp;
       } else aw -= (this.targetKey === key && this.seenT < this.memory * 0.6 ? 0.08 : 0.3) * dtp; // stays keyed up while searching
       const deaf = mgr.staleWrit; // a stale writ ignores noise until its pattern breaks
-      if (t.noise && d < 90 && !deaf) aw += 0.6 * dtp * (1 - d / 90); // heard gunfire
+      const gunR = 90 * S.hear, stepR = (t.noiseR || 0) * S.hear;
+      if (t.noise && d < gunR && !deaf) aw += 0.6 * dtp * (1 - d / gunR); // heard gunfire
       // Hearing: footsteps, sprinting, landings, drone motors. Turns them toward the sound.
-      if (!see && t.noiseR && d < t.noiseR && !deaf) {
-        aw += 0.5 * dtp * (1 - d / t.noiseR);
+      if (!see && stepR && d < stepR && !deaf) {
+        aw += 0.5 * dtp * (1 - d / stepR);
         if (!this.target) { const err = d * 0.18; this.heard = t.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * err, 0, (Math.random() - 0.5) * err)); this.heardT = 0; this.heardAir = t.kind === 'bot' && t.pos.y - this.position.y > 3; }
       }
       aw = Math.max(0, Math.min(1.5, aw));
@@ -1371,12 +1383,15 @@ export class Enemies {
     }
   }
 
+  senseOf(e) { return this.senses?.[this.rival && e.host === 1 ? 1 : 0] || SENSE_TABLES.plain; }
+
   // Live, local machines within r of e (e included).
   near(e, r) { return this.list.filter((o) => o.alive && !o.proxy && o.position.distanceTo(e.position) < r); }
 
   // Ward lore, seeded per ward: two hosts contesting it, or a host still keeping an old, stale writ.
-  setWard(rival, stale) {
+  setWard(rival, stale, senses) {
     this.rival = rival; this.staleWrit = stale;
+    if (senses) this.senses = senses.map((k) => ({ key: k, ...SENSE_TABLES[k] }));
     for (const e of this.list) { e.host = rival ? e.id % 2 : undefined; e.paint = null; }
   }
 

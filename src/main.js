@@ -17,7 +17,7 @@ import { Combat } from './game/combat.js';
 import { Human, AURA_RADIUS, partAt, HUMAN_WEAPONS } from './game/human.js';
 import { LOADOUT_WEAPONS, ARMOR, CYBER, CUNNING, POWER_OK, RUST_HEAL, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
 import { Mission, generateMission } from './game/missions.js';
-import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS } from './enemies/enemies.js';
+import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS, SENSE_TABLES } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
 import { Session } from './net/session.js';
 import { Builder, loadDesigns } from './ui/builder.js';
@@ -1515,8 +1515,10 @@ async function buildZone(cfg) {
   game.enemies = new Enemies(game, isAuthority, game.enemyCfg);
   {
     const r = rng(((game.world.seed ?? 1) | 0) * 17 + 3), rival = r() < 0.3, stale = !rival && r() < 0.3;
-    game.enemies.setWard(rival, stale);
+    const kinds = ['plain', 'ember', 'deaf', 'glass'], s0 = kinds[Math.floor(r() * 4)], s1 = kinds[Math.floor(r() * 4)];
+    game.enemies.setWard(rival, stale, [s0, s1]);
     game.wardLore = rival ? 'Two hosts contest this ward: where their patrols meet, they fight.' : stale ? 'This ward keeps a stale writ: fixed posts, deaf to noise, until a Falconer is seen.' : '';
+    if (s0 !== 'plain' || (rival && s1 !== s0)) game.wardLore = [game.wardLore, `Sense-tables: ${SENSE_TABLES[s0].name}${rival && s1 !== s0 ? `; the rival host: ${SENSE_TABLES[s1].name}` : ''}.`].filter(Boolean).join(' ');
     if (game.world.greenwood) game.wardLore = (game.wardLore ? game.wardLore + ' ' : '') + 'Greenwood: the forest has taken this ward. Roads under soil, trees in the towers.';
   }
   game.mercs = new Mercs(game, isAuthority);

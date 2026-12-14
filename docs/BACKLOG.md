@@ -80,14 +80,14 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 3. ~~Firearms become relics~~ Superseded by lore fix 11: Free Folk guns keep modern names and are normal kit; Host weapons keep old names. Done in `LORE.md`.
 4. (done) Move the bible's §15 hooks into this backlog. Status of each:
    - Jammer gadget, mast hacking, catechism age, gossip delay, stale-writ wards: done (swarm hooks 1-5).
-   - Per-ward parts culture: done in part (V2: plating, rust rival, sigils; sense tables not yet).
+   - Per-ward parts culture: done (V2: plating, rust rival, sigils, sense tables).
    - Red vs Blue infighting: done (A1, rival hosts).
    - Bolt arsenal: superseded by lore fix 11 (guns stay); the crossbow is a tool (X).
    - Bone-yard dressing: done (W3).
    - Order phrasing on the slate: done (T1).
    - Relic loot and a codex unlocked by recovered books: done (`src/game/relics.js`: one Order book per ward, usually in a hollow hall; 8 books kept between sorties in the Codex's "Recovered books" page; Psalter, Canons, Herbal, Almanac, Bestiary and Hours each teach a small lasting trick; a book you hold is sold to the Order as a copy).
    - Animal decoys and crow tells: crows done (W1); fauna bolt and the Host hears it (W6). Driving boar into a
-     patrol on purpose: not yet.
+     patrol on purpose: done (machines within 24 m of a bolting pack chase its warmth instead of you).
 5. (done: the machine Arbalist is now the **Longeye**; the bible's Abbot Oswin is **Abbot Anselm** in `LORE.md`) Optional renames:
    - the machine "Arbalist" (too close to the weapon "arbalest");
    - the Abbot "Oswin" (the name is already a canon sellsword).
@@ -100,7 +100,7 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 
 **V. Machine visuals**
 1. (done: a quarter of machines carry red or blue livery) Old red and blue paint flecks in the enemy tints.
-2. (done: per-ward plating hue; rival host wears rust; canvas sigils on humanoid chest plates, bone-white host 0, rust host 1. Sense-table variants not yet) Ward parts culture: sense-table variants, sigils and plating that differ by ward.
+2. (done: per-ward plating hue; rival host wears rust; canvas sigils on humanoid chest plates, bone-white host 0, rust host 1; seeded sense tables per host: common, Ember-eyed (sees heat in the dark, hears less), deaf rust-treads (hearing ×0.35), glass-eyed (long sight, blind at night), named in the ward lore) Ward parts culture: sense-table variants, sigils and plating that differ by ward.
 
 **W. World dressing**
 1. (done, `src/world/dressing.js`) Crows circling over hosts, as a warning that machines are near.
