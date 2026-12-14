@@ -550,3 +550,89 @@ body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40de
 #breath span { position: absolute; top: -15px; left: 0; font: 10px/1 monospace; letter-spacing: .15em; color: #cfe8f0; opacity: .8; }
 #breath.low i { background: #e6735a; }
 #hack-panel .hk-head.ward { font-size: .85em; color: #ffd27a; opacity: .9; }
+
+/* ---------- Jeanne, in phosphor: ASCII art drawn through a mask so each side can tint it ---------- */
+:root { --phos: #5dff7a; }
+body.side-machine { --phos: #ff3a2a; }
+#menu > .joan, #loading .ld-joan { position: fixed; pointer-events: none; z-index: 0;
+  background: var(--phos);
+  -webkit-mask: url("../assets/jeanne-banner.webp") center / contain no-repeat; mask: url("../assets/jeanne-banner.webp") center / contain no-repeat;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--phos) 45%, transparent)); animation: phos-flicker 7s steps(1) infinite; }
+#menu > .joan { right: 0; bottom: 0; height: 100vh; width: 75vh; max-width: 62vw; }
+#menu > .joan::after, #loading .ld-joan::after { content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.45) 0 1px, transparent 1px 3px); }
+#loading .ld-joan { position: absolute; left: 50%; top: 50%; height: 92vh; width: 69vh; transform: translate(-50%, -50%); opacity: .5;
+  -webkit-mask-image: url("../assets/jeanne-portrait.webp"); mask-image: url("../assets/jeanne-portrait.webp"); }
+#loading:has(.ld-joan) .ld-art { opacity: .25; }
+#menu > .menu-md { position: relative; z-index: 1; }
+@media (max-width: 760px) { #menu > .joan { opacity: .2; max-width: 100vw; } }
+@keyframes phos-flicker { 0%, 100% { opacity: var(--jo, .42); } 41% { opacity: calc(var(--jo, .42) * .82); } 42% { opacity: var(--jo, .42); } 77% { opacity: calc(var(--jo, .42) * .9); } 78% { opacity: var(--jo, .42); } }
+#loading .ld-joan { --jo: .5; }
+@media (max-width: 760px) { #menu > .joan { --jo: .2; } }
+@media (prefers-reduced-motion: reduce) { #menu > .joan, #loading .ld-joan { animation: none; } }
+/* Jeanne replaces the painting as the menu backdrop. */
+#menu > .menu-bg .mb-img { display: none; }
+#menu > .joan { right: auto; left: 50%; transform: translateX(-12%); width: 82vh; max-width: none; --jo: .55; }
+@media (max-width: 760px) { #menu > .joan { left: 50%; transform: translateX(-50%); height: 100vh; width: 75vh; --jo: .35; } }
+#menu > .menu-bg canvas { filter: brightness(.32) saturate(.35); }
+body.side-machine #menu > .menu-bg canvas { filter: grayscale(1) sepia(1) hue-rotate(-40deg) saturate(3) brightness(.3); }
+
+/* ---------- Prologue and recall: phosphor terminal overlays ---------- */
+.pl { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #020403; opacity: 0; transition: opacity .45s; font-family: "VT323", "IBM Plex Mono", ui-monospace, monospace; color: var(--phos); }
+.pl.on { opacity: 1; }
+.pl.recall { background: rgba(2,4,3,.82); }
+.pl::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.35) 0 1px, transparent 1px 3px); }
+.pl .pl-joan { position: absolute; right: 4vw; bottom: 0; height: 96vh; width: 72vh; opacity: .3; background: var(--phos);
+  -webkit-mask: url("../assets/jeanne-portrait.webp") center / contain no-repeat; mask: url("../assets/jeanne-portrait.webp") center / contain no-repeat; }
+.pl .pl-box { position: relative; z-index: 1; width: min(880px, 92vw); border: 3px double color-mix(in srgb, var(--phos) 70%, transparent); background: rgba(2,6,3,.7); }
+.pl .pl-bar, .pl .pl-keys { display: flex; justify-content: space-between; padding: 6px 14px; letter-spacing: .08em; text-transform: uppercase; font-size: clamp(13px, 1.6vw, 17px); }
+.pl .pl-bar { border-bottom: 1px solid color-mix(in srgb, var(--phos) 55%, transparent); }
+.pl .pl-keys { border-top: 1px solid color-mix(in srgb, var(--phos) 55%, transparent); opacity: .8; }
+.pl .pl-text { margin: 0; padding: 18px 22px; min-height: 14em; white-space: pre-wrap; font: inherit; font-size: clamp(15px, 2vw, 22px); line-height: 1.45; text-shadow: 0 0 6px color-mix(in srgb, var(--phos) 55%, transparent); }
+.pl-link { background: none; border: 0; color: var(--phos); font: inherit; font-size: .85em; letter-spacing: .08em; cursor: pointer; padding: 0 4px; }
+.pl-link:hover { text-decoration: underline; }
+@media (max-width: 760px) { .pl .pl-joan { right: 50%; transform: translateX(50%); opacity: .18; } }
+
+/* ---------- ASCII art set + rotating ASCII primitives ---------- */
+.aspin { pointer-events: none; color: var(--phos); font-family: "VT323", ui-monospace, monospace; text-align: center;
+  text-shadow: 0 0 5px color-mix(in srgb, var(--phos) 55%, transparent); }
+.aspin .aspin-art { margin: 0; font: inherit; font-size: var(--asz, 9px); line-height: 1; white-space: pre; }
+.aspin .aspin-cap { font-size: calc(var(--asz, 9px) * 1.35); letter-spacing: .14em; opacity: .75; margin-top: 4px; }
+#menu > .menu-spin { position: fixed; left: 24px; bottom: 18px; z-index: 0; --asz: 9px; opacity: .6; }
+@media (max-width: 760px) { #menu > .menu-spin { display: none; } }
+#loading .ld-spin { --asz: 7px; opacity: .8; margin-bottom: 10px; }
+.pl .pl-spin { position: absolute; right: 3vw; top: 4vh; z-index: 1; --asz: 9px; opacity: .6; }
+.pl .pl-perch { position: absolute; left: 2vw; bottom: 0; height: 92vh; width: 69vh; opacity: .22; background: var(--phos);
+  -webkit-mask: url("../assets/ascii-sparrow-perch.webp") center bottom / contain no-repeat; mask: url("../assets/ascii-sparrow-perch.webp") center bottom / contain no-repeat; }
+@media (max-width: 760px) { .pl .pl-spin { display: none; } .pl .pl-perch { left: 50%; transform: translateX(-50%); opacity: .14; } }
+/* Loading art rotates through the set (data-art set from JS). */
+#loading .ld-joan[data-art="hound"] { -webkit-mask-image: url("../assets/ascii-hound.webp"); mask-image: url("../assets/ascii-hound.webp"); width: 92vw; height: 70vh; }
+#loading .ld-joan[data-art="beast"] { -webkit-mask-image: url("../assets/ascii-beast.webp"); mask-image: url("../assets/ascii-beast.webp"); width: 92vw; height: 74vh; }
+#loading .ld-joan[data-art="pilgrim"] { -webkit-mask-image: url("../assets/ascii-pilgrim.webp"); mask-image: url("../assets/ascii-pilgrim.webp"); }
+#loading .ld-joan[data-art="perch"] { -webkit-mask-image: url("../assets/ascii-sparrow-perch.webp"); mask-image: url("../assets/ascii-sparrow-perch.webp"); }
+#loading .ld-joan { -webkit-mask-size: contain; mask-size: contain; -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+/* Falconer down: the kneeling pilgrim. */
+#dead .dead-art { position: absolute; inset: 4vh 0 0; pointer-events: none; background: var(--phos); opacity: .2;
+  -webkit-mask: url("../assets/ascii-pilgrim.webp") center bottom / contain no-repeat; mask: url("../assets/ascii-pilgrim.webp") center bottom / contain no-repeat; }
+body.side-machine #dead .dead-art { -webkit-mask-image: url("../assets/ascii-hound.webp"); mask-image: url("../assets/ascii-hound.webp"); }
+#dead .dead-box { position: relative; z-index: 1; }
+/* Poster cards can carry an ASCII figure above the title. */
+#poster .pa { display: none; height: 130px; margin: -4px auto 8px; background: var(--phos); opacity: .8;
+  -webkit-mask: var(--pa) center / contain no-repeat; mask: var(--pa) center / contain no-repeat;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--phos) 50%, transparent)); }
+#poster.lose .pa { background: var(--bad); }
+#poster.has-pa .pa { display: block; }
+#poster.has-pa.art .poster-card { padding-top: 22px; background-image: linear-gradient(rgba(6,9,13,.82), rgba(6,9,13,.92)); }
+#poster[data-pa="hound"] { --pa: url("../assets/ascii-hound.webp"); }
+#poster[data-pa="beast"] { --pa: url("../assets/ascii-beast.webp"); }
+#poster[data-pa="pilgrim"] { --pa: url("../assets/ascii-pilgrim.webp"); }
+#poster[data-pa="perch"] { --pa: url("../assets/ascii-sparrow-perch.webp"); }
+#poster[data-pa="joan"] { --pa: url("../assets/jeanne-portrait.webp"); }
+@media (prefers-reduced-motion: reduce) { .aspin { display: none; } }
+#loading .ld-joan[data-art="ascent"] { -webkit-mask-image: url("../assets/ascii-ascent.webp"); mask-image: url("../assets/ascii-ascent.webp"); }
+#loading .ld-joan[data-art="seraph"] { -webkit-mask-image: url("../assets/ascii-seraph.webp"); mask-image: url("../assets/ascii-seraph.webp"); }
+#poster[data-pa="ascent"] { --pa: url("../assets/ascii-ascent.webp"); }
+#poster[data-pa="seraph"] { --pa: url("../assets/ascii-seraph.webp"); }
+#poster[data-pa="error"] { --pa: url("../assets/ascii-error.webp"); }
+#poster[data-pa="error"] .pa { height: 150px; }
+body.side-machine #dead .dead-art { -webkit-mask-image: url("../assets/ascii-error.webp"); mask-image: url("../assets/ascii-error.webp"); -webkit-mask-position: center; mask-position: center; animation: phos-flicker 3s steps(1) infinite; --jo: .28; }

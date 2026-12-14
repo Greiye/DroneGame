@@ -104,7 +104,7 @@ export class Blinds {
     this.alarmT = 6;
     const g = this.game;
     sfx.alarm(); setTimeout(() => sfx.alarm(), 450); setTimeout(() => sfx.alarm(), 900);
-    this.hud?.poster({ k: 'Claxon', t: 'Proximity Breach', s: `${e.T?.name || 'A machine'} is at the blind.`, m: g.controlMode === 'drone' ? 'Cold-drop: pull the hood' : 'Stakes discharging', tone: 'lose', ms: 2200 });
+    this.hud?.poster({ k: 'Claxon', t: 'Proximity Breach', ascii: 'error', s: `${e.T?.name || 'A machine'} is at the blind.`, m: g.controlMode === 'drone' ? 'Cold-drop: pull the hood' : 'Stakes discharging', tone: 'lose', ms: 2200 });
     if (g.controlMode === 'drone') g.jolt = { t: 0.5, max: 0.5, k: 0.5, side: 0, head: false };
   }
 

@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Cinzel:wght@500;700;900&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Cinzel:wght@500;700;900&family=Silkscreen:wght@400;700&family=VT323&display=swap" rel="stylesheet">
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -95,7 +95,7 @@
     <div class="stick touch-only" id="stick-r"><div class="knob"></div><span></span></div>
   </div>
 
-  <div id="poster" hidden aria-live="polite"><div class="poster-card"><small class="pk"></small><h2 class="pt"></h2><p class="ps"></p><div class="pm"></div></div></div>
+  <div id="poster" hidden aria-live="polite"><div class="poster-card"><div class="pa" aria-hidden="true"></div><small class="pk"></small><h2 class="pt"></h2><p class="ps"></p><div class="pm"></div></div></div>
 
   <div id="goggles" hidden><div class="lens l"></div><div class="lens r"></div></div>
 
@@ -134,6 +134,7 @@
   </div>
 
   <div id="dead" hidden>
+    <div class="dead-art" aria-hidden="true"></div>
     <div class="dead-box">
       <h2 id="dead-title">DESTROYED</h2>
       <p id="dead-msg"></p>
@@ -144,10 +145,12 @@
   <!-- ===================== MAIN MENU ===================== -->
   <div id="menu" class="overlay">
     <div class="menu-bg" aria-hidden="true"><div class="mb-img"></div><canvas id="menu-fx"></canvas></div>
+    <div class="joan" aria-hidden="true"></div>
+    <div class="menu-spin" aria-hidden="true"></div>
     <div class="panel menu-md">
       <div class="md-brand"><h1>IRON <span>SPARROW</span></h1>
       <pre id="err-report" hidden style="white-space:pre-wrap;font:11px/1.35 monospace;color:#ffb4a8;background:rgba(60,10,10,.55);border:1px solid #7a2a22;padding:6px 8px;margin:6px 0;max-height:7.5em;overflow:auto;user-select:text"></pre>
-      <p class="tag"><b class="subtitle">Sword of the Sky</b> · Falconers on foot, Sparrows in the air, the Iron Host in the streets of the Unending Burgh. <span class="era">Artheria · Era of the Iron Sparrows</span></p></div>
+      <p class="tag"><b class="subtitle">Sword of the Sky</b> · Falconers on foot, Sparrows in the air, the Iron Host in the streets of the Unending Burgh. <span class="era">Artheria · Era of the Iron Sparrows</span> <button type="button" id="btn-prologue" class="pl-link">[ Prologue ]</button></p></div>
       <div class="md">
         <nav class="md-nav" aria-label="Game menu">
           <span class="md-ptr" aria-hidden="true">▶</span>
@@ -612,7 +615,9 @@
     </div>
   </div>
 
-  <div id="loading" hidden><div class="ld-art" aria-hidden="true"></div><div class="spinner"></div><p id="loading-msg">Loading…</p></div>
+  <div id="prologue" class="pl" hidden><div class="pl-joan" aria-hidden="true"></div><div class="pl-box"><div class="pl-bar">IRON SPARROW · RECORD OF THE BURGH <span>[ 150 AU ]</span></div><pre class="pl-text"></pre><div class="pl-keys">[ANY KEY] CONTINUE</div></div></div>
+  <div id="recall" class="pl recall" hidden><div class="pl-perch" aria-hidden="true"></div><div class="pl-spin" aria-hidden="true"></div><div class="pl-box"><div class="pl-bar">MEMORY · THE VOW <span>[ SEAT 2 ]</span></div><pre class="pl-text"></pre><div class="pl-keys">[ANY KEY] CONTINUE</div></div></div>
+  <div id="loading" hidden><div class="ld-art" aria-hidden="true"></div><div class="ld-joan" aria-hidden="true"></div><div class="ld-spin" aria-hidden="true"></div><div class="spinner"></div><p id="loading-msg">Loading…</p></div>
 
   <script type="module" src="/src/main.js"></script>
 </body>

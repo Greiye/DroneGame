@@ -11,6 +11,7 @@ const DEG = Math.PI / 180;
 
 // Dated the Free Folk way: Unending years, and the year of the Sparrows. Flown out of a named Eyrie.
 const EYRIES = ['Kestrel Loft', 'Gorse Eyrie', 'Cinder Mews', 'Highwater Eyrie', 'Rook Tower', 'Saltmarsh Perch', 'Lantern Hill Eyrie', 'Brackenfold'];
+export const eyrieName = (game) => EYRIES[(((game?.world?.seed ?? 1) | 0) >>> 0) % EYRIES.length];
 function eyrieDate(game) {
   const seed = ((game?.world?.seed ?? 1) | 0) >>> 0, day = 1 + (seed % 28) + (game?.mapIndex || 0);
   const ord = (n) => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
@@ -509,13 +510,13 @@ export class Hud {
   }
 
   /* Poster card: a framed title plate for key moments (blackletter title, caps kicker, metadata row). */
-  poster({ k = '', t = '', s = '', m = '', tone = '', ms = 2800, art = false } = {}) {
+  poster({ k = '', t = '', s = '', m = '', tone = '', ms = 2800, art = false, ascii = '' } = {}) {
     const el = $('#poster');
     el.querySelector('.pk').textContent = k;
     el.querySelector('.pt').textContent = t;
     el.querySelector('.ps').textContent = s;
     el.querySelector('.pm').textContent = m;
-    el.className = tone + (art ? ' art' : ''); el.hidden = false;
+    el.className = tone + (art ? ' art' : '') + (ascii ? ' has-pa' : ''); el.dataset.pa = ascii; el.hidden = false;
     el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
     clearTimeout(this.posterT);
     this.posterT = setTimeout(() => { el.classList.remove('in'); el.classList.add('out'); this.posterT = setTimeout(() => { el.hidden = true; }, 500); }, ms);

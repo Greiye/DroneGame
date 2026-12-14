@@ -34,6 +34,10 @@ import { Blinds } from './game/blinds.js';
 import { Song } from './game/song.js';
 import { Dressing } from './world/dressing.js';
 import { Crossbow } from './game/crossbow.js';
+import { showPrologue, showRecall } from './ui/prologue.js';
+import { mountSpin } from './ui/asciiSpin.js';
+mountSpin(document.querySelector('#menu .menu-spin'), { cols: 54, rows: 26 });
+import { eyrieName } from './ui/hud.js';
 import { Vaults } from './world/vaults.js';
 import { Loot } from './game/loot.js';
 import { Warfront } from './game/warfront.js';
@@ -517,7 +521,7 @@ const game = {
     silenceMotor();
     setControl('human');
     const n = game.hangar?.count ?? 0;
-    hud.poster({ art: true, k: 'Fallen from the sky', t: 'Sparrow Lost', s: reason, m: n ? `${n} Sparrow${n > 1 ? 's' : ''} left in your pack` : 'The mews is empty — build one at a forge', tone: 'lose', ms: 2600 });
+    hud.poster({ art: true, ascii: 'perch', k: 'Fallen from the sky', t: 'Sparrow Lost', s: reason, m: n ? `${n} Sparrow${n > 1 ? 's' : ''} left in your pack` : 'The mews is empty — build one at a forge', tone: 'lose', ms: 2600 });
     input.rumble(0.8, 400);
   },
 
@@ -541,7 +545,7 @@ const game = {
     const pay = win ? missionReward() : 0;
     if (win) game.earn(pay, 'Writ fulfilled');
     if (!(final && win)) {
-      hud.poster(win ? { k: 'Writ fulfilled', t: 'Victory', s: text, m: `+${pay} silver  ·  Ward ${ward} of ${RUN_WARDS}`, tone: 'win' }
+      hud.poster(win ? { ascii: 'joan', k: 'Writ fulfilled', t: 'Victory', s: text, m: `+${pay} silver  ·  Ward ${ward} of ${RUN_WARDS}`, tone: 'win' }
         : { k: 'The writ is broken', t: 'The Day is Lost', s: `${text} No bounty — but the postern still opens.`, m: `Ward ${ward} of ${RUN_WARDS}`, tone: 'lose' });
       if (final) { if (!game.net || game.net.isHost) setTimeout(() => game.newMission(), 5000); return; } // the Margrave still stands: try again
       game.openExit(EXIT_TIME * 1000);
@@ -630,7 +634,7 @@ const game = {
     el.classList.toggle('low', !game.huntOn && left < 20);
     if (!game.huntOn && left <= 0) {
       game.huntOn = true; game.huntT = 0.5;
-      hud.poster({ k: 'The bell tolls', t: 'The Hunt', s: 'The Host has your scent. Waves will run you down until you leave the ward.', m: `Exit: ${side} gate`, tone: 'lose', ms: 2800 });
+      hud.poster({ k: 'The bell tolls', t: 'The Hunt', ascii: 'hound', s: 'The Host has your scent. Waves will run you down until you leave the ward.', m: `Exit: ${side} gate`, tone: 'lose', ms: 2800 });
       sfx.beep();
     }
     if (game.huntOn && (!game.net || game.net.isHost) && (game.huntT -= dt) <= 0) {
@@ -692,8 +696,15 @@ function spawnHuman(intro = false) {
   setControl('human');
   // Never leave a respawned operator with no way to get a drone.
   if (game.hangar && !game.hangar.count && !game.bot) game.hangar.drones.push(game.hangar.fresh(game.design));
-  // Humvee intro: start in the seat, climb out of the door.
-  if (intro && game.world.humvee) game.intro = { t: 0, dur: 2.4 };
+  // Walk-in: the Falconer strides into the ward for a few paces.
+  if (intro) {
+    game.intro = { t: 0, dur: 2.6, hold: 0 };
+    // A new run: first remember what a Falconer is for.
+    if (!(game.mapIndex > 0) && game.side !== 'machine') {
+      const it = game.intro; it.hold = 60;
+      showRecall(eyrieName(game)).then(() => { it.hold = 0; });
+    }
+  }
 }
 
 function deployDrone() {
@@ -749,7 +760,7 @@ function launchDrone(swap = false) {
   // First flight of the session in the Falconers' own airframe: a title plate with the concept art.
   if (!game._aloftShown && resolve(kit.design).loco.shape === 'sparrow') {
     game._aloftShown = true;
-    hud.poster({ k: 'The Falconer\'s bird', t: 'Sparrow Aloft', s: 'Six shrouded fans on a frame of iron. Fly it like a hawk, guard it like a child.', m: 'Launch again to cycle Sparrows  ·  Goggles to look up from the feed', art: true, ms: 3000 });
+    hud.poster({ ascii: 'ascent', k: 'The Falconer\'s bird', t: 'Sparrow Aloft', s: 'Six shrouded fans on a frame of iron. Fly it like a hawk, guard it like a child.', m: 'Launch again to cycle Sparrows  ·  Goggles to look up from the feed', art: true, ms: 3000 });
   }
 }
 
@@ -948,8 +959,10 @@ function simStep(dt) {
     game.enemies.targets = game.machineTargets();
     if (game.nav) game.nav.budget = 5; // A* searches allowed this frame
     if (h) {
-      const introOn = !!game.intro;
-      h.update(dt, introOn ? { moveX: 0, moveY: 0, lookX: 0, lookY: 0 } : hin, !droneCtl && !game.paused && !introOn, !droneCtl && !game.thirdPerson && !introOn);
+      const it = game.intro, introOn = !!it;
+      let walk = 0;
+      if (it) { if (it.hold > 0) it.hold -= dt; else { it.t += dt; walk = 0.75 * (1 - smooth(0.7, 1, it.t / it.dur)); } if (it.t >= it.dur || !h.alive) game.intro = null; }
+      h.update(dt, introOn ? { moveX: 0, moveY: walk, lookX: 0, lookY: 0 } : hin, !droneCtl && !game.paused && !(introOn && it.hold > 0), !droneCtl && !game.thirdPerson && !introOn);
       const crate = h.machine && game.warfront ? h.pos.distanceTo(game.warfront.factoryDoor) < 7 : game.world.ammoPos && h.pos.distanceTo(game.world.ammoPos) < 3;
       if (h.alive && crate) { h.resupply(dt); if (game.deck) game.deck.battery = Math.min(100, game.deck.battery + 30 * dt); }
       if (h.alive) game.deck?.update(dt, h); else { if (game.deck?.active) game.deck.abort('Falconer down.'); game.deck?.idleTick(dt, h); }
@@ -1500,7 +1513,7 @@ async function travel(seed, entry, remoteCfg) {
   }
   loading(null);
   game.traveling = false;
-  if (!game.pendingMission) hud.poster({ k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${settings.citySize || 'medium'} ward  ·  seed ${String(seed).slice(-6)}`, ms: 2600 });
+  if (!game.pendingMission) hud.poster({ ascii: 'beast', k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${settings.citySize || 'medium'} ward  ·  seed ${String(seed).slice(-6)}`, ms: 2600 });
   if (game.pendingMission) { game.startMission(game.pendingMission); game.pendingMission = null; }
 }
 
@@ -1709,22 +1722,6 @@ function updateCamera(dt) {
     return;
   }
   if (!h) return;
-  if (game.intro) {
-    // Climb out of the humvee: seat -> door -> standing.
-    const it = game.intro, hv = game.world.humvee;
-    it.t += dt;
-    const k = Math.min(1, it.t / it.dur);
-    const fwd = new THREE.Vector3(-hv.inward.x, 0, -hv.inward.z).negate();
-    const seat = hv.pos.clone().add(new THREE.Vector3(0, 2.0, 0)).addScaledVector(fwd, 0.2);
-    const e = smooth(0.35, 1, k);
-    camera.position.lerpVectors(seat, h.eye, e);
-    const qSeat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.05, Math.atan2(-fwd.x, -fwd.z), 0, 'YXZ'));
-    const qMe = new THREE.Quaternion().setFromEuler(new THREE.Euler(h.pitch, h.yaw, 0, 'YXZ'));
-    camera.quaternion.slerpQuaternions(qSeat, qMe, e);
-    for (const d of hv.doors) d.pivot.rotation.y = d.side * 1.3 * smooth(0, 0.35, k);
-    if (k >= 1) game.intro = null;
-    return;
-  }
   if (!h.alive) {
     camera.position.lerp(h.pos.clone().add(new THREE.Vector3(3, 4, 3)), 1 - Math.exp(-2 * dt));
     camera.lookAt(h.pos);
@@ -2083,8 +2080,15 @@ function resume() {
   last = performance.now();
 }
 
+const LD_ART = ['joan', 'hound', 'beast', 'pilgrim', 'perch', 'ascent', 'seraph'];
+let ldStop = null;
 function loading(text) {
-  $('#loading').hidden = !text;
+  const el = $('#loading');
+  if (text && el.hidden) {
+    el.querySelector('.ld-joan').dataset.art = LD_ART[(Math.random() * LD_ART.length) | 0];
+    ldStop = mountSpin(el.querySelector('.ld-spin'), { cols: 44, rows: 20, cycle: 5 });
+  } else if (!text && ldStop) { ldStop(); ldStop = null; }
+  el.hidden = !text;
   if (text) $('#loading-msg').textContent = text;
 }
 function msg(text, err) {
@@ -2259,6 +2263,15 @@ $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = 
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
+$('#btn-prologue')?.addEventListener('click', () => showPrologue());
+// The prologue plays once, the first time the menu comes up.
+{
+  const w = setInterval(() => {
+    if (!$('#loading').hidden) return;
+    clearInterval(w);
+    if (!store.get('skydrone.prologue')) { store.set('skydrone.prologue', '1'); showPrologue(); }
+  }, 300);
+}
 $('#btn-resume').addEventListener('click', resume);
 $('#btn-leave').addEventListener('click', leaveGame);
 $('#btn-respawn').addEventListener('click', () => { if (!game.human?.alive) spawnHuman(); });

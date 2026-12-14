@@ -68,7 +68,7 @@ export class Song {
     this.pend = []; this.waves = [];
     this.game.enemies?.alert(m.pos, m.pos, 80);
     this.game.alert?.raise?.(m.pos, 0.4);
-    this.hud?.poster?.({ k: 'The muster-mast', t: 'Mast Felled', s: 'The ward is deaf. Trace can no longer reach the broker.', m: 'Gossip dies at the next hop', tone: 'win', ms: 2400 });
+    this.hud?.poster?.({ k: 'The muster-mast', t: 'Mast Felled', ascii: 'seraph', s: 'The ward is deaf. Trace can no longer reach the broker.', m: 'Gossip dies at the next hop', tone: 'win', ms: 2400 });
   }
 
   // Stand at its foot with the slate: post false tasking. Every machine within 180 m walks to a decoy.
@@ -186,7 +186,7 @@ export class Song {
       const hunters = (mgr?.list || []).filter((e) => e.alive && !e.proxy && !e.target && !(e.hackedT > 0))
         .sort((a, b) => a.position.distanceTo(pos) - b.position.distanceTo(pos)).slice(0, 4);
       for (const e of hunters) { e.heard = pos.clone(); e.heardT = 0; e.aggroT = Math.max(e.aggroT || 0, 20); }
-      this.hud?.poster?.({ k: 'The muster-mast', t: 'Hunters Sent', s: `${hunters.length} machines walk to where you were heard.`, m: 'Ward Trace 100 · move', tone: 'lose', ms: 2400 });
+      this.hud?.poster?.({ k: 'The muster-mast', t: 'Hunters Sent', ascii: 'hound', s: `${hunters.length} machines walk to where you were heard.`, m: 'Ward Trace 100 · move', tone: 'lose', ms: 2400 });
       sfx.alarm?.();
       this.floor = Math.min(60, this.floor + 30); // the ward stays jumpy
       this.trace = 60;
