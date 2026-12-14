@@ -29,6 +29,7 @@ import { AlertMap, ALERT_NAMES } from './ai/alert.js';
 import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
 import { MOD_SLOTS, MODDABLE, loadMods, saveMods } from './game/gunsmith.js';
+import { WaterMines } from './game/watermines.js';
 import { Loot } from './game/loot.js';
 import { Warfront } from './game/warfront.js';
 import { HackDeck } from './game/hacking.js';
@@ -984,6 +985,7 @@ function simStep(dt) {
   }
   for (const s of game.strays || []) s.syncMesh(dt);
   game.vehicles?.post(dt);
+  game.mines?.update(dt);
   if (game.bot) {
     game.bot.syncMesh(dt);
     if (hud.frame % 4 === 0) {
@@ -1379,6 +1381,7 @@ async function buildZone(cfg) {
   game.loot = new Loot(game, game.world);
   game.vehicles = new Vehicles(game, game.world);
   game.benches = new Workbenches(game, game.world);
+  game.mines = new WaterMines(game, game.world);
   game.hangar ||= new Hangar(game, game.design);
   game.deck ||= new HackDeck(game);
   game.deck.input = input;
@@ -1493,6 +1496,7 @@ function teardownZone() {
   game.pings = [];
   game.vehicles?.dispose(); game.vehicles = null;
   game.benches?.dispose(); game.benches = null;
+  game.mines?.dispose(); game.mines = null;
   for (const s of game.strays || []) s.dispose();
   game.strays = [];
   game.ambient?.dispose(); game.ambient = null;

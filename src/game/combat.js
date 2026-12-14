@@ -145,6 +145,7 @@ export class Combat {
     if (hit) { this.sparks(hit.point, hit.normal, 8); sfx.hit(); }
     this.game.enemies?.suppress(origin, end);
     if (remote) return null;
+    { const mn = this.game.mines?.near(end, 0.9); if (mn) this.game.mines.detonate(mn, true); }
     this.game.enemies?.noise(origin, noiseR);
     let headshot = false;
     if (hit?.owner) {
@@ -219,6 +220,7 @@ export class Combat {
       }
     }
     this.game.mission?.blastCores(pos, radius, damage);
+    { const mn = this.game.mines?.near(pos, radius * 0.6); if (mn) this.game.mines.detonate(mn, true); } // sympathetic detonation
     for (const m of this.game.mercs?.list || []) { const d = m.center.distanceTo(pos); if (d < radius) this.game.hitMerc(m, damage * (1 - d / radius)); }
     if (this.game.world.cut?.(pos, radius * 0.5)) this.game.net?.send({ t: 'cut', p: pos.toArray(), r: radius * 0.5 });
     this.game.net?.fx({ t: 'boom', p: pos.toArray().map((v) => +v.toFixed(2)), r: radius, d: damage, s: sourceId });
