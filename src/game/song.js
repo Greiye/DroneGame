@@ -172,7 +172,7 @@ export class Song {
         if (w.at > this.t) continue;
         const next = [];
         for (const e of mgr.list) {
-          if (!e.alive || e.proxy || w.seen.has(e)) continue;
+          if (!e.alive || e.proxy || w.seen.has(e) || e.skewT > 0) continue; // Bell-Skew: its seals look stale, it drops the gossip
           const p = e.position;
           if (Math.hypot(p.x - w.origin.x, p.z - w.origin.z) > w.r || this.jammed(p)) continue;
           if (!w.nodes.some((n) => Math.hypot(p.x - n.x, p.z - n.z) < HOP)) continue;

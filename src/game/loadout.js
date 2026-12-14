@@ -66,6 +66,10 @@ export const CUNNING = [
   { id: 'ear', name: 'Ear-Trumpet', kg: 1.5, w: 5, scent: 0, desc: 'SDR and Yagi: acquire machines to 85 m (from 55), sniff through walls to 45 m.' },
   { id: 'tapper', name: 'Joint-Tapper', kg: 0.5, w: 5, scent: 0, desc: 'CAN clips: the physical way into sealed T2 machines (4 m), and Bus-Off.' },
   { id: 'key', name: 'Skeleton Key', kg: 0.2, w: 2, scent: 0, desc: 'Knocks the Smallfolk doors open: their caches are yours, once each.' },
+  { id: 'dazzler', name: 'Dazzler', kg: 0.6, w: 15, scent: 1, desc: 'IR strobe: Dazzle blinds the machine and any in a narrow cone where you look (5 s).' },
+  { id: 'horn', name: 'Whisper Horn', kg: 1.0, w: 20, scent: 1, desc: 'Ultrasonic horn, close work: Whisper sends a T0-T1 walking off; Gyro-Song shakes flyers out of the air.' },
+  { id: 'thumper', name: 'Tremor Thumper', kg: 2.5, w: 30, scent: 1, desc: 'Seismic actuator: Tremor-Lie walks false footfalls where you aim, for machines that feel the ground.' },
+  { id: 'honey', name: 'Honey-Mast', kg: 6.0, w: 60, scent: 3, desc: 'Portable false mast: machines near the one you breach report to you (60 s) and idle a while.' },
 ];
 export const SLATE_W = 8, POWER_OK = 40;
 export const RUST_HEAL = 0.08; // healing lost per point of Rust

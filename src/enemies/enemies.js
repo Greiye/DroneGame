@@ -332,7 +332,8 @@ class Enemy {
     let best = null, bestScore = Infinity, bestVisible = false;
     const alert = mgr.game.alert?.level(this.position) || 0;
     for (const t of targets) {
-      if (t.rival && (t.ref === this || t.ref.host === this.host)) continue; // our own host
+      if (t.sunder) { if (t.ref === this || !(this.sunderT > 0) || t.ref.split === this.split) continue; } // a Sundered host: only the other half
+      else if (t.rival && (t.ref === this || t.ref.host === this.host)) continue; // our own host
       const key = t.kind + t.id;
       const d = t.pos.distanceTo(eye);
       if (t.rival && d > 70) continue; // rival hosts only fight where their patrols meet
@@ -404,6 +405,11 @@ class Enemy {
     if (this.blindT > 0) this.blindT -= dt;
     if (this.lameT > 0) this.lameT -= dt;
     if (this.unbalT > 0) this.unbalT -= dt;
+    if (this.sunderT > 0) this.sunderT -= dt;
+    if (this.skewT > 0) this.skewT -= dt;
+    if (this.driftT > 0) this.driftT -= dt;
+    if (this.wakeT > 0) { this.wakeT -= dt; if (this.feverT > 0) this.feverT += dt * 0.5; } // Wakefulness: no cool-down, fever runs long
+    if (this.stallT > 0 && mgr.isHost) { this.stallT -= dt; if ((this.stallCy = (this.stallCy ?? 1) - dt) <= 0) { this.stallCy = 1; mgr.game.hitEnemy?.(this, this.maxHp * 0.035, new THREE.Vector3(), this.center.clone()); } }
     // Watchdog starved: heartbeat lost, motor cut, reboot; it kneels and rises in a loop.
     if (this.starveT > 0) { this.starveT -= dt; if ((this.starveCy = (this.starveCy ?? 0) - dt) <= 0) { this.starveCy = 6; this.stunT = Math.max(this.stunT || 0, 2.6); this.vel?.set(0, 0, 0); } }
     if (this.feverT > 0 && (this.feverT -= dt) <= 0) { this.stunT = 6; this.vel?.set(0, 0, 0); mgr.game.hud?.toast(`${this.T.name} tripped on heat · rebooting`, 1400); }
@@ -822,7 +828,7 @@ class Enemy {
     const travel = W.speed ? d / W.speed : 0;
     const aim = t.pos.clone().addScaledVector(t.vel || new THREE.Vector3(), travel * diff.lead);
     const dir = aim.sub(muzzle).normalize();
-    const spread = ((W.spread || 0) + diff.spread) * (this.broken & 1 ? 3 : 1) * (this.broken & 4 ? 1.3 : 1) * (this.unbalT > 0 ? 3.5 : 1);
+    const spread = ((W.spread || 0) + diff.spread) * (this.broken & 1 ? 3 : 1) * (this.broken & 4 ? 1.3 : 1) * (this.unbalT > 0 ? 3.5 : 1) * (this.driftT > 0 ? 2 : 1);
     dir.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(Math.tan(spread * DEG) * 2)).normalize();
     // Against human NPCs machines hit at most ~75% of the time: a miss goes wide.
     if (t.kind === 'merc' && Math.random() > 0.75) dir.add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.3, Math.random() - 0.5).multiplyScalar(0.25)).normalize();
@@ -856,7 +862,7 @@ class Enemy {
     this.setCrouch(crouch && this.T.kind === 'humanoid');
     const ctl = this.mgr.controller;
     let vel = new THREE.Vector3();
-    const speed = (this.crouch ? this.T.walk * 0.5 : run && !(this.broken & 8) ? this.T.run : this.T.walk) * (this.feverT > 0 ? 0.45 : 1) * (this.lameT > 0 ? (this.broken & 8 ? 0.45 : 0.5) : 1);
+    const speed = (this.crouch ? this.T.walk * 0.5 : run && !(this.broken & 8) ? this.T.run : this.T.walk) * (this.feverT > 0 ? 0.45 : 1) * (this.stallT > 0 ? 0.6 : 1) * (this.wakeT > 0 && this.wakeT < 40 ? 0.75 : 1) * (this.lameT > 0 ? (this.broken & 8 ? 0.45 : 0.5) : 1);
     if (goal) {
       // Route around buildings and fences instead of walking straight into them.
       const step = navSteer(this.mgr.game.nav, this, goal, dt);
@@ -1133,6 +1139,7 @@ export class Enemies {
     if (this.isHost && (this.adaptT = (this.adaptT ?? 120) - dt) <= 0) { this.adaptT = 120; this.game.adaptSpawns?.(); }
     for (const e of this.list) if (e.hackedT > 0 && e.alive) this.targets.push({ id: 'e' + e.id, kind: 'enemy', local: true, alive: true, pos: e.center, vel: e.vel, ref: e });
     // Two hosts in one ward: each side's machines are prey to the other's.
+    for (const e of this.list) if (e.sunderT > 0 && e.alive && !e.proxy) this.targets.push({ id: 's' + e.id, kind: 'enemy', rival: true, sunder: true, local: true, alive: true, pos: e.center, vel: e.vel, ref: e, vis: 1, lit: true });
     if (this.rival) for (const e of this.list) if (e.alive && !e.proxy && !(e.hackedT > 0) && e.host !== undefined) this.targets.push({ id: 'r' + e.id, kind: 'enemy', rival: true, local: true, alive: true, pos: e.center, vel: e.vel, ref: e, vis: 1, lit: true });
     const near = (e) => this.targets.some((t) => t.pos.distanceToSquared(e.position) < 300 * 300);
     this.tick = (this.tick || 0) + 1;
@@ -1177,11 +1184,11 @@ export class Enemies {
   // Squad call-out: idle machines near `from` go and look at `pos` (Cult Quarry's noise stimuli).
   alert(from, pos, radius) {
     const c = from.position || from, song = this.game.song;
-    if (song?.jammed(c)) return; // witch-static: the Last Word stays with it
+    if (song?.jammed(c) || from.skewT > 0) return; // witch-static, or a skewed clock: the Last Word stays with it
     // Shouting distance hears at once; the rest of the ward hears hop by hop over the Song.
     const now = song ? Math.min(radius, 15) : radius;
     for (const e of this.list) {
-      if (e === from || e.proxy || !e.alive || e.target || e.standT > 0) continue;
+      if (e === from || e.proxy || !e.alive || e.target || e.standT > 0 || e.skewT > 0) continue;
       if (e.position.distanceToSquared(c) < now * now) { e.heard = pos.clone(); e.heardT = 0; }
     }
     if (song && radius > now) song.gossip(from, pos, radius);
@@ -1225,6 +1232,42 @@ export class Enemies {
       if (e.T.kind === 'humanoid') for (const r of ['legs', 'armR', 'armL']) this.breakPart?.(e, r, e.position.clone());
       else e.lameT = Infinity;
     }
+    else if (payload === 'bell') { for (const o of this.near(e, 40)) o.skewT = Math.max(o.skewT || 0, 45); }
+    else if (payload?.startsWith?.('writ')) {
+      // False Writ: a squad order to hold a point. Every tier in 60 m that is not looking at prey obeys.
+      const [, x, z] = payload.split(':').map(Number), pt = new THREE.Vector3(x, this.game.world.groundAt(x, z), z);
+      for (const o of this.near(e, 60)) if (!o.visible) { o.forget?.(); o.heard = pt.clone(); o.heardT = 0; o.standT = Math.max(o.standT || 0, 20); }
+    } else if (payload === 'honey') { for (const o of this.near(e, 50)) { o.beaconT = Math.max(o.beaconT || 0, 60); if (!o.visible) o.standT = Math.max(o.standT || 0, 10); } }
+    else if (payload === 'sunder') { let k = 0; for (const o of this.near(e, 50)) { o.sunderT = 20; o.split = k++ % 2; o.forget?.(); } }
+    else if (payload === 'dazzle') {
+      const h = this.game.human, f = h?.forward;
+      for (const o of this.near(e, 25)) {
+        const d = o.center.clone().sub(h.eye), dist = d.length();
+        if (o === e || (f && dist < 25 && d.normalize().dot(f) > 0.94)) { o.blindT = Math.max(o.blindT || 0, 5); o.forget?.(); }
+      }
+    } else if (payload === 'landmark') {
+      const a = (e.id * 2.39) % (Math.PI * 2), pt = e.position.clone().add(new THREE.Vector3(Math.cos(a) * 40, 0, Math.sin(a) * 40));
+      pt.y = this.game.world.groundAt(pt.x, pt.z);
+      e.driftT = 40; e.forget?.(); e.heard = pt; e.heardT = 0; e.standT = Math.max(e.standT || 0, 6);
+    } else if (payload?.startsWith?.('tremor')) {
+      // Tremor-Lie: false footfalls through the ground; only machines that feel the ground listen.
+      const [, x, z] = payload.split(':').map(Number), pt = new THREE.Vector3(x, this.game.world.groundAt(x, z), z);
+      for (const o of this.near(e, 40)) if (o.T.kind !== 'flyer' && !o.visible) { o.forget?.(); o.heard = pt.clone(); o.heardT = 0; o.standT = Math.max(o.standT || 0, 8); }
+    } else if (payload === 'whisper') {
+      const h = this.game.human, away = e.position.clone().sub(h?.pos || e.position).setY(0);
+      if (away.lengthSq() < 1e-3) away.set(1, 0, 0);
+      away.normalize().multiplyScalar(20).add(e.position); away.y = this.game.world.groundAt(away.x, away.z);
+      e.forget?.(); e.heard = away; e.heardT = 0; e.standT = Math.max(e.standT || 0, 6);
+    } else if (payload === 'gyro') {
+      if (e.T.kind === 'flyer') { e.lameT = Math.max(e.lameT || 0, 10); e.unbalT = Math.max(e.unbalT || 0, 10); this.game.hitEnemy?.(e, e.maxHp * 0.3, new THREE.Vector3(0, -4, 0), e.center.clone()); }
+      else { e.stunT = Math.max(e.stunT || 0, 2.5); e.unbalT = Math.max(e.unbalT || 0, 12); }
+    } else if (payload === 'stall') { e.stallT = 10; e.stallCy = 1; }
+    else if (payload === 'wake') { e.wakeT = 60; e.feverT = Math.max(e.feverT || 0, 4); }
+    else if (payload === 'forgeq') {
+      // Forge-Queue Lie: a flood of false low-battery claims; real machines queue dark at the forge.
+      const f = this.game.song?.m?.pos; // they queue at the muster-mast's charge rack
+      for (const o of this.near(e, 60)) if (!o.visible) { o.forget?.(); o.standT = Math.max(o.standT || 0, 20); if (f) { o.heard = f.clone(); o.heardT = 0; } }
+    }
     else if (payload === 'ears') { for (const o of this.list) if (o.alive && o.position.distanceTo(e.position) < 50) o.beaconT = Math.max(o.beaconT || 0, 30); }
     else if (payload === 'claim') {
       // It announces a claim on the Free Folk it hunts: other bidders stand down until the lease runs out.
@@ -1237,6 +1280,9 @@ export class Enemies {
       for (const o of flock) { o.forget?.(); o.heard = pt.clone(); o.heardT = 0; o.standT = 10; }
     }
   }
+
+  // Live, local machines within r of e (e included).
+  near(e, r) { return this.list.filter((o) => o.alive && !o.proxy && o.position.distanceTo(e.position) < r); }
 
   // Ward lore, seeded per ward: two hosts contesting it, or a host still keeping an old, stale writ.
   setWard(rival, stale) {

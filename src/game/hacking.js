@@ -55,6 +55,7 @@ export const PROFILES = {
   commander: null, // air-gapped
 };
 // Hexes, offered two to a page (the third key turns the page).
+const TIER_OF_P = { heavy: 2, infiltrator: 2, commander: 3 };
 export const PAYLOADS = [
   { id: 'verse', name: 'Forged Verse → it (and T0 kin) go look where you aim', trace: 8 },
   { id: 'claim', name: 'False Claim → nearby bidders stand down (15 s)', trace: 10 },
@@ -69,10 +70,24 @@ export const PAYLOADS = [
   { id: 'starve', name: 'Watchdog Starve → kneels and reboots in a loop (30 s)', trace: 10 },
   { id: 'rollback', name: 'Catechism Rollback → downgrade to T0 for good (T1 only)', trace: 20, need: (s) => s.tier === 1 },
   { id: 'friend', name: 'Friend-Sign → "I am of the host": holds fire 8 s (needs a seal)', trace: 4, need: (s, g) => (g.song?.seals || 0) > 0 },
+  { id: 'bell', name: 'Bell-Skew → clock offset: it and kin in 40 m drop the Song (45 s)', trace: 10 },
+  { id: 'writ', name: 'False Writ → squad in 60 m holds where you aim (20 s; T2 near needs a seal)', trace: 15, need: (s, g) => !g.enemies?.near(s.e, 60).some((o) => (TIER_OF_P[o.type] ?? 1) >= 2 && !o.rollback) || (g.song?.seals || 0) > 0 },
+  { id: 'honey', name: 'Honey-Mast → machines in 50 m report to you (60 s)', trace: 20, need: (s) => !!s.h?.cunning?.has('honey') },
+  { id: 'sunder', name: 'Sundering → split its host: two halves fight (20 s, needs the Harp)', trace: 25, need: (s) => !!s.h?.cunning?.has('harp') },
+  { id: 'dazzle', name: 'Dazzle → blind it and any in your cone (5 s, Dazzler, 25 m)', trace: 2, need: (s) => !!s.h?.cunning?.has('dazzler') && s.e.center.distanceTo(s.h.eye) < 25 },
+  { id: 'landmark', name: 'False Landmark → its map warps: wanders off, shots drift (40 s)', trace: 5 },
+  { id: 'tremor', name: 'Tremor-Lie → false footfalls where you aim (walkers in 40 m, Thumper)', trace: 3, need: (s) => !!s.h?.cunning?.has('thumper') },
+  { id: 'whisper', name: 'Whisper → "fall back": a T0-T1 walks away (Horn, 8 m)', trace: 2, need: (s) => !!s.h?.cunning?.has('horn') && s.tier <= 1 && s.e.center.distanceTo(s.h.eye) < 8 },
+  { id: 'gyro', name: 'Gyro-Song → IMU resonance: flyers fall, walkers stagger (Horn, 10 m)', trace: 4, need: (s) => !!s.h?.cunning?.has('horn') && s.e.center.distanceTo(s.h.eye) < 10 },
+  { id: 'stall', name: 'Stall → joints against hard stops: grinds and slows it (10 s)', trace: 6 },
+  { id: 'wake', name: 'Wakefulness → no sleep, no cooling: it slows, fevers run long (60 s)', trace: 2 },
+  { id: 'forgeq', name: 'Forge-Queue Lie → machines in 60 m queue dark at the mast (20 s)', trace: 6 },
   { id: 'busoff', name: 'Bus-Off → CAN flood: limbs go limp (Joint-Tapper only)', trace: 5, need: (s) => !!s.h?.cunning?.has('tapper') && (s.exploit === 'jtag' || s.e.center.distanceTo(s.h.eye) < 4) },
 ];
 const MORE = 'more';
-const payPage = (n) => [...PAYLOADS.slice(n * 2, n * 2 + 2).map((p) => p.id), MORE];
+// Only the Hexes this link and this kit can render are offered (tool, tier, seal and range gates).
+const payPage = (n, ids = PAYLOADS.map((p) => p.id)) => [...ids.slice(n * 2, n * 2 + 2), MORE];
+const offer = (s, g) => PAYLOADS.filter((p) => !p.need || p.need({ ...s, h: g.human }, g)).map((p) => p.id);
 const LOS = groups(0xffff, GROUP.STATIC);
 const ip = (id) => `10.66.${(id * 37) % 250}.${(id * 101) % 250 + 2}`;
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -141,12 +156,12 @@ export class HackDeck {
       s.lines.push(`$ ${cmd}`);
       s.stage = 'exploit'; s.t = 0; s.dur = EXPLOITS[c].time * (s.tier === 0 ? 0.7 : 1); s.exploit = c; s.fits = fits;
     } else if (s.stage === 'pick-payload') {
-      if (c === MORE) { s.page = ((s.page || 0) + 1) % Math.ceil(PAYLOADS.length / 2); s.choices = payPage(s.page); this.render(); return; }
+      if (c === MORE) { s.page = ((s.page || 0) + 1) % Math.ceil(s.offer.length / 2); s.choices = payPage(s.page, s.offer); this.render(); return; }
       const p = PAYLOADS.find((x) => x.id === c);
-      const R2 = ['verse', 'claim', 'stale', 'friend'];
-      if (R2.includes(p.id) && !this.game.human.cunning?.has('harp') && s.e.center.distanceTo(this.game.human.eye) > 30) { s.lines.push(`[-] ${p.name.split(' →')[0]} refused: past 30 m a lie needs the Song-Harp's reach (loadout)`); s.choices = payPage(s.page || 0); this.render(); sfx.fail(); return; }
-      if (p.need && !p.need({ ...s, h: this.game.human }, this.game)) { s.lines.push(`[-] ${p.name.split(' →')[0]} refused: ${{ rollback: 'only a T1 catechism rolls back', friend: 'no seal to sign with', busoff: 'needs bus contact (Joint-Tapper in the loadout, 4 m)' }[p.id]}`); s.choices = payPage(s.page || 0); this.render(); sfx.fail(); return; }
-      if (c === 'eyes' && s.relay) { s.lines.push('[-] Borrowed Eyes refused: a relayed link cannot carry the feed (R1 only). Get within 90 m.'); s.choices = payPage(s.page || 0); this.render(); sfx.fail(); return; }
+      const R2 = ['verse', 'claim', 'stale', 'friend', 'bell', 'writ', 'forgeq'];
+      if (R2.includes(p.id) && !this.game.human.cunning?.has('harp') && s.e.center.distanceTo(this.game.human.eye) > 30) { s.lines.push(`[-] ${p.name.split(' →')[0]} refused: past 30 m a lie needs the Song-Harp's reach (loadout)`); s.choices = payPage(s.page || 0, s.offer); this.render(); sfx.fail(); return; }
+      if (p.need && !p.need({ ...s, h: this.game.human }, this.game)) { s.lines.push(`[-] ${p.name.split(' →')[0]} refused: ${{ rollback: 'only a T1 catechism rolls back', friend: 'no seal to sign with', busoff: 'needs bus contact (Joint-Tapper in the loadout, 4 m)', writ: 'a T2 is in the squad: the writ needs a seal', honey: 'no Honey-Mast in the loadout', sunder: 'splitting a host needs the Song-Harp', dazzle: 'needs the Dazzler, within 25 m', tremor: 'no Tremor Thumper in the loadout', whisper: 'needs the Whisper Horn, a T0-T1, within 8 m', gyro: 'needs the Whisper Horn, within 10 m' }[p.id]}`); s.choices = payPage(s.page || 0, s.offer); this.render(); sfx.fail(); return; }
+      if (c === 'eyes' && s.relay) { s.lines.push('[-] Borrowed Eyes refused: a relayed link cannot carry the feed (R1 only). Get within 90 m.'); s.choices = payPage(s.page || 0, s.offer); this.render(); sfx.fail(); return; }
       s.lines.push(`# ${p.name}`);
       s.stage = 'payload'; s.t = 0; s.dur = 1.2; s.payload = p;
       s.trace += p.trace;
@@ -218,7 +233,7 @@ export class HackDeck {
       s.stage = 'pick-exploit';
     } else if (s.stage === 'exploit' && s.t >= s.dur) {
       if (s.fits) {
-        sfx.ok(); s.lines.push(`[+] invocation granted · root@${e.T.name.replace(/\s/g, '').toLowerCase()}`); s.page = 0; s.choices = payPage(0); s.stage = 'pick-payload';
+        sfx.ok(); s.lines.push(`[+] invocation granted · root@${e.T.name.replace(/\s/g, '').toLowerCase()}`); s.page = 0; s.offer = offer(s, this.game); s.choices = payPage(0, s.offer); s.stage = 'pick-payload';
         if (s.exploit === 'seal-sign') { s.trace += 15; this.game.song?.raiseTrace(12, e.position); s.lines.push('note: a seal spent loudly; the ward may notice and rotate'); }
         if (learn(catechism(e))) s.lines.push(`catechism ${catechism(e)} filed in the library`);
       } else if (s.tier === 2) {
@@ -242,13 +257,13 @@ export class HackDeck {
       }
     } else if (s.stage === 'payload' && s.t >= s.dur) {
       let pid = s.payload.id;
-      if (pid === 'verse') { const a = this.game.human.aimPoint?.() || h.pos.clone().addScaledVector(h.forward, 45); pid = `verse:${a.x.toFixed(1)}:${a.z.toFixed(1)}`; }
+      if (pid === 'verse' || pid === 'writ' || pid === 'tremor') { const a = this.game.human.aimPoint?.() || h.pos.clone().addScaledVector(h.forward, 45); pid = `${pid}:${a.x.toFixed(1)}:${a.z.toFixed(1)}`; }
       this.game.applyHack(e, pid);
       if (pid === 'rollback') e.rollback = true;
       this.game.song?.raiseTrace(s.payload.trace * 0.5, e.position);
       if (s.payload.id === 'iff') this.game.hackCam = { e, until: performance.now() + 25000 };
       if (s.payload.id === 'eyes') this.game.hackCam = { e, until: performance.now() + 20000 };
-      s.lines.push(`[+] the Word is rendered. ${{ iff: 'Target now treats machines as hostile.', halt: 'Watchdog cut its power.', beacon: 'Beacon live.', verse: 'Verse sung: they walk to your mark.', claim: 'Claim posted: the bidders stand down.', eyes: 'Feed open.', ears: 'Every voice near it plotted.', fever: 'Its cores run hot.', stale: 'Old all-clear replayed.', unbal: 'Its gimbals drift.', starve: 'Heartbeat starved.', rollback: 'Catechism rolled back to an old version.', friend: 'It takes you for kin, for now.', busoff: 'The bus floods; its limbs fall slack.' }[s.payload.id]}`);
+      s.lines.push(`[+] the Word is rendered. ${{ iff: 'Target now treats machines as hostile.', halt: 'Watchdog cut its power.', beacon: 'Beacon live.', verse: 'Verse sung: they walk to your mark.', claim: 'Claim posted: the bidders stand down.', eyes: 'Feed open.', ears: 'Every voice near it plotted.', fever: 'Its cores run hot.', stale: 'Old all-clear replayed.', unbal: 'Its gimbals drift.', starve: 'Heartbeat starved.', rollback: 'Catechism rolled back to an old version.', friend: 'It takes you for kin, for now.', busoff: 'The bus floods; its limbs fall slack.', bell: 'Its clock drifts: the Song passes it by.', writ: 'Writ posted: the squad holds your mark.', honey: 'They associate to your mast.', sunder: 'The host splits: two maps, two minds.', dazzle: 'Strobe: its sense-table is white.', landmark: 'Its reckoning drifts.', tremor: 'Footfalls through the stone.', whisper: 'It hears an order you never spoke.', gyro: 'Its gyros sing themselves sick.', stall: 'Joints grind against the stops.', wake: 'It will not sleep.', forgeq: 'The charge queue fills with ghosts.' }[s.payload.id]}`);
       s.lines.push('logout');
       sfx.ok();
       this.lastLines = s.lines.slice(-6);

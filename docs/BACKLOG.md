@@ -57,7 +57,7 @@ Follows each doc's own scope plan.
   - done: Seal-Theft and Signal Coffin (kit item);
   - done: seal rotation (Trace 75, every 6 min);
   - done: Stale Verse, Unbalancing, Watchdog Starve, Catechism Rollback, Friend-Sign (seal), Bus-Off (Joint-Tapper) as payloads;
-  - the rest of the Hexes (Bell-Skew, False Writ, Honey-Mast, Sundering, Dazzle, False Landmark, Tremor-Lie, Whisper, Gyro-Song, Stall, Wakefulness, Forge-Queue Lie);
+  - done: the rest of the Hexes as payloads: Bell-Skew (drops the Song 45 s), False Writ (squad holds your mark; seal if a T2 is near), Honey-Mast, Sundering (halves fight 20 s, Harp), Dazzle (cone blind, Dazzler), False Landmark, Tremor-Lie (Thumper), Whisper and Gyro-Song (Whisper Horn), Stall (3.5%/s grind), Wakefulness, Forge-Queue Lie; new tools Dazzler, Whisper Horn, Tremor Thumper, Honey-Mast; the slate only offers Hexes the kit and link can render;
   - done: cunning-man tool slots in the loadout (Song-Harp, Ear-Trumpet, Joint-Tapper, Skeleton Key) with weight, power (deck recharge) and scent (heard radius) budgets; default is Pocket tier (Skeleton Key).
 - **H3. Shepherd:**
   - a ward planner in a Demon Forge (G0-G3 per ward);
