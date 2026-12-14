@@ -1636,8 +1636,9 @@ export function createArena(ctx, opts = {}) {
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uRiseT = riseT; sh.uniforms.uWreck = wreckU;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-        attribute float rise; attribute float bid; attribute float by; uniform float uRiseT; uniform sampler2D uWreck;`)
+        attribute float rise; attribute float bid; attribute float by; uniform float uRiseT; uniform sampler2D uWreck; varying float vAoH; varying float vAoNy;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vAoH = rise > 0.0 ? position.y - by : 99.0; vAoNy = normal.y;
         if (rise > 0.0) { float rk = clamp((uRiseT - rise) / 1.6, 0.0, 1.0); rk = 1.0 - pow(1.0 - rk, 3.0); transformed.y = by + (transformed.y - by) * rk; if (rk <= 0.0) transformed.y -= 500.0; }
         if (bid > 0.5) {
           float wid = bid - 1.0;
@@ -1649,6 +1650,12 @@ export function createArena(ctx, opts = {}) {
             if (wk.r > 0.995) transformed.y -= 500.0;
           }
         }`);
+      // Baked-style ambient occlusion: walls darken toward the street they stand on (ground contact, from the
+      // building's base height) and faces looking down (eaves, balconies, ceilings) sit in shade.
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying float vAoH; varying float vAoNy;`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb *= (1.0 - 0.32 * (1.0 - smoothstep(0.0, 1.6, vAoH)) * step(-0.25, vAoH) * (1.0 - abs(vAoNy))) * (vAoNy < -0.5 ? 0.74 : 1.0);`);
     };
     m.customProgramCacheKey = () => 'rise';
     return m;
