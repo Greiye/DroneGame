@@ -51,6 +51,7 @@ export const PROFILES = {
   crawler: { svc: ['canbus', 'http'], trace: 9 },
   hk: { svc: ['mavlink', 'fwupd'], trace: 9 },
   swarmer: { svc: ['mavlink'], trace: 5 },
+  diver: { svc: ['mavlink'], trace: 6 },
   infiltrator: { svc: ['ssh', 'mqtt'], trace: 16, firewall: true },
   commander: null, // air-gapped
 };
@@ -476,7 +477,7 @@ export class HackDeck {
       return ' ';
     }));
     const sy = Math.sin(h.yaw), cyw = Math.cos(h.yaw);
-    const glyph = { walker: 'W', runner: 'r', heavy: 'H', sniper: 'A', crawler: 'T', hk: 'V', swarmer: 'h', infiltrator: '?', commander: 'M' };
+    const glyph = { walker: 'W', runner: 'r', heavy: 'H', sniper: 'A', crawler: 'T', hk: 'V', swarmer: 'h', diver: 'k', infiltrator: '?', commander: 'M' };
     const now = performance.now() / 1000;
     for (const { e } of this.near || []) {
       // The Song is thin: a sector in eighths and a range band, refreshed when the machine next sings.

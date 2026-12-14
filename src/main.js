@@ -1430,7 +1430,7 @@ const RUN_WARDS = 5;   // a run: five wards, the Iron Margrave waits in the fift
 const EXIT_TIME = 90;  // seconds the postern stays open before the hunt begins
 function missionReward() { const w = game.mapIndex || 0; return w >= RUN_WARDS - 1 ? 1200 : 200 + w * 100; }
 game.missionReward = missionReward;
-const CAMPAIGN_UNLOCKS = [['walker', 'crawler'], ['runner', 'swarmer'], ['heavy', 'hk', 'infiltrator'], ['sniper']];
+const CAMPAIGN_UNLOCKS = [['walker', 'crawler'], ['runner', 'swarmer', 'diver'], ['heavy', 'hk', 'infiltrator'], ['sniper']];
 const OPPOSITE = { east: 'west', west: 'east', north: 'south', south: 'north' };
 function checkGates() {
   const h = game.human, w = game.world;

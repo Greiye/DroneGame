@@ -25,10 +25,11 @@ export const ENEMY_TYPES = {
   commander: { name: 'Iron Margrave', kind: 'humanoid', style: 'commander', hp: 2500, walk: 1.1, run: 1.7, detect: 200, scale: 1.8, weapons: ['rocket', 'plasma'], all: true, tint: '#c9ccd1', keep: [25, 80], weight: 0, boss: true, cover: 0.7 },
   crawler: { name: 'Testudo', kind: 'crawler', hp: 180, walk: 3, run: 4.5, detect: 120, scale: 1, weapons: ['minigun', 'plasma'], tint: '#4b5058', keep: [12, 50], weight: 12, cover: 0.6, amphib: 'swim' },
   hk: { name: 'Wyvern', kind: 'flyer', hp: 220, speed: 16, detect: 220, weapons: ['plasma', 'rocket'], all: true, alt: [22, 40], keep: [30, 70], radius: 1.1, weight: 6 },
+  diver: { name: 'Kingfisher', kind: 'flyer', hp: 45, speed: 24, detect: 150, weapons: ['talon'], alt: [6, 14], keep: [0, 0], radius: 0.5, small: true, weight: 4, cap: 0.12, diver: true },
   swarmer: { name: 'Hornet', kind: 'flyer', hp: 12, speed: 30, detect: 200, weapons: ['kamikaze'], alt: [8, 25], keep: [0, 0], radius: 0.35, small: true, weight: 5, group: [3, 5], cap: 0.25 },
 };
 export const TYPE_IDS = Object.keys(ENEMY_TYPES);
-export const TETHER_MASS = { swarmer: 1, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 };
+export const TETHER_MASS = { diver: 2, swarmer: 1, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 };
 
 export const ENEMY_WEAPONS = {
   plasma: { name: 'Wyrmfire', range: 120, gap: 0.18, burst: 2, pause: 2.6, dmg: 12, speed: 75, proj: 'bolt' },
@@ -37,6 +38,7 @@ export const ENEMY_WEAPONS = {
   railgun: { name: 'Ballistae', range: 280, gap: 0, burst: 1, pause: 4.5, charge: 1.4, dmg: 80, proj: 'rail' },
   emp: { name: 'Hex-bursts', range: 30, gap: 0, burst: 1, pause: 7, splash: 7, speed: 17, proj: 'emp' },
   melee: { name: 'Claws', range: 1.9, gap: 0, burst: 1, pause: 1.0, dmg: 22, proj: 'melee' },
+  talon: { name: 'Talons', range: 2.4, gap: 0, burst: 1, pause: 2.2, dmg: 20, proj: 'melee' },
   kamikaze: { name: 'Hornet strikes', range: 2.4, gap: 0, burst: 1, pause: 1, dmg: 95, splash: 5, proj: 'kamikaze', always: true },
 };
 
@@ -939,11 +941,21 @@ class Enemy {
     const p = this.position;
     let target = goal ? goal.clone() : p.clone();
     const ground = world.groundAt(p.x, p.z);
-    if (this.target && face) {
+    const wet = this.T.diver && world.waterDepthAt?.(p.x, p.z) > 1.2, floodY = world.floodY ?? -Infinity;
+    if (this.T.diver) this.climbT = Math.max(0, (this.climbT || 0) - dt);
+    if (this.T.diver && this.target) {
+      // Kingfisher: stoop on the prey, rake it, climb away, stoop again.
+      if (this.climbT > 0) { target = this.target.pos.clone(); target.y += 12; target.add(p.clone().sub(this.target.pos).setY(0).setLength(10)); }
+      else { target = this.target.pos.clone(); if (p.distanceTo(this.target.pos) < 2.2) this.climbT = 2.4; }
+    } else if (this.T.diver && wet) {
+      // Nothing to hunt: sit under the flood, out of sight.
+      target = p.clone(); target.y = floodY - 0.9;
+    } else if (this.target && face) {
       if (this.type === 'swarmer') target = this.target.pos.clone();
       else { target = this.target.pos.clone(); target.y += 10; const off = p.clone().sub(this.target.pos).setY(0).setLength(this.T.keep[0] + 10); target.add(off); }
     } else target.y = ground + this.alt;
-    target.y = Math.max(target.y, ground + (this.type === 'swarmer' && this.target ? 0.5 : 4));
+    target.y = Math.max(target.y, ground + ((this.type === 'swarmer' || this.T.diver) && this.target ? 0.5 : this.T.diver && wet ? 0.4 : 4));
+    this.submerged = this.T.diver && p.y < floodY - 0.4 && wet;
     const want = target.sub(p);
     const dist = want.length();
     const speed = this.T.speed * (this.target ? 1 : 0.5);
@@ -951,7 +963,7 @@ class Enemy {
     // Climb over obstacles ahead.
     if (desired.lengthSq() > 1) {
       const ahead = raycast(p, desired.clone().normalize(), Math.max(6, desired.length() * 0.8), { groups: LOS_GROUPS });
-      if (ahead) desired.y = Math.max(desired.y, speed * 0.8);
+      if (ahead && ahead.distance < dist - 1.5) desired.y = Math.max(desired.y, speed * 0.8); // the prey itself is not an obstacle
     }
     this.vel.lerp(desired, Math.min(1, 2.5 * dt));
     p.addScaledVector(this.vel, dt);
@@ -998,6 +1010,7 @@ class Enemy {
     if (!this.mesh) return;
     this.mesh.position.copy(this.position);
     this.mesh.rotation.set(0, this.yaw, 0);
+    if (this.T.diver) this.mesh.visible = !this.submerged;
     if (this.T.kind === 'flyer') {
       this.mesh.rotation.x = -Math.min(0.5, this.vel.length() * 0.02);
       for (const p of this.mesh.userData.props || []) p.rotation.y += 60 * dt;
@@ -1024,7 +1037,7 @@ function paintOf(e, game) {
   if (r < 25) c.lerp(FLECK[r % 2], 0.2);
   return c;
 }
-const TIER_OF = { swarmer: 0, hk: 0, runner: 0, crawler: 0 };
+const TIER_OF = { diver: 0, swarmer: 0, hk: 0, runner: 0, crawler: 0 };
 export class Enemies {
   constructor(game, isHost, cfg) {
     this.game = game;
@@ -1104,6 +1117,15 @@ export class Enemies {
     }
     if (!p) return null;
     const T = ENEMY_TYPES[type];
+    if (T.diver) {
+      // Kingfishers roost under the flood: find deep water away from the Free Folk.
+      const w = this.game.world, B = (w.bounds || 245) - 10;
+      for (let i = 0; i < 80; i++) {
+        const x = (Math.random() * 2 - 1) * B, z = (Math.random() * 2 - 1) * B;
+        if ((w.waterDepthAt?.(x, z) ?? 0) < 1.6 || this.targets.some((t) => Math.hypot(t.pos.x - x, t.pos.z - z) < 50)) continue;
+        p = new THREE.Vector3(x, w.floodY - 0.9, z); break;
+      }
+    }
     if (T.group) {
       const n = T.group[0] + Math.floor(Math.random() * (T.group[1] - T.group[0] + 1));
       let first = null;

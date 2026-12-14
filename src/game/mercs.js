@@ -159,7 +159,7 @@ class Merc {
   }
 
   // What a crossbow bolt can kill (BACKLOG X1): vermin, perched Hornets, damaged crawlers.
-  prey(e) { return e.alive && (e.type === 'hk' || e.type === 'swarmer' || (e.type === 'crawler' && e.hp < e.maxHp * 0.6) || e.hp < e.maxHp * 0.25); }
+  prey(e) { return e.alive && (e.type === 'hk' || e.type === 'swarmer' || e.type === 'diver' || (e.type === 'crawler' && e.hp < e.maxHp * 0.6) || e.hp < e.maxHp * 0.25); }
 
   shoot(t, dt) {
     const g = this.mgr.game, K = this.kit;
