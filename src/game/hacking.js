@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { raycast, groups, GROUP } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
 import { setMeshOutline, outlineUniforms, setOutlineWidth } from './outline.js';
+import { tierOf, catechism } from './song.js';
 
 const LINK = 90;  // m: deck radio range once a session is open
 const RELAY = 60; // m: a flying Sparrow within this of the target relays the link
@@ -48,11 +49,19 @@ export const PROFILES = {
   infiltrator: { svc: ['ssh', 'mqtt'], trace: 16, firewall: true },
   commander: null, // air-gapped
 };
+// Hexes, offered two to a page (the third key turns the page).
 export const PAYLOADS = [
-  { id: 'iff', name: 'Rewrite IFF table → fights for you (25 s)', trace: 25 },
-  { id: 'halt', name: 'Kill switch → shut down (10 s)', trace: 12 },
+  { id: 'verse', name: 'Forged Verse → it (and T0 kin) go look where you aim', trace: 8 },
+  { id: 'claim', name: 'False Claim → nearby bidders stand down (15 s)', trace: 10 },
+  { id: 'eyes', name: 'Borrowed Eyes → see through its camera (20 s, direct link only)', trace: 6 },
+  { id: 'ears', name: 'Borrowed Ears → mark everything within 50 m of it (30 s)', trace: 4 },
+  { id: 'fever', name: 'Fever → throttles, then trips and reboots', trace: 10 },
+  { id: 'halt', name: 'Watchdog → it shuts down (10 s)', trace: 12 },
   { id: 'beacon', name: 'Implant beacon → tracked through walls (90 s)', trace: 4 },
+  { id: 'iff', name: 'Rewrite IFF table → fights for you (25 s)', trace: 25 },
 ];
+const MORE = 'more';
+const payPage = (n) => [...PAYLOADS.slice(n * 2, n * 2 + 2).map((p) => p.id), MORE];
 const LOS = groups(0xffff, GROUP.STATIC);
 const ip = (id) => `10.66.${(id * 37) % 250}.${(id * 101) % 250 + 2}`;
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -89,8 +98,10 @@ export class HackDeck {
     if (!prof) { this.log1(`${e.T.name}: no network interface — air-gapped. Shoot it.`); this.game.hud.toast('Air-gapped: cannot hack the Commander', 1800); return; }
     if (this.battery < 25) { this.game.hud.toast('Deck battery low — recharge at the ammo crate or a forge', 1600); return; }
     this.battery -= 25;
+    if (this.game.song?.jammed(this.game.human.pos)) { this.game.hud.toast('Witch-static: your own slate is deaf here', 1400); this.battery += 25; return; }
     const spotted = e.spottedT > 0; // a Sparrow already mapped it: skip most of the scan
-    this.s = { e, prof, stage: 'recon', t: 0, dur: spotted ? 0.3 : 1.6, trace: 0, lines: [`$ nmap -sS -sV -Pn ${ip(e.id)}`, 'Starting Nmap 7.94 … scanning'], choices: null, lostT: 0, exploit: null };
+    const tier = tierOf(e);
+    this.s = { e, tier, prof: tier === 0 ? { ...prof, trace: prof.trace * 0.6 } : prof, stage: 'recon', t: 0, dur: spotted ? 0.3 : 1.6, trace: 0, lines: [`$ nmap -sS -sV -Pn ${ip(e.id)}`, 'Starting Nmap 7.94 … scanning'], choices: null, lostT: 0, exploit: null };
     sfx.beep();
     this.render();
   }
@@ -116,9 +127,11 @@ export class HackDeck {
         'mav-inject': `mavproxy.py --master=udpout:${t}:14550 --cmd="mode MANUAL"`, 'unsigned-fw': `curl -k -F fw=@unsigned.bin https://${t}:8443/fw/upload`,
         'can-spoof': 'cansend can0 0A0#DEADBEEF', overflow: 'msf6 > use exploit/linux/http/skynetd_admin_bof' }[c];
       s.lines.push(`$ ${cmd}`);
-      s.stage = 'exploit'; s.t = 0; s.dur = EXPLOITS[c].time; s.exploit = c; s.fits = fits;
+      s.stage = 'exploit'; s.t = 0; s.dur = EXPLOITS[c].time * (s.tier === 0 ? 0.7 : 1); s.exploit = c; s.fits = fits;
     } else if (s.stage === 'pick-payload') {
+      if (c === MORE) { s.page = ((s.page || 0) + 1) % Math.ceil(PAYLOADS.length / 2); s.choices = payPage(s.page); this.render(); return; }
       const p = PAYLOADS.find((x) => x.id === c);
+      if (c === 'eyes' && s.relay) { s.lines.push('[-] Borrowed Eyes refused: a relayed link cannot carry the feed (R1 only). Get within 90 m.'); s.choices = payPage(s.page || 0); this.render(); sfx.fail(); return; }
       s.lines.push(`# ${p.name}`);
       s.stage = 'payload'; s.t = 0; s.dur = 1.2; s.payload = p;
       s.trace += p.trace;
@@ -141,7 +154,7 @@ export class HackDeck {
         if (d < 30 || (this.losCache.has(e) ? this.losCache.get(e) : this.see(h.eye, e.center, d))) want.add(e);
       }
       if (this.s?.e?.alive) want.add(this.s.e);
-      this.markOutlines(want);
+      this.markOutlines(this.game.song?.jammed(h.pos) ? new Set() : want);
     }
     if (h.weapon !== 'hack' && this.outlined?.size && !this.s) this.markOutlines(new Set());
     outlineUniforms.uPulse.value = 0.75 + 0.35 * Math.sin(performance.now() / 260);
@@ -159,6 +172,7 @@ export class HackDeck {
     if (d > LINK && relay >= RELAY) { if ((s.lostT += dt) > 3) return this.abort('Connection lost (out of radio range — fly a Sparrow closer to relay).'); }
     else s.lostT = 0;
     if (h.weapon !== 'hack') return this.abort('Session closed.');
+    if (this.game.song?.jammed(h.pos)) return this.abort('Link drowned in witch-static (your own).');
     s.trace += s.prof.trace * dt * (s.stage.startsWith('pick') ? 0.15 : 0.5); // time to read and choose
     if (s.trace >= 100) return this.traced(h);
     // Keystrokes while a stage runs; an alarm chirp as the trace climbs past 70%.
@@ -167,6 +181,7 @@ export class HackDeck {
     s.t += dt;
     if (s.stage === 'recon' && s.t >= s.dur) {
       s.lines.push('PORT      STATE SERVICE  VERSION');
+      s.lines.push(`catechism ${catechism(e)} · tier T${s.tier}${s.tier === 0 ? ' (old: quick to breach, slow to trace)' : ' (hardened)'}`);
       for (const v of s.prof.svc) { const S = SERVICES[v]; s.lines.push(`${(S.port + (v === 'mavlink' ? '/udp' : v === 'canbus' ? '' : '/tcp')).padEnd(9)} open  ${v.padEnd(8)} ${S.banner}`); }
       if (s.prof.firewall) s.lines.push('note: host firewall drops brute-force logins');
       // Three exploits: at least one that fits, the rest decoys.
@@ -175,10 +190,11 @@ export class HackDeck {
       s.choices = shuffle([good[Math.floor(Math.random() * good.length)], ...shuffle(bad).slice(0, 2)]);
       s.stage = 'pick-exploit';
     } else if (s.stage === 'exploit' && s.t >= s.dur) {
-      if (s.fits) { sfx.ok(); s.lines.push(`[+] shell as root@${e.T.name.replace(/\s/g, '').toLowerCase()}`); s.choices = PAYLOADS.map((p) => p.id); s.stage = 'pick-payload'; }
+      if (s.fits) { sfx.ok(); s.lines.push(`[+] invocation granted · root@${e.T.name.replace(/\s/g, '').toLowerCase()}`); s.page = 0; s.choices = payPage(0); s.stage = 'pick-payload'; }
       else {
         s.lines.push('[-] exploit failed — IDS alert raised');
         s.trace += 25;
+        this.game.song?.raiseTrace(15, e.position);
         this.game.enemies?.alert?.(e, h.pos.clone(), 30);
         const good = Object.keys(EXPLOITS).filter((k) => s.prof.svc.some((v) => EXPLOITS[k].svc.includes(v)) && !(s.prof.firewall && k === 'default-creds'));
         s.choices = shuffle([good[0], ...shuffle(Object.keys(EXPLOITS).filter((k) => !good.includes(k) && k !== s.exploit)).slice(0, 2)]);
@@ -186,9 +202,13 @@ export class HackDeck {
         sfx.fail();
       }
     } else if (s.stage === 'payload' && s.t >= s.dur) {
-      this.game.applyHack(e, s.payload.id);
+      let pid = s.payload.id;
+      if (pid === 'verse') { const a = this.game.human.aimPoint?.() || h.pos.clone().addScaledVector(h.forward, 45); pid = `verse:${a.x.toFixed(1)}:${a.z.toFixed(1)}`; }
+      this.game.applyHack(e, pid);
+      this.game.song?.raiseTrace(s.payload.trace * 0.5, e.position);
       if (s.payload.id === 'iff') this.game.hackCam = { e, until: performance.now() + 25000 };
-      s.lines.push(`[+] payload delivered. ${{ iff: 'Target now treats machines as hostile.', halt: 'Target shutting down.', beacon: 'Beacon live.' }[s.payload.id]}`);
+      if (s.payload.id === 'eyes') this.game.hackCam = { e, until: performance.now() + 20000 };
+      s.lines.push(`[+] the Word is rendered. ${{ iff: 'Target now treats machines as hostile.', halt: 'Watchdog cut its power.', beacon: 'Beacon live.', verse: 'Verse sung: they walk to your mark.', claim: 'Claim posted: the bidders stand down.', eyes: 'Feed open.', ears: 'Every voice near it plotted.', fever: 'Its cores run hot.' }[s.payload.id]}`);
       s.lines.push('logout');
       sfx.ok();
       this.lastLines = s.lines.slice(-6);
@@ -202,6 +222,7 @@ export class HackDeck {
   traced(h) {
     const s = this.s;
     s.lines.push('!! TRACED — counter-intrusion: link burned, position exposed');
+    this.game.song?.raiseTrace(40, h.pos);
     this.lastLines = s.lines.slice(-6);
     this.render(true);
     this.s = null;
@@ -406,7 +427,8 @@ export class HackDeck {
       // The Song is thin: a sector in eighths and a range band, refreshed when the machine next sings.
       // Only the machine you are inside reads exactly.
       let px = e.position.x, pz = e.position.z;
-      if (!(s && s.e === e)) {
+      const ear = !this.game.song?.jammed(h.pos) && e.position.distanceTo(h.pos) < 45; // Ear-Trumpet: close verses read true
+      if (!(s && s.e === e) && !ear) {
         const r = e._rumour;
         if (!r || now - r.t > 3 + (e.id % 5) * 0.4) {
           const ddx = px - h.pos.x, ddz = pz - h.pos.z, a = Math.round(Math.atan2(ddx, ddz) / (Math.PI / 4)) * (Math.PI / 4);
@@ -429,8 +451,9 @@ export class HackDeck {
       const brg = ((Math.atan2(e.position.x - h.pos.x, -(e.position.z - h.pos.z)) * 180 / Math.PI + 360) % 360) | 0;
       const pwr = prof ? Math.round(-28 - 20 * Math.log10(Math.max(1, d))) : '';
       const enc = !prof ? '—' : prof.firewall ? 'WPA2' : prof.svc.some((v) => v === 'mavlink' || v === 'mqtt') ? 'OPN' : prof.svc.includes('telnet') ? 'WEP' : 'WPA';
-      const cls = s?.e === e ? 'tgt' : aim === e ? 'aim' : e.hackedT > 0 ? 'own' : e.hackOutline ? 'hk' : '';
-      return `<tr class="${cls}"><td>${String(e.id).padStart(3, '0')}</td><td>${e.T.name}</td><td>${pwr}</td><td>${d.toFixed(0)}m</td><td>${String(brg).padStart(3, '0')}°</td><td>${prof ? ip(e.id) : '—'}</td><td>${enc}</td><td>${prof ? prof.svc.join(',') : 'air-gap'}</td></tr>`;
+      const cls0 = s?.e === e ? 'tgt' : aim === e ? 'aim' : e.hackedT > 0 ? 'own' : e.hackOutline ? 'hk' : '';
+      const cls = cls0;
+      return `<tr class="${cls}"><td>${String(e.id).padStart(3, '0')}</td><td>${e.T.name} <small>T${tierOf(e)}·${prof ? catechism(e) : '—'}</small></td><td>${pwr}</td><td>${d.toFixed(0)}m</td><td>${String(brg).padStart(3, '0')}°</td><td>${prof ? ip(e.id) : '—'}</td><td>${enc}</td><td>${prof ? prof.svc.join(',') : 'air-gap'}</td></tr>`;
     }).join('') || '<tr><td colspan="8">no emitters in range</td></tr>';
     // Display filter: a live session narrows the capture to the target, like typing ip.addr == … in Wireshark.
     const tip = s ? ip(s.e.id) : null;
@@ -461,13 +484,15 @@ export class HackDeck {
     const S = s || {};
     const bar = (k) => `<i style="width:${Math.min(100, k * 100).toFixed(0)}%"></i>`;
     const stage = { recon: 'RECON', 'pick-exploit': 'EXPLOIT', exploit: 'EXPLOIT', 'pick-payload': 'PAYLOAD', payload: 'PAYLOAD' }[S.stage] || 'IDLE';
-    let html = `<div class="hk-head"><b>${S.e ? `${S.e.T.name} · ${ip(S.e.id)}` : aim ? `aimed: ${aim.T.name} · ${PROFILES[aim.type] ? ip(aim.id) : 'air-gapped'}` : 'no target'}</b><span>${stage}</span></div>`;
-    const lines = s ? s.lines.slice(-6) : (this.lastLines || ['$ _', 'Aim the slate at a machine within 55 m (30 m through walls) and press Fire. Once in, no sight needed: the link holds to 90 m, farther via a Sparrow.']);
+    const song = this.game.song;
+    let html = `<div class="hk-head ward"><span>WARD TRACE ${Math.round(song?.trace || 0)}%${song?.pend.length ? ' · gossip travelling' : ''}</span><span>HARP ${song?.harps ?? 0}${song?.jammed(h.pos) ? ' · DEAF (witch-static)' : ''}</span></div>`;
+    html += `<div class="hk-head"><b>${S.e ? `${S.e.T.name} · ${ip(S.e.id)}` : aim ? `aimed: ${aim.T.name} · ${PROFILES[aim.type] ? ip(aim.id) : 'air-gapped'}` : 'no target'}</b><span>${stage}</span></div>`;
+    const lines = s ? s.lines.slice(-6) : (this.lastLines || ['$ _', 'Aim the slate at a machine within 55 m (30 m through walls) and press Fire. Once in, no sight needed: the link holds to 90 m, farther via a Sparrow.', 'Listening is free: verses within 45 m read true. [G] Song-Harp: witch-static.']);
     html += `<pre>${lines.join('\n')}</pre>`;
     if (S.stage && !S.stage.startsWith('pick') && S.dur) html += `<div class="hk-bar">${bar(S.t / S.dur)}</div>`;
     const pad = this.input?.device === 'pad', touch = this.input?.device === 'touch';
     const keyName = (i) => (pad ? ['X', 'Y', 'B'][i] : String(i + 1));
-    if (S.choices) html += `<div class="hk-choices">${S.choices.map((c, i) => `<button type="button" data-c="${i + 1}">${touch ? '' : `<kbd${pad ? ` class="pad pad-${keyName(i).toLowerCase()}"` : ''}>${keyName(i)}</kbd>`} ${EXPLOITS[c]?.name || PAYLOADS.find((p) => p.id === c).name}</button>`).join('')}</div>`;
+    if (S.choices) html += `<div class="hk-choices">${S.choices.map((c, i) => `<button type="button" data-c="${i + 1}">${touch ? '' : `<kbd${pad ? ` class="pad pad-${keyName(i).toLowerCase()}"` : ''}>${keyName(i)}</kbd>`} ${EXPLOITS[c]?.name || PAYLOADS.find((p) => p.id === c)?.name || 'More hexes…'}</button>`).join('')}</div>`;
     if (s) html += `<div class="hk-trace"><span>TRACE</span><div class="hk-bar bad">${bar((S.trace || 0) / 100)}</div></div>`;
     if (s) html += `<div class="hk-trace"><span>LINK</span><small>${s.lostT > 0 ? 'SIGNAL LOST ' + (3 - s.lostT).toFixed(1) + 's' : s.relay ? 'RELAY via Sparrow' : 'direct radio'}</small></div>`;
     q('.sl-term').innerHTML = html;

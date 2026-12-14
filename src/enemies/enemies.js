@@ -300,8 +300,11 @@ class Enemy {
       this.aw[key] = aw;
       // A target stays a candidate once noticed, or while we're still searching for it.
       if (aw < 1 && !(this.targetKey === key && this.seenT < this.memory)) continue;
+      if (this.standT > 0 && (t.kind === 'human' || t.kind === 'bot')) continue; // a forged claim: someone else has this one
       const visible = see && aw >= 1;
-      const score = d * (visible ? 1 : 2.5);
+      let score = d * (visible ? 1 : 2.5);
+      // Claim auction: three bidders hold a target; the rest drill unless it is on top of them.
+      if (this.targetKey !== key && d > 15 && mgr.engagedOn(key) >= 3) score *= 3;
       if (score < bestScore) { bestScore = score; best = t; bestVisible = visible; }
     }
     if (best) {
@@ -314,7 +317,7 @@ class Enemy {
       if (bestVisible && !this.wasVisible) mgr.game.alert?.raise(this.position, best.kind === 'merc' ? 0.05 : 0.2); // players worry them more than rebels
       // Squadmates only hear about a sighting over short-range radio.
       const shared = !bestVisible && mgr.bb.get('seen:' + key);
-      const near = shared && (shared.from.distanceToSquared(this.position) < SHARE_RANGE * SHARE_RANGE || (this.squad && shared.squad === this.squad)); // squad radio has longer reach
+      const near = shared && !mgr.game.song?.jammed(this.position) && (shared.from.distanceToSquared(this.position) < SHARE_RANGE * SHARE_RANGE || (this.squad && shared.squad === this.squad)); // squad radio has longer reach
       if (bestVisible || beh === 'swarm') { this.lastSeen = best.pos.clone(); this.seenT = 0; this.searchPts = null; }
       else if (near) { this.lastSeen = shared.pos.clone(); this.lastVel = shared.vel; this.seenT = Math.min(this.seenT, 1.5); this.searchPts = null; }
       // Otherwise: no peeking at where the player really is. They search from the last sighting.
@@ -336,6 +339,8 @@ class Enemy {
     this.seenT += dt; this.heardT += dt; this.hurtT += dt;
     this.suppressT -= dt; this.coverRetryT -= dt; this.flankCd -= dt;
     this.aggroT = Math.max(0, (this.aggroT || 0) - dt);
+    if (this.standT > 0) this.standT -= dt;
+    if (this.feverT > 0 && (this.feverT -= dt) <= 0) { this.stunT = 6; this.vel?.set(0, 0, 0); mgr.game.hud?.toast(`${this.T.name} tripped on heat · rebooting`, 1400); }
     // Lost them for too long: give up and go back to patrolling (still a bit jumpy for a while).
     if (this.target && !this.visible && this.seenT > this.memory) this.forget();
     if ((this.thinkT -= dt) <= 0) { this.perceive(0.3 - this.thinkT); this.thinkT = 0.3; }
@@ -419,7 +424,7 @@ class Enemy {
   // A target hiding behind cover near us gets a grenade lobbed at its last position.
   canFlush() {
     if (this.visible || !this.lastSeen || this.seenT < 3 || this.seenT > 12 || this.T.kind !== 'humanoid') return false;
-    if ((this.flushCd || 0) > this.mgr.time || this.type === 'runner') return false;
+    if ((this.flushCd || 0) > this.mgr.time || this.type === 'runner' || this.mgr.game.song?.jammed(this.position)) return false;
     const d = this.flat(this.position, this.lastSeen);
     if (d < 8 || d > 35) return false;
     const key = 'flush:' + (this.squad?.id ?? this.id);
@@ -783,7 +788,7 @@ class Enemy {
     this.setCrouch(crouch && this.T.kind === 'humanoid');
     const ctl = this.mgr.controller;
     let vel = new THREE.Vector3();
-    const speed = this.crouch ? this.T.walk * 0.5 : run ? this.T.run : this.T.walk;
+    const speed = (this.crouch ? this.T.walk * 0.5 : run ? this.T.run : this.T.walk) * (this.feverT > 0 ? 0.45 : 1);
     if (goal) {
       // Route around buildings and fences instead of walking straight into them.
       const step = navSteer(this.mgr.game.nav, this, goal, dt);
@@ -932,6 +937,7 @@ class Enemy {
 }
 
 // ---------- manager ----------
+const TIER_OF = { swarmer: 0, hk: 0, runner: 0, crawler: 0 };
 export class Enemies {
   constructor(game, isHost, cfg) {
     this.game = game;
@@ -1086,11 +1092,15 @@ export class Enemies {
 
   // Squad call-out: idle machines near `from` go and look at `pos` (Cult Quarry's noise stimuli).
   alert(from, pos, radius) {
-    const c = from.position || from;
+    const c = from.position || from, song = this.game.song;
+    if (song?.jammed(c)) return; // witch-static: the Last Word stays with it
+    // Shouting distance hears at once; the rest of the ward hears hop by hop over the Song.
+    const now = song ? Math.min(radius, 15) : radius;
     for (const e of this.list) {
-      if (e === from || e.proxy || !e.alive || e.target) continue;
-      if (e.position.distanceToSquared(c) < radius * radius) { e.heard = pos.clone(); e.heardT = 0; }
+      if (e === from || e.proxy || !e.alive || e.target || e.standT > 0) continue;
+      if (e.position.distanceToSquared(c) < now * now) { e.heard = pos.clone(); e.heardT = 0; }
     }
+    if (song && radius > now) song.gossip(from, pos, radius);
   }
 
   // A shot passed from a to b: machines near the line are suppressed and know where it came from.
@@ -1118,6 +1128,18 @@ export class Enemies {
     if (payload === 'iff') { e.hackedT = 25; e.target = null; e.targetKey = null; e.releaseCover?.(); e.dropHack?.(true); }
     else if (payload === 'halt') { e.stunT = 10; e.vel.set(0, 0, 0); e.dropHack?.(true); }
     else if (payload === 'beacon') e.beaconT = 90;
+    else if (payload === 'fever') { e.feverT = 9; }
+    else if (payload === 'ears') { for (const o of this.list) if (o.alive && o.position.distanceTo(e.position) < 50) o.beaconT = Math.max(o.beaconT || 0, 30); }
+    else if (payload === 'claim') {
+      // It announces a claim on the Free Folk it hunts: other bidders stand down until the lease runs out.
+      for (const o of this.list) if (o !== e && o.alive && o.position.distanceTo(e.position) < 45 && (o.target?.kind === 'human' || o.target?.kind === 'bot' || !o.target)) { o.forget?.(); o.standT = 15; }
+    } else if (payload?.startsWith?.('verse')) {
+      // Forged Verse: "go and look there". T0 neighbours sing along; T1 only obey their own channel.
+      const [, x, z] = payload.split(':').map(Number);
+      const pt = new THREE.Vector3(x, this.game.world.groundAt(x, z), z);
+      const flock = this.list.filter((o) => o.alive && !o.proxy && (o === e || (o.position.distanceTo(e.position) < 25 && (TIER_OF[o.type] ?? 1) === 0)));
+      for (const o of flock) { o.forget?.(); o.heard = pt.clone(); o.heardT = 0; o.standT = 10; }
+    }
   }
 
   engagedOn(key) { let n = 0; for (const e of this.list) if (e.targetKey === key && e.alive) n++; return n; }

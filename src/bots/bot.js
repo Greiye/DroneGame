@@ -396,6 +396,7 @@ export class Bot {
       }
       best = this._tl.eff / R0;
       this.tetherCause = best > 0.35 ? this._tl.cause : null;
+      if (this.game.song?.jammed(this.pos)) { best = Math.max(best, 0.92); this.tetherCause = 'WITCH-STATIC'; }
       this.signalRatio = best;
       this.lost = best > 1;
     }

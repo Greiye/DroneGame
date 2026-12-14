@@ -13,10 +13,10 @@
 
 ## Swarm lore hooks (awaiting go-ahead)
 From [LORE.md: Rogue hosts](LORE.md#rogue-hosts-how-a-swarm-lives-with-no-master).
-1. **Jammer gadget** — cuts the machines' mesh (the Song) in a radius: machines keep the Drill and the Claim but lose the Choir (no flush/regroup orders) and fall back to their Last Word. Loud: blinds your own tether and slate, and works worse the second time in a ward (LORE.md, "Witch-static cuts both ways").
+1. **(done, Witch-Static)** **Jammer gadget** — cuts the machines' mesh (the Song) in a radius: machines keep the Drill and the Claim but lose the Choir (no flush/regroup orders) and fall back to their Last Word. Loud: blinds your own tether and slate, and works worse the second time in a ward (LORE.md, "Witch-static cuts both ways").
 2. **Mast hacking** — a ward's muster-mast (MQTT broker) is hackable: post false tasking to redirect a whole squad.
-3. **Firmware (catechism) age** — a version column in the slate's scanner list that hints at the working exploit.
-4. **Gossip delay** — alerts spread hop by hop between machines in range of each other instead of instantly; killing relays slows the news.
+3. **(done)** **Firmware (catechism) age** — a version column in the slate's scanner list that hints at the working exploit.
+4. **(done)** **Gossip delay** — alerts spread hop by hop between machines in range of each other instead of instantly; killing relays slows the news.
 5. **Stale-writ ward modifier** — a ward whose host follows an old order: fixed guard posts, ignores noise until its pattern breaks.
 
 ## Burgh rework: scavengers, not camps (done)
@@ -43,7 +43,7 @@ Done: all 14. Scavenger crews (`mercs.js`) enter by exits, strip salvage, slip t
 
 ## Hacking rework (design docs: [HACKING.md](HACKING.md), [SHEPHERD.md](SHEPHERD.md), [HACKER_TOOLS.md](HACKER_TOOLS.md))
 Follows each doc's own scope plan.
-- **H1. MVP**, from HACKING.md §14:
+- **H1. MVP** (done: `src/game/song.js` + slate hexes; tiers T0/T1 with catechism column, ward Trace that travels hop by hop to the mast (50 stirs, 100 musters hunters), hop-by-hop gossip, Ear-Trumpet eavesdrop (verses within 45 m read true, zero Trace), Borrowed Eyes (direct link only) and Ears, Forged Verse, False Claim, Witch-Static on the Song-Harp [G], Fever, claim auction (3 bidders, the rest drill)), from HACKING.md §14:
   - tiers T0/T1;
   - per-ward Trace with hop-by-hop gossip;
   - passive Eavesdrop at zero Trace;
@@ -82,8 +82,8 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
    - the Abbot "Oswin" (the name is already a canon sellsword).
 
 **T. Flavour text (cheap)**
-1. Slate lines in the Order's voice, e.g. `# invocation granted`, `[+] the Word is rendered`.
-2. A catechism (firmware) column in the scanner. This is the same item as swarm hook 3.
+1. (done: invocation granted, the Word is rendered) Slate lines in the Order's voice, e.g. `# invocation granted`, `[+] the Word is rendered`.
+2. (done) A catechism (firmware) column in the scanner. This is the same item as swarm hook 3.
 3. Briefings and HUD dated "150 AU, 31st year of the Sparrows".
 4. Eyrie names for player camps and bastions.
 

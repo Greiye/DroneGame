@@ -549,3 +549,4 @@ body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40de
 #breath i { display: block; height: 100%; background: #9fd3e6; transition: width .2s linear; }
 #breath span { position: absolute; top: -15px; left: 0; font: 10px/1 monospace; letter-spacing: .15em; color: #cfe8f0; opacity: .8; }
 #breath.low i { background: #e6735a; }
+#hack-panel .hk-head.ward { font-size: .85em; color: #ffd27a; opacity: .9; }
