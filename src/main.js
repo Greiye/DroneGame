@@ -34,6 +34,7 @@ import { Lampreys } from './game/lampreys.js';
 import { Blinds } from './game/blinds.js';
 import { Shepherd } from './game/shepherd.js';
 import { Rites } from './game/rites.js';
+import { Relics } from './game/relics.js';
 import { Song } from './game/song.js';
 import { Dressing } from './world/dressing.js';
 import { Crossbow } from './game/crossbow.js';
@@ -1051,6 +1052,7 @@ function simStep(dt) {
   game.song?.update(dt);
   game.shepherd?.update(dt);
   game.rites?.update(dt);
+  game.relics?.update(dt);
   game.dressing?.update(dt);
   game.crossbow?.update(dt);
   game.gadgets?.update(dt);
@@ -1488,6 +1490,7 @@ async function buildZone(cfg) {
   game.alert = new AlertMap(game);
   game.killLog = [];
   game.loot = new Loot(game, game.world);
+  game.relics = new Relics(game, game.world, game.loot, rng(((game.world.seed ?? 1) | 0) * 31 + 3));
   game.vehicles = new Vehicles(game, game.world);
   game.benches = new Workbenches(game, game.world);
   game.mines = new WaterMines(game, game.world);

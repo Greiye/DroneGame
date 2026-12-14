@@ -10,6 +10,7 @@
    Machine drones speak MAVLink with no authentication; walkers still ship telnet with default
    credentials; heavies are hardened (SSH, signed firmware, a firewall). The Iron Margrave is air-gapped.
    NPC hackers run the same profiles without the UI. */
+import { hasBook } from './relics.js';
 import * as THREE from 'three';
 import { raycast, groups, GROUP } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
@@ -124,12 +125,13 @@ export class HackDeck {
     if (this.s) return;
     const prof = PROFILES[e.type];
     if (!prof) { this.log1(`${e.T.name}: no network interface — air-gapped. Shoot it.`); this.game.hud.toast('Air-gapped: cannot hack the Commander', 1800); return; }
-    if (this.battery < 25) { this.game.hud.toast('Deck battery low — recharge at the ammo crate or a forge', 1600); return; }
-    this.battery -= 25;
-    if (this.game.song?.jammed(this.game.human.pos)) { this.game.hud.toast('Witch-static: your own slate is deaf here', 1400); this.battery += 25; return; }
+    const cost = hasBook('bestiary') ? 18 : 25; // the Bestiary: fewer wasted probes
+    if (this.battery < cost) { this.game.hud.toast('Deck battery low — recharge at the ammo crate or a forge', 1600); return; }
+    this.battery -= cost;
+    if (this.game.song?.jammed(this.game.human.pos)) { this.game.hud.toast('Witch-static: your own slate is deaf here', 1400); this.battery += cost; return; }
     const spotted = e.spottedT > 0; // a Sparrow already mapped it: skip most of the scan
     const tier = tierOf(e);
-    this.s = { e, tier, prof: tier === 0 ? { ...prof, trace: prof.trace * 0.6 } : prof, stage: 'recon', t: 0, dur: spotted ? 0.3 : 1.6, trace: 0, lines: [`$ nmap -sS -sV -Pn ${ip(e.id)}`, 'Starting Nmap 7.94 … scanning'], choices: null, lostT: 0, exploit: null };
+    this.s = { e, tier, prof: tier === 0 ? { ...prof, trace: prof.trace * 0.6 } : prof, stage: 'recon', t: 0, dur: (spotted ? 0.3 : 1.6) * (hasBook('psalter') ? 0.75 : 1), trace: 0, lines: [`$ nmap -sS -sV -Pn ${ip(e.id)}`, 'Starting Nmap 7.94 … scanning'], choices: null, lostT: 0, exploit: null };
     sfx.beep();
     this.render();
   }
@@ -263,7 +265,7 @@ export class HackDeck {
       if (pid === 'verse' || pid === 'writ' || pid === 'tremor') { const a = this.game.human.aimPoint?.() || h.pos.clone().addScaledVector(h.forward, 45); pid = `${pid}:${a.x.toFixed(1)}:${a.z.toFixed(1)}`; }
       this.game.applyHack(e, pid);
       if (pid === 'rollback') e.rollback = true;
-      this.game.song?.raiseTrace(s.payload.trace * 0.5, e.position);
+      this.game.song?.raiseTrace(s.payload.trace * 0.5 * (hasBook('canons') ? 0.85 : 1), e.position);
       if (s.payload.id === 'iff') this.game.hackCam = { e, until: performance.now() + 25000 };
       if (s.payload.id === 'eyes') this.game.hackCam = { e, until: performance.now() + 20000 };
       if (s.payload.id === 'hollow') { this.game.hackCam = { e, until: performance.now() + 25000 }; this.game.hud.toast('Hood down. It is awake in there, and it is reading you back.', 2600); }

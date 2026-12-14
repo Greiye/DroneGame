@@ -85,7 +85,7 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
    - Bolt arsenal: superseded by lore fix 11 (guns stay); the crossbow is a tool (X).
    - Bone-yard dressing: done (W3).
    - Order phrasing on the slate: done (T1).
-   - **Relic loot and a codex unlocked by recovered books**: not yet.
+   - Relic loot and a codex unlocked by recovered books: done (`src/game/relics.js`: one Order book per ward, usually in a hollow hall; 8 books kept between sorties in the Codex's "Recovered books" page; Psalter, Canons, Herbal, Almanac, Bestiary and Hours each teach a small lasting trick; a book you hold is sold to the Order as a copy).
    - Animal decoys and crow tells: crows done (W1); fauna bolt and the Host hears it (W6). Driving boar into a
      patrol on purpose: not yet.
 5. (done: the machine Arbalist is now the **Longeye**; the bible's Abbot Oswin is **Abbot Anselm** in `LORE.md`) Optional renames:

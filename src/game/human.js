@@ -1,5 +1,6 @@
 /* The human operator: first-person shooter with rifle, pistol and grenades. Deploys drones and
    projects a repair aura that recharges, repairs and rearms friendly drones. */
+import { hasBook } from './relics.js';
 import * as THREE from 'three';
 import { R, phys, GROUPS, own, removeBody, raycast, groups, GROUP } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid } from './humanoid.js';
@@ -721,7 +722,7 @@ export class Human {
     if (this.healT <= 0) return;
     this.healT -= dt;
     if (this.healT > 0) return;
-    this.hp = Math.min(this.maxHp, this.hp + 50 * this.healK);
+    this.hp = Math.min(this.maxHp, this.hp + 50 * this.healK * (hasBook('herbal') ? 1.25 : 1));
     const worst = Object.keys(this.parts).sort((a, b) => this.parts[a] / BODY_PARTS[a].max - this.parts[b] / BODY_PARTS[b].max)[0];
     this.parts[worst] = Math.max(this.parts[worst], BODY_PARTS[worst].max * 0.6);
     for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + BODY_PARTS[k].max * 0.3);

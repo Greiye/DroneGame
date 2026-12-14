@@ -2,6 +2,7 @@
    medkits. Walk up and press Interact to search. Scrap from machines gives spare parts for drone
    repairs; machine drones (HK gunships, kamikaze FPVs) carry motors and props that fit yours, so
    they are worth more. Everyone builds the same seeded loot; a taken pile disappears for all. */
+import { hasBook } from './relics.js';
 import * as THREE from 'three';
 import { tierOf, catechism } from './song.js';
 import { sfx } from '../core/audio.js';
@@ -37,6 +38,12 @@ function meshOf(kind) {
     add(new THREE.BoxGeometry(0.62, 0.36, 0.42), MATS.box, 0, 0.18, 0, 0.3);
     for (const x of [-0.2, 0.2]) add(new THREE.BoxGeometry(0.05, 0.38, 0.44), MATS.dark, x, 0.18, 0, 0.3);
     add(new THREE.BoxGeometry(0.1, 0.4, 0.1), mat('#3e5a2a', { roughness: 1 }), 0.32, 0.3, 0.1, 0.9);
+  } else if (kind === 'book') {
+    // An Order book: leather boards, brass clasps, a ribbon.
+    add(new THREE.BoxGeometry(0.3, 0.07, 0.22), mat('#5a2e1c', { roughness: 0.8 }), 0, 0.035, 0, 0.35);
+    add(new THREE.BoxGeometry(0.28, 0.055, 0.2), mat('#d8cfb4', { roughness: 1 }), 0.012, 0.035, 0, 0.35);
+    add(new THREE.BoxGeometry(0.04, 0.075, 0.03), mat('#b08a3a', { metalness: 0.8, roughness: 0.4 }), 0.13, 0.035, 0.05, 0.35);
+    add(new THREE.BoxGeometry(0.02, 0.005, 0.12), mat('#8a1a1a'), 0.05, 0.072, -0.14, 0.35);
   } else if (kind === 'sense') {
     // A sheared sense-table: the head box, eye-slits still lit.
     add(new THREE.BoxGeometry(0.24, 0.24, 0.26), MATS.scrap, 0, 0.12, 0, 0.5);
@@ -184,7 +191,7 @@ export class Loot {
     return best;
   }
 
-  label(it) { return { body: 'Search body', gear: 'Search gear', medkit: 'Take physick kit', scrap: 'Salvage machine parts', dronescrap: 'Salvage Sparrow parts', salvage: 'Strip salvage (copper, cable)', sunken: 'Prise open the strongbox', sense: 'Take the sense-table', limb: 'Strip the actuator' }[it.kind] || (it.kind.startsWith('hostgun') ? `Take the ${HUMAN_WEAPONS[it.kind.split(':')[1]]?.name || 'Host weapon'}` : 'Search'); }
+  label(it) { return { body: 'Search body', gear: 'Search gear', medkit: 'Take physick kit', scrap: 'Salvage machine parts', dronescrap: 'Salvage Sparrow parts', salvage: 'Strip salvage (copper, cable)', sunken: 'Prise open the strongbox', sense: 'Take the sense-table', book: 'Take the book', limb: 'Strip the actuator' }[it.kind] || (it.kind.startsWith('hostgun') ? `Take the ${HUMAN_WEAPONS[it.kind.split(':')[1]]?.name || 'Host weapon'}` : 'Search'); }
 
   // A scavenger NPC took it (host): gone for everyone.
   npcTake(it) { this.remove(it.id); this.game.net?.send({ t: 'loot', id: it.id }); }
@@ -204,7 +211,8 @@ export class Loot {
       if (rr() < 0.5) { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap`); }
       if (it.kind === 'body' && rr() < 0.5) { const m = 20 + Math.floor(rr() * 60); this.game.money += m; got.push(`${m} silver`); }
     }
-    if (it.kind === 'sense') { const m = 60 + Math.floor(rr() * 70); this.game.money += m; got.push(`a sense-table (${m} silver to the lens-grinders)`); h.spareParts++; got.push('1 scrap'); }
+    if (it.kind === 'book' && this.game.relics) got.push(this.game.relics.recover(it));
+    if (it.kind === 'sense') { const m = Math.round((60 + Math.floor(rr() * 70)) * (hasBook('hours') ? 1.3 : 1)); this.game.money += m; got.push(`a sense-table (${m} silver to the lens-grinders)`); h.spareParts++; got.push('1 scrap'); }
     if (it.kind === 'limb') { const n = 2 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap (actuators)`); }
     if (it.kind.startsWith('hostgun')) {
       const k = it.kind.split(':')[1];
@@ -238,7 +246,7 @@ export class Loot {
     const out = [];
     for (const it of this.items.values()) {
       const d = it.pos.distanceTo(pos);
-      if (d < (this.game.diegetic ? 6 : 18)) out.push({ pos: it.pos.clone().setY(it.pos.y + 0.9), label: it.kind === 'medkit' ? '✚' : it.kind.startsWith('hostgun') ? '⚔' : it.kind === 'sense' ? '◉' : it.kind.includes('scrap') || it.kind === 'limb' ? '⚙' : it.kind === 'salvage' ? '◈' : it.kind === 'sunken' ? '▣' : '⌂', color: it.kind === 'medkit' ? '#ff6b6b' : it.kind.startsWith('hostgun') ? '#ff9a3d' : '#c9d1d9' });
+      if (d < (this.game.diegetic ? 6 : 18)) out.push({ pos: it.pos.clone().setY(it.pos.y + 0.9), label: it.kind === 'book' ? '▤' : it.kind === 'medkit' ? '✚' : it.kind.startsWith('hostgun') ? '⚔' : it.kind === 'sense' ? '◉' : it.kind.includes('scrap') || it.kind === 'limb' ? '⚙' : it.kind === 'salvage' ? '◈' : it.kind === 'sunken' ? '▣' : '⌂', color: it.kind === 'book' ? '#e6b450' : it.kind === 'medkit' ? '#ff6b6b' : it.kind.startsWith('hostgun') ? '#ff9a3d' : '#c9d1d9' });
     }
     return out;
   }
