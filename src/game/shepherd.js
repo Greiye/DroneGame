@@ -44,24 +44,34 @@ export class Shepherd {
     if (mgr?.staleWrit) this.tier = 0;
     else if (this.roll < 0.35) this.tier = (mgr?.list || []).some((e) => e.type === 'commander') ? 3 : 2;
     else this.tier = 1;
+    // Memory across visits (stored in its forge flash, kept per ward seed): what it learned, or that it died.
+    const mem = this.memory();
+    if (this.tier >= 2 && mem?.quenched) { this.tier = 1; this.remembered = 'quenched'; }
     if (this.tier >= 2) this.buildForge();
+    if (this.tier >= 2 && mem?.learned?.length) { for (const k of mem.learned) if (COUNTERS[k]) this.learned.add(k); this.remembered = 'learned'; }
+    this.failover = this.tier >= 2 && ((this.roll * 3571) % 1) < 0.4;
+    const mlore = this.remembered === 'quenched' ? 'Its forge is still cold from your last visit.' : this.remembered === 'learned' ? `It remembers you: ${this.learned.size} counter${this.learned.size > 1 ? 's' : ''} kept from your last visit.` : '';
+    const flore = this.tier >= 2 ? (this.failover ? 'A secondary mast stands ready: quench the forge and it fails over in two minutes, slower and unlearning.' : 'No failover: quench it and it stays dead.') : '';
     const g2 = this.tier >= 2 ? (this.drowned ? 'A Shepherd plans this ward from a forge in a drowned hall, its vents under the canal water' : 'A Shepherd plans this ward from a forge by the mast') + ': lie to it, blind it, or quench it.' : '';
-    g.wardLore = [g.wardLore, `Guider ${this.label}.`, g2].filter(Boolean).join(' ');
+    g.wardLore = [g.wardLore, `Guider ${this.label}.`, g2, flore, mlore].filter(Boolean).join(' ');
   }
+  memKey() { return `skydrone.shep.${(this.game.world?.seed ?? 0) | 0}`; }
+  memory() { try { return JSON.parse(localStorage.getItem(this.memKey()) || 'null'); } catch { return null; } }
+  remember(o) { try { localStorage.setItem(this.memKey(), JSON.stringify({ ...(this.memory() || {}), ...o })); } catch { /* private mode */ } }
   get active() { return this.tier >= 2 && this.forge && !this.forge.dead; }
-  get label() { return ['G0 · Drill and Last Word', 'G1 · the Choir', 'G2 · a Shepherd', 'G3 · Shepherd and Margrave'][this.tier]; }
+  get label() { return this.half ? 'G1.5 · a failed-over Shepherd' : ['G0 · Drill and Last Word', 'G1 · the Choir', 'G2 · a Shepherd', 'G3 · Shepherd and Margrave'][this.tier]; }
 
-  buildForge() {
-    const g = this.game, core = g.mission?.cores?.find((c) => c.hp > 0);
+  buildForge(site) {
+    const g = this.game, core = site ? null : g.mission?.cores?.find((c) => c.hp > 0);
     if (core) { this.forge = { core, pos: core.pos, dead: false }; return; }
-    const m = g.song?.m; if (!m) { this.tier = 1; return; }
+    const m = site ? { pos: site } : g.song?.m; if (!m) { this.tier = 1; return; }
     // A squat forge shed beside the mast: warm vents, a humming door.
     const w = g.world; this.drowned = false;
     let a = (this.roll * 97) % (Math.PI * 2);
     let x = m.pos.x + Math.cos(a) * 4.5, z = m.pos.z + Math.sin(a) * 4.5, y = w.groundAt(x, z);
     // Some wards keep their forge in a drowned hall: the ground floor of a flooded building, vents under the
     // canal water. It runs cold and quiet there (pulling its core is muffled), and the wading is slow.
-    const room = (w.floodRooms || [])[Math.floor(((this.roll * 7919) % 1) * 4)];
+    const room = site ? null : (w.floodRooms || [])[Math.floor(((this.roll * 7919) % 1) * 4)];
     if (room && ((this.roll * 131) % 1) < 0.6) {
       const p = room.b.toWorld(-room.hx * 0.35, room.hz * 0.3, 0);
       x = p.x; z = p.z; y = room.b.y0; a = -room.b.yaw; this.drowned = true;
@@ -93,7 +103,27 @@ export class Shepherd {
     if (f.vent) { f.vent.emissiveIntensity = 0; f.grp.rotation.z = 0.12; }
     if (!f.core && !quiet) { sfx.explosion?.(this.game.camera?.position.distanceTo(f.pos) || 0); this.game.combat?.explode?.(f.pos.clone().setY(f.pos.y + 1), 4, 0, null, true); }
     this.tier = 1; this.state = 'Quenched'; this.beliefs = []; this.inbox = []; this.uses = {}; this.learned.clear();
-    if (!quiet) this.hud?.poster?.({ k: 'The Shepherd', t: 'Quenched', ascii: 'seraph', s: 'The ward forgets how to think ahead. The Choir is all that is left.', m: 'Guider G2 → G1 · what it learned of you is gone', tone: 'win', ms: 2600 });
+    const fail = !quiet && this.failover && !this.half;
+    if (fail) this.failT = 120;
+    else this.remember({ quenched: true, learned: [] });
+    this.half = false;
+    if (!quiet) this.hud?.poster?.({ k: 'The Shepherd', t: 'Quenched', ascii: 'seraph', s: 'The ward forgets how to think ahead. The Choir is all that is left.', m: fail ? 'Guider G2 → G1 · a secondary mast will take over in two minutes' : 'Guider G2 → G1 · what it learned of you is gone', tone: 'win', ms: 2600 });
+  }
+
+  // Failover: the secondary mast takes the ward back at reduced capability (planning tick halved, no adaptation).
+  failOver() {
+    const g = this.game, w = g.world, f0 = this.forge.pos, B = (w.bounds || 245) - 20;
+    let site = null;
+    for (let i = 0; i < 40 && !site; i++) {
+      const q = w.randomGroundPoint?.();
+      if (!q || Math.hypot(q.x - f0.x, q.z - f0.z) < 120 || Math.abs(q.x) > B || Math.abs(q.z) > B) continue;
+      site = new THREE.Vector3(q.x, w.groundAt(q.x, q.z), q.z);
+    }
+    if (!site) return;
+    this.oldForge = this.forge;
+    this.buildForge(site);
+    this.tier = 2; this.half = true; this.state = 'Tending'; this.planT = 4;
+    this.hud?.poster?.({ k: 'The Shepherd', t: 'Failover', ascii: 'seraph', s: 'A secondary mast wakes. The ward thinks again, slower, and has forgotten you.', m: 'Guider G1 → G1.5 · its new forge is far from the old one', tone: 'lose', ms: 2600 });
   }
 
   // A rumour on the Song. It reaches the forge a hop at a time.
@@ -107,6 +137,7 @@ export class Shepherd {
   // Every Hex it can read in the Briars logs. Counters are capped and visible.
   noteHex(id) {
     if (!this.active) return;
+    if (this.half) { const k0 = id.split(':')[0]; if (k0 === 'sunder') this.forkT = 80; if (k0 === 'forgeq') this.starveT = 30; return; } // no adaptation after failover
     const k = id.split(':')[0];
     if (k === 'sunder') this.forkT = 80;
     if (k === 'forgeq') this.starveT = 30;
@@ -114,6 +145,7 @@ export class Shepherd {
     this.uses[k] = (this.uses[k] || 0) + 1;
     if (this.uses[k] >= c.n && !this.learned.has(k)) {
       this.learned.add(k);
+      this.remember({ learned: [...this.learned] });
       this.hud?.toast(`# shepherd: ${c.line}`, 2600);
       sfx.alarm?.();
     }
@@ -129,6 +161,7 @@ export class Shepherd {
     this.t += dt;
     if (!this.ready) { if (this.t > 1) this.init(); return; }
     if (this.forge?.core && !this.forge.dead && this.forge.core.hp <= 0) this.quench();
+    if (this.failT > 0 && (this.failT -= dt) <= 0) this.failOver();
     if (!this.active) return;
     if (this.forge.vent) this.forge.vent.emissiveIntensity = 1 + 0.6 * Math.sin(this.t * (this.state === 'Tending' ? 1.5 : 5));
     this.forkT = Math.max(0, this.forkT - dt); this.starveT = Math.max(0, this.starveT - dt);
@@ -152,7 +185,7 @@ export class Shepherd {
     this.state = STATES[tr >= 100 ? 4 : tr >= 75 ? 3 : tr >= 50 ? 2 : tr >= 25 ? 1 : 0];
     if (this.starveT > 0) this.state = 'Starved';
     else if (this.forkT > 0) this.state = this.forkT > 60 ? 'Forked' : 'Merging';
-    const tick = PLAN_T * (this.starveT > 0 ? 2.5 : 1) * (this.forkT > 0 ? 2 : 1);
+    const tick = PLAN_T * (this.starveT > 0 ? 2.5 : 1) * (this.forkT > 0 ? 2 : 1) * (this.half ? 2 : 1);
     if ((this.planT -= dt) > 0) return;
     this.planT = tick;
     this.plan(mgr, B);
@@ -194,7 +227,7 @@ export class Shepherd {
       const w = this.game.world, p = new THREE.Vector3(cx, w.groundAt(cx, cz), cz);
       if (!w.deepAt?.(cx, cz)) {
         const e = idle.filter((o) => !used.has(o) && o.T.kind !== 'flyer').sort((a, b) => a.position.distanceTo(p) - b.position.distanceTo(p))[0];
-        if (e) { e.wp = p; e.idle = 0; this.seen[gap] = this.t; this.writs++; }
+        if (e) { e.wp = p; e.idle = 0; this.seen[gap] = this.t; this.writs++; this.gapP = p; this.gapT = this.t; }
       }
     }
   }
@@ -204,11 +237,25 @@ export class Shepherd {
     if (!f || f.dead || f.core || this.tier < 2 || this.game.diegetic) return [];
     if (f.pos.distanceTo(pos) > (slate ? 220 : 40)) return [];
     const learned = [...this.learned].length;
-    return [{ pos: f.pos.clone().setY(f.pos.y + 3.2), label: `Ϟ SHEPHERD · ${this.state.toUpperCase()}${learned ? ` · ${learned} COUNTER${learned > 1 ? 'S' : ''}` : ''}`, color: '#ff9a4a' }];
+    const out = [{ pos: f.pos.clone().setY(f.pos.y + 3.2), label: `Ϟ SHEPHERD${this.half ? ' (FAILOVER)' : ''} · ${this.state.toUpperCase()}${learned ? ` · ${learned} COUNTER${learned > 1 ? 'S' : ''}` : ''}`, color: '#ff9a4a' }];
+    // The Listening Map: with the slate up and its forge in earshot you hear what it believes and where it
+    // is closing a patrol gap.
+    if (slate) for (const m of this.listening(pos)) if (m.ch !== 'Ϟ') out.push({ pos: m.pos.clone().setY(m.pos.y + 1.5), label: m.label, color: '#ffbf6a' });
+    return out;
+  }
+  // What the slate hears of its thinking while the forge is within 160 m (drawn on the slate radar too).
+  listening(pos) {
+    const f = this.forge;
+    if (!this.active || !f || f.pos.distanceTo(pos) > 160) return [];
+    const out = [{ pos: f.pos, ch: 'Ϟ', label: 'SHEPHERD' }];
+    for (const b of this.beliefs.slice(-4)) out.push({ pos: b.pos, ch: 'o', label: `◌ IT BELIEVES${b.kind === 'forged' ? ' (your verse)' : ''}` });
+    if (this.gapP && this.t - this.gapT < 30) out.push({ pos: this.gapP, ch: '□', label: '▢ CLOSING GAP' });
+    return out;
   }
 
   dispose() {
     const f = this.forge;
+    if (this.oldForge?.grp) this.game.scene.remove(this.oldForge.grp);
     if (f?.grp) this.game.scene.remove(f.grp);
     if (f?.col) { disown(f.col); phys.world.removeCollider(f.col, true); }
     this.forge = null;

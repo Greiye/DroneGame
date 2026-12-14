@@ -503,6 +503,12 @@ export class HackDeck {
       const gx = Math.round(cx + (fx / R) * cx), gy = Math.round(cy - (fz / R) * cy);
       if (gy >= 0 && gy < H && gx >= 0 && gx < W) grid[gy][gx] = (s && s.e === e) ? '◆' : (glyph[e.type] || 'x');
     }
+    // The Listening Map: a Shepherd in earshot shows its forge, its beliefs and the gap it is closing.
+    for (const m of this.game.shepherd?.listening(h.pos) || []) {
+      const dx = m.pos.x - h.pos.x, dz = m.pos.z - h.pos.z, fx = dx * cyw - dz * sy, fz = -(dx * sy + dz * cyw);
+      const gx = Math.round(cx + (fx / R) * cx), gy = Math.round(cy - (fz / R) * cy);
+      if (gy >= 0 && gy < H && gx >= 0 && gx < W && grid[gy][gx] === ' ') grid[gy][gx] = m.ch;
+    }
     grid[cy][cx] = '@';
     q('.sl-radar').textContent = grid.map((r) => r.join('')).join('\n');
     // Access points / stations, airodump-ng style: signal (dBm), encryption, plus bearing for the hunter.
