@@ -401,8 +401,21 @@ export class HackDeck {
     }));
     const sy = Math.sin(h.yaw), cyw = Math.cos(h.yaw);
     const glyph = { walker: 'W', runner: 'r', heavy: 'H', sniper: 'A', crawler: 'T', hk: 'V', swarmer: 'h', infiltrator: '?', commander: 'M' };
+    const now = performance.now() / 1000;
     for (const { e } of this.near || []) {
-      const dx = e.position.x - h.pos.x, dz = e.position.z - h.pos.z;
+      // The Song is thin: a sector in eighths and a range band, refreshed when the machine next sings.
+      // Only the machine you are inside reads exactly.
+      let px = e.position.x, pz = e.position.z;
+      if (!(s && s.e === e)) {
+        const r = e._rumour;
+        if (!r || now - r.t > 3 + (e.id % 5) * 0.4) {
+          const ddx = px - h.pos.x, ddz = pz - h.pos.z, a = Math.round(Math.atan2(ddx, ddz) / (Math.PI / 4)) * (Math.PI / 4);
+          const band = Math.max(15, Math.round(Math.hypot(ddx, ddz) / 30) * 30);
+          e._rumour = { x: h.pos.x + Math.sin(a) * band, z: h.pos.z + Math.cos(a) * band, t: now };
+        }
+        px = e._rumour.x; pz = e._rumour.z;
+      }
+      const dx = px - h.pos.x, dz = pz - h.pos.z;
       const fx = dx * cyw - dz * sy, fz = -(dx * sy + dz * cyw); // right, forward
       const gx = Math.round(cx + (fx / R) * cx), gy = Math.round(cy - (fz / R) * cy);
       if (gy >= 0 && gy < H && gx >= 0 && gx < W) grid[gy][gx] = (s && s.e === e) ? '◆' : (glyph[e.type] || 'x');

@@ -139,7 +139,7 @@ class Merc {
     if (goal && !still) {
       const off = sq.alarmT > 0 || sq.target ? new THREE.Vector3(Math.cos(this.id * 2.1) * 1.2, 0, Math.sin(this.id * 2.1) * 1.2) : new THREE.Vector3(Math.cos(this.id * 2.1) * 2.5, 0, Math.sin(this.id * 2.1) * 2.5);
       const to = navSteer(g.nav, this, goal.clone().add(off), dt).clone().sub(this.pos); to.y = 0;
-      if (to.length() > 0.8) vel = to.normalize().multiplyScalar(run ? 5 : crouch ? 1.5 : 2.4);
+      if (to.length() > 0.8) vel = to.normalize().multiplyScalar(run ? 5 : crouch ? 2 : 3);
     }
     this.scanT = (this.scanT || Math.random() * 6) + dt;
     let look = face;
