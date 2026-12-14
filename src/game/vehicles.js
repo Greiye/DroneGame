@@ -13,6 +13,8 @@ const KINDS = {
   car: { name: 'Car', mass: 700, half: [0.95, 0.42, 2.1], wheels: [[0.85, -1.35], [-0.85, -1.35], [0.85, 1.35], [-0.85, 1.35]], radius: 0.38, engine: 5600, top: 46, steer: 0.55, hp: 600, parts: 3, seats: [[-0.42, 0.35, -0.2], [0.42, 0.35, -0.2]], armor: 0.85 },
   moto: { name: 'Motorcycle', mass: 190, half: [0.28, 0.38, 1.0], wheels: [[0.2, -0.75], [-0.2, -0.75], [0.2, 0.75], [-0.2, 0.75]], radius: 0.34, engine: 2600, top: 58, steer: 0.45, hp: 220, parts: 2, seats: [[0, 0.55, 0.05], [0, 0.6, 0.55]], armor: 0.3, lean: true },
 };
+// The Longship: the Free Folk's canal boat. Flat-bottomed, poled and motored, two aboard.
+KINDS.boat = { name: 'Longship', half: [0.8, 0.3, 2.8], top: 9, turn: 1.1, hp: 320, parts: 2, seats: [[0, 0.25, 1.7], [0, 0.25, -0.6]], armor: 0.45 };
 const VEH_GROUPS = groups(GROUP.PROP, 0xffff & ~GROUP.REMOTE);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -165,6 +167,72 @@ class Vehicle {
   }
 }
 
+function buildBoatMesh() {
+  const g = new THREE.Group(), lean = new THREE.Group(); g.add(lean);
+  const wood = new THREE.MeshStandardMaterial({ color: '#5a4430', roughness: 0.9 }), dark = new THREE.MeshStandardMaterial({ color: '#2b241c', roughness: 0.95 });
+  const iron = new THREE.MeshStandardMaterial({ color: '#3a3d40', roughness: 0.5, metalness: 0.6 });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; lean.add(o); return o; };
+  add(new THREE.BoxGeometry(1.5, 0.12, 5.0), dark, 0, -0.22, 0); // bottom
+  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.08, 0.5, 5.0), wood, sx * 0.76, 0.0, 0, 0, 0, sx * -0.12); // sides
+  add(new THREE.BoxGeometry(1.4, 0.5, 0.08), wood, 0, 0.0, 2.5); // transom
+  const prow = new THREE.CylinderGeometry(0.02, 0.78, 1.2, 4, 1); prow.rotateX(-Math.PI / 2); prow.rotateZ(Math.PI / 4); prow.scale(1, 0.45, 1);
+  add(prow, wood, 0, 0.0, -3.1);
+  add(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6), iron, 0, 0.55, -3.4, 0.5); // prow post
+  for (const z of [-1.2, 0.4, 1.7]) add(new THREE.BoxGeometry(1.45, 0.06, 0.3), wood, 0, 0.08, z); // thwarts
+  add(new THREE.BoxGeometry(0.36, 0.42, 0.4), iron, 0, 0.12, 2.72); // outboard
+  add(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 6), iron, 0, -0.2, 2.82);
+  const rust = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.02, 1.4), new THREE.MeshStandardMaterial({ color: '#6b3a1f', roughness: 1 }));
+  rust.position.set(0, -0.15, 0.3); lean.add(rust);
+  return { group: g, lean, wheels: [], rust };
+}
+
+class Boat {
+  constructor(mgr, i, pos, yaw, broken) {
+    this.mgr = mgr; this.i = i; this.kind = 'boat'; this.K = KINDS.boat;
+    this.hp = this.K.hp; this.broken = broken; this.fixT = 0;
+    this.seats = [null, null]; this.buffer = [];
+    this.mesh = buildBoatMesh(); this.mesh.rust.visible = broken;
+    mgr.game.scene.add(this.mesh.group);
+    mgr.game.thermal.add(this.mesh.group, 0.3);
+    const q = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
+    this.body = phys.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z).setRotation(q).setGravityScale(0).enabledRotations(false, true, false).setLinearDamping(0.5).setAngularDamping(2).setCanSleep(true));
+    const [hx, hy, hz] = this.K.half;
+    this.collider = own(phys.world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setMass(400).setFriction(0.2).setCollisionGroups(VEH_GROUPS), this.body), 'vehicle', this);
+    this.pos = v3(this.body.translation()); this.q = quat(this.body.rotation());
+    this.speed = 0; this.steer = 0; this.smoke = 0; this.t = Math.random() * 10;
+  }
+  get owner() { return this.seats[0] || 'host'; }
+  get mine() { const g = this.mgr.game; return this.seats[0] ? this.seats[0] === g.selfId : !g.net || g.net.isHost; }
+  get forward() { return new THREE.Vector3(0, 0, -1).applyQuaternion(this.q); }
+  seatPos(s) { const [x, y, z] = this.K.seats[s]; return new THREE.Vector3(x, y, z).applyQuaternion(this.q).add(this.pos); }
+
+  // Floats at the flood line; pushes on in the direction it points. Runs aground in the shallows.
+  drive(inp, dt) {
+    const K = this.K, b = this.body, w = this.mgr.game.world;
+    if (this.seats[0] && b.isSleeping()) b.wakeUp();
+    const p = v3(b.translation()), fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(quat(b.rotation()));
+    const t = this.broken ? 0 : inp.throttle;
+    let want = t > 0 ? t * K.top * (inp.boost ? 1.25 : 1) : t * K.top * 0.4;
+    const bow = p.clone().addScaledVector(fwd, Math.sign(this.speed || want || 1) * (K.half[2] + 0.4));
+    if ((w.waterDepthAt?.(bow.x, bow.z) ?? 0) < 0.45 && Math.sign(want) === Math.sign(this.speed || want)) want = 0; // aground
+    this.speed += (want - this.speed) * Math.min(1, (t ? 0.9 : 0.5) * dt);
+    if (inp.handbrake) this.speed *= 1 - Math.min(1, 2.5 * dt);
+    this.steer += ((inp.steer || 0) - this.steer) * Math.min(1, 6 * dt);
+    const lvl = w.waterLevelAt(p.x, p.z), floatY = (lvl > -Infinity ? lvl : w.floodY ?? p.y) + 0.32;
+    const v = fwd.multiplyScalar(this.speed);
+    b.setLinvel({ x: v.x, y: (floatY - p.y) * 4, z: v.z }, true);
+    b.setAngvel({ x: 0, y: -this.steer * K.turn * Math.min(1, 0.35 + Math.abs(this.speed) / 4) * Math.sign(this.speed || 1), z: 0 }, true);
+  }
+  sync(dt) { Vehicle.prototype.sync.call(this, dt); this.t += dt; this.mesh.lean.rotation.set(Math.sin(this.t * 1.3) * 0.02, 0, Math.sin(this.t * 0.9) * 0.035 + this.steer * Math.min(1, Math.abs(this.speed) / 6) * 0.08); }
+  setOwner() { Vehicle.prototype.setOwner.call(this); }
+  dispose() {
+    this.mgr.game.thermal.remove(this.mesh.group);
+    this.mgr.game.scene.remove(this.mesh.group);
+    disown(this.collider);
+    if (phys.world.getRigidBody(this.body.handle)) phys.world.removeRigidBody(this.body);
+  }
+}
+
 export class Vehicles {
   constructor(game, world) {
     this.game = game;
@@ -185,6 +253,19 @@ export class Vehicles {
       spots.push({ kind: r() < 0.55 ? 'car' : 'moto', pos: p, yaw: r() * Math.PI * 2, broken: true });
     }
     spots.forEach((s, i) => { s.pos.y = world.groundAt(s.pos.x, s.pos.z); this.list.push(new Vehicle(this, i, s.kind, s.pos, s.yaw, s.broken)); });
+    // Longships moored in open water near a bank: one ready, one needing a patch.
+    if (world.deepAt) {
+      const H = (world.bounds || 245) - 8;
+      const open = (x, z) => [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([a, b]) => world.waterDepthAt(x + a, z + b) > 1.2);
+      for (let tries = 0, made = 0; tries < 4000 && made < 2; tries++) {
+        const x = (r() * 2 - 1) * H, z = (r() * 2 - 1) * H;
+        if (!open(x, z)) continue;
+        const shore = [0, 1, 2, 3, 4, 5, 6, 7].some((k) => !world.deepAt(x + Math.cos(k * 0.785) * 9, z + Math.sin(k * 0.785) * 9));
+        if (!shore) continue;
+        this.list.push(new Boat(this, this.list.length, new THREE.Vector3(x, world.floodY + 0.32, z), r() * Math.PI * 2, made === 1));
+        made++;
+      }
+    }
   }
 
   near(pos, r = 3.2) {
@@ -211,7 +292,7 @@ export class Vehicles {
     this.setSeat(at.v, at.s, null);
     this.game.net?.send({ t: 'vseat', i: at.v.i, s: at.s, id: null });
     const side = new THREE.Vector3(at.s === 0 ? -1.6 : 1.6, 0, 0).applyQuaternion(at.v.q).add(at.v.pos);
-    side.y = this.game.world.groundAt(side.x, side.z);
+    side.y = Math.max(this.game.world.groundAt(side.x, side.z), this.game.world.waterLevelAt(side.x, side.z) - 1.4);
     h.exitVehicle(side);
   }
   setSeat(v, s, id) {
