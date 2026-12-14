@@ -185,6 +185,14 @@ export class Blinds {
     sfx.alarm(); setTimeout(() => sfx.alarm(), 450); setTimeout(() => sfx.alarm(), 900);
     this.hud?.poster({ k: 'Claxon', t: 'Proximity Breach', ascii: 'error', s: `${e.T?.name || 'A machine'} is at the blind.`, m: g.controlMode === 'drone' ? 'Cold-drop: pull the hood' : 'Stakes discharging', tone: 'lose', ms: 2200 });
     if (g.controlMode === 'drone') g.jolt = { t: 0.5, max: 0.5, k: 0.5, side: 0, head: false };
+    // The blind's smoke charge: the first breach fills the room, so you pull the hood in a dark, smoky room.
+    const b = this.blind;
+    if (b && !b.smoked && g.gadgets) {
+      b.smoked = true;
+      const id = `${g.selfId}-bsmoke-${Math.floor(this.t * 10)}`, p = b.pos.clone().setY(b.pos.y + 0.6);
+      g.gadgets.spawn({ k: 'smoke', id, p: p.toArray(), v: [0, -0.5, 0] });
+      g.net?.fx({ t: 'kit', k: 'smoke', id, p: p.toArray().map((v) => +v.toFixed(2)), v: [0, -0.5, 0] });
+    }
   }
 
   discharge(s, e) {

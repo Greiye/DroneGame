@@ -164,10 +164,10 @@ no long cables, the Crown-Web is mostly dead and revived only in pockets, and Ey
 - **T3 Field-Blinds** (MVP done, `src/game/blinds.js`: hold Interact 4 s to rig shroud + 4 stakes; shroud ×0.3 visibility, ×0.4 noise; roost choice done (overhead cover and walls within 4 m set the shroud: vis ×0.15–0.4, graded Good/Fair/Poor in the prompt); generator heat done (a Sparrow charging off the body under the shroud: vis ×1.8, +14 m noise); barricades done: under your own shroud hold Interact 2.5 s to raise a door-table-rebar barricade where you look, 2 scrap, 2 per blind; blocks shots and machine paths (nav costs restored when it goes); a blast of 40+ throws it down; struck with the blind): claimable roost spots; a rigging ritual (shroud, barricade, rack); heat and visibility
   model for bodies under the hood; generator heat.
 - **T4 Split-Watch** (claxon done: a machine crossing the stake ring triggers PROXIMITY BREACH in the hood; goggles toggle is the Cold-Drop; Mimic-Beacon done as a kit item (K): 30 s false carrier, hunters without sight go to it, link traces resolve to it; Sentry-Sparrow done: a parked, unpiloted armed Sparrow fires on machines within 40 m of it or 45 m of the operator, wide spread, O toggles): Sentry-Sparrow / guard-body order, tripwires and HUD claxon, Cold-Drop key, Mimic-Beacons.
-- **T5 Breach** (stake arc-charges done: each stake stuns the first machine through, once): claxon, smoke, doorway arc-mines, rappel escape, autopilot cover.
+- **T5 Breach** (done: the claxon; the blind's smoke charge fills the room on the first breach; stake arc-charges stun the first machine through each, once; rappel escape is the Grapnel zipline out of a window; autopilot cover is the Sentry-Sparrow): claxon, smoke, doorway arc-mines, rappel escape, autopilot cover.
 - **T6 Loom-Weaver**: wireframe Loom view, camera nodes, Hexes tied to world objects (doors, junctions, alarms),
   Briars trace.
-- **T7 Longships**: depends on the water plan (W1-W3).
+- **T7 Longships** (done with the water plan: two Longships per ward, driver + passenger): depends on the water plan (W1-W3).
 - **T8 Naming pass**: drone classes and machine names; see the open questions below.
 
 **Naming**: settled in LORE.md (Familiars, Sumpter, Perch, ward types, death and casting rules). T8 applies it to the game's UI.
