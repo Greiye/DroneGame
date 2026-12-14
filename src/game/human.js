@@ -22,6 +22,9 @@ export const HUMAN_WEAPONS = {
   hack: { name: 'Hack deck', gadget: true, mag: 0, reserve: 0, rate: 1, auto: false, dmg: 0, spread: 0, adsSpread: 0, recoil: 0, reload: 0, range: 55 },
   // Machine side only.
   plasma: { name: 'Plasma rifle', mag: 40, reserve: 320, rate: 7, auto: true, dmg: 30, spread: 1.4, adsSpread: 0.3, recoil: 0.8, reload: 2.0, range: 400, tracer: 0xff3355 },
+  // Captured Host weapons (torn from a machine's gun arm): no reloads, they fire until they burn out.
+  wyrmfire: { name: 'Wyrmfire', mag: 36, reserve: 0, rate: 6, auto: true, dmg: 34, spread: 1.6, adsSpread: 0.4, recoil: 0.9, reload: 0, range: 300, tracer: 0xff3355, captured: true, vm: 'plasma', noise: 1.4, swap: 1.4 },
+  hailgun: { name: 'Hailgun', mag: 90, reserve: 0, rate: 13, auto: true, dmg: 12, spread: 3, adsSpread: 1.6, recoil: 0.7, reload: 0, range: 160, tracer: 0xffb347, captured: true, vm: 'plasma', noise: 1.7, swap: 1.8 },
   shotgun: { name: 'Shotgun', mag: 6, reserve: 36, rate: 1.3, auto: false, dmg: 13, pellets: 9, cone: 4.5, spread: 1.0, adsSpread: 0.6, recoil: 5, reload: 2.8, range: 70 },
 };
 const GRENADES = 4;
@@ -179,6 +182,26 @@ export class Human {
     if (this.flashlight) v *= 1.6;
     if (this.under) v *= 0.08; // under the surface: no silhouette, no heat
     return v;
+  }
+
+  // Pick up a captured Host weapon: a fresh charge, slotted after your own guns.
+  takeCaptured(k) {
+    if (this.machine || !HUMAN_WEAPONS[k]?.captured) return false;
+    if (!this.weapons.includes(k)) this.weapons.push(k);
+    this.ammo[k] = { mag: HUMAN_WEAPONS[k].mag, reserve: 0 };
+    if (!this.vms[k]) { const v = buildViewModel(k); this.vms[k] = v; this.vmGroup.add(v); }
+    this.weapon = k; this.reloading = 0; this.swapT = 0.35 * (HUMAN_WEAPONS[k].swap || 1); this.showWeapon();
+    return true;
+  }
+  // A captured weapon ran dry: it burns out and is only scrap now.
+  burnOut(k) {
+    this.weapons = this.weapons.filter((w) => w !== k);
+    if (this.vms[k]) this.vms[k].visible = false;
+    this.spareParts = (this.spareParts || 0) + 1;
+    this.weapon = this.weapons[0] || 'pistol';
+    this.swapT = 0.35; this.showWeapon();
+    this.game.hud?.toast(`The ${HUMAN_WEAPONS[k].name} burns out: 1 scrap`, 1600);
+    sfx.dry();
   }
 
   showWeapon() {
@@ -579,6 +602,7 @@ export class Human {
       this.recoilKick = 1;
       g.input.rumble(0.25, 60);
       if (a.mag === 0 && a.reserve > 0) this.startReload(W);
+      if (a.mag === 0 && W.captured) this.burnOut(this.weapon);
     }
   }
 

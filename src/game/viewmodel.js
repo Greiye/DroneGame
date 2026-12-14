@@ -305,7 +305,7 @@ function buildCrossbow() {
   return g;
 }
 
-export function buildViewModel(kind) { return kind === 'crossbow' ? buildCrossbow() : kind === 'plasma' ? buildPlasma() : kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : kind === 'hack' ? buildHack() : buildPistol(); }
+export function buildViewModel(kind) { if (kind === 'wyrmfire' || kind === 'hailgun') { const v = buildPlasma(); if (kind === 'hailgun') v.scale.set(1.15, 1.15, 0.9); return v; } return kind === 'crossbow' ? buildCrossbow() : kind === 'plasma' ? buildPlasma() : kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : kind === 'hack' ? buildHack() : buildPistol(); }
 
 // Critically damped-ish spring on a scalar.
 class Spring {
@@ -325,6 +325,8 @@ const RECOIL = {
 };
 
 SIGHT.plasma = SIGHT.rifle;
+SIGHT.wyrmfire = SIGHT.hailgun = SIGHT.rifle;
+RECOIL.wyrmfire = RECOIL.plasma; RECOIL.hailgun = { ...RECOIL.plasma, up: 4, side: 3.5 };
 
 export class ViewModelAnimator {
   constructor() {

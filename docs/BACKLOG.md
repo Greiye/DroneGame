@@ -8,7 +8,7 @@
 5. **(Optional) Bake AO into vertex colours** — at arena build time, sample a cheap ambient-occlusion term (ground contact, inner corners, under overhangs) into the `color` attribute of merged geometry.
 
 ## Gameplay (planned, awaiting go-ahead)
-- **Breakable machine parts + part salvage** — shoot off limbs, weapons and sensors; each part drops as salvage (decide: replaces scrap, or alongside it).
+- ~~**Breakable machine parts + part salvage**~~ — done: per-region part HP (head/armR/armL/legs). Head: blinded + short perception; gun arm: drops its weapon (melee fallback); off-arm: worse aim; legs: lamed. Salvage drops alongside scrap: sense-table (silver), actuator (scrap), Host gun.
 - **Gadgets** — smoke, lure, zipline, grapple, barricade, snap trap, field crafting (decide: loadout-only or also craftable).
 
 ## Swarm lore hooks (awaiting go-ahead)
@@ -103,7 +103,7 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 1. (done: 30% of wards hold two hosts by machine id parity; rivals fight within 70 m) Hosts fight each other: wards attack rival wards' machines.
 2. (done: sellswords/smallfolk score ×2.5 unless the machine is aggro'd) The old orders ignore smallfolk but target Falconers. This needs a target-class check before machines engage.
 
-**X. Crossbow as a tool (revised by lore fixes 11-12)** — done except X5 (captured Host weapons) and merc crossbows: `src/game/crossbow.js`, secondary or gadget slot, R cycles tips when loaded.
+**X. Crossbow as a tool (revised by lore fixes 11-12)** — done except merc crossbows (X5 done: Wyrmfire/Hailgun, one mag, burn out to scrap): `src/game/crossbow.js`, secondary or gadget slot, R cycles tips when loaded.
 Guns stay normal Free Folk kit with their modern names (rifle, pistol, shotgun). The crossbow is a silent tool,
 not a main weapon.
 1. **Kills:** vermin, perched Hornets, damaged crawlers, exposed internals. **Does not** penetrate Ironclad chest
@@ -111,7 +111,7 @@ not a main weapon.
 2. **Disables** (aimed, close range): sensors and Ember eyes, cables, antennae, joint seals, tremor pads.
 3. **Special bolts:** hex-burst tips, cable/tether bolts, flare/marker bolts, Mimic-Beacon bolts.
 4. Bolts that land in the world and can be recovered.
-5. Captured Host weapons keep their old names and become scrap when they break.
+5. ~~Captured Host weapons keep their old names and become scrap when they break.~~ Done.
 6. Touches `HUMAN_WEAPONS`, viewmodels, mercenary loadouts, the loadout UI and the sounds.
 
 Suggested order: L, T, V, W, A, then X.

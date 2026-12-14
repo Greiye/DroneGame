@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HEAT } from '../game/humanoid.js';
 import { EnemyFire } from './fire.js';
+import { sfx } from '../core/audio.js';
 import { freeTree } from '../core/dispose.js';
 import { sel, seq, cond, act, SUCCESS, FAILURE, RUNNING } from '../ai/bt.js';
 import { Blackboard } from '../ai/blackboard.js';
@@ -100,6 +101,10 @@ class Instanced {
     this.max = max;
     this.weapons = {};
     this.meshes = this.tpl.parts.map((p) => this.make(p.mesh.geometry, p.mesh.material, HEAT[p.mat], p.mat === 'chrome' || p.mat === 'gold' ? tint : null));
+    // Which body region each part hangs off, so a sheared head or arm can be left out per instance.
+    const t = this.tpl;
+    const regionOf = (piv) => { for (let o = piv; o; o = o.parent) { if (o === t.head) return 'head'; if (o === t.arms[0].sh) return 'armR'; if (o === t.arms[1].sh) return 'armL'; if (o === t.legs[0].hip || o === t.legs[1].hip) return 'legs'; } return 'body'; };
+    this.regions = t.parts.map((p) => regionOf(p.pivot));
     // Blue hull drawn around machines the hack deck can reach (outline.js); not in the thermal view.
     this.outlines = this.tpl.parts.map((p) => {
       const im = new THREE.InstancedMesh(hullGeo(p.mesh.geometry), outlineMat, this.max);
@@ -145,11 +150,12 @@ class Instanced {
       if (n >= this.max) break;
       if (e.position.distanceToSquared(camPos) > 700 * 700) continue;
       this.pose(e);
-      this.tpl.parts.forEach((p, j) => this.meshes[j].setMatrixAt(n, p.mesh.matrixWorld));
+      const br = e.broken || 0;
+      this.tpl.parts.forEach((p, j) => this.meshes[j].setMatrixAt(n, br && (br & PART_BIT[this.regions[j]]) && this.regions[j] !== 'legs' ? ZERO_M : p.mesh.matrixWorld));
       const paint = e.paint ||= paintOf(e, this.game);
       for (const im of this.meshes) if (im.userData.tint) im.setColorAt(n, paint);
       if (e.hackOutline) { this.tpl.parts.forEach((p, j) => this.outlines[j].setMatrixAt(no, p.mesh.matrixWorld)); no++; }
-      if (e.weaponModel) {
+      if (e.weaponModel && !((e.broken || 0) & PART_BIT.armR)) {
         const parts = this.weaponMesh(e.weaponModel);
         const k = wCounts[e.weaponModel] || 0;
         const hand = this.tpl.hand.matrixWorld;
@@ -180,6 +186,17 @@ class Instanced {
 }
 
 let nextId = 1;
+
+/* Breakable parts (humanoid machines). Hits land on a region by height and side; each region has its
+   own share of the machine's hp. A broken region stays broken:
+   head  - sense-table sheared: perception range x0.35, aim spread x3; drops a sense-table (silver)
+   armR  - gun arm off: the gun is gone, the machine closes to claw; drops the captured Host weapon
+   armL  - off arm off: a little less steady; drops actuators (scrap)
+   legs  - knee servos shot out: limps at 45% speed, never runs; drops actuators (scrap) */
+export const PART_BIT = { head: 1, armR: 2, armL: 4, legs: 8 };
+export const PART_SHARE = { head: 0.22, armR: 0.3, armL: 0.3, legs: 0.38 };
+const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
+const CAPTURABLE = { plasma: 'wyrmfire', minigun: 'hailgun' };
 
 /* Ground-unit brain. Structure ported from Cult Quarry's role trees (scripts/actors/cultist.gd):
    a selector of guarded sequences, highest priority first. Combat follows Fallout 4's cover loop:
@@ -284,7 +301,7 @@ class Enemy {
       const key = t.kind + t.id;
       const d = t.pos.distanceTo(eye);
       if (t.rival && d > 70) continue; // rival hosts only fight where their patrols meet
-      const range = this.T.detect * 1.3 * (1 + alert * 0.1);
+      const range = this.T.detect * 1.3 * (1 + alert * 0.1) * (this.broken & 1 ? 0.35 : 1);
       let aw = this.aw[key] || 0;
       if (beh === 'swarm' || (this.aggroT > 0 && d < this.T.detect * 2 && aw < 1 && this.aggroKey === key)) aw = Math.max(aw, 1);
       const see = d < range && this.canSee(eye, t.pos, d);
@@ -766,7 +783,7 @@ class Enemy {
     const travel = W.speed ? d / W.speed : 0;
     const aim = t.pos.clone().addScaledVector(t.vel || new THREE.Vector3(), travel * diff.lead);
     const dir = aim.sub(muzzle).normalize();
-    const spread = (W.spread || 0) + diff.spread;
+    const spread = ((W.spread || 0) + diff.spread) * (this.broken & 1 ? 3 : 1) * (this.broken & 4 ? 1.3 : 1);
     dir.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(Math.tan(spread * DEG) * 2)).normalize();
     // Against human NPCs machines hit at most ~75% of the time: a miss goes wide.
     if (t.kind === 'merc' && Math.random() > 0.75) dir.add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.3, Math.random() - 0.5).multiplyScalar(0.25)).normalize();
@@ -800,7 +817,7 @@ class Enemy {
     this.setCrouch(crouch && this.T.kind === 'humanoid');
     const ctl = this.mgr.controller;
     let vel = new THREE.Vector3();
-    const speed = (this.crouch ? this.T.walk * 0.5 : run ? this.T.run : this.T.walk) * (this.feverT > 0 ? 0.45 : 1) * (this.lameT > 0 ? 0.5 : 1);
+    const speed = (this.crouch ? this.T.walk * 0.5 : run && !(this.broken & 8) ? this.T.run : this.T.walk) * (this.feverT > 0 ? 0.45 : 1) * (this.lameT > 0 ? (this.broken & 8 ? 0.45 : 0.5) : 1);
     if (goal) {
       // Route around buildings and fences instead of walking straight into them.
       const step = navSteer(this.mgr.game.nav, this, goal, dt);
@@ -1181,8 +1198,48 @@ export class Enemies {
   laser(e, to) { (this.laserReq ||= []).push({ a: e.eye, b: to.clone() }); }
 
   // Host only. Returns true if the enemy died.
+  // Which region of a humanoid machine a hit point lands on (local height and side).
+  regionAt(e, p) {
+    const sc = e.T.scale || 1, h = (p.y - e.position.y) / sc;
+    const head = (e.crouch ? 1.22 : 1.5);
+    if (h > head) return 'head';
+    if (h < 0.82) return 'legs';
+    const dx = p.x - e.position.x, dz = p.z - e.position.z;
+    const lx = (dx * Math.cos(e.yaw) - dz * Math.sin(e.yaw)) / sc; // local +x: the gun arm's side
+    if (Math.abs(lx) > 0.24) return lx > 0 ? 'armR' : 'armL';
+    return 'body';
+  }
+  partHit(e, point, amount) {
+    if (e.T.kind !== 'humanoid' || !point || e.proxy) return;
+    const r = this.regionAt(e, point);
+    if (r === 'body') return;
+    const bit = PART_BIT[r];
+    if ((e.broken || 0) & bit) return;
+    e.partHp ||= {};
+    e.partHp[r] = (e.partHp[r] ?? e.maxHp * PART_SHARE[r]) - amount;
+    if (e.partHp[r] <= 0 && e.hp > 0) this.breakPart(e, r, point);
+  }
+  breakPart(e, r, point) {
+    e.broken = (e.broken || 0) | PART_BIT[r];
+    const g = this.game, at = (point || e.center).clone();
+    g.combat?.sparks?.(at, new THREE.Vector3(0, 1, 0), 18);
+    g.combat?.explosionFx?.(at, 0.6);
+    sfx.thud(0.8); sfx.hit?.();
+    if (r === 'head') { e.blindT = Math.max(e.blindT || 0, 2.5); e.aw = {}; }
+    if (r === 'legs') e.lameT = Infinity;
+    let gun = null;
+    if (r === 'armR') {
+      gun = e.weapons.find((w) => CAPTURABLE[w.id]);
+      e.weapons = e.weapons.filter((w) => !['plasma', 'minigun', 'rocket', 'railgun'].includes(w.id));
+      if (!e.weapons.length) e.weapons = [{ id: 'melee', W: ENEMY_WEAPONS.melee, left: 1, cd: 0.5, charge: 0, ammo: Infinity }];
+      e.usesCover = false; e.cover = null;
+    }
+    g.loot?.partDrop?.(e, r, gun ? CAPTURABLE[gun.id] : null, at);
+    if (g.hud && g.controlMode !== 'drone' && at.distanceTo(g.camera.position) < 90) g.hud.toast({ head: 'Sense-table sheared off', armR: gun ? 'Gun arm off: its ' + gun.W.name + ' falls' : 'Gun arm off', armL: 'Arm torn away', legs: 'Knee servos shot out: it limps' }[r], 1100);
+  }
   damage(e, amount, impulse, point, by) {
     if (!e.alive) return false;
+    this.partHit(e, point, amount);
     e.hp -= amount;
     e.aggro = true; e.aggroT = 10;
     e.hurtT = 0; e.suppressT = Math.max(e.suppressT, 1.5);
@@ -1239,15 +1296,15 @@ export class Enemies {
   // ---------- networking ----------
   snapshot() {
     const r = (v) => Math.round(v * 10) / 10;
-    return this.list.map((e) => [e.id, TYPE_IDS.indexOf(e.type), r(e.position.x), r(e.position.y), r(e.position.z), Math.round(e.yaw * 100) / 100, (e.anim.aim > 0.5 ? 1 : 0) | (e.anim.run ? 2 : 0) | (e.stunT > 0 ? 4 : 0) | (e.anim.crouch ? 8 : 0) | (e.hackedT > 0 ? 16 : 0) | (e.beaconT > 0 ? 32 : 0), Math.round((e.hp / e.maxHp) * 9)]);
+    return this.list.map((e) => [e.id, TYPE_IDS.indexOf(e.type), r(e.position.x), r(e.position.y), r(e.position.z), Math.round(e.yaw * 100) / 100, (e.anim.aim > 0.5 ? 1 : 0) | (e.anim.run ? 2 : 0) | (e.stunT > 0 ? 4 : 0) | (e.anim.crouch ? 8 : 0) | (e.hackedT > 0 ? 16 : 0) | (e.beaconT > 0 ? 32 : 0), Math.round((e.hp / e.maxHp) * 9), e.broken || 0]);
   }
   applySnapshot(arr) {
     const seen = new Set(), now = performance.now();
-    for (const [id, ti, x, y, z, yaw, flags, hp] of arr) {
+    for (const [id, ti, x, y, z, yaw, flags, hp, br] of arr) {
       seen.add(id);
       let e = this.byId(id);
       if (!e) { e = new Enemy(this, TYPE_IDS[ti], new THREE.Vector3(x, y, z), { id, proxy: true, weapons: [] }); this.list.push(e); }
-      e.hp = (hp / 9) * e.maxHp;
+      e.hp = (hp / 9) * e.maxHp; e.broken = br || 0;
       e.buffer.push({ t: now, p: new THREE.Vector3(x, y, z), yaw, aim: flags & 1, run: !!(flags & 2), crouch: !!(flags & 8) });
       e.hackedT = flags & 16 ? 1 : 0; e.beaconT = flags & 32 ? 1 : 0;
       if (e.buffer.length > 10) e.buffer.shift();

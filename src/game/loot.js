@@ -36,6 +36,24 @@ function meshOf(kind) {
     add(new THREE.BoxGeometry(0.62, 0.36, 0.42), MATS.box, 0, 0.18, 0, 0.3);
     for (const x of [-0.2, 0.2]) add(new THREE.BoxGeometry(0.05, 0.38, 0.44), MATS.dark, x, 0.18, 0, 0.3);
     add(new THREE.BoxGeometry(0.1, 0.4, 0.1), mat('#3e5a2a', { roughness: 1 }), 0.32, 0.3, 0.1, 0.9);
+  } else if (kind === 'sense') {
+    // A sheared sense-table: the head box, eye-slits still lit.
+    add(new THREE.BoxGeometry(0.24, 0.24, 0.26), MATS.scrap, 0, 0.12, 0, 0.5);
+    add(new THREE.BoxGeometry(0.05, 0.03, 0.02), MATS.eye, 0.05, 0.16, -0.13, 0.5);
+    add(new THREE.BoxGeometry(0.05, 0.03, 0.02), MATS.eye, -0.05, 0.16, -0.13, 0.5);
+    add(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 6), MATS.dark, 0, 0.02, 0.1);
+  } else if (kind === 'limb') {
+    // Torn actuator: a limb segment with its joint ball and cut cables.
+    const l = add(new THREE.CylinderGeometry(0.07, 0.06, 0.6, 8), MATS.scrap, 0, 0.07, 0, 0.8); l.rotation.z = Math.PI / 2;
+    add(new THREE.SphereGeometry(0.1, 8, 6), MATS.dark, 0.32, 0.09, 0);
+    for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.16, 0.015, 0.015), mat('#b8733f', { metalness: 0.8 }), -0.36, 0.06 + i * 0.03, (i - 1) * 0.03, 0.4 * i);
+  } else if (kind.startsWith('hostgun')) {
+    // A Host weapon still clamped in its torn forearm.
+    const b = add(new THREE.BoxGeometry(0.12, 0.14, 0.7), MATS.dark, 0, 0.08, 0, 0.6);
+    add(new THREE.CylinderGeometry(0.035, 0.035, 0.35, 8), MATS.scrap, 0.22, 0.1, -0.3, 0.6).rotation.x = Math.PI / 2;
+    add(new THREE.BoxGeometry(0.05, 0.05, 0.08), MATS.eye, -0.03, 0.16, 0.1, 0.6);
+    add(new THREE.CylinderGeometry(0.06, 0.05, 0.4, 8), MATS.scrap, -0.2, 0.07, 0.3, 0.6).rotation.z = Math.PI / 2;
+    b.userData.glow = true;
   } else if (kind === 'scrap' || kind === 'dronescrap') {
     for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.12 + Math.random() * 0.2, 0.05 + Math.random() * 0.08, 0.1 + Math.random() * 0.25), i % 2 ? MATS.scrap : MATS.dark, (Math.random() - 0.5) * 0.5, 0.05, (Math.random() - 0.5) * 0.5, Math.random() * 3);
     add(new THREE.SphereGeometry(0.04, 8, 6), MATS.eye, 0.05, 0.1, 0.05);
@@ -135,6 +153,15 @@ export class Loot {
     pos.y = this.world.groundAt(pos.x, pos.z);
     this.add(`e${e.id}`, flyer ? 'dronescrap' : 'scrap', pos);
   }
+  // A part sheared off a living machine (host decides; peers get the drop by message).
+  partDrop(e, region, gun, at) {
+    const kind = region === 'head' ? 'sense' : region === 'armR' && gun ? `hostgun:${gun}` : 'limb';
+    const id = `p${e.id}${region}`;
+    const p = (at || e.position).clone();
+    p.x += (Math.random() - 0.5) * 0.8; p.z += (Math.random() - 0.5) * 0.8;
+    this.add(id, kind, p, Math.random, true);
+    this.game.net?.send({ t: 'ldrop', id, k: kind, p: p.toArray().map((v) => +v.toFixed(2)) });
+  }
   mercDown(m) { this.add(`m${m.id}`, 'body', m.pos.clone()); }
 
   // A building came down: what was inside lands on the rubble.
@@ -152,7 +179,7 @@ export class Loot {
     return best;
   }
 
-  label(it) { return { body: 'Search body', gear: 'Search gear', medkit: 'Take physick kit', scrap: 'Salvage machine parts', dronescrap: 'Salvage Sparrow parts', salvage: 'Strip salvage (copper, cable)', sunken: 'Prise open the strongbox' }[it.kind]; }
+  label(it) { return { body: 'Search body', gear: 'Search gear', medkit: 'Take physick kit', scrap: 'Salvage machine parts', dronescrap: 'Salvage Sparrow parts', salvage: 'Strip salvage (copper, cable)', sunken: 'Prise open the strongbox', sense: 'Take the sense-table', limb: 'Strip the actuator' }[it.kind] || (it.kind.startsWith('hostgun') ? `Take the ${HUMAN_WEAPONS[it.kind.split(':')[1]]?.name || 'Host weapon'}` : 'Search'); }
 
   // A scavenger NPC took it (host): gone for everyone.
   npcTake(it) { this.remove(it.id); this.game.net?.send({ t: 'loot', id: it.id }); }
@@ -171,6 +198,13 @@ export class Loot {
       if (rr() < 0.4 && h.medkits < MEDKIT_MAX) { h.medkits++; got.push('medkit'); }
       if (rr() < 0.5) { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap`); }
       if (it.kind === 'body' && rr() < 0.5) { const m = 20 + Math.floor(rr() * 60); this.game.money += m; got.push(`${m} silver`); }
+    }
+    if (it.kind === 'sense') { const m = 60 + Math.floor(rr() * 70); this.game.money += m; got.push(`a sense-table (${m} silver to the lens-grinders)`); h.spareParts++; got.push('1 scrap'); }
+    if (it.kind === 'limb') { const n = 2 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap (actuators)`); }
+    if (it.kind.startsWith('hostgun')) {
+      const k = it.kind.split(':')[1];
+      if (!h.takeCaptured?.(k)) { this.game.hud.toast('No hands free for it (Falconers only)', 1200); return false; }
+      got.push(`the ${HUMAN_WEAPONS[k].name}: it fires until it burns out`);
     }
     if (it.kind === 'scrap') { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap`); }
     if (it.kind === 'salvage') { const m = 15 + Math.floor(rr() * 30); this.game.money += m; got.push(`${m} silver of copper`); if (rr() < 0.5) { h.spareParts++; got.push('1 scrap'); } }
@@ -199,7 +233,7 @@ export class Loot {
     const out = [];
     for (const it of this.items.values()) {
       const d = it.pos.distanceTo(pos);
-      if (d < (this.game.diegetic ? 6 : 18)) out.push({ pos: it.pos.clone().setY(it.pos.y + 0.9), label: it.kind === 'medkit' ? '✚' : it.kind.includes('scrap') ? '⚙' : it.kind === 'salvage' ? '◈' : it.kind === 'sunken' ? '▣' : '⌂', color: it.kind === 'medkit' ? '#ff6b6b' : '#c9d1d9' });
+      if (d < (this.game.diegetic ? 6 : 18)) out.push({ pos: it.pos.clone().setY(it.pos.y + 0.9), label: it.kind === 'medkit' ? '✚' : it.kind.startsWith('hostgun') ? '⚔' : it.kind === 'sense' ? '◉' : it.kind.includes('scrap') || it.kind === 'limb' ? '⚙' : it.kind === 'salvage' ? '◈' : it.kind === 'sunken' ? '▣' : '⌂', color: it.kind === 'medkit' ? '#ff6b6b' : it.kind.startsWith('hostgun') ? '#ff9a3d' : '#c9d1d9' });
     }
     return out;
   }

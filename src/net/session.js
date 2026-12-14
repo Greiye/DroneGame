@@ -187,6 +187,7 @@ export class Session {
       case 'fx': this.onFx(m.fx); break;
       case 'hitg': case 'gst': g.gates?.onMsg(m, this.isHost); break;
       case 'loot': g.loot?.remove(m.id); break;
+      case 'ldrop': g.loot?.add(m.id, m.k, new THREE.Vector3(...m.p), Math.random, true); break;
       case 'bench': g.benches?.onMsg(m); break;
       case 'wmine': g.mines?.onMsg(m); break;
       case 'vault': g.vaults?.onMsg(m); break;
