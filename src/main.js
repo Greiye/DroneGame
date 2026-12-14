@@ -6,7 +6,7 @@ import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP, R, G
 import { Input } from './core/input.js';
 import { Feed, Thermal } from './core/effects.js';
 import { SLATE_SCREEN } from './game/viewmodel.js';
-import { initAudio, sfx, motorSound, silenceMotor, setListener } from './core/audio.js';
+import { initAudio, sfx, motorSound, silenceMotor, setListener, setUnderwater } from './core/audio.js';
 import { createArena, rng } from './world/arena.js';
 import { createGoogleWorld, PLACES } from './world/google.js';
 import { Mercs } from './game/mercs.js';
@@ -1864,6 +1864,7 @@ function updateFeed(now) {
   u.blackHot.value = game.blackHot ? 1 : 0;
   const wl = game.world ? game.world.waterLevelAt(camera.position.x, camera.position.z) : -Infinity;
   u.underwater.value = camera.position.y < wl && !(fpv && cam.sonar) ? 1 : 0;
+  setUnderwater(camera.position.y < wl);
   u.damage.value = drone ? bot.flash : h ? h.flash : 0;
   // Diegetic health: vision greys out, narrows and pulses as the operator weakens.
   u.hurt.value = !drone && h?.alive && game.diegetic ? clamp((60 - h.hp) / 50, 0, 1) : 0;

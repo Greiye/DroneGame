@@ -1,5 +1,5 @@
 /* Tiny synthesized sound effects (no audio files). */
-let ctx = null, master = null, noiseBuf = null;
+let ctx = null, master = null, noiseBuf = null, uwf = null, uwOn = false;
 let motor = null;
 
 export function initAudio() {
@@ -11,10 +11,20 @@ export function initAudio() {
   } catch (e) { return; }
   master = ctx.createGain();
   master.gain.value = 0.5;
-  master.connect(ctx.destination);
+  // Everything passes a lowpass that closes when the listener is under the water.
+  uwf = ctx.createBiquadFilter(); uwf.type = 'lowpass'; uwf.frequency.value = 20000; uwf.Q.value = 0.7;
+  master.connect(uwf); uwf.connect(ctx.destination);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+
+// Underwater: muffle everything (a smooth sweep, so diving sounds like going under).
+export function setUnderwater(on) {
+  if (!uwf || on === uwOn) return;
+  uwOn = on;
+  uwf.frequency.cancelScheduledValues(ctx.currentTime);
+  uwf.frequency.setTargetAtTime(on ? 520 : 20000, ctx.currentTime, on ? 0.06 : 0.12);
 }
 
 // Listener for positional one-shots: the active camera (set once from main).

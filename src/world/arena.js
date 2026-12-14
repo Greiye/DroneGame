@@ -1584,7 +1584,7 @@ export function createArena(ctx, opts = {}) {
   const riseHook = facadeMat.onBeforeCompile;
   facadeMat.onBeforeCompile = (sh, rd) => {
     riseHook(sh, rd);
-    sh.uniforms.uFacades = { value: PT.facades };
+    sh.uniforms.uFacades = { value: PT.facades }; sh.uniforms.uFlood = { value: FLOOD_Y };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
       attribute float fv; attribute float wear; varying float vFv; varying float vWear; varying vec3 vLp;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -1595,7 +1595,7 @@ export function createArena(ctx, opts = {}) {
         vLp = vec3((position.x + position.z) / 8.0, position.y / 8.0, position.y);
       #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform mediump sampler2DArray uFacades; varying float vFv; varying float vWear; varying vec3 vLp;
+      uniform mediump sampler2DArray uFacades; uniform float uFlood; varying float vFv; varying float vWear; varying vec3 vLp;
       float fh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
       .replace('#include <map_fragment>', `
       #ifdef USE_MAP
@@ -1610,6 +1610,17 @@ export function createArena(ctx, opts = {}) {
         float blot = step(0.86 - 0.12 * vWear, fh(floor(tp / 9.0) + 17.0)) * (0.5 + 0.5 * fh(tp));
         float foot = 1.0 - smoothstep(0.0, 2.5, vLp.z);
         diffuseColor.rgb *= 1.0 - vWear * (0.42 * run + 0.18 * blot + 0.3 * foot);
+        // The flood's mark: drowned stone goes green-black, a dark scum line rides the surface and a
+        // pale, ragged salt line sits where the water stood highest.
+        float wl = vLp.z - uFlood, rag = (fh(vec2(tp.x, 3.0)) - 0.5) * 0.12;
+        if (wl < 0.75) {
+          float under = 1.0 - smoothstep(-0.05, 0.05, wl);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.5, 0.44), under * 0.85);
+          float scum = 1.0 - smoothstep(0.0, 0.32 + rag, abs(wl - 0.12));
+          diffuseColor.rgb *= 1.0 - 0.45 * scum;
+          float salt = 1.0 - smoothstep(0.0, 0.05, abs(wl - (0.5 + rag)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.76, 0.68), salt * 0.55 * step(0.4, fh(tp + 5.0)));
+        }
       }`);
   };
   facadeMat.customProgramCacheKey = () => 'rise-facade';
