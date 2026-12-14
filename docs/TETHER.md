@@ -168,6 +168,6 @@ no long cables, the Crown-Web is mostly dead and revived only in pockets, and Ey
 - **T6 Loom-Weaver** (first cut done, `src/game/loom.js`: 6–10 Crown-Web junction boxes per ward on building faces; hold Interact with the slate to plug in; point-cloud Loom (cyan dust weighted to edges, depth fade, black void; nodes cyan, machines ember only near live nodes or hunting, Falconers amber); fly 120 m from the junction, faster near nodes; Hexes at junctions and payphone speakers: Lure, Scramble (5 s optic static), Arc-Surge (14 m in water, 6 m dry); Thread pool; Loom Trace grows Briars, at 100 a Fetch is sent to the body; G cuts the thread and burns the junction; being hit unplugs you. Not yet: camera-hopping, doors and pumps, ranks): wireframe Loom view, camera nodes, Hexes tied to world objects (doors, junctions, alarms),
   Briars trace.
 - **T7 Longships** (done with the water plan: two Longships per ward, driver + passenger): depends on the water plan (W1-W3).
-- **T8 Naming pass**: drone classes and machine names; see the open questions below.
+- **T8 Naming pass** (done: locomotion parts carry their Familiar names from LORE.md, "Kestrel · open quad" etc.; toasts and the scoreboard say Familiar; machine names were already set): drone classes and machine names; see the open questions below.
 
 **Naming**: settled in LORE.md (Familiars, Sumpter, Perch, ward types, death and casting rules). T8 applies it to the game's UI.

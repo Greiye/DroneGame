@@ -46,7 +46,7 @@ export class Hangar {
   }
   startBuild(atBench, h) {
     const need = BUILD_PARTS[this.where(atBench)];
-    if (this.drones.length >= MAX_DRONES) { this.game.hud.toast(`You can carry ${MAX_DRONES} drones`, 1400); return false; }
+    if (this.drones.length >= MAX_DRONES) { this.game.hud.toast(`You can carry ${MAX_DRONES} Familiars`, 1400); return false; }
     if (h.spareParts < need) { this.game.hud.toast(`Need ${need} scrap to build a Sparrow ${atBench ? 'here' : 'in the field'} (you have ${h.spareParts})`, 2000); return false; }
     h.spareParts -= need;
     this.job = { kind: 'build', design: clone(this.game.design), p: 0 };

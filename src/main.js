@@ -780,7 +780,7 @@ function launchDrone(swap = false) {
   game.gimbal = (type === 'quad' && (game.flightMode === 'acro' || game.flightMode === '3d') ? 32 : { quad: 24, wing: 0, wheels: -4, boat: -2, avian: 8 }[type] ?? -4) * DEG;
   hud.setupDrone(game.bot);
   game.chase = null;
-  if (game.controlMode === 'drone') { setControl('drone'); hud.toast(`Launched ${kit.design.name || 'drone'}`, 1200); }
+  if (game.controlMode === 'drone') { setControl('drone'); hud.toast(`Cast ${kit.design.name || 'the Familiar'}`, 1200); }
   else goggles('drone');
   // First flight of the session in the Falconers' own airframe: a title plate with the concept art.
   if (!game._aloftShown && resolve(kit.design).loco.shape === 'sparrow') {
@@ -800,7 +800,7 @@ function switchDrone() {
   hud.setupDrone(next);
   game.chase = null;
   if (game.controlMode === 'drone') setControl('drone');
-  hud.toast(`Switched to ${next.design.name || 'drone'}`, 1000);
+  hud.toast(`Switched to ${next.design.name || 'the next Familiar'}`, 1000);
 }
 
 // In-game redesign: opens the Bot Builder over the game (paused in solo, live in multiplayer).
@@ -1168,7 +1168,7 @@ function batteryDead(bot) {
 }
 
 function packDrone(bot) {
-  if (!game.hangar.store(bot)) { hud.toast(`Pack full: you carry ${MAX_DRONES} drones`, 1400); return; }
+  if (!game.hangar.store(bot)) { hud.toast(`Pack full: you carry ${MAX_DRONES} Familiars`, 1400); return; }
   if (bot === game.bot) {
     game.bot = null; silenceMotor();
     // Another drone still in the air becomes the active one.
@@ -1693,7 +1693,7 @@ function showScoreboard(title, sub) {
   const list = allStats().sort((a, b) => b.kills - a.kills);
   $('#sb-title').textContent = title;
   $('#sb-sub').textContent = sub || '';
-  $('#sb-table').innerHTML = '<tr><th>Player</th><th>Kills</th><th>Damage</th><th>FF</th><th>Style</th><th>Drone</th><th>Deaths</th><th>Cash</th></tr>'
+  $('#sb-table').innerHTML = '<tr><th>Player</th><th>Kills</th><th>Damage</th><th>FF</th><th>Style</th><th>Familiar</th><th>Deaths</th><th>Cash</th></tr>'
     + list.map((p) => `<tr><td>${p.name}${p.id === game.selfId ? ' (you)' : ''}</td><td>${p.kills}</td><td>${p.damage}</td><td>${p.ff}</td><td>${p.style}</td><td>${Math.round(p.drone / 60)}m</td><td>${p.deaths}</td><td>$${p.cash}</td></tr>`).join('');
   $('#sb-awards').innerHTML = awardsHtml();
   $('#scoreboard').hidden = false;
