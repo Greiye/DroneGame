@@ -109,6 +109,7 @@ class Merc {
     this.anim.aim = 0;
     let goal = sq.goal, run = false, face = null, crouch = false, prone = false, still = false;
     const spot = this.spotter;
+    this.swims = sq.alarmT > 0; // they take to the water only to get away
     if (spot?.alive) { sq.alarmT = 10; sq.fleeFrom = spot.position.clone(); }
     if (sq.alarmT > 0) {
       // Spotted: run away from the machine, then hide until it gives up.
@@ -176,6 +177,8 @@ class Merc {
     }
     const ctl = this.mgr.ctl;
     this.vy = Math.max(-20, this.vy - 9.8 * dt);
+    const wl = this.mgr.game.world.waterLevelAt(this.pos.x, this.pos.z);
+    if (wl - this.pos.y > 1.3) { this.vy += (wl - 1.4 - this.pos.y) * 3 * dt + 9.8 * dt * 0.8; this.vy *= 0.9; vel = vel.clone().multiplyScalar(0.5); this.swimming = true; } else this.swimming = false;
     ctl.computeColliderMovement(this.collider, { x: vel.x * dt, y: this.vy * dt, z: vel.z * dt });
     const mv = ctl.computedMovement();
     if (ctl.computedGrounded()) this.vy = 0;
@@ -247,6 +250,8 @@ class Merc {
     }
     const ctl = this.mgr.ctl;
     this.vy = Math.max(-20, this.vy - 9.8 * dt);
+    const wl = this.mgr.game.world.waterLevelAt(this.pos.x, this.pos.z);
+    if (wl - this.pos.y > 1.3) { this.vy += (wl - 1.4 - this.pos.y) * 3 * dt + 9.8 * dt * 0.8; this.vy *= 0.9; vel = vel.clone().multiplyScalar(0.5); this.swimming = true; } else this.swimming = false;
     ctl.computeColliderMovement(this.collider, { x: vel.x * dt, y: this.vy * dt, z: vel.z * dt });
     const mv = ctl.computedMovement();
     if (ctl.computedGrounded()) this.vy = 0;

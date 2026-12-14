@@ -16,6 +16,7 @@ export class NavGrid {
     this.n = Math.ceil((2 * H) / CELL);
     const N = this.n * this.n;
     this.cost = new Uint8Array(N); // 0 free, 1..9 extra cost, 255 blocked
+    this.wet = new Uint8Array(N); // deep water only (open to swimmers and bottom-walkers)
     this.g = new Float32Array(N); this.parent = new Int32Array(N); this.stamp = new Int32Array(N); this.closed = new Int32Array(N);
     this.search = 0;
     this.budget = 4;
@@ -57,7 +58,8 @@ export class NavGrid {
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = -this.H + (i + 0.5) * CELL, z = -this.H + (j + 0.5) * CELL;
       const wd = world.waterDepthAt ? world.waterDepthAt(x, z) : world.waterLevelAt(x, z) > -Infinity ? 9 : 0;
-      if (Math.abs(x) > this.H - 8 || Math.abs(z) > this.H - 8 || wd > 0.6) this.cost[j * n + i] = 255;
+      if (Math.abs(x) > this.H - 8 || Math.abs(z) > this.H - 8) this.cost[j * n + i] = 255;
+      else if (wd > 0.6) { this.cost[j * n + i] = 255; this.wet[j * n + i] = 1; }
       else if (wd > 0.05) this.cost[j * n + i] = 6; // wading: slow and loud, taken only when it saves a long way round
     }
     for (const b of world.buildings || []) if (b.c !== undefined) this.blockBox(b.cx, b.cz, b.hx + 0.6, b.hz + 0.6, b.c, b.s); else this.blockRect(b.ax - 0.6, b.az - 0.6, b.bx + 0.6, b.bz + 0.6);
@@ -77,21 +79,22 @@ export class NavGrid {
     return true;
   }
 
-  nearestFree(k) {
-    if (this.free(k)) return k;
+  nearestFree(k, ok = (kk) => this.free(kk)) {
+    if (k >= 0 && ok(k)) return k;
     const i0 = k % this.n, j0 = (k - i0) / this.n;
     for (let r = 1; r < 6; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= this.n || j >= this.n) continue;
-      const kk = j * this.n + i; if (this.free(kk)) return kk;
+      const kk = j * this.n + i; if (ok(kk)) return kk;
     }
     return -1;
   }
 
   // A* from a to b. Returns waypoints (Vector3, y = ground) or null. Partial path if the goal is unreachable.
-  path(a, b, maxExpand = 7000) {
+  path(a, b, maxExpand = 7000, swim = false) {
     this.budget--;
     const n = this.n;
-    let s = this.nearestFree(this.idx(a.x, a.z)), t = this.nearestFree(this.idx(b.x, b.z));
+    const ok = (k) => this.cost[k] !== 255 || (swim && this.wet[k]);
+    let s = this.nearestFree(this.idx(a.x, a.z), ok), t = this.nearestFree(this.idx(b.x, b.z), ok);
     if (s < 0 || t < 0) return null;
     const id = ++this.search;
     const ti = t % n, tj = (t - ti) / n;
@@ -114,9 +117,9 @@ export class NavGrid {
         const ii = i + di, jj = j + dj;
         if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
         const kk = jj * n + ii;
-        if (this.cost[kk] === 255 || this.closed[kk] === id) continue;
-        if (di && dj && (this.cost[j * n + ii] === 255 || this.cost[jj * n + i] === 255)) continue; // no corner cutting
-        const g = this.g[k] + c + this.cost[kk];
+        if (!ok(kk) || this.closed[kk] === id) continue;
+        if (di && dj && (!ok(j * n + ii) || !ok(jj * n + i))) continue; // no corner cutting
+        const g = this.g[k] + c + (this.wet[kk] ? 5 : this.cost[kk]);
         if (this.stamp[kk] !== id || g < this.g[kk]) { this.stamp[kk] = id; this.g[kk] = g; this.parent[kk] = k; push(g + h(kk), kk); }
       }
     }
@@ -147,7 +150,7 @@ export function navSteer(nav, agent, goal, dt) {
   agent._repathT = (agent._repathT || 0) - dt;
   const moved = !agent._pathGoal || Math.hypot(agent._pathGoal.x - goal.x, agent._pathGoal.z - goal.z) > 5;
   if ((!agent._path || moved || agent._repathT <= 0) && nav.budget > 0) {
-    agent._path = nav.path(p, goal);
+    agent._path = nav.path(p, goal, 7000, !!agent.swims);
     agent._pathGoal = goal.clone(); agent._pathI = 0; agent._repathT = 3 + Math.random();
   }
   const path = agent._path;
