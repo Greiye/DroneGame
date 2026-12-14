@@ -73,7 +73,8 @@ export const PAYLOADS = [
   { id: 'friend', name: 'Friend-Sign → "I am of the host": holds fire 8 s (needs a seal)', trace: 4, need: (s, g) => (g.song?.seals || 0) > 0 },
   { id: 'bell', name: 'Bell-Skew → clock offset: it and kin in 40 m drop the Song (45 s)', trace: 10 },
   { id: 'writ', name: 'False Writ → squad in 60 m holds where you aim (20 s; T2 near needs a seal)', trace: 15, need: (s, g) => !g.enemies?.near(s.e, 60).some((o) => (TIER_OF_P[o.type] ?? 1) >= 2 && !o.rollback) || (g.song?.seals || 0) > 0 },
-  { id: 'honey', name: 'Honey-Mast → machines in 50 m report to you (60 s)', trace: 20, need: (s) => !!s.h?.cunning?.has('honey') },
+  { id: 'honey', name: 'Honey-Mast → machines in 50 m report to you (60 s; with a Shepherd core: Wolf-Mast)', trace: 20, need: (s) => !!s.h?.cunning?.has('honey') },
+  { id: 'hollow', name: 'Hollowing → ride it: it fights its own 25 s (FORBIDDEN · Joint-Tapper, 12 m, T0-T1)', trace: 30, need: (s) => !!s.h?.cunning?.has('tapper') && !s.relay && s.tier <= 1 && s.e.center.distanceTo(s.h.eye) < 12 },
   { id: 'sunder', name: 'Sundering → split its host: two halves fight (20 s, needs the Harp)', trace: 25, need: (s) => !!s.h?.cunning?.has('harp') },
   { id: 'dazzle', name: 'Dazzle → blind it and any in your cone (5 s, Dazzler, 25 m)', trace: 2, need: (s) => !!s.h?.cunning?.has('dazzler') && s.e.center.distanceTo(s.h.eye) < 25 },
   { id: 'landmark', name: 'False Landmark → its map warps: wanders off, shots drift (40 s)', trace: 5 },
@@ -258,13 +259,15 @@ export class HackDeck {
       }
     } else if (s.stage === 'payload' && s.t >= s.dur) {
       let pid = s.payload.id;
+      if (pid === 'honey' && this.game.human?.shepherdCore) { pid = 'honey:wolf'; this.game.human.shepherdCore = false; s.lines.push('[!] the Shepherd core takes the mast: a rival planner sings. Running a planner smells of Hollowing.'); }
       if (pid === 'verse' || pid === 'writ' || pid === 'tremor') { const a = this.game.human.aimPoint?.() || h.pos.clone().addScaledVector(h.forward, 45); pid = `${pid}:${a.x.toFixed(1)}:${a.z.toFixed(1)}`; }
       this.game.applyHack(e, pid);
       if (pid === 'rollback') e.rollback = true;
       this.game.song?.raiseTrace(s.payload.trace * 0.5, e.position);
       if (s.payload.id === 'iff') this.game.hackCam = { e, until: performance.now() + 25000 };
       if (s.payload.id === 'eyes') this.game.hackCam = { e, until: performance.now() + 20000 };
-      s.lines.push(`[+] the Word is rendered. ${{ iff: 'Target now treats machines as hostile.', halt: 'Watchdog cut its power.', beacon: 'Beacon live.', verse: 'Verse sung: they walk to your mark.', claim: 'Claim posted: the bidders stand down.', eyes: 'Feed open.', ears: 'Every voice near it plotted.', fever: 'Its cores run hot.', stale: 'Old all-clear replayed.', unbal: 'Its gimbals drift.', starve: 'Heartbeat starved.', rollback: 'Catechism rolled back to an old version.', friend: 'It takes you for kin, for now.', busoff: 'The bus floods; its limbs fall slack.', bell: 'Its clock drifts: the Song passes it by.', writ: 'Writ posted: the squad holds your mark.', honey: 'They associate to your mast.', sunder: 'The host splits: two maps, two minds.', dazzle: 'Strobe: its sense-table is white.', landmark: 'Its reckoning drifts.', tremor: 'Footfalls through the stone.', whisper: 'It hears an order you never spoke.', gyro: 'Its gyros sing themselves sick.', stall: 'Joints grind against the stops.', wake: 'It will not sleep.', forgeq: 'The charge queue fills with ghosts.' }[s.payload.id]}`);
+      if (s.payload.id === 'hollow') { this.game.hackCam = { e, until: performance.now() + 25000 }; this.game.hud.toast('Hood down. It is awake in there, and it is reading you back.', 2600); }
+      s.lines.push(`[+] the Word is rendered. ${{ iff: 'Target now treats machines as hostile.', halt: 'Watchdog cut its power.', beacon: 'Beacon live.', verse: 'Verse sung: they walk to your mark.', claim: 'Claim posted: the bidders stand down.', eyes: 'Feed open.', hollow: 'You are inside it. It is inside you.', ears: 'Every voice near it plotted.', fever: 'Its cores run hot.', stale: 'Old all-clear replayed.', unbal: 'Its gimbals drift.', starve: 'Heartbeat starved.', rollback: 'Catechism rolled back to an old version.', friend: 'It takes you for kin, for now.', busoff: 'The bus floods; its limbs fall slack.', bell: 'Its clock drifts: the Song passes it by.', writ: 'Writ posted: the squad holds your mark.', honey: 'They associate to your mast.', sunder: 'The host splits: two maps, two minds.', dazzle: 'Strobe: its sense-table is white.', landmark: 'Its reckoning drifts.', tremor: 'Footfalls through the stone.', whisper: 'It hears an order you never spoke.', gyro: 'Its gyros sing themselves sick.', stall: 'Joints grind against the stops.', wake: 'It will not sleep.', forgeq: 'The charge queue fills with ghosts.' }[s.payload.id]}`);
       s.lines.push('logout');
       sfx.ok();
       this.lastLines = s.lines.slice(-6);

@@ -78,14 +78,14 @@ export class Shepherd {
     if (f.hp <= 0) this.quench();
   }
 
-  quench() {
+  quench(quiet = false) {
     const f = this.forge; if (!f || f.dead) return;
     f.dead = true;
     if (f.col) { disown(f.col); phys.world.removeCollider(f.col, true); f.col = null; }
     if (f.vent) { f.vent.emissiveIntensity = 0; f.grp.rotation.z = 0.12; }
-    if (!f.core) { sfx.explosion?.(this.game.camera?.position.distanceTo(f.pos) || 0); this.game.combat?.explode?.(f.pos.clone().setY(f.pos.y + 1), 4, 0, null, true); }
+    if (!f.core && !quiet) { sfx.explosion?.(this.game.camera?.position.distanceTo(f.pos) || 0); this.game.combat?.explode?.(f.pos.clone().setY(f.pos.y + 1), 4, 0, null, true); }
     this.tier = 1; this.state = 'Quenched'; this.beliefs = []; this.inbox = []; this.uses = {}; this.learned.clear();
-    this.hud?.poster?.({ k: 'The Shepherd', t: 'Quenched', ascii: 'seraph', s: 'The ward forgets how to think ahead. The Choir is all that is left.', m: 'Guider G2 → G1 · what it learned of you is gone', tone: 'win', ms: 2600 });
+    if (!quiet) this.hud?.poster?.({ k: 'The Shepherd', t: 'Quenched', ascii: 'seraph', s: 'The ward forgets how to think ahead. The Choir is all that is left.', m: 'Guider G2 → G1 · what it learned of you is gone', tone: 'win', ms: 2600 });
   }
 
   // A rumour on the Song. It reaches the forge a hop at a time.

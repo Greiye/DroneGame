@@ -64,7 +64,7 @@ Follows each doc's own scope plan.
   - plans on believed state only;
   - adaptation;
   - quench, blind or deceive paths.
-- **H4. Phase 3:** the Margrave hard link, Honey-Mast and Wolf-Mast, Sundering, and Hollowing.
+- **H4. Phase 3** (done, first cut: `src/game/rites.js`. Margrave hard link: behind it or while it is stunned, Hand Case, hold F 4 s: a forged courier writ sends machines in 120 m to a false muster, it stands 30 s, and for 120 s Trace 100 calls no raid. Shepherd core: hold F 6 s at its forge with the slate (Trace rises unless it is Blind): quiet quench, +2 seals, the ward mapped 30 s. Wolf-Mast: Honey-Mast with the core: T0-T1 in 50 m turn on their host for 45 s, sealed T2 refuse; the core burns out. Hollowing: forbidden Hex (Joint-Tapper, direct link, 12 m, T0-T1): rides it 25 s with its camera, it fights its own; Trace +30 and the ward's Trace floor +15; dying under you snaps back for 15 damage; 30 s aftereffect. Honey-Mast and Sundering were done in H2.) The Margrave hard link, Honey-Mast and Wolf-Mast, Sundering, and Hollowing.
 
 ## Era of the Iron Sparrows bible (planned, awaiting "go")
 Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris, the Unending Burgh). Rules: no magic anywhere: nobody here knows of it, and they never will. The bible is written by humans and is meant to be unreliable, so its loose lines, gaps and contradictions stay as written. "Who tends the forges?" stays unanswered.

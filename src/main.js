@@ -33,6 +33,7 @@ import { WaterMines } from './game/watermines.js';
 import { Lampreys } from './game/lampreys.js';
 import { Blinds } from './game/blinds.js';
 import { Shepherd } from './game/shepherd.js';
+import { Rites } from './game/rites.js';
 import { Song } from './game/song.js';
 import { Dressing } from './world/dressing.js';
 import { Crossbow } from './game/crossbow.js';
@@ -1049,6 +1050,7 @@ function simStep(dt) {
   game.blinds?.update(dt);
   game.song?.update(dt);
   game.shepherd?.update(dt);
+  game.rites?.update(dt);
   game.dressing?.update(dt);
   game.crossbow?.update(dt);
   game.gadgets?.update(dt);
@@ -1226,6 +1228,14 @@ function interactions(dt, hin) {
     if (tap) openGunsmith();
     else if (holdStart && !hg.busy) hg.startBuild(true, h);
     if (hin.reload && game.benches.pack(bench)) hud.toast('Workbench folded and shouldered', 1200);
+  } else if (game.rites?.margrave(h)) {
+    const rt = game.rites, mg = rt.margrave(h);
+    prompt = `Hold ${key} hard-link the Margrave's service port: forge a courier writ${rt.linkT > 0 ? ` · ${Math.round((rt.linkT / 4) * 100)}%` : ' (Trace +25)'}`;
+    if (hold) rt.hardLink(dt, h, mg); else rt.linkT = 0;
+  } else if (game.rites?.forge(h)) {
+    const rt = game.rites, sh = rt.forge(h);
+    prompt = `Hold ${key} pull the Shepherd's core${rt.coreT > 0 ? ` · ${Math.round((rt.coreT / 6) * 100)}%` : sh.blind() ? ' (it is Blind: it will not hear you)' : ' (it hears you working: Trace rises)'}`;
+    if (hold) rt.pullCore(dt, h, sh); else rt.coreT = 0;
   } else if (h.weapon === 'hack' && game.song?.m && !game.song.m.down && !game.song.m.tasked && game.song.m.pos.distanceTo(h.pos) < 4) {
     const sg = game.song;
     prompt = `Hold ${key} post false tasking on the muster-mast${sg.taskT > 0 ? ` · ${Math.round((sg.taskT / 3) * 100)}%` : ' (Trace +20)'}`;
@@ -1485,6 +1495,7 @@ async function buildZone(cfg) {
   game.blinds = new Blinds(game, hud);
   game.song = new Song(game, hud);
   game.shepherd = new Shepherd(game, hud);
+  game.rites = new Rites(game, hud);
   game.dressing = new Dressing(game);
   game.crossbow = new Crossbow(game, hud);
   game.gadgets = new Gadgets(game, hud);
@@ -1615,7 +1626,7 @@ function teardownZone() {
   game.lampreys?.dispose(); game.lampreys = null;
   game.blinds?.dispose(); game.blinds = null;
   game.song?.dispose(); game.song = null;
-  game.shepherd?.dispose(); game.shepherd = null;
+  game.shepherd?.dispose(); game.shepherd = null; game.rites = null;
   game.dressing?.dispose(); game.dressing = null;
   game.crossbow?.dispose(); game.crossbow = null;
   game.gadgets?.clear(); game.gadgets = null;

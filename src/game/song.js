@@ -204,7 +204,11 @@ export class Song {
       this.hud?.toast('The mast has heard of you. The ward stirs.', 2000);
       this.game.alert?.raise?.(pos, 0.3);
     }
-    if (this.trace >= 100) {
+    if (this.trace >= 100 && this.game.rites?.leaderlessT > 0) {
+      // A forged courier writ: the Margrave thinks the muster is called elsewhere. No one calls the raid.
+      this.hud?.toast('Trace 100, but no raid is called: the Margrave is chasing a forged writ', 2200);
+      this.trace = 80;
+    } else if (this.trace >= 100) {
       // Muster: the nearest machines are sent to where the trace came from.
       const mgr = this.game.enemies;
       const hunters = (mgr?.list || []).filter((e) => e.alive && !e.proxy && !e.target && !(e.hackedT > 0))

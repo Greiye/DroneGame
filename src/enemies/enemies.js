@@ -1320,7 +1320,13 @@ export class Enemies {
       // False Writ: a squad order to hold a point. Every tier in 60 m that is not looking at prey obeys.
       const [, x, z] = payload.split(':').map(Number), pt = new THREE.Vector3(x, this.game.world.groundAt(x, z), z);
       for (const o of this.near(e, 60)) if (!o.visible) { o.forget?.(); o.heard = pt.clone(); o.heardT = 0; o.standT = Math.max(o.standT || 0, 20); }
-    } else if (payload === 'honey') { for (const o of this.near(e, 50)) { o.beaconT = Math.max(o.beaconT || 0, 60); if (!o.visible) o.standT = Math.max(o.standT || 0, 10); } }
+    } else if (payload === 'honey' || payload === 'honey:wolf') {
+      for (const o of this.near(e, 50)) { o.beaconT = Math.max(o.beaconT || 0, 60); if (!o.visible) o.standT = Math.max(o.standT || 0, 10); }
+      if (payload === 'honey:wolf') this.game.rites?.wolf(e); // a Shepherd core in the mast: a rival planner
+    } else if (payload?.startsWith?.('hardlink')) {
+      const [, x, z] = payload.split(':').map(Number);
+      this.game.rites?.courier(e, new THREE.Vector3(x, 0, z));
+    } else if (payload === 'hollow') this.game.rites?.hollow(e);
     else if (payload === 'sunder') { let k = 0; for (const o of this.near(e, 50)) { o.sunderT = 20; o.split = k++ % 2; o.forget?.(); } }
     else if (payload === 'dazzle') {
       const h = this.game.human, f = h?.forward;
