@@ -7,6 +7,7 @@ import { animateLoco } from './locomeshes.js';
 import { buildBotMesh } from './meshes.js';
 import { createTool } from './tools.js';
 import { sfx } from '../core/audio.js';
+import { tetherPath } from './tether.js';
 
 export const UP = new THREE.Vector3(0, 1, 0);
 export const FWD = new THREE.Vector3(0, 0, -1);
@@ -369,7 +370,11 @@ export class Bot {
       }
     } else {
       const rs = game.rangeScale || 1, R0 = C.range * rs;
-      let best = flat(this.pos, home) / R0;
+      // Tether physics: stone, flood water and canopy between source and bird eat the signal.
+      this._tq = (this._tq || 0) - dt;
+      const sources = [home];
+      const path = (src) => { const a = src.clone(); a.y += 1.5; return tetherPath(game.world, a, this.pos); };
+      let best;
       // Lantern-link: hop through Signal-Lanterns (up to 4) chained from the operator.
       const L = C.lanternLink ? (game.lanterns || []) : [];
       if (L.length) {
@@ -380,9 +385,17 @@ export class Bot {
           for (const l of L) if (!reach.has(l) && frontier.some((f) => flat(f, l.pos) <= hop)) { reach.add(l); next.push(l.pos); }
           frontier = next;
         }
-        for (const l of reach) best = Math.min(best, flat(this.pos, l.pos) / R0);
+        for (const l of reach) sources.push(l.pos);
         this.relays = reach.size;
       }
+      if (this._tq <= 0 || !this._tl) {
+        this._tq = 0.25;
+        let bt = null;
+        for (const src of sources) { const t = path(src); if (!bt || t.eff < bt.eff) bt = t; }
+        this._tl = bt;
+      }
+      best = this._tl.eff / R0;
+      this.tetherCause = best > 0.35 ? this._tl.cause : null;
       this.signalRatio = best;
       this.lost = best > 1;
     }

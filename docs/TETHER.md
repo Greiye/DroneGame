@@ -157,9 +157,9 @@ no long cables, the Crown-Web is mostly dead and revived only in pockets, and Ey
 - Bodycam free aim; ladders, climbing and vines.
 
 **Phases**
-- **T1 Tether physics**: signal attenuation by raycast through concrete, water and canopy (per-material loss);
+- **T1 Tether physics** (done, `src/bots/tether.js`): signal attenuation by raycast through concrete, water and canopy (per-material loss);
   altitude and line-of-sight bonus.
-- **T2 Signal-Lanterns**: placeable repeaters and buoys forming a chain back to the body; machines can find and
+- **T2 Signal-Lanterns** (lanterns and the Lantern-link radio already exist; buoys, machines hunting them and fibre for vaults remain): placeable repeaters and buoys forming a chain back to the body; machines can find and
   destroy them. Fibre cable for vaults.
 - **T3 Field-Blinds**: claimable roost spots; a rigging ritual (shroud, barricade, rack); heat and visibility
   model for bodies under the hood; generator heat.
