@@ -189,6 +189,7 @@ export class Session {
       case 'loot': g.loot?.remove(m.id); break;
       case 'bench': g.benches?.onMsg(m); break;
       case 'wmine': g.mines?.onMsg(m); break;
+      case 'vault': g.vaults?.onMsg(m); break;
       case 'bwreck': if (!this.isHost) g.wreckBuilding(m.i); break;
       case 'hackm': if (this.isHost) g.enemies?.applyHack(g.enemies.byId(m.id), m.p, from); break;
       case 'intr': g.onIntrusion?.(m.h, m.eta); break;
