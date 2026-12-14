@@ -636,3 +636,138 @@ body.side-machine #dead .dead-art { -webkit-mask-image: url("../assets/ascii-hou
 #poster[data-pa="error"] { --pa: url("../assets/ascii-error.webp"); }
 #poster[data-pa="error"] .pa { height: 150px; }
 body.side-machine #dead .dead-art { -webkit-mask-image: url("../assets/ascii-error.webp"); mask-image: url("../assets/ascii-error.webp"); -webkit-mask-position: center; mask-position: center; animation: phos-flicker 3s steps(1) infinite; --jo: .28; }
+
+/* =====================================================================
+   HUD skin: TERMINAL (default). Green phosphor for the Falconer, red for
+   the Host. Scoped to body.hud-term so Settings can return the poster HUD.
+   Poster cards stay gothic: they are the illuminated key moments.
+   ===================================================================== */
+body.hud-term {
+  --tp: var(--phos);
+  --tp-dim: color-mix(in srgb, var(--phos) 45%, transparent);
+  --tp-faint: color-mix(in srgb, var(--phos) 18%, transparent);
+  --tp-bg: rgba(1, 9, 4, .74);
+  --tp-glow: 0 0 6px color-mix(in srgb, var(--phos) 55%, transparent);
+  --tf: "VT323", ui-monospace, monospace;
+}
+body.hud-term.side-machine { --tp-bg: rgba(12, 1, 1, .76); }
+body.hud-term #hud { font-family: var(--tf); color: var(--tp); text-shadow: var(--tp-glow); }
+/* Shared terminal box: square, thin phosphor rule, dark glass, scanlines. */
+body.hud-term :is(.readout, #h-mode, #drone-chip, #objectives, #human-hud, #prompt, #toast, #briefing, #alert-chip, #exit-chip, #fps-chip, #warn, #parts-hud span, #tools-panel .tool, #race-hud, #style-pop) {
+  font-family: var(--tf) !important; font-weight: 400 !important; color: var(--tp) !important; text-transform: uppercase;
+  border-radius: 0 !important; border: 1px solid var(--tp-dim) !important; box-shadow: none !important;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px), var(--tp-bg) !important;
+  letter-spacing: .06em;
+}
+body.hud-term :is(.readout, #objectives, #human-hud, #toast, #prompt, #briefing, #drone-chip, #h-mode)::before,
+body.hud-term :is(.readout, #objectives, #human-hud, #toast, #prompt, #briefing, #drone-chip, #h-mode)::after { content: none !important; display: none !important; }
+
+/* Drone readouts: "SPD 042 km/h" cells. */
+body.hud-term .readout { padding: 2px 10px 3px !important; min-width: 74px; }
+body.hud-term .readout .lbl { font-family: var(--tf) !important; color: var(--tp-dim) !important; font-size: 1rem; letter-spacing: .1em; }
+body.hud-term .readout .val { font-family: var(--tf) !important; font-weight: 400 !important; font-size: 2rem; line-height: .95; color: var(--tp) !important; }
+body.hud-term .readout .unit { font-family: var(--tf) !important; color: var(--tp-dim) !important; font-size: .95rem; }
+body.hud-term .readout.warn .val, body.hud-term .readout.bad .val { color: #ffd166 !important; animation: phos-blink 1s steps(2) infinite; }
+body.hud-term #h-mode, body.hud-term #drone-chip { font-size: 1.1rem !important; padding: 1px 12px !important; }
+body.hud-term #h-mode::before { content: "> " !important; display: inline !important; }
+body.hud-term kbd { font-family: var(--tf); font-size: 1em; color: #031a08; background: var(--tp); border: 0; border-radius: 0; padding: 0 4px; box-shadow: none; text-shadow: none; }
+body.hud-term.side-machine kbd { color: #1a0202; }
+
+/* Writ / objectives: a log window with a title bar. */
+body.hud-term #objectives { font-size: 1.1rem !important; line-height: 1.1; padding: 4px 10px 6px !important; border-left-width: 1px !important; }
+body.hud-term #objectives b { display: block; font-family: var(--tf) !important; font-size: 1.15rem !important; color: var(--tp) !important; letter-spacing: .12em;
+  margin: -4px -10px 4px; padding: 1px 10px; background: var(--tp-faint); border-bottom: 1px solid var(--tp-dim); }
+body.hud-term #objectives b::before { content: "[■] " !important; color: var(--tp) !important; }
+body.hud-term #objectives .ob-meta { color: var(--tp-dim) !important; }
+body.hud-term #objectives .ob-exit { color: #ffd166 !important; }
+body.hud-term #objectives img, body.hud-term #objectives svg { filter: grayscale(1) brightness(1.6); }
+
+/* Toast: a single typed log line. */
+body.hud-term #toast { font-size: 1.45rem !important; padding: 2px 16px !important; letter-spacing: .08em; }
+body.hud-term #toast::before { content: "> " !important; display: inline !important; color: var(--tp-dim); margin: 0; font-size: 1em; }
+body.hud-term #toast::after { content: "_" !important; display: inline !important; margin: 0 0 0 2px; animation: phos-blink 1s steps(2) infinite; font-size: 1em; }
+body.hud-term #prompt { font-size: 1.2rem !important; padding: 2px 14px !important; text-transform: none; }
+body.hud-term #prompt::before { content: "? " !important; display: inline !important; color: var(--tp-dim); }
+
+/* Weapon block: "RIFLE // 24|90" */
+body.hud-term #human-hud { padding: 4px 12px !important; text-align: right; }
+body.hud-term #hh-weapon { font-family: var(--tf) !important; font-size: 1.05rem !important; color: var(--tp-dim) !important; letter-spacing: .14em; }
+body.hud-term #hh-ammo { font-family: var(--tf) !important; font-weight: 400 !important; font-size: 2.5rem !important; line-height: .9; color: var(--tp) !important; }
+body.hud-term #hh-gren, body.hud-term #hh-parts { font-family: var(--tf) !important; font-size: 1rem !important; color: var(--tp-dim) !important; }
+body.hud-term #money { font-family: var(--tf) !important; font-weight: 400; font-size: 1.25rem; color: var(--tp) !important; text-shadow: var(--tp-glow); }
+body.hud-term #money::before { content: "₰ "; opacity: .6; }
+body.hud-term #score { font-family: var(--tf); color: var(--tp); }
+
+/* Bars: block-segment fill with a label bracket. */
+body.hud-term .bar { --t: var(--tp) !important; height: 20px; background:
+    linear-gradient(var(--t), var(--t)) left top / 1px 100% no-repeat,
+    linear-gradient(var(--t), var(--t)) right top / 1px 100% no-repeat,
+    linear-gradient(var(--tp-dim), var(--tp-dim)) left top / 100% 1px no-repeat,
+    linear-gradient(var(--tp-dim), var(--tp-dim)) left bottom / 100% 1px no-repeat,
+    var(--tp-bg) !important; }
+body.hud-term .bar i { background: var(--tp) !important; opacity: .85; inset: 3px auto 3px 3px;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px); mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px); }
+body.hud-term .bar b { font-family: var(--tf); font-size: 1.05rem; line-height: 20px; color: #021006; text-shadow: none; mix-blend-mode: normal; padding-left: 6px; }
+body.hud-term.side-machine .bar b { color: #160202; }
+body.hud-term .bar b::after { content: none; }
+body.hud-term #bar-bat { opacity: .6 !important; }
+
+/* Sparrow damage chips and tool slots. */
+body.hud-term #parts-hud span { font-size: 1rem; padding: 0 6px !important; }
+body.hud-term #parts-hud span.warn { color: #ffd166 !important; border-color: #ffd166 !important; }
+body.hud-term #parts-hud span.bad { color: #ff5a4a !important; border-color: #ff5a4a !important; animation: phos-blink 1s steps(2) infinite; }
+body.hud-term #tools-panel .tool { font-size: 1.05rem; }
+
+/* Alerts. */
+body.hud-term #warn { color: #ffd166 !important; border-color: #ffd166 !important; font-size: 1.3rem; animation: phos-blink .6s steps(2) infinite; }
+body.hud-term #warn::before { content: "!! "; }
+body.hud-term #alert-chip { font-size: 1rem; }
+body.hud-term #alert-chip.l1 { color: #ffd166 !important; border-color: #ffd166 !important; }
+body.hud-term #alert-chip.l2, body.hud-term #alert-chip.l3 { color: #ff5a4a !important; border-color: #ff5a4a !important; }
+body.hud-term #exit-chip { font-size: 1.2rem; padding: 1px 16px !important; }
+body.hud-term #exit-chip.low { color: #ffd166 !important; border-color: #ffd166 !important; }
+body.hud-term #exit-chip.hunt { color: #ff5a4a !important; border-color: #ff5a4a !important; }
+body.hud-term #signal-lost { font-family: var(--tf); font-weight: 400; color: #ff5a4a; text-shadow: 0 0 10px rgba(255,60,40,.6); font-size: 3rem; letter-spacing: .2em; }
+body.hud-term #signal-lost small { font-family: var(--tf); color: var(--tp); font-size: 1.1rem; }
+
+/* Briefing: a terminal printout with a title bar. */
+body.hud-term #briefing { text-align: left; padding: 0 0 10px !important; text-transform: none; font-size: 1.15rem; line-height: 1.2; }
+body.hud-term #briefing small { display: block; padding: 2px 14px; letter-spacing: .14em; color: var(--tp) !important; background: var(--tp-faint); border-bottom: 1px solid var(--tp-dim); font-size: 1rem; }
+body.hud-term #briefing small::before { content: "RECORD // "; opacity: .6; }
+body.hud-term #briefing h2 { font-family: var(--tf) !important; font-size: 2rem !important; color: var(--tp) !important; margin: 8px 14px 4px; letter-spacing: .06em; text-transform: uppercase; }
+body.hud-term #briefing p { margin: 4px 14px; }
+body.hud-term #briefing .meta { font-family: var(--tf) !important; font-size: 1rem !important; letter-spacing: .08em; color: var(--tp-dim) !important; }
+body.hud-term #briefing ul { margin: 6px 14px 0; padding-left: 0; list-style: none; font-size: 1rem; }
+body.hud-term #briefing li::before { content: "- "; }
+
+/* Marker labels and NPC tags. */
+body.hud-term #targets .mk span, body.hud-term #npc-tags * { font-family: var(--tf) !important; font-size: .95rem; letter-spacing: .06em; }
+/* Round glass buttons become square terminal keys. */
+body.hud-term .hud-btn { border-radius: 0; font-family: var(--tf); color: var(--tp); border: 1px solid var(--tp-dim); background: var(--tp-bg); text-shadow: var(--tp-glow); }
+body.hud-term .hud-btn:active, body.hud-term .hud-btn.on { background: var(--tp); color: #021006; }
+@keyframes phos-blink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { body.hud-term #hud * { animation: none !important; } }
+/* terminal skin: fixes after first look */
+body.hud-term #bars { padding-left: 42px; }
+body.hud-term .bar { overflow: visible; }
+body.hud-term .bar b { position: absolute; left: -42px; top: 0; width: 38px; padding: 0; text-align: right; color: var(--tp) !important; text-shadow: var(--tp-glow); }
+body.hud-term.side-machine .bar b { color: var(--tp) !important; }
+body.hud-term #objectives * { font-family: var(--tf) !important; }
+body.hud-term #briefing, body.hud-term #briefing p, body.hud-term #briefing li { text-transform: none !important; }
+body.hud-term #score div { font-family: var(--tf); font-size: 1.05rem; border-radius: 0; border: 1px solid var(--tp-dim); background: var(--tp-bg); color: var(--tp-dim); }
+body.hud-term #score .me { color: var(--tp); }
+body.hud-term #body-hud { border-radius: 0; border: 1px solid var(--tp-dim); background: var(--tp-bg); }
+body.hud-term #body-hud svg > * { fill: var(--tp); stroke: rgba(0,0,0,.6); }
+body.hud-term #body-hud .hurt { fill: #ffd166; }
+body.hud-term #body-hud .bad { fill: #ff9a3d; }
+body.hud-term #body-hud .out { fill: #ff3a2a; }
+/* The Accolade: a Falconer receives the bird. Behind the Vow, and on the Sparrow Aloft card. */
+.pl.recall { background: #020403; }
+@media (min-width: 900px) { .pl.recall { justify-items: end; padding-right: 4vw; } .pl.recall .pl-box { width: min(700px, 54vw); } .pl.recall .pl-spin { display: none; } }
+.pl.recall .pl-perch { display: none; }
+.pl.recall::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: url("../assets/accolade.webp") left center / auto 100% no-repeat; opacity: .55; filter: sepia(.35) contrast(1.05) brightness(.8); -webkit-mask: linear-gradient(90deg, #000 30%, transparent 62%); mask: linear-gradient(90deg, #000 45%, transparent 75%); }
+@media (max-width: 760px) { .pl.recall::before { opacity: .3; background-position: center; } }
+#poster.accolade .poster-card { background-image: linear-gradient(rgba(6,9,13,.35), rgba(6,9,13,.9) 62%), url("../assets/accolade.webp"); background-size: cover; background-position: center 30%; padding-top: 180px; }
+#poster.accolade .pa { display: none; }
+.pl.recall::before { right: auto; width: calc(100vh * .774); background-size: cover; -webkit-mask: linear-gradient(90deg, #000 55%, transparent 100%); mask: linear-gradient(90deg, #000 55%, transparent 100%); }
+@media (max-width: 760px) { .pl.recall::before { width: 100%; -webkit-mask: none; mask: none; } }

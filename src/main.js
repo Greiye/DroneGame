@@ -760,7 +760,7 @@ function launchDrone(swap = false) {
   // First flight of the session in the Falconers' own airframe: a title plate with the concept art.
   if (!game._aloftShown && resolve(kit.design).loco.shape === 'sparrow') {
     game._aloftShown = true;
-    hud.poster({ ascii: 'ascent', k: 'The Falconer\'s bird', t: 'Sparrow Aloft', s: 'Six shrouded fans on a frame of iron. Fly it like a hawk, guard it like a child.', m: 'Launch again to cycle Sparrows  ·  Goggles to look up from the feed', art: true, ms: 3000 });
+    hud.poster({ tone: 'accolade', k: 'The Falconer\'s bird', t: 'Sparrow Aloft', s: 'Six shrouded fans on a frame of iron. Fly it like a hawk, guard it like a child.', m: 'Launch again to cycle Sparrows  ·  Goggles to look up from the feed', art: true, ms: 3000 });
   }
 }
 
@@ -2168,6 +2168,8 @@ function syncMenu() {
   $('#opt-time').value = settings.timeOfDay || (settings.nightRun ? 'night' : 'random');
   $('#opt-dark').value = settings.nightDark || 'dark';
   $('#opt-hud').value = settings.hudStyle || 'diegetic';
+  $('#opt-hudskin').value = settings.hudSkin || 'terminal';
+  document.body.classList.toggle('hud-term', (settings.hudSkin || 'terminal') === 'terminal');
   $('#opt-fog').checked = settings.fogOn !== false;
   $('#opt-mvdither').checked = settings.mvDither !== false;
   $('#opt-grade').value = String(settings.grade || 0);
@@ -2201,6 +2203,8 @@ function readMenu() {
   settings.timeOfDay = $('#opt-time').value; delete settings.nightRun;
   settings.nightDark = $('#opt-dark').value;
   settings.hudStyle = $('#opt-hud').value;
+  settings.hudSkin = $('#opt-hudskin').value;
+  document.body.classList.toggle('hud-term', settings.hudSkin === 'terminal');
   settings.fogOn = $('#opt-fog').checked;
   settings.mvDither = $('#opt-mvdither').checked;
   settings.grade = +$('#opt-grade').value;
@@ -2259,7 +2263,7 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
