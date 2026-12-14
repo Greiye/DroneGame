@@ -47,6 +47,8 @@ const ACTIONS = {
     flashlight: { keys: ['KeyL', 'KeyN'], pad: [12] },
     view: { keys: ['KeyB'], pad: [11] },
     check: { keys: ['KeyI'], pad: [] },
+    kit: { keys: ['KeyK'], pad: [] },
+    craft: { keys: ['KeyU'], pad: [] },
   },
 };
 export { ACTIONS };
@@ -234,6 +236,7 @@ export class Input {
       jump: this.pressed('jump'), jumpHeld: this.held('jump'), crouch: this.held('crouch') || this.crouchToggle, crouchPressed: this.pressed('crouch'), sprint: this.held('sprint'), flashlight: this.pressed('flashlight'), check: this.pressed('check'),
       prone: this.pressed('prone') || this.padHoldB(dt), melee: this.pressed('melee'), interact: this.held('interact'), interactPressed: this.pressed('interact'),
       lean: (this.held('leanR') ? 1 : 0) - (this.held('leanL') ? 1 : 0),
+      kit: this.held('kit'), craft: this.held('craft'),
     };
   }
 

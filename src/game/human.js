@@ -92,6 +92,7 @@ export class Human {
     this.ammo = Object.fromEntries(Object.entries(HUMAN_WEAPONS).map(([k, w]) => [k, { mag: this.W(k).mag, reserve: w.reserve }]));
     this.grenades = GRENADES;
     this.spareParts = 4;
+    game.gadgets?.issue(this);
     this.medkits = 1; this.healT = 0;
     // Loadout: weapons carried, armor per body part, weight.
     const L = loadoutStats(game.loadout);
@@ -716,6 +717,7 @@ export class Human {
     for (const [k, W] of Object.entries(HUMAN_WEAPONS)) this.ammo[k].reserve = W.reserve;
     this.grenades = GRENADES;
     this.spareParts = Math.max(this.spareParts, 4);
+    if (this.kit) for (const k of ['smoke', 'rattler']) this.kit[k] = Math.max(this.kit[k], 1);
     this.hp = Math.min(this.maxHp, this.hp + 25 * dt);
   }
 

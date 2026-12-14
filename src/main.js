@@ -34,6 +34,7 @@ import { Blinds } from './game/blinds.js';
 import { Song } from './game/song.js';
 import { Dressing } from './world/dressing.js';
 import { Crossbow } from './game/crossbow.js';
+import { Gadgets } from './game/gadgets.js';
 import { showPrologue, showRecall } from './ui/prologue.js';
 import { mountSpin } from './ui/asciiSpin.js';
 mountSpin(document.querySelector('#menu .menu-spin'), { cols: 54, rows: 26 });
@@ -159,6 +160,7 @@ $('#btn-fire1').addEventListener('pointerdown', () => input.touch.held.add('fire
 $('#btn-fire1').addEventListener('pointerup', () => input.touch.held.delete('fire'));
 $('#btn-fire2').addEventListener('pointerdown', () => input.touch.held.add('grenade'));
 $('#btn-fire2').addEventListener('pointerup', () => input.touch.held.delete('grenade'));
+input.bindButton($('#btn-kit'), 'kit');
 if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
 // Share of buildings with walk-in interiors (the host's value is used by everyone in multiplayer).
 const INTERIORS = matchMedia('(pointer: coarse)').matches ? 0.25 : 0.5;
@@ -406,6 +408,7 @@ const game = {
   damageOwner(o, d, cause, opts = {}) {
     if (!opts.merc && game.alliedOwner(o)) return; // machines don't hurt their own
     if (o.type === 'gate') { game.gates?.damage(o.ref, d, false); return; }
+    if (o.type === 'pavise') { game.gadgets?.damage(o.ref, d); return; }
     if (o.type === 'lantern') { game.breakLantern(o.ref, d); return; }
     if (o.type === 'mast') { o.ref.hitMast(d); return; }
     if (o.type === 'vehicle') { game.vehicles?.damage(o.ref, d); return; }
@@ -967,6 +970,7 @@ function simStep(dt) {
       if (h.alive && crate) { h.resupply(dt); if (game.deck) game.deck.battery = Math.min(100, game.deck.battery + 30 * dt); }
       if (h.alive) game.deck?.update(dt, h); else { if (game.deck?.active) game.deck.abort('Falconer down.'); game.deck?.idleTick(dt, h); }
       if (h.alive && !droneCtl) interactions(dt, hin); else $('#prompt').hidden = true;
+      if (!droneCtl && !introOn && !game.paused) game.gadgets?.input(dt, hin, h);
     }
     game.mercs?.update(dt);
     updateDrops(dt);
@@ -1026,6 +1030,7 @@ function simStep(dt) {
   game.song?.update(dt);
   game.dressing?.update(dt);
   game.crossbow?.update(dt);
+  game.gadgets?.update(dt);
   game.vaults?.update(dt);
   if (game.bot) {
     game.bot.syncMesh(dt);
@@ -1436,6 +1441,7 @@ async function buildZone(cfg) {
   game.song = new Song(game, hud);
   game.dressing = new Dressing(game);
   game.crossbow = new Crossbow(game, hud);
+  game.gadgets = new Gadgets(game, hud);
   game.vaults = new Vaults(game, game.world);
   game.hangar ||= new Hangar(game, game.design);
   game.deck ||= new HackDeck(game);
@@ -1561,6 +1567,7 @@ function teardownZone() {
   game.song?.dispose(); game.song = null;
   game.dressing?.dispose(); game.dressing = null;
   game.crossbow?.dispose(); game.crossbow = null;
+  game.gadgets?.clear(); game.gadgets = null;
   game.vaults?.dispose(); game.vaults = null;
   for (const s of game.strays || []) s.dispose();
   game.strays = [];

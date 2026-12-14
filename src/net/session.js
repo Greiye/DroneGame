@@ -214,6 +214,8 @@ export class Session {
     else if (f.t === 'boom') c.explode(new THREE.Vector3(...f.p), f.r, f.d, f.s, true);
     else if (f.t === 'bomb') c.dropBomb(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, true);
     else if (f.t === 'rkt') c.fireRocket(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, f.d, f.r, true);
+    else if (f.t === 'kit') this.game.gadgets?.spawn(f);
+    else if (f.t === 'kitx') this.game.gadgets?.onRemove(f.id);
     else if (f.t === 'gren') c.throwGrenade(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, true);
   }
 

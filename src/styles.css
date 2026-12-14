@@ -244,6 +244,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 4px 0 8px;
 #hh-weapon { font-size: .7rem; letter-spacing: .2em; color: var(--muted); }
 #hh-ammo { font-size: 1.7rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 #hh-gren { color: var(--accent); letter-spacing: .1em; }
+#hh-kit { font-size: .8rem; opacity: .85; }
+#hh-kit:empty { display: none; }
+#btn-kit { right: 120px; bottom: 250px; }
+body.touch #btn-kit { right: calc(214px + env(safe-area-inset-right)); bottom: 172px; }
 .reticle.cross { border: 0; width: 0; height: 0; --gap: 10px; }
 .reticle.cross::before, .reticle.cross::after { content: ""; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px #000; }
 .reticle.cross::before { width: 2px; height: 10px; left: -1px; top: calc(var(--gap) * -1 - 10px); box-shadow: 0 calc(var(--gap) * 2 + 10px) 0 rgba(255,255,255,.85); }
@@ -425,7 +429,7 @@ body.touch #btn-boost { top: 8px; right: calc(268px + env(safe-area-inset-right)
 body.touch #human-hud { top: 58px; right: calc(8px + env(safe-area-inset-right)); bottom: auto; padding: 3px 9px; }
 body.touch #hh-weapon { font-size: .55rem; }
 body.touch #hh-ammo { font-size: 1.05rem; }
-body.touch #hh-gren, body.touch #hh-parts { font-size: .58rem; }
+body.touch #hh-gren, body.touch #hh-parts, body.touch #hh-kit { font-size: .58rem; }
 body.touch #money { top: 62px; right: calc(130px + env(safe-area-inset-right)); font-size: .72rem; }
 /* left thumb cluster */
 body.touch #btn-jump, body.touch #btn-action { left: calc(158px + env(safe-area-inset-left)); bottom: 18px; }
@@ -578,6 +582,7 @@ body.touch #btn-aim { right: calc(var(--s) + 26px + env(safe-area-inset-right));
 body.touch #btn-fire2 { right: calc(var(--s) + 80px + env(safe-area-inset-right)); bottom: 12px; }
 body.touch #btn-reload { right: calc(var(--s) + 78px + env(safe-area-inset-right)); bottom: calc(18px + var(--b)); }
 body.touch #btn-use { right: calc(var(--s) + 78px + env(safe-area-inset-right)); bottom: calc(24px + var(--b) * 2); }
+body.touch #btn-kit { right: calc(var(--s) + 78px + env(safe-area-inset-right)); bottom: calc(30px + var(--b) * 3); }
 body.touch #btn-check { right: calc(var(--s) + 78px + var(--b) + var(--g) + env(safe-area-inset-right)); bottom: calc(18px + var(--b)); }
 body:not(.diegetic) #btn-check, body.mode-drone #btn-check { display: none !important; }
 body.touch #bars { width: 120px; }

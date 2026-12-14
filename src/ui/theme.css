@@ -693,7 +693,7 @@ body.hud-term #prompt::before { content: "? " !important; display: inline !impor
 body.hud-term #human-hud { padding: 4px 12px !important; text-align: right; }
 body.hud-term #hh-weapon { font-family: var(--tf) !important; font-size: 1.05rem !important; color: var(--tp-dim) !important; letter-spacing: .14em; }
 body.hud-term #hh-ammo { font-family: var(--tf) !important; font-weight: 400 !important; font-size: 2.5rem !important; line-height: .9; color: var(--tp) !important; }
-body.hud-term #hh-gren, body.hud-term #hh-parts { font-family: var(--tf) !important; font-size: 1rem !important; color: var(--tp-dim) !important; }
+body.hud-term #hh-gren, body.hud-term #hh-parts, body.hud-term #hh-kit { font-family: var(--tf) !important; font-size: 1rem !important; color: var(--tp-dim) !important; }
 body.hud-term #money { font-family: var(--tf) !important; font-weight: 400; font-size: 1.25rem; color: var(--tp) !important; text-shadow: var(--tp-glow); }
 body.hud-term #money::before { content: "₰ "; opacity: .6; }
 body.hud-term #score { font-family: var(--tf); color: var(--tp); }
@@ -812,7 +812,7 @@ body.hud-vellum #prompt { font-size: 1.05rem !important; padding: 3px 14px !impo
 body.hud-vellum #human-hud { padding: 4px 12px !important; }
 body.hud-vellum #hh-weapon { font-family: var(--vsc) !important; font-size: .9rem !important; color: var(--rub) !important; letter-spacing: .08em; }
 body.hud-vellum #hh-ammo { font-family: var(--vf) !important; font-weight: 400 !important; font-size: 2.2rem !important; line-height: 1; color: var(--vink) !important; }
-body.hud-vellum #hh-gren, body.hud-vellum #hh-parts { font-family: var(--vf) !important; font-size: .9rem !important; font-style: italic; color: var(--vink-soft) !important; }
+body.hud-vellum #hh-gren, body.hud-vellum #hh-parts, body.hud-vellum #hh-kit { font-family: var(--vf) !important; font-size: .9rem !important; font-style: italic; color: var(--vink-soft) !important; }
 body.hud-vellum #money { font-family: var(--vsc) !important; color: var(--leaf-hi) !important; font-size: 1.1rem; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
 /* Bars: ink-ruled troughs, rubric (life) and gold (battery) washes. */
 body.hud-vellum #bars { padding-left: 46px; }

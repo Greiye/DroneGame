@@ -351,6 +351,7 @@ class Enemy {
   }
 
   canSee(from, to, d) {
+    if (this.mgr.game.gadgets?.smoked(from, to)) return false; // a smoke pot's cloud
     const dir = to.clone().sub(from);
     const hit = raycast(from, dir.normalize(), d, { groups: LOS_GROUPS });
     return !hit || hit.distance > d - 1.5;

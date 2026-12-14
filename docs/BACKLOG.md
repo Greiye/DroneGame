@@ -9,7 +9,8 @@
 
 ## Gameplay (planned, awaiting go-ahead)
 - ~~**Breakable machine parts + part salvage**~~ — done: per-region part HP (head/armR/armL/legs). Head: blinded + short perception; gun arm: drops its weapon (melee fallback); off-arm: worse aim; legs: lamed. Salvage drops alongside scrap: sense-table (silver), actuator (scrap), Host gun.
-- **Gadgets** — smoke, lure, zipline, grapple, barricade, snap trap, field crafting (decide: loadout-only or also craftable).
+- ~~**Gadgets**~~ — done (`src/game/gadgets.js`): Smoke pot (blocks machine sight), Rattler (lure), Snap-jaw (stun, lame, shears legs), Pavise (placed shield, blocks sight and fire, breaks). Issued at start and craftable anywhere from scrap (hold U). K uses, hold K cycles.
+- **Zipline + grapple** — traversal gadgets, split out of Gadgets.
 
 ## Swarm lore hooks (awaiting go-ahead)
 From [LORE.md: Rogue hosts](LORE.md#rogue-hosts-how-a-swarm-lives-with-no-master).

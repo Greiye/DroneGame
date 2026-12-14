@@ -66,7 +66,7 @@ export class Hud {
     $('#stick-r span').textContent = r;
     $('#btn-action').hidden = !drone || this.droneAir;
     $('#btn-jump').hidden = !!drone;
-    for (const id of ['#btn-aim', '#btn-reload', '#btn-crouch', '#btn-use', '#btn-heal']) $(id).hidden = !!drone;
+    for (const id of ['#btn-aim', '#btn-reload', '#btn-crouch', '#btn-use', '#btn-heal', '#btn-kit']) $(id).hidden = !!drone;
     for (const id of ['#btn-heat', '#btn-boost']) $(id).hidden = !drone;
     $('#btn-transform').hidden = !(drone && game.bot.loco2Id);
     $('#btn-fire1').textContent = drone ? '①' : '✛';
@@ -289,6 +289,7 @@ export class Hud {
     show('#watch', now < (this.watchT || 0));
     this.watch(game, h, !dg || now < (this.watchT || 0));
     $('#hh-gren').textContent = '● '.repeat(h.grenades).trim() || '—';
+    { const kt = h.kit && game.gadgets ? `${game.gadgets.label(h)}${game.gadgets.craftT > 0 ? ` · making ${Math.round(game.gadgets.craftT / 1.6 * 100)}%` : ''}` : ''; const ke = $('#hh-kit'); if (ke.textContent !== kt) ke.textContent = kt; }
     $('#bar-hp').style.width = `${Math.max(0, h.hp)}%`;
     $('#bar-bat').parentElement.hidden = true;
     this.bodyParts(h);
