@@ -104,7 +104,7 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 1. (done: 30% of wards hold two hosts by machine id parity; rivals fight within 70 m) Hosts fight each other: wards attack rival wards' machines.
 2. (done: sellswords/smallfolk score ×2.5 unless the machine is aggro'd) The old orders ignore smallfolk but target Falconers. This needs a target-class check before machines engage.
 
-**X. Crossbow as a tool (revised by lore fixes 11-12)** — done except merc crossbows (X5 done: Wyrmfire/Hailgun, one mag, burn out to scrap): `src/game/crossbow.js`, secondary or gadget slot, R cycles tips when loaded.
+**X. Crossbow as a tool (revised by lore fixes 11-12)** — done (X5: Wyrmfire/Hailgun, one mag, burn out to scrap; merc crossbows: the Arbalester scavenger, silent bolts at vermin and crippled machines): `src/game/crossbow.js`, secondary or gadget slot, R cycles tips when loaded.
 Guns stay normal Free Folk kit with their modern names (rifle, pistol, shotgun). The crossbow is a silent tool,
 not a main weapon.
 1. **Kills:** vermin, perched Hornets, damaged crawlers, exposed internals. **Does not** penetrate Ironclad chest

@@ -59,6 +59,8 @@ const store = {
 };
 let settings = {};
 try { settings = JSON.parse(store.get('skydrone.settings')) || {}; } catch (e) { settings = {}; }
+// The world filter is off by default now; clear the old woodcut default once (Settings can turn it back on).
+if (!settings.gradeOff) { settings.grade = 0; settings.gradeOff = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 const saveSettings = () => store.set('skydrone.settings', JSON.stringify(settings));
 
 // ---------- renderer ----------
@@ -1826,7 +1828,7 @@ function updateFeed(now) {
     for (const r of game.world?.rings || []) if (r.mesh) r.mesh.visible = !!drone;
   }
   u.pxSize.value = Math.max(2, Math.round(innerHeight / 260));
-  u.grade.value = !drone || !fpv ? (settings.grade ?? 3) : 0;
+  u.grade.value = !drone || !fpv ? (settings.grade ?? 0) : 0;
   feed.vignette = !!drone;
 }
 
@@ -2179,7 +2181,7 @@ function syncMenu() {
   applyHudSkin();
   $('#opt-fog').checked = settings.fogOn !== false;
   $('#opt-mvdither').checked = settings.mvDither !== false;
-  $('#opt-grade').value = String(settings.grade ?? 3);
+  $('#opt-grade').value = String(settings.grade ?? 0);
   $('#opt-fogd').value = Math.round((settings.fogMult || 1) * 100); $('#fogd-label').textContent = `${$('#opt-fogd').value}%`;
   $('#opt-bodycam').checked = !!settings.bodycam;
   $('#opt-dof').checked = settings.blur !== false;

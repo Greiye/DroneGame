@@ -44,6 +44,7 @@ export const KIT_COLORS = {
   marksman: ['#7a6142', '#59663f'],
   breacher: ['#7c7f82', '#2b2d30'],
   hacker: ['#33405e', '#5a3f78'],
+  crossbow: ['#6e5a3a', '#3e4a36'],
   survivor: ['#8a8070', '#6a6258'],
   player: ['#a08c68', '#5f6a5a'],
 };

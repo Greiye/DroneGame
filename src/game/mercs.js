@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HMATS } from './humanoid.js';
 import { sfx } from '../core/audio.js';
+import { ARMOUR } from './crossbow.js';
 import { freeTree } from '../core/dispose.js';
 import { npcHackPlan } from './hacking.js';
 import { navSteer } from '../ai/nav.js';
@@ -34,12 +35,13 @@ export const MERC_KITS = {
   gunner: { name: 'Handgunner', model: 'lmg', burst: 10, gap: 0.09, rest: 1.8, dmgE: 9, dmgP: 6, acc: -0.08, range: 95, ideal: 30 },
   marksman: { name: 'Longshot', model: 'marksman', burst: 1, gap: 0, rest: 2.0, dmgE: 42, dmgP: 22, acc: 0.1, range: 150, ideal: 55 },
   breacher: { name: 'Sapper', model: 'shotgun', burst: 1, gap: 0, rest: 1.0, dmgE: 34, dmgP: 18, acc: 0.05, range: 50, ideal: 12, falloff: 40 },
+  crossbow: { name: 'Arbalester', model: 'crossbow', burst: 1, gap: 0, rest: 2.6, dmgE: 60, dmgP: 20, acc: 0.12, range: 60, ideal: 25, silent: true },
   hacker: { name: 'Hacker', range: 100 },
 };
 const ROLES = Object.keys(MERC_KITS);
 export function rollRole() {
   const r = Math.random();
-  return r < 0.05 ? 'hacker' : r < 0.5 ? 'rifle' : r < 0.68 ? 'gunner' : r < 0.84 ? 'marksman' : 'breacher';
+  return r < 0.05 ? 'hacker' : r < 0.42 ? 'rifle' : r < 0.58 ? 'gunner' : r < 0.72 ? 'marksman' : r < 0.86 ? 'crossbow' : 'breacher';
 }
 const roleCount = {};
 
@@ -131,7 +133,9 @@ class Merc {
     } else {
       this.fleeTo = null;
       const n = this.near;
-      if (n && this.nearD < 22) { prone = this.nearD < 16; crouch = true; still = true; face = n.center; } // freeze; let it pass
+      // Arbalesters pick off vermin and crippled machines that have not seen them: a bolt makes no noise.
+      if (n && this.kit.silent && this.nearD < 38 && !n.target && this.prey(n)) { crouch = true; still = true; face = n.center; this.anim.aim = 1; this.shoot(n, dt); }
+      else if (n && this.nearD < 22) { prone = this.nearD < 16; crouch = true; still = true; face = n.center; } // freeze; let it pass
       else if (n) crouch = true; // a machine in sight: sneak
       if (sq.gatherT > 0 && sq.target && this.pos.distanceTo(sq.target.pos) < 3) { crouch = true; still = true; face = sq.target.pos; }
     }
@@ -151,6 +155,9 @@ class Merc {
     this.move(dt, vel, look, crouch && !prone, prone, run);
   }
 
+  // What a crossbow bolt can kill (BACKLOG X1): vermin, perched Hornets, damaged crawlers.
+  prey(e) { return e.alive && (e.type === 'hk' || e.type === 'swarmer' || (e.type === 'crawler' && e.hp < e.maxHp * 0.6) || e.hp < e.maxHp * 0.25); }
+
   shoot(t, dt) {
     const g = this.mgr.game, K = this.kit;
     this.cd -= dt;
@@ -163,6 +170,18 @@ class Merc {
     const dir = tp.clone().sub(this.eye).normalize().add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(wide)).normalize();
     const hit = raycast(this.eye, dir, 200, { excludeBody: this.body });
     const end = hit ? hit.point : this.eye.addScaledVector(dir, 200);
+    if (K.silent) {
+      // A bolt: a thin dark streak, a twang only close by, and no shot for the machines to hear.
+      g.combat.tracer(this.eye, end, 0x6b5a44, 0.03);
+      if (g.camera.position.distanceTo(this.eye) < 25) sfx.twang();
+      const e = hit?.owner?.type === 'enemy' ? hit.owner.ref : null;
+      if (e) {
+        const head = e.T.kind === 'humanoid' && hit.point.y > e.headY;
+        if (head) e.blindT = Math.max(e.blindT || 0, 8); else if (e.T.kind !== 'flyer' && d < 25) e.lameT = Math.max(e.lameT || 0, 8);
+        g.enemies.damage(e, K.dmgE * (ARMOUR[e.type] ?? 0.4) * (e.type === 'crawler' && e.hp < e.maxHp * 0.5 ? 3.5 : 1), null, hit.point, 'merc');
+      }
+      return;
+    }
     g.combat.tracer(this.eye, end);
     g.net?.fx({ t: 'shot', a: this.eye.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)) });
     if (Math.random() < 0.5) sfx.shot(false, this.eye);
