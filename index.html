@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Cinzel:wght@500;700;900&family=Silkscreen:wght@400;700&family=VT323&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Cinzel:wght@500;700;900&family=Silkscreen:wght@400;700&family=VT323&family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap" rel="stylesheet">
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -355,7 +355,8 @@
         </select>
         <label for="opt-hudskin">HUD look</label>
         <select id="opt-hudskin">
-          <option value="terminal" selected>Terminal — phosphor screen (green Falconer, red Host)</option>
+          <option value="vellum" selected>Vellum — manuscript page (the Host keeps its red terminal)</option>
+          <option value="terminal">Terminal — phosphor screen (green Falconer, red Host)</option>
           <option value="poster">Poster — gothic plates and gold</option>
         </select>
         <label for="opt-crouch">Crouch</label>
@@ -417,6 +418,7 @@
             <option value="0">Off — natural</option>
             <option value="1">Woodcut lite — tone, grain (cheap)</option>
             <option value="2">Riso poster — 3 inks + halftone</option>
+            <option value="3" selected>Illuminated woodcut — ink, hatching, vellum</option>
           </select></div>
           <label class="check"><input type="checkbox" id="perf-fps"> Show FPS</label>
           <p class="hint">Changes apply immediately, even mid-game.</p>

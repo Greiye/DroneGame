@@ -140,6 +140,47 @@ const FeedShader = {
       } else if (redVision < 0.5 && grade > 0.5 && thermal < 0.5) {
         // World poster grade. 1 = lite (tone curve + split tone + grain), 2 = riso poster (3 inks + halftone).
         float l = dot(col, vec3(0.299, 0.587, 0.114));
+        if (grade > 2.5) {
+          // Illuminated woodcut: ink outlines, tonal cross-hatching, vellum ground, thin hand-tinted washes.
+          float px = max(1.0, res.y / 720.0);
+          vec2 e = px / res;
+          float d0 = viewDepth(uv);
+          float dx = abs(viewDepth(uv + vec2(e.x, 0.0)) - viewDepth(uv - vec2(e.x, 0.0)));
+          float dy = abs(viewDepth(uv + vec2(0.0, e.y)) - viewDepth(uv - vec2(0.0, e.y)));
+          float dEdge = smoothstep(0.018, 0.05, (dx + dy) / max(d0, 0.5));
+          vec3 w = vec3(0.299, 0.587, 0.114);
+          float lx = dot(texture2D(tDiffuse, uv + vec2(e.x, 0.0)).rgb - texture2D(tDiffuse, uv - vec2(e.x, 0.0)).rgb, w);
+          float ly = dot(texture2D(tDiffuse, uv + vec2(0.0, e.y)).rgb - texture2D(tDiffuse, uv - vec2(0.0, e.y)).rgb, w);
+          float lEdge = smoothstep(0.07, 0.16, length(vec2(lx, ly)));
+          float far = smoothstep(150.0, 420.0, d0);
+          float edge = max(dEdge, lEdge * 0.8) * (1.0 - far * 0.6);
+          // Paper: warm vellum, low-frequency mottling and foxing spots.
+          vec2 pc = gl_FragCoord.xy / px;
+          vec2 cell = floor(pc / 90.0); vec2 f = fract(pc / 90.0); f = f * f * (3.0 - 2.0 * f);
+          float mott = mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), f.x), mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), f.x), f.y);
+          float fox = smoothstep(0.985, 1.0, hash(floor(pc / 7.0))) * 0.25;
+          vec3 paper = vec3(0.93, 0.88, 0.76) * (0.93 + 0.07 * mott) - vec3(0.05, 0.08, 0.12) * fox;
+          // Hatching: woodcut strokes. Paper carries the lights; strokes widen, cross, then go solid.
+          float t = smoothstep(0.03, 0.42, l);
+          float h1 = abs(fract((pc.x + pc.y * 0.55) / 7.0) - 0.5) * 2.0;
+          float h2 = abs(fract((pc.x - pc.y * 0.8) / 7.0) - 0.5) * 2.0;
+          float w1 = (1.0 - smoothstep(0.4, 0.95, t)) * 0.36;
+          float w2 = (1.0 - smoothstep(0.15, 0.4, t)) * 0.3;
+          float ink = 1.0 - smoothstep(w1 - 0.12, w1 + 0.12, h1);
+          ink = max(ink, 1.0 - smoothstep(w2 - 0.12, w2 + 0.12, h2));
+          ink = max(ink, 1.0 - smoothstep(0.04, 0.1, t));
+          ink *= 1.0 - far * 0.6;
+          ink = max(ink, edge);
+          // Hand tint: flat, pale wash of the scene colour; reds and golds kept bright like rubric and leaf.
+          vec3 hue = col / max(max(col.r, max(col.g, col.b)), 0.04);
+          float sat = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
+          float rubric = smoothstep(0.25, 0.5, col.r - max(col.g, col.b)) + smoothstep(0.3, 0.5, min(col.r, col.g) - col.b) * 0.6;
+          vec3 wash = mix(paper, paper * mix(vec3(1.0), hue, 0.55), clamp(sat * 2.6, 0.0, 0.75));
+          wash = mix(wash, col * 1.15, clamp(rubric, 0.0, 0.75));
+          vec3 inkCol = vec3(0.10, 0.075, 0.06);
+          col = mix(wash, inkCol, ink * 0.92);
+          col += (hash(gl_FragCoord.xy) - 0.5) * 0.035;
+        } else {
         vec3 sh = vec3(0.06, 0.09, 0.13), hi = vec3(0.95, 0.91, 0.82);
         vec3 lite = col * col * (3.0 - 2.0 * col);
         lite = mix(lite, vec3(dot(lite, vec3(0.333))), 0.22);
@@ -156,6 +197,7 @@ const FeedShader = {
           col = mix(ink, lite, 0.42);
         } else col = lite;
         col += (hash(gl_FragCoord.xy + fract(time) * 100.0) - 0.5) * 0.06;
+        }
       }
       col *= 1.0 - 0.38 * pow(length(vUv - 0.5) * 1.25, 2.0);
       col = mix(col, vec3(1.0, 0.0, 0.0), damage * 0.45);

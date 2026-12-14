@@ -545,7 +545,7 @@ const game = {
     const pay = win ? missionReward() : 0;
     if (win) game.earn(pay, 'Writ fulfilled');
     if (!(final && win)) {
-      hud.poster(win ? { ascii: 'joan', k: 'Writ fulfilled', t: 'Victory', s: text, m: `+${pay} silver  ·  Ward ${ward} of ${RUN_WARDS}`, tone: 'win' }
+      hud.poster(win ? { ascii: 'knight', k: 'Writ fulfilled', t: 'Victory', s: text, m: `+${pay} silver  ·  Ward ${ward} of ${RUN_WARDS}`, tone: 'win' }
         : { k: 'The writ is broken', t: 'The Day is Lost', s: `${text} No bounty — but the postern still opens.`, m: `Ward ${ward} of ${RUN_WARDS}`, tone: 'lose' });
       if (final) { if (!game.net || game.net.isHost) setTimeout(() => game.newMission(), 5000); return; } // the Margrave still stands: try again
       game.openExit(EXIT_TIME * 1000);
@@ -607,7 +607,7 @@ const game = {
     game._posterWait = setInterval(() => {
       if (game.intro || !game.running || game.mission !== m) { if (game.mission !== m) clearInterval(game._posterWait); return; }
       clearInterval(game._posterWait);
-      hud.poster({ k: game.side === 'machine' ? 'Directive of the Host' : 'A Writ of the Free Folk', t: m.name, s: m.brief, m: [`Ward ${(game.mapIndex || 0) + 1} of ${RUN_WARDS}`, `Bounty ${missionReward()} silver`, todName, ...(cfg.mods || []).map((x) => m.modInfo?.[x]?.name).filter(Boolean)].join('  ·  '), ms: 3200 });
+      hud.poster({ ascii: game.side === 'machine' ? 'error' : 'roundel', k: game.side === 'machine' ? 'Directive of the Host' : 'A Writ of the Free Folk', t: m.name, s: m.brief, m: [`Ward ${(game.mapIndex || 0) + 1} of ${RUN_WARDS}`, `Bounty ${missionReward()} silver`, todName, ...(cfg.mods || []).map((x) => m.modInfo?.[x]?.name).filter(Boolean)].join('  ·  '), ms: 3200 });
       clearTimeout(game._briefT);
       game._briefT = setTimeout(() => hud.briefing(m), 3500);
     }, 200);
@@ -1513,7 +1513,7 @@ async function travel(seed, entry, remoteCfg) {
   }
   loading(null);
   game.traveling = false;
-  if (!game.pendingMission) hud.poster({ ascii: 'beast', k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${settings.citySize || 'medium'} ward  ·  seed ${String(seed).slice(-6)}`, ms: 2600 });
+  if (!game.pendingMission) hud.poster({ ascii: 'lion', k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${settings.citySize || 'medium'} ward  ·  seed ${String(seed).slice(-6)}`, ms: 2600 });
   if (game.pendingMission) { game.startMission(game.pendingMission); game.pendingMission = null; }
 }
 
@@ -1819,7 +1819,7 @@ function updateFeed(now) {
     for (const r of game.world?.rings || []) if (r.mesh) r.mesh.visible = !!drone;
   }
   u.pxSize.value = Math.max(2, Math.round(innerHeight / 260));
-  u.grade.value = !drone || !fpv ? settings.grade || 0 : 0;
+  u.grade.value = !drone || !fpv ? (settings.grade ?? 3) : 0;
   feed.vignette = !!drone;
 }
 
@@ -2080,7 +2080,7 @@ function resume() {
   last = performance.now();
 }
 
-const LD_ART = ['joan', 'hound', 'beast', 'pilgrim', 'perch', 'ascent', 'seraph'];
+const LD_ART = ['joan', 'raptor', 'hound', 'beast', 'pilgrim', 'perch', 'ascent', 'seraph', 'ms-knight', 'ms-wheel', 'ms-roundel', 'ms-lion', 'ms-wheel', 'ms-roundel'];
 let ldStop = null;
 function loading(text) {
   const el = $('#loading');
@@ -2168,11 +2168,11 @@ function syncMenu() {
   $('#opt-time').value = settings.timeOfDay || (settings.nightRun ? 'night' : 'random');
   $('#opt-dark').value = settings.nightDark || 'dark';
   $('#opt-hud').value = settings.hudStyle || 'diegetic';
-  $('#opt-hudskin').value = settings.hudSkin || 'terminal';
-  document.body.classList.toggle('hud-term', (settings.hudSkin || 'terminal') === 'terminal');
+  $('#opt-hudskin').value = settings.hudSkin || 'vellum';
+  applyHudSkin();
   $('#opt-fog').checked = settings.fogOn !== false;
   $('#opt-mvdither').checked = settings.mvDither !== false;
-  $('#opt-grade').value = String(settings.grade || 0);
+  $('#opt-grade').value = String(settings.grade ?? 3);
   $('#opt-fogd').value = Math.round((settings.fogMult || 1) * 100); $('#fogd-label').textContent = `${$('#opt-fogd').value}%`;
   $('#opt-bodycam').checked = !!settings.bodycam;
   $('#opt-dof').checked = settings.blur !== false;
@@ -2204,7 +2204,7 @@ function readMenu() {
   settings.nightDark = $('#opt-dark').value;
   settings.hudStyle = $('#opt-hud').value;
   settings.hudSkin = $('#opt-hudskin').value;
-  document.body.classList.toggle('hud-term', settings.hudSkin === 'terminal');
+  applyHudSkin();
   settings.fogOn = $('#opt-fog').checked;
   settings.mvDither = $('#opt-mvdither').checked;
   settings.grade = +$('#opt-grade').value;
@@ -2597,5 +2597,12 @@ function applySide(side) {
   const m = side === 'machine';
   document.body.classList.toggle('side-machine', m);
   document.body.classList.toggle('side-human', !m);
+  applyHudSkin();
+}
+// HUD skin: Vellum (manuscript) for the Falconer, the Host always speaks in terminal.
+function applyHudSkin() {
+  const skin = settings.hudSkin || 'vellum', machine = document.body.classList.contains('side-machine');
+  document.body.classList.toggle('hud-term', skin === 'terminal' || (skin === 'vellum' && machine));
+  document.body.classList.toggle('hud-vellum', skin === 'vellum' && !machine);
 }
 document.getElementById('side')?.addEventListener('change', (e) => applySide(e.target.value));
