@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
-import { R, phys, GROUPS, own, disown } from '../core/physics.js';
+import { R, phys, GROUPS, own, disown, raycast } from '../core/physics.js';
 import { pixelTextures, projUV, skylineAtlas } from './pixeltex.js';
 import { generateCity } from './citygen.js';
 import { buildOvergrowth } from './overgrowth.js';
@@ -52,7 +52,10 @@ export function createArena(ctx, opts = {}) {
   const seed = opts.seed ?? 1337;
   const S = SIZES[opts.size] || SIZES.medium;
   const H = S / 2 - 55;                     // playable half-extent
-  const veg = Math.max(0, Math.min(1, opts.vegetation ?? 0.6));
+  // Greenwood ward (seeded, ~1 in 4 unless the player turned vegetation right down): a mature forest
+  // has taken the city: roads under soil, giant trees against the facades, trees rooted on tower roofs.
+  const greenwood = rng(seed + 97)() < 0.25 && (opts.vegetation ?? 0.6) > 0.2;
+  const veg = greenwood ? 1 : Math.max(0, Math.min(1, opts.vegetation ?? 0.6));
   const r = rng(seed);
   const root = new THREE.Group();
   root.name = 'arena';
@@ -73,6 +76,8 @@ export function createArena(ctx, opts = {}) {
   });
   // "Block" = city ground that is not street (sidewalks, yards, building footprints).
   const inCityBlock = (x, z) => inCity(x, z) && !city.isStreet(x, z);
+  // Machine roads: the arterials and district borders the Host walks every day (raster kind 2).
+  const machineRoad = (x, z) => inCity(x, z) && city.roadKind(x, z) === 2;
   const onPath = (x, z) => Math.abs(pondD(x, z) - 1.28) < 0.035 || (Math.abs(z) < 2.2 && x > 10 && x < POND.x) || (Math.abs(x - 0.15 * H) < 2 && Math.abs(z) < H - 20);
 
   // The city rolls over hills (0..~11 m): long gentle swells plus a cross-ridge, fading out toward the park.
@@ -181,13 +186,20 @@ export function createArena(ctx, opts = {}) {
     const n = (Math.sin(x * 0.7) * Math.cos(z * 0.9) + Math.sin(x * 0.13 + z * 0.17)) * 0.03;
     // Overgrowth: grass creeping through the asphalt in patches.
     const moss = veg * smooth(0.2, 0.8, 0.5 + 0.5 * Math.sin(x * 0.11 + Math.cos(z * 0.07) * 3) * Math.cos(z * 0.09 + x * 0.02));
-    const asphalt = (o, base) => o.setRGB(mix(base, 0.24, moss) + n, mix(base, 0.36, moss) + n, mix(base + 0.01, 0.16, moss) + n);
+    const asphalt = (o, base, m = moss) => o.setRGB(mix(base, 0.24, m) + n, mix(base, 0.36, m) + n, mix(base + 0.01, 0.16, m) + n);
     if (Math.max(Math.abs(x), Math.abs(z)) > H + 18) return out.setRGB(0.34 + n, 0.34 + n, 0.3 + n);
     if (h < FLOOD_Y + 0.15) { const k = smooth(FLOOD_Y + 0.15, FLOOD_Y - 1.2, h); return out.setRGB(mix(0.3, 0.17, k) + n, mix(0.29, 0.18, k) + n, mix(0.22, 0.12, k) + n); } // silt and tide-wrack
     if (x <= 8) {
-      if (inCityBlock(x, z)) return asphalt(out, 0.38);
+      if (inCityBlock(x, z)) return asphalt(out, 0.38, Math.min(1, moss * 1.3 + veg * 0.25));
       const crack = Math.abs(Math.sin(x * 0.9 + Math.sin(z * 0.3) * 2)) < 0.03 ? -0.06 : 0;
-      return asphalt(out, 0.15 + crack);
+      // Bare roads are machine roads: the arterials stay worn bare (feet and treads keep the weeds down,
+      // with a darker tread band down the middle); the side streets the Host never walks have gone green.
+      if (greenwood) { // roads under soil: leaf litter and loam, the machine roads only a trodden track
+        const soil = machineRoad(x, z) ? 0.55 : 0.15 + 0.15 * Math.sin(x * 0.31 + z * 0.23);
+        return out.setRGB(mix(0.2, 0.3, soil) + n, mix(0.33, 0.25, soil) + n, mix(0.13, 0.16, soil) + n);
+      }
+      if (machineRoad(x, z)) { const tread = Math.abs(Math.sin(x * 0.05 + z * 0.05)) < 0.5 ? -0.02 : 0; return asphalt(out, 0.14 + crack + tread, moss * 0.08); }
+      return asphalt(out, 0.15 + crack, Math.min(1, moss * 1.25 + veg * 0.45));
     }
     if (Math.abs(x - RUNWAY.x) < RUNWAY.half && Math.abs(z) < RUNWAY.z1) return asphalt(out, Math.abs(x - RUNWAY.x) < 0.6 && Math.floor(z / 12) % 2 === 0 ? 0.8 : 0.2);
     const d = pondD(x, z);
@@ -250,7 +262,7 @@ export function createArena(ctx, opts = {}) {
   const paved = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    paved[i] = (x <= 8 && Math.max(Math.abs(x), Math.abs(z)) < H + 18) || onPath(x, z) || (Math.abs(x - RUNWAY.x) < RUNWAY.half && Math.abs(z) < RUNWAY.z1) ? 1 : 0;
+    paved[i] = (x <= 8 && Math.max(Math.abs(x), Math.abs(z)) < H + 18 && !(greenwood && !machineRoad(x, z))) || onPath(x, z) || (Math.abs(x - RUNWAY.x) < RUNWAY.half && Math.abs(z) < RUNWAY.z1) ? 1 : 0;
   }
   geo.setAttribute('paved', new THREE.BufferAttribute(paved, 1));
   geo.computeVertexNormals();
@@ -1419,11 +1431,28 @@ export function createArena(ctx, opts = {}) {
   for (const art of city.arterials) for (let i = 23, side = -1; i < art.pts.length; i += 26, side = -side) {
     const p = art.pts[i], off = art.w / 2 - 1.1;
     const x = p.x - Math.sin(p.a) * off * side, z = p.z + Math.cos(p.a) * off * side;
-    if (inCity(x, z) && !isReserved(x, z, 3) && !city.occupied(x, z) && r() < 0.35 + veg * 0.6) trees.push({ x, z, s: 0.55 + r() * 0.4, y: 0, city: true });
+    if (inCity(x, z) && !isReserved(x, z, 3) && !city.occupied(x, z) && r() < 0.15 + veg * 0.2) trees.push({ x, z, s: 0.55 + r() * 0.4, y: 0, city: true });
   }
-  const nCity = Math.round(buildings.length * 0.9 * veg);
-  for (let i = 0; i < nCity; i++) { const p = streetPoint(); if (p && Math.hypot(p.x - humveePos.x, p.z - humveePos.z) > 12) trees.push({ x: p.x, z: p.z, s: 0.6 + r() * 0.7, y: 0, city: true }); }
+  const nCity = Math.round(buildings.length * 1.3 * veg);
+  for (let i = 0; i < nCity; i++) { const p = streetPoint(); if (p && !machineRoad(p.x, p.z) && Math.hypot(p.x - humveePos.x, p.z - humveePos.z) > 12) trees.push({ x: p.x, z: p.z, s: 0.6 + r() * 0.7, y: 0, city: true }); }
   for (const lot of lotProps) for (let i = 0; i < Math.round(3 * veg); i++) { const p = lotPt(lot, (r() - 0.5) * lot.w * 0.7, (r() - 0.5) * lot.d * 0.7); trees.push({ x: p.x, z: p.z, s: 0.8 + r() * 0.9, y: 0, city: true }); }
+  const roofTrees = [];
+  if (greenwood) {
+    // Giants against the facades, crowns over the podium roofs.
+    for (const b of buildings) for (let k = 0; k < 2; k++) {
+      if (r() < 0.35) continue;
+      const side = r() < 0.5 ? -1 : 1, q = b.toWorld(side * (b.hx + 2.2), (r() - 0.5) * b.d * 0.8);
+      if (!inCity(q.x, q.z) || inCityBlock(q.x, q.z) || machineRoad(q.x, q.z) || isReserved(q.x, q.z, 2) || deepAt(q.x, q.z)) continue;
+      if (Math.hypot(q.x - humveePos.x, q.z - humveePos.z) < 12) continue;
+      trees.push({ x: q.x, z: q.z, s: 1.5 + r() * 1.1, y: heightAt(q.x, q.z), city: true });
+    }
+    // Trees rooted in the towers: on the roofs of the buildings that will not fall. Roof heights vary
+    // (setbacks, wells, crowns), so the spots are dropped onto the real roof once physics has stepped.
+    for (const b of buildings) {
+      if (b.canCollapse || b.hollow || r() < 0.3) continue;
+      for (let k = 0, n = 1 + Math.floor(r() * 3); k < n; k++) roofTrees.push({ q: b.toWorld((r() - 0.5) * (b.w - 3), (r() - 0.5) * (b.d - 3), b.h + 6), s: 0.65 + r() * 0.4, rot: r() * 6, hue: r() });
+    }
+  }
   const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 4, 6); trunkGeo.translate(0, 2, 0);
   // Foliage: crossed pixel-art quads plus a flat one on top (so it still reads from a drone overhead).
   const foliage = (w, hgt, y, top = true) => {
@@ -1448,6 +1477,29 @@ export function createArena(ctx, opts = {}) {
   trunks.count = leaves.count = trees.length;
   trunks.castShadow = leaves.castShadow = true;
   root.add(trunks, leaves);
+  // Planted on the first update (raycasts only see colliders after a physics step).
+  const roofTrunks = roofTrees.length ? new THREE.InstancedMesh(trunkGeo, trunks.material, roofTrees.length) : null;
+  const roofLeaves = roofTrees.length ? new THREE.InstancedMesh(leafGeo, leafMat, roofTrees.length) : null;
+  if (roofTrunks) { roofTrunks.count = roofLeaves.count = 0; roofTrunks.castShadow = roofLeaves.castShadow = true; root.add(roofTrunks, roofLeaves); }
+  const plantRoofTrees = () => {
+    let n = 0;
+    for (const t of roofTrees) {
+      const hit = raycast(t.q, new THREE.Vector3(0, -1, 0), 60, {});
+      if (!hit || hit.owner?.type !== 'building' || hit.distance < 0.5) continue;
+      const y = t.q.y - hit.distance;
+      mtx.compose(new THREE.Vector3(t.q.x, y, t.q.z), qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.rot), sc.set(t.s, t.s, t.s));
+      roofTrunks.setMatrixAt(n, mtx); roofLeaves.setMatrixAt(n, mtx); roofPlantedAt.push(new THREE.Vector3(t.q.x, y, t.q.z));
+      roofLeaves.setColorAt(n, c.setHSL(0.2 + t.hue * 0.1, 0.3, 0.75));
+      addStatic(R.ColliderDesc.ball(2.3 * t.s).setTranslation(t.q.x, y + 5.6 * t.s, t.q.z), 'tree');
+      n++;
+    }
+    roofTrunks.count = roofLeaves.count = n;
+    roofTrunks.instanceMatrix.needsUpdate = roofLeaves.instanceMatrix.needsUpdate = true;
+    if (roofLeaves.instanceColor) roofLeaves.instanceColor.needsUpdate = true;
+    roofTrunks.computeBoundingSphere(); roofLeaves.computeBoundingSphere();
+  };
+  let roofPlanted = !roofTrunks;
+  const roofPlantedAt = [];
 
   // Bushes: soft cover (no collision) that hides you from machines. Machetes cut them.
   const bushGrid = new Map();
@@ -1462,7 +1514,7 @@ export function createArena(ctx, opts = {}) {
       if (b && r() < 0.6) { const side = r() < 0.5 ? -1 : 1, q = b.toWorld(side * (b.hx + 0.8), (r() - 0.5) * b.d); p.x = q.x; p.z = q.z; }
     }
     p.y = heightAt(p.x, p.z);
-    if (pondD(p.x, p.z) < 1.02 || Math.hypot(p.x - humveePos.x, p.z - humveePos.z) < 10) continue;
+    if (pondD(p.x, p.z) < 1.02 || Math.hypot(p.x - humveePos.x, p.z - humveePos.z) < 10 || machineRoad(p.x, p.z)) continue;
     bushes.push({ pos: p, s: 0.6 + r() * 1.1, alive: true });
   }
   const bushMesh = new THREE.InstancedMesh(foliage(2.2, 1.8, 0.2), leafMat, Math.max(1, bushes.length));
@@ -1799,7 +1851,8 @@ export function createArena(ctx, opts = {}) {
       const [u, v, s, rot, hue] = grassSeeds[gi];
       const x = cx + u * GRASS_R, z = cz + v * GRASS_R;
       const inPark = x > 12 && pondD(x, z) > 1.05 && !onPath(x, z) && Math.abs(x - RUNWAY.x) > RUNWAY.half;
-      const cityGrass = x <= 8 && veg > 0.3 && hue < veg * 0.55 && !inCityBlock(x, z);
+      // Machine roads stay bare but for the odd blade in a crack; a Greenwood ward is grass everywhere.
+      const cityGrass = x <= 8 && veg > 0.3 && !inCityBlock(x, z) && (greenwood ? (!machineRoad(x, z) || hue < 0.15) : hue < (machineRoad(x, z) ? 0.04 : veg * 0.8));
       if (!inPark && !cityGrass) continue;
       const gy = heightAt(x, z);
       if (gy < FLOOD_Y - 0.4 && heightAt0(x, z) - gy > 0.5) continue; // no grass on a drowned tunnel floor
@@ -1943,7 +1996,8 @@ export function createArena(ctx, opts = {}) {
       scene.fog = fogCfg.on ? new THREE.FogExp2(t.fog, t.density * fogCfg.mult) : null;
     },
     get fogDensity() { return scene.fog ? scene.fog.density : 0; },
-    waterLevelAt, waterDepthAt, deepAt, floodY: FLOOD_Y,
+    waterLevelAt, waterDepthAt, deepAt, floodY: FLOOD_Y, machineRoad, greenwood,
+    get roofTreesPlanted() { return roofPlantedAt; },
     groundAt: (x, z) => deckAt(x, z) ?? heightAt(x, z), tunnels: TUNNELS,
     // Geometry the AI can hide behind (see src/ai/cover.js).
     coverSources() {
@@ -2030,6 +2084,7 @@ export function createArena(ctx, opts = {}) {
       return new THREE.Vector3(30, heightAt(30, 20), 20);
     },
     update(dt, focus, camPos) {
+      if (!roofPlanted) { roofPlanted = true; plantRoofTrees(); }
       if (wrecking.length) {
         for (let k = wrecking.length - 1; k >= 0; k--) {
           const w = wrecking[k];

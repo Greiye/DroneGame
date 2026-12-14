@@ -97,8 +97,8 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 1. (done, `src/world/dressing.js`) Crows circling over hosts, as a warning that machines are near.
 2. (done: blight moss ring round each Demon Forge) Silent woods and forge-blight moss near forges.
 3. (done: 2-3 seeded heaps) Bone-yards of dead machines.
-4. Bare roads are machine roads, so overgrowth grows everywhere else.
-5. A mature forest that has taken the city: trees inside towers, roads under soil.
+4. (done: the arterials (`machineRoad`) stay worn bare with a tread band and no trees, bushes or grass; side streets and yards go green; walkers pick wander points on machine roads first) Bare roads are machine roads, so overgrowth grows everywhere else.
+5. (done: Greenwood ward, seeded ~1 in 4: streets under soil and grass, the machine roads a trodden track, giant trees against the facades, trees rooted on tower roofs (dropped onto the real roof by raycast); briefing lore line) A mature forest that has taken the city: trees inside towers, roads under soil.
 6. (done: packs bolt from people, and the Host hears the bolt) Feral dogs and boar as ambient fauna.
 
 **A. Machine AI**

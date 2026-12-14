@@ -825,14 +825,20 @@ class Enemy {
     if (!this.wp || this.position.distanceTo(this.wp) < 2.5) {
       if ((this.idle -= dt) > 0) return null;
       const base = this.anchor || this.position;
-      for (let i = 0; i < 6; i++) {
+      // Walkers keep to the machine roads (bare arterials) when one is near; the overgrown side streets
+      // see them less. Any good point is the fallback.
+      const roads = this.T.kind !== 'flyer' && world.machineRoad;
+      let fall = null;
+      for (let i = 0; i < (roads ? 14 : 6); i++) {
         const a = Math.random() * Math.PI * 2, d = this.anchor ? 5 + Math.random() * 25 : 15 + Math.random() * 45;
         const p = base.clone().add(new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d));
         const B = this.mgr.game.world.bounds || 330;
         if (Math.abs(p.x) > B || Math.abs(p.z) > B) continue;
         if (this.T.kind !== 'flyer' && !this.T.amphib && deepWater(world, p)) continue;
-        this.wp = p; break;
+        if (roads && !world.machineRoad(p.x, p.z)) { fall ||= p; continue; }
+        this.wp = p; fall = null; break;
       }
+      if (fall) this.wp = fall;
       this.idle = 1 + Math.random() * 3;
     }
     return this.wp;

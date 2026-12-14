@@ -1499,6 +1499,7 @@ async function buildZone(cfg) {
     const r = rng(((game.world.seed ?? 1) | 0) * 17 + 3), rival = r() < 0.3, stale = !rival && r() < 0.3;
     game.enemies.setWard(rival, stale);
     game.wardLore = rival ? 'Two hosts contest this ward: where their patrols meet, they fight.' : stale ? 'This ward keeps a stale writ: fixed posts, deaf to noise, until a Falconer is seen.' : '';
+    if (game.world.greenwood) game.wardLore = (game.wardLore ? game.wardLore + ' ' : '') + 'Greenwood: the forest has taken this ward. Roads under soil, trees in the towers.';
   }
   game.mercs = new Mercs(game, isAuthority);
   game.net?.rebuildProxies?.();
