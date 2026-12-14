@@ -4,6 +4,8 @@
    Pavise: a standing shield of scrap plate; blocks sight and fire until shot apart.
    Mimic-Beacon: a stolen link-whistle that sings an operator's carrier for half a minute; machines
    hunting you without sight go to it instead, and a link trace resolves to it.
+   Signal Coffin: an RF-shielded case; shut a stunned or halted hardened machine (or its fresh wreck)
+   in it to steal its ward seals before the core can scream (Seal-Theft) and file its catechism.
    Fibre spool: set at a vault's duct, it pays a glass tail inside so a Sparrow keeps its link there.
    Grapnel: aimed up or level it reels you to the hook and over the ledge (the hook comes back);
    aimed well below you it strings a zipline you ride at once and anyone can ride for two minutes.
@@ -12,6 +14,7 @@
 import * as THREE from 'three';
 import { R, phys, GROUPS, own, removeBody, raycast } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
+import { tierOf, catechism, learn } from './song.js';
 
 export const KIT = {
   smoke: { name: 'Smoke pot', icon: '☁', cost: 1, start: 2 },
@@ -21,6 +24,7 @@ export const KIT = {
   grapnel: { name: 'Grapnel', icon: '⚓', cost: 2, start: 2 },
   mimic: { name: 'Mimic-Beacon', icon: '⌁', cost: 2, start: 1 },
   fibre: { name: 'Fibre spool', icon: '∿', cost: 1, start: 1 },
+  coffin: { name: 'Signal Coffin', icon: '⚰', cost: 3, start: 1 },
 };
 export const KIT_MAX = 3;
 const HOOK_RANGE = 34, ZIP_LIFE = 120;
@@ -105,6 +109,7 @@ export class Gadgets {
     h.cool = 0.5;
     const id = `${this.game.selfId}-${++this.n}`, dir = h.forward;
     if (k === 'grapnel') return this.grapnel(h, id, dir);
+    if (k === 'coffin') return this.coffin(h);
     if (k === 'fibre') {
       const at = h.pos.clone().addScaledVector(tmp.set(dir.x, 0, dir.z).normalize(), 0.8);
       at.y = this.game.world.groundAt(at.x, at.z);
@@ -133,6 +138,26 @@ export class Gadgets {
     const v = dir.clone().multiplyScalar(k === 'snapjaw' ? 8 : 15).add(new THREE.Vector3(0, k === 'snapjaw' ? 1.5 : 3, 0)).add(h.vel);
     this.spawn({ k, id, p: p.toArray(), v: v.toArray() });
     this.game.net?.fx({ t: 'kit', k, id, p: p.toArray().map((x) => +x.toFixed(2)), v: v.toArray().map((x) => +x.toFixed(2)) });
+  }
+
+  // Seal-Theft: coffin a stunned/halted T1-T2 machine in reach, or a hardened wreck.
+  coffin(h) {
+    const E = this.game.enemies, song = this.game.song, L = this.game.loot;
+    const tier = (e) => tierOf(e);
+    let e = null;
+    for (const x of E?.list || []) if (x.alive && tier(x) >= 1 && tier(x) <= 2 && (x.stunT || 0) > 0 && x.position.distanceTo(h.pos) < 3.2) { e = x; break; }
+    let wreck = null;
+    if (!e) for (const it of L?.items?.values?.() || []) if (it.tier >= 1 && it.pos.distanceTo(h.pos) < 2.6) { wreck = it; break; }
+    if (!e && !wreck) { sfx.dry(); this.hud?.toast('Signal Coffin: needs a stunned or halted hardened machine (T1/T2) within 3 m, or its wreck', 1800); return; }
+    h.kit.coffin--; h.cool = 1;
+    const t = e ? tier(e) : wreck.tier, ver = e ? catechism(e) : wreck.cat;
+    if (e) E.damage(e, 1e5, null, e.position.clone(), this.game.selfId);
+    else L.take?.(wreck, h);
+    const n = t === 2 ? 2 : 1;
+    song?.steal(n);
+    const filed = ver && learn(ver);
+    sfx.clamp(); sfx.thud(0.8);
+    this.hud?.toast(`Seal-Theft: core coffined · +${n} ward seal${n > 1 ? 's' : ''} (${song?.seals || n} held, void on rotation)${filed ? ` · catechism ${ver} filed` : ''}`, 2600);
   }
 
   // Fire the hook along the aim. Up or level: reel in. Well below and far enough: string a zipline.

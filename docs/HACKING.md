@@ -361,7 +361,7 @@ Feedback rules: every Hex shows its cost before commit; every failure states its
 
 ### Phase 2
 
-- T2 sealed machines, Seal-Theft/Signal Coffin loop, seal rotation.
+- T2 sealed machines, Seal-Theft/Signal Coffin loop, seal rotation. **Done:** heavy and infiltrator are T2 (sealed), the Margrave T3; T2 needs a stolen seal (sign, loud: +Trace), an exact-version flaw from the catechism library (persisted; filed on every breach or coffin), or a Joint-Tapper within 4 m; Signal Coffin kit item (3 scrap) steals 1 seal (2 from T2) from a stunned/halted T1–T2 machine or its wreck; rotation at Trace 75 or every 6 min voids seals.
 - HEX-06–10, 12–18, 20–23, 26. Full tool catalogue. Heat model shared with Familiars.
 - Counter-Hex full set; Eyrie standing.
 

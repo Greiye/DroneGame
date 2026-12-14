@@ -7,16 +7,24 @@
      Claim but lose the Choir (no gossip, no shared sightings, no flush calls) and keep their
      Last Word. It cuts both ways: the cunning-man's slate and a Sparrow's tether are deaf in it,
      and a second jam in the same ward is weaker.
-   - Tiers: T0 machines run old catechisms (fast to breach, slow to trace); T1 are hardened.
+   - Tiers: T0 machines run old catechisms (fast to breach, slow to trace); T1 are hardened; T2 are
+     sealed (signed firmware, secure element): only a stolen seal, an exact-version flaw from the
+     catechism library, or a Joint-Tapper on the service port gets in. T3 (the Margrave) is air-gapped.
+   - Seals: stolen with a Signal Coffin; good until the ward rotates them (Trace 75, or every 6 min).
    Host-side simulation; clients only see its effects. */
 import * as THREE from 'three';
 import { sfx } from '../core/audio.js';
 import { phys, R, GROUPS, own, disown } from '../core/physics.js';
 import { rng } from '../world/arena.js';
 
-export const TIER = { swarmer: 0, hk: 0, runner: 0, crawler: 0, walker: 1, sniper: 1, heavy: 1, infiltrator: 1, commander: 2 };
+export const TIER = { swarmer: 0, hk: 0, runner: 0, crawler: 0, walker: 1, sniper: 1, heavy: 2, infiltrator: 2, commander: 3 };
 export const tierOf = (e) => TIER[e.type] ?? 1;
-export const catechism = (e) => { const t = tierOf(e); return t === 2 ? 'none (air-gap)' : `${t ? 4 : 2}.${(e.id * 7) % 9}.${(e.id * 3) % 5}`; };
+export const catechism = (e) => { const t = tierOf(e); return t === 3 ? 'none (air-gap)' : `${[2, 4, 6][t]}.${(e.id * 7) % 9}.${(e.id * 3) % 5}`; };
+const ROTATE_T = 360;
+// The catechism library: every version you have breached or coffined, kept between sorties.
+const LIB_KEY = 'skydrone.catechisms';
+export const library = (() => { try { return new Set(JSON.parse(localStorage.getItem(LIB_KEY)) || []); } catch { return new Set(); } })();
+export function learn(v) { if (library.has(v)) return false; library.add(v); try { localStorage.setItem(LIB_KEY, JSON.stringify([...library])); } catch { /* private mode */ } return true; }
 const HOP = 60, HOP_T = 1.2;
 
 export class Song {
@@ -24,6 +32,7 @@ export class Song {
     this.game = game; this.hud = hud;
     this.t = 0; this.trace = 0; this.floor = 0; this.waves = []; this.pend = []; this.jams = []; this.fx = [];
     this.harps = 2; this.jamUses = 0; this.stirred = false; this.taskT = 0;
+    this.epoch = 1; this.seals = 0; this.rotateT = ROTATE_T;
     this.buildMast();
   }
 
@@ -137,8 +146,17 @@ export class Song {
     return true;
   }
 
+  // Seal rotation: the ward re-keys; every stolen seal goes void.
+  rotate(why) {
+    this.epoch++; this.rotateT = ROTATE_T;
+    const lost = this.seals; this.seals = 0;
+    if (lost) this.hud?.toast(`Seal rotation (${why}): the ward re-keyed · ${lost} stolen seal${lost > 1 ? 's' : ''} void`, 2600);
+  }
+  steal(n) { this.seals += n; }
+
   update(dt) {
     this.t += dt;
+    if ((this.rotateT -= dt) <= 0) this.rotate('schedule');
     if (this.m && !this.m.down) this.m.lamp.material.emissiveIntensity = Math.sin(this.t * 2.5) > 0.3 ? 2.2 : 0.2;
     for (const j of this.jams) j.t -= dt;
     for (let i = this.fx.length - 1; i >= 0; i--) {
@@ -176,6 +194,7 @@ export class Song {
   bump(amount, pos) {
     const before = this.trace;
     this.trace = Math.min(100, this.trace + amount);
+    if (before < 75 && this.trace >= 75) this.rotate('Trace 75');
     if (before < 50 && this.trace >= 50) {
       this.hud?.toast('The mast has heard of you. The ward stirs.', 2000);
       this.game.alert?.raise?.(pos, 0.3);

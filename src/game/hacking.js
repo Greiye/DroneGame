@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { raycast, groups, GROUP } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
 import { setMeshOutline, outlineUniforms, setOutlineWidth } from './outline.js';
-import { tierOf, catechism } from './song.js';
+import { tierOf, catechism, library, learn } from './song.js';
 
 const LINK = 90;  // m: deck radio range once a session is open
 const RELAY = 60; // m: a flying Sparrow within this of the target relays the link
@@ -27,7 +27,12 @@ export const EXPLOITS = {
   'unsigned-fw': { name: 'Push unsigned firmware update', time: 4.2, svc: ['fwupd'] },
   'can-spoof': { name: 'Spoof CAN bus frames', time: 2.6, svc: ['canbus'] },
   'overflow': { name: 'Stack overflow in web admin (CVE-2029-4410)', time: 3, svc: ['http'] },
+  // T2 sealed machines: only these get in.
+  'seal-sign': { name: 'Sign the payload with a stolen ward seal', time: 1.2, svc: [], sealed: true },
+  'known-flaw': { name: 'Exact-version flaw from the catechism library', time: 2.4, svc: [], sealed: true },
+  'jtag': { name: 'Joint-Tapper on the service port (physical)', time: 3.2, svc: [], sealed: true },
 };
+const SEALED_OK = (k, s, e, h) => k === 'seal-sign' ? (s.song?.seals || 0) > 0 : k === 'known-flaw' ? library.has(catechism(e)) : k === 'jtag' ? e.center.distanceTo(h.eye) < 4 : false;
 export const SERVICES = {
   telnet: { port: 23, banner: 'telnetd BusyBox 1.21' },
   ssh: { port: 22, banner: 'OpenSSH 6.2 (legacy keys)' },
@@ -121,11 +126,12 @@ export class HackDeck {
     const c = s.choices[i - 1];
     s.choices = null;
     if (s.stage === 'pick-exploit') {
-      const fits = s.prof.svc.some((v) => EXPLOITS[c].svc.includes(v)) && !(s.prof.firewall && c === 'default-creds');
+      const fits = s.tier === 2 ? !!EXPLOITS[c].sealed && SEALED_OK(c, { song: this.game.song }, s.e, this.game.human) : s.prof.svc.some((v) => EXPLOITS[c].svc.includes(v)) && !(s.prof.firewall && c === 'default-creds');
       const t = ip(s.e.id);
       const cmd = { 'default-creds': `hydra -l admin -p admin telnet://${t}`, 'weak-key': `RsaCtfTool --publickey ${t}.pub --private`, 'mqtt-noauth': `mosquitto_pub -h ${t} -t host/cmd/override -m stand_down`,
         'mav-inject': `mavproxy.py --master=udpout:${t}:14550 --cmd="mode MANUAL"`, 'unsigned-fw': `curl -k -F fw=@unsigned.bin https://${t}:8443/fw/upload`,
-        'can-spoof': 'cansend can0 0A0#DEADBEEF', overflow: 'msf6 > use exploit/linux/http/skynetd_admin_bof' }[c];
+        'can-spoof': 'cansend can0 0A0#DEADBEEF', overflow: 'msf6 > use exploit/linux/http/skynetd_admin_bof',
+        'seal-sign': `sigtool --seal ward.epoch --sign payload.bin && push ${t}`, 'known-flaw': `catechism --exploit ${catechism(s.e)} ${t}`, jtag: 'openocd -f joint-tapper.cfg -c "halt; load_image payload.bin"' }[c];
       s.lines.push(`$ ${cmd}`);
       s.stage = 'exploit'; s.t = 0; s.dur = EXPLOITS[c].time * (s.tier === 0 ? 0.7 : 1); s.exploit = c; s.fits = fits;
     } else if (s.stage === 'pick-payload') {
@@ -181,23 +187,46 @@ export class HackDeck {
     s.t += dt;
     if (s.stage === 'recon' && s.t >= s.dur) {
       s.lines.push('PORT      STATE SERVICE  VERSION');
-      s.lines.push(`catechism ${catechism(e)} · tier T${s.tier}${s.tier === 0 ? ' (old: quick to breach, slow to trace)' : ' (hardened)'}`);
+      s.lines.push(`catechism ${catechism(e)} · tier T${s.tier}${[' (old: quick to breach, slow to trace)', ' (hardened)', ' (sealed)'][s.tier] || ''}`);
       for (const v of s.prof.svc) { const S = SERVICES[v]; s.lines.push(`${(S.port + (v === 'mavlink' ? '/udp' : v === 'canbus' ? '' : '/tcp')).padEnd(9)} open  ${v.padEnd(8)} ${S.banner}`); }
       if (s.prof.firewall) s.lines.push('note: host firewall drops brute-force logins');
+      if (s.tier === 2) {
+        // Sealed: signed firmware and a secure element. No universal key.
+        const so = Object.keys(EXPLOITS).filter((k) => EXPLOITS[k].sealed && SEALED_OK(k, { song: this.game.song }, e, h));
+        s.lines.push(`sealed (T2): signed firmware · secure element · seals ${this.game.song?.seals || 0} · ${library.has(catechism(e)) ? 'flaw on file for ' + catechism(e) : 'no flaw on file for ' + catechism(e)}`);
+        if (!so.length) s.lines.push('[!] no seal, no known flaw, no physical access (4 m): only noise from here');
+        const dec = shuffle(Object.keys(EXPLOITS).filter((k) => !EXPLOITS[k].sealed));
+        s.choices = shuffle([...so, ...dec].slice(0, 3));
+        s.stage = 'pick-exploit';
+        this.render();
+        return;
+      }
       // Three exploits: at least one that fits, the rest decoys.
-      const good = Object.keys(EXPLOITS).filter((k) => s.prof.svc.some((v) => EXPLOITS[k].svc.includes(v)) && !(s.prof.firewall && k === 'default-creds'));
-      const bad = Object.keys(EXPLOITS).filter((k) => !good.includes(k));
+      const good = Object.keys(EXPLOITS).filter((k) => !EXPLOITS[k].sealed && s.prof.svc.some((v) => EXPLOITS[k].svc.includes(v)) && !(s.prof.firewall && k === 'default-creds'));
+      const bad = Object.keys(EXPLOITS).filter((k) => !good.includes(k) && !EXPLOITS[k].sealed);
       s.choices = shuffle([good[Math.floor(Math.random() * good.length)], ...shuffle(bad).slice(0, 2)]);
       s.stage = 'pick-exploit';
     } else if (s.stage === 'exploit' && s.t >= s.dur) {
-      if (s.fits) { sfx.ok(); s.lines.push(`[+] invocation granted · root@${e.T.name.replace(/\s/g, '').toLowerCase()}`); s.page = 0; s.choices = payPage(0); s.stage = 'pick-payload'; }
-      else {
+      if (s.fits) {
+        sfx.ok(); s.lines.push(`[+] invocation granted · root@${e.T.name.replace(/\s/g, '').toLowerCase()}`); s.page = 0; s.choices = payPage(0); s.stage = 'pick-payload';
+        if (s.exploit === 'seal-sign') { s.trace += 15; this.game.song?.raiseTrace(12, e.position); s.lines.push('note: a seal spent loudly; the ward may notice and rotate'); }
+        if (learn(catechism(e))) s.lines.push(`catechism ${catechism(e)} filed in the library`);
+      } else if (s.tier === 2) {
+        s.lines.push(EXPLOITS[s.exploit].sealed ? '[-] refused: you lack what it needs (seal / flaw / contact)' : '[-] signature check: rejected (sealed T2) — IDS alert raised');
+        s.trace += 25;
+        this.game.song?.raiseTrace(15, e.position);
+        this.game.enemies?.alert?.(e, h.pos.clone(), 30);
+        const so = Object.keys(EXPLOITS).filter((k) => EXPLOITS[k].sealed && SEALED_OK(k, { song: this.game.song }, e, h));
+        s.choices = shuffle([...so, ...shuffle(Object.keys(EXPLOITS).filter((k) => !EXPLOITS[k].sealed && k !== s.exploit))].slice(0, 3));
+        s.stage = 'pick-exploit';
+        sfx.fail();
+      } else {
         s.lines.push('[-] exploit failed — IDS alert raised');
         s.trace += 25;
         this.game.song?.raiseTrace(15, e.position);
         this.game.enemies?.alert?.(e, h.pos.clone(), 30);
-        const good = Object.keys(EXPLOITS).filter((k) => s.prof.svc.some((v) => EXPLOITS[k].svc.includes(v)) && !(s.prof.firewall && k === 'default-creds'));
-        s.choices = shuffle([good[0], ...shuffle(Object.keys(EXPLOITS).filter((k) => !good.includes(k) && k !== s.exploit)).slice(0, 2)]);
+        const good = Object.keys(EXPLOITS).filter((k) => !EXPLOITS[k].sealed && s.prof.svc.some((v) => EXPLOITS[k].svc.includes(v)) && !(s.prof.firewall && k === 'default-creds'));
+        s.choices = shuffle([good[0], ...shuffle(Object.keys(EXPLOITS).filter((k) => !good.includes(k) && k !== s.exploit && !EXPLOITS[k].sealed)).slice(0, 2)]);
         s.stage = 'pick-exploit';
         sfx.fail();
       }

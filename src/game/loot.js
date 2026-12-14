@@ -3,6 +3,7 @@
    repairs; machine drones (HK gunships, kamikaze FPVs) carry motors and props that fit yours, so
    they are worth more. Everyone builds the same seeded loot; a taken pile disappears for all. */
 import * as THREE from 'three';
+import { tierOf, catechism } from './song.js';
 import { sfx } from '../core/audio.js';
 import { rng } from '../world/arena.js';
 import { buildHumanoid, poseHumanoid } from './humanoid.js';
@@ -125,6 +126,7 @@ export class Loot {
     const it = { id, kind, pos: g.position.clone(), g, seed: Math.floor(r() * 1e9) };
     this.items.set(id, it);
     if (drop) { g.position.y = it.pos.y = pos.y; this.fall(it); }
+    return it;
   }
 
   // Dropped from a Sparrow (or let go by a claw): falls, bounces once, settles.
@@ -151,7 +153,10 @@ export class Loot {
     if (k > chance) return;
     const pos = e.position.clone();
     pos.y = this.world.groundAt(pos.x, pos.z);
-    this.add(`e${e.id}`, flyer ? 'dronescrap' : 'scrap', pos);
+    const it = this.add(`e${e.id}`, flyer ? 'dronescrap' : 'scrap', pos);
+    // Hardened wrecks keep a warm core for a Signal Coffin.
+    const t = tierOf(e);
+    if (it && t >= 1 && t <= 2) { it.tier = t; it.cat = catechism(e); }
   }
   // A part sheared off a living machine (host decides; peers get the drop by message).
   partDrop(e, region, gun, at) {

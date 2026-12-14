@@ -53,9 +53,9 @@ Follows each doc's own scope plan.
   - Claim auction and Drill fallback;
   - tools: Slate, Ear-Trumpet and Song-Harp.
 - **H2. Phase 2:**
-  - T2 sealed machines;
-  - Seal-Theft and Signal Coffin;
-  - seal rotation;
+  - done: T2 sealed machines (heavy, infiltrator; seal / catechism flaw / Joint-Tapper);
+  - done: Seal-Theft and Signal Coffin (kit item);
+  - done: seal rotation (Trace 75, every 6 min);
   - the rest of the Hexes;
   - tool slots with weight, power and scent budgets (HACKER_TOOLS.md).
 - **H3. Shepherd:**
