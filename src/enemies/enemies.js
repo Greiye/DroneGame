@@ -737,6 +737,14 @@ class Enemy {
       if (Math.random() < 0.55) mgr.damage(t.ref, (W.dmg || 10) * diff.dmg, t.pos.clone().sub(from).setLength(1), t.pos, null);
       return;
     }
+    if (t.kind === 'lantern') {
+      // Lanterns are small and still: resolve the shot directly.
+      const from = this.eye.addScaledVector(this.forward, 0.5);
+      mgr.game.combat.tracer(from, t.pos, 0xff9a5a, 0.07);
+      if (W.proj === 'melee' || W.proj === 'kamikaze' || Math.random() < 0.6) mgr.game.damageTarget(t, Math.max(8, (W.dmg || 10) * diff.dmg), 'Shot out', { from: this.position });
+      if (W.proj === 'kamikaze') { mgr.game.enemyBlast(this.position.clone(), W.splash, (W.dmg || 0) * diff.dmg, 'Hornet'); mgr.kill(this, null, null, true, true); }
+      return;
+    }
     const muzzle = this.T.kind === 'flyer' ? this.position.clone().add(new THREE.Vector3(0, -0.4, 0)) : this.eye.addScaledVector(this.forward, 0.5).add(new THREE.Vector3(0, -0.25, 0));
     const travel = W.speed ? d / W.speed : 0;
     const aim = t.pos.clone().addScaledVector(t.vel || new THREE.Vector3(), travel * diff.lead);

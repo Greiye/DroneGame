@@ -2,7 +2,7 @@ import './styles.css';
 import './ui/theme.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP } from './core/physics.js';
+import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP, R, GROUPS, own, disown } from './core/physics.js';
 import { Input } from './core/input.js';
 import { Feed, Thermal } from './core/effects.js';
 import { SLATE_SCREEN } from './game/viewmodel.js';
@@ -219,11 +219,24 @@ const game = {
     g.position.copy(pos);
     scene.add(g);
     game.thermal?.add(g, 0.7);
-    const l = { pos: pos.clone().setY(pos.y + 1.1), g, lamp, t: 0 };
+    const l = { pos: pos.clone().setY(pos.y + 1.1), g, lamp, t: 0, hp: 30 };
+    // A collider so machines (and stray rounds) can knock it out.
+    l.col = own(phys.world.createCollider(R.ColliderDesc.cuboid(0.2, 0.6, 0.2).setTranslation(pos.x, pos.y + 0.6, pos.z).setCollisionGroups(GROUPS.prop)), 'lantern', l);
     game.lanterns.push(l);
     hud.toast(`Signal-Lantern set (${game.lanterns.length})`, 1000);
     g.scale.set(1, 0.01, 1); sfx.lantern();
     return l;
+  },
+  // A lantern glows warm and hums on the Song's own bands: the Host hunts them.
+  breakLantern(l, d = 99) {
+    if (!game.lanterns.includes(l)) return;
+    l.hp -= d;
+    if (l.hp > 0) return;
+    game.lanterns.splice(game.lanterns.indexOf(l), 1);
+    if (l.col) { disown(l.col); phys.world.removeCollider(l.col, true); }
+    scene.remove(l.g); game.thermal?.remove(l.g);
+    game.combat?.sparks(l.pos.clone(), new THREE.Vector3(0, 1, 0), 10);
+    hud.toast('A Signal-Lantern went dark', 1600);
   },
   operatorPos: () => (game.human?.alive ? game.human.pos : game.world.home),
 
@@ -253,6 +266,7 @@ const game = {
     for (const [id, rh] of game.net?.humans || []) if (rh.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: rh.center, vel: rh.vel, vis: rh.stance === 'prone' ? 0.3 : rh.stance === 'crouch' ? 0.6 : 0.9, noiseR: stepNoise(rh.vel.length(), rh.stance, rh.vel.length() > 7), side: rh.side });
     for (const [id, r] of game.net?.remotes || []) if (r.alive) T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3(), vis: 0.8, side: game.net.humans.get(id)?.side });
     if (!game.net || game.net.isHost) for (const m of game.mercs?.list || []) if (m.alive && !m.inside) T.push({ id: m.id, kind: 'merc', local: true, alive: true, pos: m.center, vel: m.vel, vis: m.anim.prone ? 0.25 : m.anim.crouch ? 0.6 : 1.0, noise: m.firedT > 0, ref: m, noiseR: m.vel.length() > 4 ? 18 : m.vel.length() > 0.5 && !m.anim.crouch ? 7 : 0 });
+    if (game.side !== 'machine') game.lanterns.forEach((l, i) => T.push({ id: 'L' + i, kind: 'lantern', local: true, alive: true, pos: l.pos.clone().setY(l.pos.y + 0.7), vel: new THREE.Vector3(), vis: 1.1, lit: true, noiseR: 6, ref: l, side: 'human' }));
     return T;
   },
 
@@ -383,6 +397,7 @@ const game = {
   damageOwner(o, d, cause, opts = {}) {
     if (!opts.merc && game.alliedOwner(o)) return; // machines don't hurt their own
     if (o.type === 'gate') { game.gates?.damage(o.ref, d, false); return; }
+    if (o.type === 'lantern') { game.breakLantern(o.ref, d); return; }
     if (o.type === 'vehicle') { game.vehicles?.damage(o.ref, d); return; }
     if (o.type === 'merc') { if (!game.net || game.net.isHost) game.mercs?.damage(o.ref, d, 'machine'); return; }
     if (o.type === 'human') game.human?.damage(d, cause, opts);
@@ -394,6 +409,7 @@ const game = {
   damageTarget(t, d, cause, opts = {}) {
     if (t.side === 'machine') return;
     if (t.kind === 'merc') { game.mercs?.damage(t.ref, d, 'machine'); return; }
+    if (t.kind === 'lantern') { game.breakLantern(t.ref, d); return; }
     if (t.local) game.applyLocalDamage(t.kind === 'human' ? 'h' : 'b', d, cause, opts);
     else game.net?.t.sendTo(t.id, { t: 'edmg', w: t.kind === 'human' ? 'h' : 'b', d, c: cause, p: opts.part });
   },
@@ -1493,7 +1509,7 @@ function teardownZone() {
   game.gates?.dispose(); game.gates = null; game.nav = null;
   game.warfront?.dispose(); game.warfront = null;
   game.loot?.dispose(); game.loot = null;
-  for (const l of game.lanterns || []) scene.remove(l.g);
+  for (const l of game.lanterns || []) { scene.remove(l.g); if (l.col) { disown(l.col); phys.world.removeCollider(l.col, true); } }
   game.lanterns = [];
   for (const p of game.pings || []) scene.remove(p.m);
   game.pings = [];
