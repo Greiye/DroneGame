@@ -2,6 +2,8 @@
    Smoke pot: a cloud that machines cannot see through. Rattler: a clockwork noisemaker that draws
    idle machines to it. Snap-jaw: a leg trap that stuns, lames and shears a walker's legs.
    Pavise: a standing shield of scrap plate; blocks sight and fire until shot apart.
+   Mimic-Beacon: a stolen link-whistle that sings an operator's carrier for half a minute; machines
+   hunting you without sight go to it instead, and a link trace resolves to it.
    Grapnel: aimed up or level it reels you to the hook and over the ledge (the hook comes back);
    aimed well below you it strings a zipline you ride at once and anyone can ride for two minutes.
    K tap uses the selected item, K hold cycles; hold U to make one from scrap anywhere.
@@ -16,10 +18,11 @@ export const KIT = {
   snapjaw: { name: 'Snap-jaw', icon: '⋀', cost: 2, start: 1 },
   pavise: { name: 'Pavise', icon: '▮', cost: 3, start: 1 },
   grapnel: { name: 'Grapnel', icon: '⚓', cost: 2, start: 2 },
+  mimic: { name: 'Mimic-Beacon', icon: '⌁', cost: 2, start: 1 },
 };
 export const KIT_MAX = 3;
 const HOOK_RANGE = 34, ZIP_LIFE = 120;
-const SMOKE_R = 5.5, SMOKE_LIFE = 18, RATTLE_LIFE = 14, RATTLE_R = 45, CRAFT_T = 1.6, HOLD_CYCLE = 0.35;
+const SMOKE_R = 5.5, SMOKE_LIFE = 18, RATTLE_LIFE = 14, RATTLE_R = 45, MIMIC_LIFE = 30, MIMIC_R = 70, CRAFT_T = 1.6, HOLD_CYCLE = 0.35;
 const tmp = new THREE.Vector3();
 
 function smokeTexture() {
@@ -59,7 +62,7 @@ export class Gadgets {
   // Per frame from main: K tap uses, K hold cycles, U hold crafts.
   input(dt, inp, h) {
     if (h && !h.kit && !h.machine) this.issue(h);
-    if (h?.kit && !('grapnel' in h.kit)) h.kit.grapnel = KIT.grapnel.start;
+    if (h?.kit) for (const k in KIT) if (!(k in h.kit)) h.kit[k] = KIT[k].start;
     if ((this.zipT = (this.zipT || 0) - dt) <= 0 && h?.alive && !h.rope) { this.zipT = 0.5; const z = this.zipNear(h); if (z && !this.zipSaid) { this.hud?.toast(this.sel === 'grapnel' ? 'A strung line: K to ride it' : 'A strung line: select the Grapnel (hold K) and tap K to ride', 1400); } this.zipSaid = !!z; }
     if (!h?.alive || !h.kit || h.vehicle || h.machine) { this.holdT = 0; this.craftT = 0; return; }
     if (inp.kit) {
@@ -182,7 +185,7 @@ export class Gadgets {
         .setMass(0.5).setRestitution(0.2).setFriction(1).setCollisionGroups(GROUPS.proj), body), 'kit', g);
       g.body = body;
     }
-    this.game.thermal?.add(mesh, m.k === 'rattler' ? 0.5 : 0.25);
+    this.game.thermal?.add(mesh, m.k === 'rattler' || m.k === 'mimic' ? 0.5 : 0.25);
     this.list.push(g);
     return g;
   }
@@ -191,6 +194,12 @@ export class Gadgets {
     const M = this.mats, grp = new THREE.Group();
     if (k === 'smoke') { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.16, 8), M.pot); grp.add(c); const l = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 6), M.brass); l.position.y = 0.09; grp.add(l); }
     if (k === 'rattler') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.12), M.brass); grp.add(b); const w = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 4, 8), M.iron); w.position.y = 0.07; w.name = 'wind'; grp.add(w); }
+    if (k === 'mimic') {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.14, 8), M.iron); grp.add(b);
+      const a = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.4, 4), M.brass); a.position.y = 0.27; grp.add(a);
+      const l = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshStandardMaterial({ color: '#103a18', emissive: '#4dff7a', emissiveIntensity: 0.2 }));
+      l.position.y = 0.48; l.name = 'lamp'; grp.add(l);
+    }
     if (k === 'snapjaw') {
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 12), M.iron); grp.add(base);
       for (const s of [-1, 1]) { const j = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 3, 12, Math.PI), M.iron); j.rotation.x = Math.PI / 2 * s * 0.15; j.rotation.y = s > 0 ? 0 : Math.PI; j.name = 'jaw'; grp.add(j); }
@@ -202,6 +211,13 @@ export class Gadgets {
     }
     grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
     return grp;
+  }
+
+  // A singing Mimic-Beacon near a position (a link trace lands there instead).
+  mimicNear(pos, r = 150) {
+    let best = null, bd = r;
+    for (const g of this.list) if (g.k === 'mimic' && g.live && !g.done) { const d = g.mesh.position.distanceTo(pos); if (d < bd) { bd = d; best = g; } }
+    return best?.mesh.position.clone() ?? null;
   }
 
   // Are machines' eyes on the segment a→b blocked by smoke?
@@ -291,6 +307,21 @@ export class Gadgets {
         if (d < 40) { sfx.key(); if (d < 20) sfx.ladder(); }
       }
       if (g.lt > RATTLE_LIFE) { g.done = true; sfx.dry(); }
+    }
+    if (g.k === 'mimic') {
+      const l = g.mesh.getObjectByName('lamp'); if (l) l.material.emissiveIntensity = Math.sin(g.lt * 9) > 0.3 ? 2.2 : 0.15;
+      if (g.lt < 0.4) g.mesh.quaternion.slerp(new THREE.Quaternion(), 0.3); // stands itself up
+      if ((g.ping = (g.ping ?? 0.3) - dt) <= 0) {
+        g.ping = 2.5;
+        // Machines chasing an operator they can no longer see re-acquire the false carrier.
+        if (this.host) for (const e of E?.list || []) {
+          if (!e.alive || e.proxy || e.visible || e.position.distanceTo(p) > MIMIC_R) continue;
+          if (e.target && e.lastSeen) { e.lastSeen = p.clone(); e.seenT = Math.min(e.seenT, 1); e.searchPts = null; }
+          else if (!e.target) { e.heard = p.clone(); e.heardT = 0; }
+        }
+        if (cam.distanceTo(p) < 30) sfx.key();
+      }
+      if (g.lt > MIMIC_LIFE) { g.done = true; sfx.dry(); }
     }
     if (g.k === 'snapjaw' && this.host && (g.armT -= dt) <= 0) {
       for (const e of E?.list || []) {

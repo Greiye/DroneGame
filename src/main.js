@@ -359,9 +359,11 @@ const game = {
   traceLink(ownerId, e) {
     const op = ownerId === game.selfId ? game.human?.pos : game.net?.humans.get(ownerId)?.position;
     if (!op || !game.enemies) return;
-    const guess = op.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
+    const decoy = game.gadgets?.mimicNear(op);
+    const guess = decoy || op.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
     for (const m of game.enemies.list) if (m.alive && !m.target && m.position.distanceTo(e.position) < 120) { m.heard = guess.clone(); m.heardT = 0; }
     game.alert?.raise(guess, 0.8);
+    if (decoy) { if (ownerId === game.selfId) hud.toast('Your signal was traced — to the Mimic-Beacon. They go there.', 3000); return; }
     if (ownerId === game.selfId) hud.toast('⚠ Your Sparrow signal was traced — machines are moving on your position', 3000);
     else game.net?.t.sendTo(ownerId, { t: 'traced' });
   },
