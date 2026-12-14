@@ -98,6 +98,7 @@ export const sfx = {
   clamp() { tone(400, 180, 0.08, 0.1, 'square'); noise(0.05, 2000, 0.1, 'bandpass'); },
   ping() { tone(1250, 1180, 1.1, 0.07, 'sine'); tone(2500, 2400, 0.4, 0.015, 'sine', 0, 0.02); },
   launch() { tone(160, 900, 0.5, 0.06, 'sawtooth'); noise(0.4, 1500, 0.08, 'bandpass'); },
+  twang() { tone(220, 140, 0.12, 0.08, 'triangle'); noise(0.08, 1800, 0.06, 'bandpass'); },
   lantern() { tone(988, 988, 0.4, 0.05, 'triangle'); tone(1319, 1319, 0.5, 0.04, 'triangle', 0, 0.12); },
   short() { for (let i = 0; i < 5; i++) later(i * 60 + Math.random() * 40, () => noise(0.04, 5000, 0.12, 'highpass')); },
   // ---- slate / UI ----

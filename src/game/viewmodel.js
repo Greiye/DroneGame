@@ -38,6 +38,7 @@ export const SIGHT = {
   rifle: { y: 0.087, adsZ: -0.25, hip: new THREE.Vector3(0.15, -0.165, -0.3) },
   pistol: { y: 0.0255, adsZ: -0.3, hip: new THREE.Vector3(0.14, -0.15, -0.36) },
   shotgun: { y: 0.034, adsZ: -0.2, hip: new THREE.Vector3(0.15, -0.16, -0.3) },
+  crossbow: { y: 0.05, adsZ: -0.24, hip: new THREE.Vector3(0.15, -0.16, -0.32) },
   hack: { y: 0.11, adsZ: -0.3, hip: new THREE.Vector3(0.25, -0.2, -0.46) }, // held low at bottom right; Fire raises it
 };
 
@@ -285,7 +286,26 @@ function buildPlasma() {
   const coil2 = coil.clone(); coil2.position.x = -0.026; g.add(coil2);
   return g;
 }
-export function buildViewModel(kind) { return kind === 'plasma' ? buildPlasma() : kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : kind === 'hack' ? buildHack() : buildPistol(); }
+// Crossbow: wooden tiller, steel prod, a string and a bolt laid in the groove; peep and post on the sight line.
+function buildCrossbow() {
+  const g = new THREE.Group();
+  const s = SIGHT.crossbow.y;
+  const wood = mat('wood', '#6b4527', { metalness: 0.05, roughness: 0.7 });
+  add(g, box(0.04, 0.045, 0.46), wood, 0, 0, -0.12);                 // tiller
+  add(g, box(0.035, 0.09, 0.06), wood, 0, -0.06, 0.06, -0.25);       // grip
+  add(g, box(0.6, 0.02, 0.03), M.metal(), 0, 0.02, -0.34);           // prod
+  add(g, box(0.004, 0.004, 0.2), M.dark(), -0.2, 0.022, -0.26, 0, 0.9); // string
+  add(g, box(0.004, 0.004, 0.2), M.dark(), 0.2, 0.022, -0.26, 0, -0.9);
+  add(g, cyl(0.004, 0.4, 6), mat('bolt', '#5a4530', { roughness: 0.8 }), 0, 0.03, -0.25);
+  add(g, box(0.012, 0.02, 0.006), M.dark(), 0, s - 0.01, 0.06);       // peep
+  add(g, box(0.004, 0.02, 0.004), M.dark(), 0, s - 0.01, -0.33);      // post
+  hands(g, new THREE.Vector3(0.0, -0.08, 0.06), new THREE.Vector3(-0.02, -0.03, -0.2));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.03, -0.46); g.add(muzzle);
+  g.userData.muzzle = muzzle;
+  return g;
+}
+
+export function buildViewModel(kind) { return kind === 'crossbow' ? buildCrossbow() : kind === 'plasma' ? buildPlasma() : kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : kind === 'hack' ? buildHack() : buildPistol(); }
 
 // Critically damped-ish spring on a scalar.
 class Spring {
@@ -300,6 +320,7 @@ const RECOIL = {
   pistol: { back: 1.2, up: 18, side: 4, roll: 3, cam: 2.4 },
   shotgun: { back: 2.2, up: 22, side: 5, roll: 6, cam: 4.5 },
   hack: { back: 0, up: 0, side: 0, roll: 0, cam: 0 },
+  crossbow: { back: 0.6, up: 4, side: 1, roll: 1, cam: 0.6 },
   plasma: { back: 0.7, up: 6, side: 2.5, roll: 3, cam: 1.1 },
 };
 

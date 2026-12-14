@@ -272,7 +272,7 @@ class Enemy {
     const beh = this.behavior || cfg.behavior;
     const targets = mgr.targets;
     this.aw ||= {};
-    if (this.stunT > 0) { this.visible = false; return; }
+    if (this.stunT > 0 || this.blindT > 0) { this.visible = false; return; } // stunned, or a bolt in the sense-table
     if (beh === 'wander' && !(this.aggroT > 0)) { this.target = null; return; }
     const eye = this.eye;
     const night = world.time === 'night' ? world.nightSee ?? 0.5 : world.time === 'dusk' ? 0.8 : 1;
@@ -348,6 +348,8 @@ class Enemy {
     this.suppressT -= dt; this.coverRetryT -= dt; this.flankCd -= dt;
     this.aggroT = Math.max(0, (this.aggroT || 0) - dt);
     if (this.standT > 0) this.standT -= dt;
+    if (this.blindT > 0) this.blindT -= dt;
+    if (this.lameT > 0) this.lameT -= dt;
     if (this.feverT > 0 && (this.feverT -= dt) <= 0) { this.stunT = 6; this.vel?.set(0, 0, 0); mgr.game.hud?.toast(`${this.T.name} tripped on heat · rebooting`, 1400); }
     // Lost them for too long: give up and go back to patrolling (still a bit jumpy for a while).
     if (this.target && !this.visible && this.seenT > this.memory) this.forget();
@@ -798,7 +800,7 @@ class Enemy {
     this.setCrouch(crouch && this.T.kind === 'humanoid');
     const ctl = this.mgr.controller;
     let vel = new THREE.Vector3();
-    const speed = (this.crouch ? this.T.walk * 0.5 : run ? this.T.run : this.T.walk) * (this.feverT > 0 ? 0.45 : 1);
+    const speed = (this.crouch ? this.T.walk * 0.5 : run ? this.T.run : this.T.walk) * (this.feverT > 0 ? 0.45 : 1) * (this.lameT > 0 ? 0.5 : 1);
     if (goal) {
       // Route around buildings and fences instead of walking straight into them.
       const step = navSteer(this.mgr.game.nav, this, goal, dt);

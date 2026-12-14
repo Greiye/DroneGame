@@ -135,7 +135,7 @@ export class Combat {
   get scene() { return this.game.scene; }
 
   // ---------- guns ----------
-  hitscan(origin, dir, range, damage, shooter, remote = false, color, noiseR = 70) {
+  hitscan(origin, dir, range, damage, shooter, remote = false, color, noiseR = 70, onEnemy = null) {
     const hit = raycast(origin, dir, range, {
       excludeBody: shooter?.body,
       filter: (c) => { const o = this.game.ownerOf(c); return !o || (o.type !== 'bomb' && o.type !== 'grenade' && o.type !== 'fence'); },
@@ -153,7 +153,8 @@ export class Combat {
       if (o.type === 'enemy') {
         const e = o.ref;
         headshot = e.T.kind === 'humanoid' && hit.point.y > e.headY;
-        this.game.hitEnemy(e, damage * (headshot ? 2.5 : 1), dir.clone().multiplyScalar(damage * 0.05), hit.point);
+        const k = onEnemy ? onEnemy(e, hit, headshot) : 1;
+        this.game.hitEnemy(e, damage * k * (headshot ? 2.5 : 1), dir.clone().multiplyScalar(damage * 0.05), hit.point);
       } else if (o.type === 'remote') this.game.damagePlayer(o.ref.id, damage, 'b');
       else if (o.type === 'rhuman') this.game.damagePlayer(o.ref.id, damage, 'h');
       else if (o.type === 'core') this.game.hitCore(o.ref, damage);

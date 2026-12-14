@@ -248,7 +248,7 @@ export class Hud {
 
   humanReadouts(game, h) {
     const W = h.W ? h.W(h.weapon) : HUMAN_WEAPONS[h.weapon], a = h.ammo[h.weapon];
-    $('#hh-weapon').textContent = W.name.toUpperCase();
+    $('#hh-weapon').textContent = (W.bolt && game.crossbow ? `${W.name} · ${game.crossbow.label()}` : W.name).toUpperCase();
     // Breath: a thin bar that shows only while it is being spent or coming back.
     let br = this._breath;
     if (!br) { br = this._breath = document.createElement('div'); br.id = 'breath'; br.innerHTML = '<i></i><span>BREATH</span>'; document.body.appendChild(br); }

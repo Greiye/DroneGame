@@ -10,10 +10,12 @@ export const LOADOUT_WEAPONS = {
   secondary: [
     { id: 'pistol', name: 'Pistol', kg: 0.9, desc: 'Iron sights, 12 rounds.' },
     { id: 'shotgun', name: 'Pump shotgun', kg: 3.6, desc: 'Carry two long guns: heavy.' },
+    { id: 'crossbow', name: 'Crossbow', kg: 2.2, desc: 'Silent. Blinds or lames up close; kills vermin and Hornets, not plate. Special tips; bolts recoverable.' },
     { id: 'none', name: 'None', kg: 0, desc: 'Travel light.' },
   ],
   gadget: [
     { id: 'hack', name: 'Hack deck', kg: 1.2, desc: 'Breach machines: scan, exploit, payload. Turn them, shut them down or tag them.' },
+    { id: 'crossbow', name: 'Crossbow', kg: 2.2, desc: 'Silent tool in the gadget slot (no hack deck).' },
     { id: 'none', name: 'None', kg: 0, desc: 'Leave the deck at home.' },
   ],
 };
