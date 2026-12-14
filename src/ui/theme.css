@@ -543,3 +543,9 @@ body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40de
 .gs-opt small { opacity: .7; font-size: .78em; }
 .gs-opt i { font-style: normal; font-size: .78em; opacity: .85; line-height: 1.3; }
 .gs-opt.on { border-color: #8cc4d8; background: rgba(60,110,130,.35); }
+
+/* Breath (swimming under) */
+#breath { position: fixed; left: 50%; bottom: 22%; width: 180px; height: 6px; transform: translateX(-50%); background: rgba(0,0,0,.45); border: 1px solid rgba(200,230,240,.35); z-index: 30; pointer-events: none; }
+#breath i { display: block; height: 100%; background: #9fd3e6; transition: width .2s linear; }
+#breath span { position: absolute; top: -15px; left: 0; font: 10px/1 monospace; letter-spacing: .15em; color: #cfe8f0; opacity: .8; }
+#breath.low i { background: #e6735a; }

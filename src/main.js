@@ -1161,7 +1161,7 @@ function interactions(dt, hin) {
     prompt = `Hold ${key} assemble a Sparrow in the field (${BUILD_PARTS.field} scrap, slow)${game.benches?.kit ? ` · ${key} deploy your workbench` : ''}`;
     if (holdStart) hg.startBuild(false, h);
     else if (tap && game.benches?.deploy(h)) hud.toast('Workbench deployed', 1200);
-  } else if (game.benches?.kit && h.weapon !== 'hack' && (h.moved || 0) < 0.3 && h.stance !== 'prone') {
+  } else if (game.benches?.kit && h.weapon !== 'hack' && (h.moved || 0) < 0.3 && h.stance !== 'prone' && !h.swimNow && !(h.wetT > 5.5)) {
     prompt = `${key} Deploy workbench`;
     if (tap && game.benches.deploy(h)) hud.toast('Workbench deployed', 1200);
   }

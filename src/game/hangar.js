@@ -93,6 +93,7 @@ export class Workbenches {
     const f = new THREE.Vector3(-Math.sin(h.yaw), 0, -Math.cos(h.yaw));
     const p = h.pos.clone().addScaledVector(f, 1.6);
     p.y = Math.max(this.world.groundAt(p.x, p.z), h.pos.y - 0.2);
+    if (h.swimNow || this.world.waterLevelAt(p.x, p.z) > p.y + 0.3) { this.game.hud.toast('Too wet to set a bench down here', 1200); return false; }
     const yaw = h.yaw;
     const id = `${this.game.selfId || 'solo'}`;
     this.place(id, p, yaw);

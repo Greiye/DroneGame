@@ -175,6 +175,7 @@ export class Human {
     v *= 1 - cov.bush;
     if (this.stance !== 'stand') v *= 1 - cov.grass;
     if (this.flashlight) v *= 1.6;
+    if (this.under) v *= 0.08; // under the surface: no silhouette, no heat
     return v;
   }
 
@@ -296,6 +297,12 @@ export class Human {
     let move = new THREE.Vector3();
     const wl = g.world.waterLevelAt(this.pos.x, this.pos.z);
     const swimming = wl - this.pos.y > 1.3;
+    this.swimNow = swimming;
+    // Breath: the head under the surface drains it in ~20 s; then you drown.
+    const under = this.pos.y + 1.55 < wl;
+    this.under = under;
+    this.breath = Math.max(0, Math.min(1, (this.breath ?? 1) + (under ? -dt / 20 : dt / 2.5)));
+    if (under && this.breath <= 0) this.damage(10 * dt, 'drowned', { part: 'torso' });
     if (swimming !== !!this.wasSwim) { if (swimming) sfx.splash(Math.min(1.5, 0.5 + Math.abs(this.vy) / 6)); this.wasSwim = swimming; }
     if (active) {
       // Aiming down sights narrows the FOV 75° -> 45°: scale look speed to match so the view
@@ -367,7 +374,9 @@ export class Human {
         this.vel.z += (move.z - this.vel.z) * Math.min(1, (this.grounded ? 12 : 3) * dt);
       }
       this.vy -= 9.81 * dt * (swimming ? 0.2 : 1);
-      if (swimming) { this.vy += (wl - 1.4 - this.pos.y) * 3 * dt; this.vy *= 0.9; }
+      // Crouch held while swimming dives (down to ~3 m); let go and you bob back up.
+      this.diving = swimming && !!inp.crouch && active;
+      if (swimming) { this.vy += (wl - (this.diving ? 3.4 : 1.4) - this.pos.y) * 3 * dt; this.vy *= 0.9; }
       const desired = { x: this.vel.x * dt, y: this.vy * dt, z: this.vel.z * dt };
       this.ctl.computeColliderMovement(this.collider, desired, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, (c) => {
         const o = g.ownerOf(c); return !o || (o.type !== 'bot' && o.type !== 'grenade' && o.type !== 'bomb');
@@ -397,7 +406,7 @@ export class Human {
     if (g.adsMode === 'toggle') { if (inp.aim && !this._aimPrev) this.aimLatch = !this.aimLatch; if (this.sprinting || this.reloading > 0 || !active) this.aimLatch = false; }
     this._aimPrev = inp.aim;
     // The hack deck has no sights: holding Fire (or aim) raises the slate up close to read it.
-    const aimWant = this.weapon === 'hack' ? inp.fire || inp.aim : g.adsMode === 'toggle' ? this.aimLatch : inp.aim;
+    const aimWant = !this.swimNow && (this.weapon === 'hack' ? inp.fire || inp.aim : g.adsMode === 'toggle' ? this.aimLatch : inp.aim);
     this.ads += ((active && aimWant && !this.sprinting && this.slideT <= 0 && this.reloading <= 0 ? 1 : 0) - this.ads) * Math.min(1, 14 * dt);
     if (this.reloading > 0) {
       this.reloading -= dt;
@@ -520,6 +529,7 @@ export class Human {
       }
       return;
     }
+    if (this.swimNow && this.weapon !== 'pistol') { if (inp.firePressed) g.hud?.toast('Treading water: only the pistol fires', 1000); return; }
     const want = W.auto ? inp.fire : inp.firePressed;
     if (want && this.cool <= 0 && this.reloading <= 0 && this.swapT <= 0 && !this.sprinting) {
       if (a.mag <= 0) { if (a.reserve > 0) this.startReload(W); else sfx.dry(); return; }

@@ -130,7 +130,7 @@ export class Hud {
     const bot = game.bot, h = game.human;
     const drone = game.controlMode === 'drone' && bot;
     if (this.frame % 3 === 0) {
-      if (drone) this.droneReadouts(game, bot);
+      if (drone) { this.droneReadouts(game, bot); if (this._breath) this._breath.hidden = true; }
       else if (h) this.humanReadouts(game, h);
       this.droneChip(game);
       this.objectives(game);
@@ -240,6 +240,12 @@ export class Hud {
   humanReadouts(game, h) {
     const W = h.W ? h.W(h.weapon) : HUMAN_WEAPONS[h.weapon], a = h.ammo[h.weapon];
     $('#hh-weapon').textContent = W.name.toUpperCase();
+    // Breath: a thin bar that shows only while it is being spent or coming back.
+    let br = this._breath;
+    if (!br) { br = this._breath = document.createElement('div'); br.id = 'breath'; br.innerHTML = '<i></i><span>BREATH</span>'; document.body.appendChild(br); }
+    const bv = h.breath ?? 1;
+    br.hidden = bv >= 0.999 || !h.alive;
+    if (!br.hidden) { br.firstChild.style.width = `${Math.round(bv * 100)}%`; br.classList.toggle('low', bv < 0.3); }
     const now = performance.now(), dg = game.diegetic;
     // Diegetic: the ammo readout is a mag check (estimate, like feeling the magazine), shown when you
     // check (I), reload or switch weapons; the body diagram when you check, get hit or patch up.
