@@ -30,6 +30,7 @@ import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
 import { MOD_SLOTS, MODDABLE, loadMods, saveMods } from './game/gunsmith.js';
 import { WaterMines } from './game/watermines.js';
+import { Blinds } from './game/blinds.js';
 import { Vaults } from './world/vaults.js';
 import { Loot } from './game/loot.js';
 import { Warfront } from './game/warfront.js';
@@ -256,7 +257,8 @@ const game = {
     // vis: how conspicuous the target is (stance, motion, cover); noise: recent gunfire; lit: own light source.
     // noiseR: how far your movement can be heard (sprinting is loud, prone is silent; drones whine).
     const stepNoise = (sp, stance, sprint) => (sprint ? 24 : sp < 0.5 ? 0 : stance === 'prone' ? 1.5 : stance === 'crouch' ? 5 : 10);
-    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility(), noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : stepNoise(h.moved || 0, h.stance, h.sprinting) * (h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1), side: game.side });
+    const shroud = h?.alive && game.blinds?.covers(h.pos) ? 0.3 : 1;
+    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility() * shroud, noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : stepNoise(h.moved || 0, h.stance, h.sprinting) * (h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1) * (shroud < 1 ? 0.4 : 1), side: game.side });
     if (b?.alive) {
       const sp = b.preVel.length(), lvl = b.loco.level || 0;
       // Cold frames are seen late; cable-crawlers are near silent; fibre has no radio to hack.
@@ -1003,6 +1005,7 @@ function simStep(dt) {
   for (const s of game.strays || []) s.syncMesh(dt);
   game.vehicles?.post(dt);
   game.mines?.update(dt);
+  game.blinds?.update(dt);
   game.vaults?.update(dt);
   if (game.bot) {
     game.bot.syncMesh(dt);
@@ -1181,6 +1184,11 @@ function interactions(dt, hin) {
     prompt = `Hold ${key} assemble a Sparrow in the field (${BUILD_PARTS.field} scrap, slow)${game.benches?.kit ? ` · ${key} deploy your workbench` : ''}`;
     if (holdStart) hg.startBuild(false, h);
     else if (tap && game.benches?.deploy(h)) hud.toast('Workbench deployed', 1200);
+  } else if (game.blinds?.canRig(h)) {
+    const bl = game.blinds, kit = game.benches?.kit;
+    prompt = `Hold ${key} rig a Field-Blind${bl.rigT > 0 ? ` · ${Math.round((bl.rigT / 4) * 100)}%` : bl.blind ? ' (strikes the old one)' : ''}${kit ? ` · ${key} deploy workbench` : ''}`;
+    if (hold) bl.rig(dt, h); else bl.rigT = 0;
+    if (tap && kit && game.benches.deploy(h)) hud.toast('Workbench deployed', 1200);
   } else if (game.benches?.kit && h.weapon !== 'hack' && (h.moved || 0) < 0.3 && h.stance !== 'prone' && !h.swimNow && !(h.wetT > 5.5)) {
     prompt = `${key} Deploy workbench`;
     if (tap && game.benches.deploy(h)) hud.toast('Workbench deployed', 1200);
@@ -1400,6 +1408,7 @@ async function buildZone(cfg) {
   game.vehicles = new Vehicles(game, game.world);
   game.benches = new Workbenches(game, game.world);
   game.mines = new WaterMines(game, game.world);
+  game.blinds = new Blinds(game, hud);
   game.vaults = new Vaults(game, game.world);
   game.hangar ||= new Hangar(game, game.design);
   game.deck ||= new HackDeck(game);
@@ -1516,6 +1525,7 @@ function teardownZone() {
   game.vehicles?.dispose(); game.vehicles = null;
   game.benches?.dispose(); game.benches = null;
   game.mines?.dispose(); game.mines = null;
+  game.blinds?.dispose(); game.blinds = null;
   game.vaults?.dispose(); game.vaults = null;
   for (const s of game.strays || []) s.dispose();
   game.strays = [];

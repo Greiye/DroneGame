@@ -161,10 +161,10 @@ no long cables, the Crown-Web is mostly dead and revived only in pockets, and Ey
   altitude and line-of-sight bonus.
 - **T2 Signal-Lanterns** (done in part: lanterns relay the tether and machines now hunt and shoot them out, 30 hp; buoys and fibre for vaults remain): placeable repeaters and buoys forming a chain back to the body; machines can find and
   destroy them. Fibre cable for vaults.
-- **T3 Field-Blinds**: claimable roost spots; a rigging ritual (shroud, barricade, rack); heat and visibility
+- **T3 Field-Blinds** (MVP done, `src/game/blinds.js`: hold Interact 4 s to rig shroud + 4 stakes; shroud ×0.3 visibility, ×0.4 noise; roost choice, barricades and generator heat remain): claimable roost spots; a rigging ritual (shroud, barricade, rack); heat and visibility
   model for bodies under the hood; generator heat.
-- **T4 Split-Watch**: Sentry-Sparrow / guard-body order, tripwires and HUD claxon, Cold-Drop key, Mimic-Beacons.
-- **T5 Breach**: claxon, smoke, doorway arc-mines, rappel escape, autopilot cover.
+- **T4 Split-Watch** (claxon done: a machine crossing the stake ring triggers PROXIMITY BREACH in the hood; goggles toggle is the Cold-Drop; Sentry-Sparrow and Mimic-Beacons remain): Sentry-Sparrow / guard-body order, tripwires and HUD claxon, Cold-Drop key, Mimic-Beacons.
+- **T5 Breach** (stake arc-charges done: each stake stuns the first machine through, once): claxon, smoke, doorway arc-mines, rappel escape, autopilot cover.
 - **T6 Loom-Weaver**: wireframe Loom view, camera nodes, Hexes tied to world objects (doors, junctions, alarms),
   Briars trace.
 - **T7 Longships**: depends on the water plan (W1-W3).
