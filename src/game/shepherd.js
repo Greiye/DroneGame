@@ -45,7 +45,7 @@ export class Shepherd {
     else if (this.roll < 0.35) this.tier = (mgr?.list || []).some((e) => e.type === 'commander') ? 3 : 2;
     else this.tier = 1;
     if (this.tier >= 2) this.buildForge();
-    const g2 = this.tier >= 2 ? 'A Shepherd plans this ward from a forge by the mast: lie to it, blind it, or quench it.' : '';
+    const g2 = this.tier >= 2 ? (this.drowned ? 'A Shepherd plans this ward from a forge in a drowned hall, its vents under the canal water' : 'A Shepherd plans this ward from a forge by the mast') + ': lie to it, blind it, or quench it.' : '';
     g.wardLore = [g.wardLore, `Guider ${this.label}.`, g2].filter(Boolean).join(' ');
   }
   get active() { return this.tier >= 2 && this.forge && !this.forge.dead; }
@@ -56,8 +56,16 @@ export class Shepherd {
     if (core) { this.forge = { core, pos: core.pos, dead: false }; return; }
     const m = g.song?.m; if (!m) { this.tier = 1; return; }
     // A squat forge shed beside the mast: warm vents, a humming door.
-    const w = g.world, a = (this.roll * 97) % (Math.PI * 2);
-    const x = m.pos.x + Math.cos(a) * 4.5, z = m.pos.z + Math.sin(a) * 4.5, y = w.groundAt(x, z);
+    const w = g.world; this.drowned = false;
+    let a = (this.roll * 97) % (Math.PI * 2);
+    let x = m.pos.x + Math.cos(a) * 4.5, z = m.pos.z + Math.sin(a) * 4.5, y = w.groundAt(x, z);
+    // Some wards keep their forge in a drowned hall: the ground floor of a flooded building, vents under the
+    // canal water. It runs cold and quiet there (pulling its core is muffled), and the wading is slow.
+    const room = (w.floodRooms || [])[Math.floor(((this.roll * 7919) % 1) * 4)];
+    if (room && ((this.roll * 131) % 1) < 0.6) {
+      const p = room.b.toWorld(-room.hx * 0.35, room.hz * 0.3, 0);
+      x = p.x; z = p.z; y = room.b.y0; a = -room.b.yaw; this.drowned = true;
+    }
     const pos = new THREE.Vector3(x, y, z);
     const grp = new THREE.Group(); grp.position.copy(pos); grp.rotation.y = -a;
     const iron = new THREE.MeshStandardMaterial({ color: '#2d2926', metalness: 0.6, roughness: 0.6 });
@@ -68,7 +76,7 @@ export class Shepherd {
     grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     g.scene.add(grp);
     const col = own(phys.world.createCollider(R.ColliderDesc.cuboid(1.5, 1.2, 1.3).setTranslation(x, y + 1.2, z).setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a, 0))).setCollisionGroups(GROUPS.prop)), 'shepherd', this);
-    this.forge = { pos, grp, vent, col, hp: 420, max: 420, dead: false };
+    this.forge = { pos, grp, vent, col, hp: 420, max: 420, dead: false, drowned: !!this.drowned };
   }
 
   hit(d) {

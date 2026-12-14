@@ -68,7 +68,7 @@ export class Rites {
   pullCore(dt, h, sh) {
     this.coreT += dt;
     if (Math.random() < dt * 8) sfx.key?.();
-    if (!sh.blind()) this.game.song?.raiseTrace(4 * dt, sh.forge.pos); // it hears the work
+    if (!sh.blind()) this.game.song?.raiseTrace((sh.forge.drowned ? 1.5 : 4) * dt, sh.forge.pos); // it hears the work (water muffles a drowned forge)
     if (this.coreT < CORE_T) return this.coreT / CORE_T;
     this.coreT = 0;
     sh.quench(true);
