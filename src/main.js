@@ -62,6 +62,8 @@ let settings = {};
 try { settings = JSON.parse(store.get('skydrone.settings')) || {}; } catch (e) { settings = {}; }
 // The world filter is off by default now; clear the old woodcut default once (Settings can turn it back on).
 if (!settings.gradeOff) { settings.grade = 0; settings.gradeOff = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
+// Missions default to day (was random). One-off move for players who never picked a time.
+if (!settings.dayDefault) { if (!settings.timeOfDay || settings.timeOfDay === 'random') { settings.timeOfDay = settings.nightRun ? 'night' : 'day'; delete settings.nightRun; } settings.dayDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 const saveSettings = () => store.set('skydrone.settings', JSON.stringify(settings));
 
 // ---------- renderer ----------
@@ -599,7 +601,7 @@ const game = {
     $('#mission-end').hidden = true;
     input.enabled = !game.paused;
     // Time of day: the host's / solo player's menu choice overrides the mission's (clients get it in the cfg).
-    const tod = settings.timeOfDay || (settings.nightRun ? 'night' : 'random');
+    const tod = settings.timeOfDay || (settings.nightRun ? 'night' : 'day');
     if ((!game.net || game.net.isHost) && tod !== 'random') cfg.time = tod;
     cfg.dark ??= settings.nightDark || 'dark'; // the host's choice travels with the mission
     game.missionCfg = cfg;
@@ -2206,7 +2208,7 @@ function syncMenu() {
   $('#side').value = settings.side || 'human';
   applySide($('#side').value);
   $('#veg').value = settings.veg ?? 60; $('#veg-label').textContent = `${$('#veg').value}%`;
-  $('#opt-time').value = settings.timeOfDay || (settings.nightRun ? 'night' : 'random');
+  $('#opt-time').value = settings.timeOfDay || (settings.nightRun ? 'night' : 'day');
   $('#opt-dark').value = settings.nightDark || 'dark';
   $('#opt-hud').value = settings.hudStyle || 'diegetic';
   $('#opt-hudskin').value = settings.hudSkin || 'terminal';
