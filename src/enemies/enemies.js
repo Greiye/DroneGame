@@ -902,6 +902,9 @@ class Enemy {
     a.run = false; // machines don't run: a faster stride, same gait
     a.phase += dt * Math.min(speed, 8) * (a.run ? 2.2 : 3.4);
     a.swing = Math.max(0, a.swing - dt * 4);
+    // Idle head scan: the machine sweeps its head side to side while standing still.
+    this.scanT = (this.scanT || 0) + dt;
+    a.look = Math.sin(this.scanT * 0.9 + this.id * 1.7) * 0.7 * (1 - a.move);
     this.sync(dt);
   }
 
