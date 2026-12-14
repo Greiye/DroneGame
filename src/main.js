@@ -221,7 +221,15 @@ const game = {
   placeLantern(pos) {
     const g = new THREE.Group();
     const brass = new THREE.MeshStandardMaterial({ color: '#8a6a2a', metalness: 0.6, roughness: 0.4 });
-    for (let k = 0; k < 3; k++) {
+    // Set down on flood water it becomes a buoy: a tarred drum that rides the surface.
+    const buoy = game.world.waterDepthAt?.(pos.x, pos.z) > 0.35;
+    if (buoy) {
+      const tar = new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.8 }), band = new THREE.MeshStandardMaterial({ color: '#8a2a1e', roughness: 0.7 });
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.5, 10), tar); drum.position.y = 0.05; g.add(drum);
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.325, 0.31, 0.12, 10), band); b.position.y = 0.2; g.add(b);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 5), brass); mast.position.y = 0.65; g.add(mast);
+    }
+    for (let k = 0; k < (buoy ? 0 : 3); k++) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.05, 5), brass);
       const a = (k * Math.PI * 2) / 3; leg.position.set(Math.cos(a) * 0.18, 0.5, Math.sin(a) * 0.18); leg.rotation.set(Math.sin(a) * 0.17, 0, -Math.cos(a) * 0.17);
       g.add(leg);
@@ -231,11 +239,11 @@ const game = {
     g.position.copy(pos);
     scene.add(g);
     game.thermal?.add(g, 0.7);
-    const l = { pos: pos.clone().setY(pos.y + 1.1), g, lamp, t: 0, hp: 30 };
+    const l = { pos: pos.clone().setY(pos.y + 1.1), g, lamp, t: 0, hp: buoy ? 45 : 30, buoy };
     // A collider so machines (and stray rounds) can knock it out.
     l.col = own(phys.world.createCollider(R.ColliderDesc.cuboid(0.2, 0.6, 0.2).setTranslation(pos.x, pos.y + 0.6, pos.z).setCollisionGroups(GROUPS.prop)), 'lantern', l);
     game.lanterns.push(l);
-    hud.toast(`Signal-Lantern set (${game.lanterns.length})`, 1000);
+    hud.toast(buoy ? `Signal-Lantern buoy afloat (${game.lanterns.length})` : `Signal-Lantern set (${game.lanterns.length})`, 1000);
     g.scale.set(1, 0.01, 1); sfx.lantern();
     return l;
   },
@@ -1300,6 +1308,11 @@ function animateWorld(dt) {
     l.t += dt;
     const k = Math.min(1, l.t * 2.5); l.g.scale.y = k < 1 ? 1 - (1 - k) ** 3 : 1;
     l.lamp.material.emissiveIntensity = 1.8 + Math.sin(l.t * 7) * 0.25 + Math.sin(l.t * 23) * 0.15 + Math.sin(l.t * 1.3) * 0.3;
+    if (l.buoy) { // ride the surface (the flood rises and falls), bob and lean
+      const wl = game.world.waterLevelAt(l.g.position.x, l.g.position.z), y = wl + Math.sin(l.t * 1.7) * 0.06;
+      l.g.position.y = y; l.g.rotation.x = Math.sin(l.t * 1.1) * 0.08; l.g.rotation.z = Math.sin(l.t * 1.4 + 1) * 0.08;
+      l.pos.y = y + 1.1; l.col?.setTranslation({ x: l.g.position.x, y: y + 0.6, z: l.g.position.z });
+    }
   }
   for (let i = game.pings.length - 1; i >= 0; i--) {
     const p = game.pings[i]; p.t += dt;

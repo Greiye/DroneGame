@@ -159,7 +159,7 @@ no long cables, the Crown-Web is mostly dead and revived only in pockets, and Ey
 **Phases**
 - **T1 Tether physics** (done, `src/bots/tether.js`): signal attenuation by raycast through concrete, water and canopy (per-material loss);
   altitude and line-of-sight bonus.
-- **T2 Signal-Lanterns** (done in part: lanterns relay the tether and machines now hunt and shoot them out, 30 hp; buoys and fibre for vaults remain): placeable repeaters and buoys forming a chain back to the body; machines can find and
+- **T2 Signal-Lanterns** (done in part: lanterns relay the tether and machines now hunt and shoot them out, 30 hp; buoys done: a lantern set down on flood water becomes a tarred drum buoy that rides the surface, 45 hp; fibre for vaults remains): placeable repeaters and buoys forming a chain back to the body; machines can find and
   destroy them. Fibre cable for vaults.
 - **T3 Field-Blinds** (MVP done, `src/game/blinds.js`: hold Interact 4 s to rig shroud + 4 stakes; shroud ×0.3 visibility, ×0.4 noise; roost choice, barricades and generator heat remain): claimable roost spots; a rigging ritual (shroud, barricade, rack); heat and visibility
   model for bodies under the hood; generator heat.
