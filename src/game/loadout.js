@@ -58,11 +58,21 @@ export const CYBER = {
     { id: 'hare-tendons', name: 'Hare-tendons', kg: 0.4, rust: 1, desc: 'Sprint 15% faster; crippled legs still carry you.' },
   ],
 };
+/* Cunning-man tools (HACKING.md §9): carried with the hack deck, each spends weight, power and/or
+   signal-scent. Power drains the deck's wind-cell (slower recharge); scent widens how far machines
+   notice you while the slate is up. No kit maxes all three. */
+export const CUNNING = [
+  { id: 'harp', name: 'Song-Harp', kg: 4.0, w: 45, scent: 3, desc: 'Transmit at R2: lies and claims past 30 m, and Witch-Static. Without it the slate only whispers close.' },
+  { id: 'ear', name: 'Ear-Trumpet', kg: 1.5, w: 5, scent: 0, desc: 'SDR and Yagi: acquire machines to 85 m (from 55), sniff through walls to 45 m.' },
+  { id: 'tapper', name: 'Joint-Tapper', kg: 0.5, w: 5, scent: 0, desc: 'CAN clips: the physical way into sealed T2 machines (4 m), and Bus-Off.' },
+  { id: 'key', name: 'Skeleton Key', kg: 0.2, w: 2, scent: 0, desc: 'Knocks the Smallfolk doors open: their caches are yours, once each.' },
+];
+export const SLATE_W = 8, POWER_OK = 40;
 export const RUST_HEAL = 0.08; // healing lost per point of Rust
 export const SECTION_PARTS = { head: ['head'], torso: ['torso'], arms: ['armL', 'armR'], legs: ['legL', 'legR'] };
 export const COMFORT_KG = 8;
 
-export const DEFAULT_LOADOUT = { primary: 'rifle', secondary: 'pistol', gadget: 'hack', armor: { head: ['helmet'], torso: ['vest'], arms: [], legs: ['kneepads'] }, cyber: { head: [], torso: [], arms: [], legs: [] } };
+export const DEFAULT_LOADOUT = { primary: 'rifle', secondary: 'pistol', gadget: 'hack', armor: { head: ['helmet'], torso: ['vest'], arms: [], legs: ['kneepads'] }, cyber: { head: [], torso: [], arms: [], legs: [] }, cunning: ['key'] };
 
 const find = (list, id) => list.find((x) => x.id === id);
 export function normalize(l) {
@@ -70,6 +80,7 @@ export function normalize(l) {
   out.armor = { ...DEFAULT_LOADOUT.armor, ...(out.armor || {}) };
   out.cyber = { ...DEFAULT_LOADOUT.cyber, ...(out.cyber || {}) };
   for (const s of Object.keys(CYBER)) out.cyber[s] = (out.cyber[s] || []).filter((id) => find(CYBER[s], id));
+  out.cunning = (Array.isArray(out.cunning) ? out.cunning : DEFAULT_LOADOUT.cunning).filter((id, i, a) => find(CUNNING, id) && a.indexOf(id) === i);
   for (const k of ['primary', 'secondary', 'gadget']) if (!find(LOADOUT_WEAPONS[k], out[k])) out[k] = DEFAULT_LOADOUT[k];
   if (out.secondary === out.primary) out.secondary = 'none';
   for (const s of Object.keys(ARMOR)) out.armor[s] = (out.armor[s] || []).filter((id) => find(ARMOR[s], id));
@@ -92,6 +103,11 @@ export function loadoutStats(l) {
   let rust = 0;
   for (const [sec, ids] of Object.entries(l.cyber)) for (const id of ids) { const c = find(CYBER[sec], id); kg += c.kg; rust += c.rust; cyber.add(id); names.push(c.name); }
   if (cyber.has('bone-lattice')) parts.torso = { ...parts.torso, lattice: 0.25 };
+  // Cunning tools only travel with the deck.
+  const deck = weapons.includes('hack'), cunning = new Set();
+  let watts = deck ? SLATE_W : 0, scent = 0;
+  if (deck) for (const id of l.cunning) { const c = find(CUNNING, id); kg += c.kg; watts += c.w; scent += c.scent; cunning.add(id); }
+  const regenK = Math.max(0.35, Math.min(1, 1 - Math.max(0, watts - POWER_OK) / 80));
   const speedK = Math.max(0.55, 1 - Math.max(0, kg - COMFORT_KG) * 0.035);
-  return { weapons, kg, speedK, parts, cyber, rust, cyberNames: names, healK: Math.max(0.4, 1 - rust * RUST_HEAL) };
+  return { weapons, kg, speedK, parts, cyber, rust, cyberNames: names, healK: Math.max(0.4, 1 - rust * RUST_HEAL), cunning, watts, scent, regenK };
 }

@@ -32,7 +32,7 @@ export const EXPLOITS = {
   'known-flaw': { name: 'Exact-version flaw from the catechism library', time: 2.4, svc: [], sealed: true },
   'jtag': { name: 'Joint-Tapper on the service port (physical)', time: 3.2, svc: [], sealed: true },
 };
-const SEALED_OK = (k, s, e, h) => k === 'seal-sign' ? (s.song?.seals || 0) > 0 : k === 'known-flaw' ? library.has(catechism(e)) : k === 'jtag' ? e.center.distanceTo(h.eye) < 4 : false;
+const SEALED_OK = (k, s, e, h) => k === 'seal-sign' ? (s.song?.seals || 0) > 0 : k === 'known-flaw' ? library.has(catechism(e)) : k === 'jtag' ? !!h.cunning?.has('tapper') && e.center.distanceTo(h.eye) < 4 : false;
 export const SERVICES = {
   telnet: { port: 23, banner: 'telnetd BusyBox 1.21' },
   ssh: { port: 22, banner: 'OpenSSH 6.2 (legacy keys)' },
@@ -69,7 +69,7 @@ export const PAYLOADS = [
   { id: 'starve', name: 'Watchdog Starve → kneels and reboots in a loop (30 s)', trace: 10 },
   { id: 'rollback', name: 'Catechism Rollback → downgrade to T0 for good (T1 only)', trace: 20, need: (s) => s.tier === 1 },
   { id: 'friend', name: 'Friend-Sign → "I am of the host": holds fire 8 s (needs a seal)', trace: 4, need: (s, g) => (g.song?.seals || 0) > 0 },
-  { id: 'busoff', name: 'Bus-Off → CAN flood: limbs go limp (Joint-Tapper only)', trace: 5, need: (s) => s.exploit === 'jtag' || s.e.center.distanceTo(s.h?.eye || s.e.center) < 4 },
+  { id: 'busoff', name: 'Bus-Off → CAN flood: limbs go limp (Joint-Tapper only)', trace: 5, need: (s) => !!s.h?.cunning?.has('tapper') && (s.exploit === 'jtag' || s.e.center.distanceTo(s.h.eye) < 4) },
 ];
 const MORE = 'more';
 const payPage = (n) => [...PAYLOADS.slice(n * 2, n * 2 + 2).map((p) => p.id), MORE];
@@ -89,7 +89,7 @@ export class HackDeck {
   get active() { return !!this.s; }
 
   // Aim check: a machine near the crosshair; within 30 m no sight is needed.
-  pick(origin, dir, range = 55) {
+  pick(origin, dir, range = 55, sniff = 30) {
     let best = null, bestA = 0.12;
     for (const e of this.game.enemies?.list || []) {
       if (!e.alive) continue;
@@ -97,7 +97,7 @@ export class HackDeck {
       if (d > range) continue;
       const a = to.normalize().angleTo(dir);
       // Close machines can be sniffed through walls; farther ones need sight to acquire.
-      if (a < bestA && (d < 30 || this.see(origin, e.center, d))) { bestA = a; best = e; }
+      if (a < bestA && (d < sniff || this.see(origin, e.center, d))) { bestA = a; best = e; }
     }
     return best;
   }
@@ -143,7 +143,9 @@ export class HackDeck {
     } else if (s.stage === 'pick-payload') {
       if (c === MORE) { s.page = ((s.page || 0) + 1) % Math.ceil(PAYLOADS.length / 2); s.choices = payPage(s.page); this.render(); return; }
       const p = PAYLOADS.find((x) => x.id === c);
-      if (p.need && !p.need({ ...s, h: this.game.human }, this.game)) { s.lines.push(`[-] ${p.name.split(' →')[0]} refused: ${{ rollback: 'only a T1 catechism rolls back', friend: 'no seal to sign with', busoff: 'needs bus contact (Joint-Tapper, 4 m)' }[p.id]}`); s.choices = payPage(s.page || 0); this.render(); sfx.fail(); return; }
+      const R2 = ['verse', 'claim', 'stale', 'friend'];
+      if (R2.includes(p.id) && !this.game.human.cunning?.has('harp') && s.e.center.distanceTo(this.game.human.eye) > 30) { s.lines.push(`[-] ${p.name.split(' →')[0]} refused: past 30 m a lie needs the Song-Harp's reach (loadout)`); s.choices = payPage(s.page || 0); this.render(); sfx.fail(); return; }
+      if (p.need && !p.need({ ...s, h: this.game.human }, this.game)) { s.lines.push(`[-] ${p.name.split(' →')[0]} refused: ${{ rollback: 'only a T1 catechism rolls back', friend: 'no seal to sign with', busoff: 'needs bus contact (Joint-Tapper in the loadout, 4 m)' }[p.id]}`); s.choices = payPage(s.page || 0); this.render(); sfx.fail(); return; }
       if (c === 'eyes' && s.relay) { s.lines.push('[-] Borrowed Eyes refused: a relayed link cannot carry the feed (R1 only). Get within 90 m.'); s.choices = payPage(s.page || 0); this.render(); sfx.fail(); return; }
       s.lines.push(`# ${p.name}`);
       s.stage = 'payload'; s.t = 0; s.dur = 1.2; s.payload = p;
@@ -153,18 +155,19 @@ export class HackDeck {
   }
 
   update(dt, h, holding) {
-    this.battery = Math.min(100, this.battery + dt * 1.2);
+    this.battery = Math.min(100, this.battery + dt * 1.2 * (h.deckRegenK ?? 1));
     if (h.weapon === 'hack' && (this.aimT = (this.aimT || 0) - dt) <= 0) {
       this.aimT = 0.25;
-      this.aimE = this.pick(this.game.camera.position.clone(), h.forward);
+      const ear = h.cunning?.has('ear');
+      this.aimE = this.pick(this.game.camera.position.clone(), h.forward, ear ? 85 : 55, ear ? 45 : 30);
       // Line of sight for the machine list, refreshed at a slow rate.
       this.losCache = new Map((this.near || []).slice(0, 6).map(({ e, d }) => [e, d < 70 && this.see(h.eye, e.center, d)]));
       // Blue outline on every machine the deck could breach from here: networked, within 55 m, and
       // in sight (or within 30 m, sniffed through walls). The open session's target stays outlined.
       const want = new Set();
       for (const { e, d } of this.near || []) {
-        if (!PROFILES[e.type] || e.hackedT > 0 || d > 55) continue;
-        if (d < 30 || (this.losCache.has(e) ? this.losCache.get(e) : this.see(h.eye, e.center, d))) want.add(e);
+        if (!PROFILES[e.type] || e.hackedT > 0 || d > (ear ? 85 : 55)) continue;
+        if (d < (ear ? 45 : 30) || (this.losCache.has(e) ? this.losCache.get(e) : this.see(h.eye, e.center, d))) want.add(e);
       }
       if (this.s?.e?.alive) want.add(this.s.e);
       this.markOutlines(this.game.song?.jammed(h.pos) ? new Set() : want);

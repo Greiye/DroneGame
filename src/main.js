@@ -15,7 +15,7 @@ import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
 import { resolve, computeStats } from './bots/parts.js';
 import { Combat } from './game/combat.js';
 import { Human, AURA_RADIUS, partAt, HUMAN_WEAPONS } from './game/human.js';
-import { LOADOUT_WEAPONS, ARMOR, CYBER, RUST_HEAL, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
+import { LOADOUT_WEAPONS, ARMOR, CYBER, CUNNING, POWER_OK, RUST_HEAL, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
 import { Mission, generateMission } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
@@ -277,7 +277,7 @@ const game = {
     // noiseR: how far your movement can be heard (sprinting is loud, prone is silent; drones whine).
     const stepNoise = (sp, stance, sprint) => (sprint ? 24 : sp < 0.5 ? 0 : stance === 'prone' ? 1.5 : stance === 'crouch' ? 5 : 10);
     const cv = h?.alive && game.blinds ? game.blinds.cover(h.pos) : { vis: 1, noise: 1 }, shroud = cv.vis;
-    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility() * shroud, noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : stepNoise(h.moved || 0, h.stance, h.sprinting) * (h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1) * cv.noise + (cv.hot ? 14 : 0), side: game.side });
+    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility() * shroud, noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : (h.weapon === 'hack' ? (h.scent || 0) * 5 : 0) + stepNoise(h.moved || 0, h.stance, h.sprinting) * (h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1) * cv.noise + (cv.hot ? 14 : 0), side: game.side });
     if (b?.alive) {
       const sp = b.preVel.length(), lvl = b.loco.level || 0;
       // Cold frames are seen late; cable-crawlers are near silent; fibre has no radio to hack.
@@ -1219,8 +1219,19 @@ function interactions(dt, hin) {
     const sg = game.song;
     prompt = `Hold ${key} post false tasking on the muster-mast${sg.taskT > 0 ? ` · ${Math.round((sg.taskT / 3) * 100)}%` : ' (Trace +20)'}`;
     if (hold) sg.task(dt, h); else sg.taskT = 0;
+  } else if (door && h.cunning?.has('key') && !door.looted) {
+    prompt = `Hold ${key} work the Skeleton Key on the Smallfolk door${door.keyT > 0 ? ` · ${Math.round((door.keyT / 2.5) * 100)}%` : ''}`;
+    if (hold) {
+      door.keyT = (door.keyT || 0) + dt;
+      if (door.keyT >= 2.5) {
+        door.looted = true; door.hold = 6; door.keyT = 0;
+        const m = 25 + Math.floor(Math.random() * 50), n = 1 + Math.floor(Math.random() * 3);
+        game.money += m; h.spareParts += n; if (h.medkits < 3 && Math.random() < 0.4) h.medkits++;
+        sfx.pickup(); hud.toast(`The Smallfolk cache: ${m} silver, ${n} scrap`, 2200);
+      }
+    } else door.keyT = 0;
   } else if (door) {
-    prompt = 'Smallfolk door · barred from inside. Only scavengers know the knock.';
+    prompt = door.looted ? 'Smallfolk door · their cache is already empty' : 'Smallfolk door · barred from inside. Only scavengers know the knock (or a Skeleton Key).';
   } else if (hg && !hg.count && !game.bot && !hg.busy) {
     prompt = `Hold ${key} assemble a Sparrow in the field (${BUILD_PARTS.field} scrap, slow)${game.benches?.kit ? ` · ${key} deploy your workbench` : ''}`;
     if (holdStart) hg.startBuild(false, h);
@@ -2345,7 +2356,7 @@ function loadoutSummary() {
   const L = loadoutStats(game.loadout), l = game.loadout;
   const name = (slot, id) => LOADOUT_WEAPONS[slot].find((w) => w.id === id)?.name;
   const armor = Object.entries(l.armor).flatMap(([s, ids]) => ids.map((id) => ARMOR[s].find((a) => a.id === id).name));
-  $('#loadout-summary').textContent = `${[name('primary', l.primary), l.secondary !== 'none' && name('secondary', l.secondary), l.gadget !== 'none' && name('gadget', l.gadget)].filter(Boolean).join(' · ')} — ${armor.length ? armor.join(', ') : 'no armor'}${L.cyberNames.length ? ` · grafts: ${L.cyberNames.join(', ')}` : ''} · ${L.kg.toFixed(1)} kg${L.speedK < 1 ? ` (−${Math.round((1 - L.speedK) * 100)}% speed)` : ''}`;
+  $('#loadout-summary').textContent = `${[name('primary', l.primary), l.secondary !== 'none' && name('secondary', l.secondary), l.gadget !== 'none' && name('gadget', l.gadget)].filter(Boolean).join(' · ')} — ${armor.length ? armor.join(', ') : 'no armor'}${L.cyberNames.length ? ` · grafts: ${L.cyberNames.join(', ')}` : ''}${L.cunning.size ? ` · tools: ${[...L.cunning].map((id) => CUNNING.find((t) => t.id === id).name).join(', ')}` : ''} · ${L.kg.toFixed(1)} kg${L.speedK < 1 ? ` (−${Math.round((1 - L.speedK) * 100)}% speed)` : ''}`;
 }
 function renderLoadout() {
   const l = game.loadout, wrap = $('#lo-slots');
@@ -2385,6 +2396,13 @@ function renderLoadout() {
       }));
     }
   }
+  {
+    const c = section('Cunning-man tools', l.gadget === 'hack' ? 'travel with the hack deck · weight, power, scent' : 'need the hack deck in the gadget slot');
+    for (const t of CUNNING) {
+      const on = l.cunning.includes(t.id);
+      c.appendChild(card(t.name, t.desc, `${t.kg} kg · ${t.w} W${t.scent ? ` · scent ${t.scent}` : ''}`, on, () => { l.cunning = on ? l.cunning.filter((x) => x !== t.id) : [...l.cunning, t.id]; saveLoadout(); }));
+    }
+  }
   const L = loadoutStats(l);
   opView.set(l);
   const pct = (p) => Math.round((L.parts[p]?.protect || 0) * 100);
@@ -2393,7 +2411,8 @@ function renderLoadout() {
     + `<div class="stat"><span>Move speed</span><div class="track"><i style="width:${L.speedK * 100}%"></i></div><span class="v ${L.speedK < 1 ? 'heavy' : ''}">${Math.round(L.speedK * 100)}%</span></div>`
     + ['head', 'torso', 'armL', 'legL'].map((p) => `<div class="stat"><span>${{ head: 'Head', torso: 'Torso', armL: 'Arms', legL: 'Legs' }[p]}</span><div class="track"><i style="width:${pct(p)}%"></i></div><span class="v">${pct(p)}%</span></div>`).join('')
     + `<div class="stat"><span>Rust</span><div class="track"><i style="width:${Math.min(100, L.rust * 10)}%;background:#b5652b"></i></div><span class="v ${L.rust ? 'heavy' : ''}">${L.rust} · heal ${Math.round(L.healK * 100)}%</span></div>`
-    + `<p class="note">Over ${8} kg you slow down. Armor soaks part of each hit on its section until its durability runs out; refill at the ammo crate. Smith-grafts never wear out, but each point of Rust makes physick and natural healing ${Math.round(RUST_HEAL * 100)}% weaker.</p>`;
+    + (L.cunning.size || l.gadget === 'hack' ? `<div class="stat"><span>Power</span><div class="track"><i style="width:${Math.min(100, L.watts)}%"></i></div><span class="v ${L.watts > POWER_OK ? 'heavy' : ''}">${L.watts} W · deck ${Math.round(L.regenK * 100)}%</span></div><div class="stat"><span>Scent</span><div class="track"><i style="width:${Math.min(100, L.scent * 20)}%"></i></div><span class="v ${L.scent ? 'heavy' : ''}">${L.scent}${L.scent ? ` · +${L.scent * 5} m heard (slate up)` : ''}</span></div>` : '')
+    + `<p class="note">Over ${8} kg you slow down. Over ${POWER_OK} W the deck recharges slower; scent widens how far machines notice you while the slate is up. Armor soaks part of each hit on its section until its durability runs out; refill at the ammo crate. Smith-grafts never wear out, but each point of Rust makes physick and natural healing ${Math.round(RUST_HEAL * 100)}% weaker.</p>`;
 }
 function saveLoadout() { game.loadout = normalizeLoadout(game.loadout); settings.loadout = game.loadout; saveSettings(); renderLoadout(); loadoutSummary(); }
 const opView = new OperatorView($('#lo-view'));

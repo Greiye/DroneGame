@@ -58,7 +58,7 @@ Follows each doc's own scope plan.
   - done: seal rotation (Trace 75, every 6 min);
   - done: Stale Verse, Unbalancing, Watchdog Starve, Catechism Rollback, Friend-Sign (seal), Bus-Off (Joint-Tapper) as payloads;
   - the rest of the Hexes (Bell-Skew, False Writ, Honey-Mast, Sundering, Dazzle, False Landmark, Tremor-Lie, Whisper, Gyro-Song, Stall, Wakefulness, Forge-Queue Lie);
-  - tool slots with weight, power and scent budgets (HACKER_TOOLS.md).
+  - done: cunning-man tool slots in the loadout (Song-Harp, Ear-Trumpet, Joint-Tapper, Skeleton Key) with weight, power (deck recharge) and scent (heard radius) budgets; default is Pocket tier (Skeleton Key).
 - **H3. Shepherd:**
   - a ward planner in a Demon Forge (G0-G3 per ward);
   - plans on believed state only;

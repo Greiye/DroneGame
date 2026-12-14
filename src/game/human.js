@@ -99,6 +99,7 @@ export class Human {
     this.weapons = this.machine ? ['plasma', 'shotgun'] : L.weapons.length ? L.weapons : ['pistol'];
     this.armor = this.machine ? {} : L.parts;
     this.loadKg = L.kg; this.speedK = L.speedK;
+    this.cunning = this.machine ? new Set() : L.cunning; this.scent = this.machine ? 0 : L.scent; this.deckRegenK = L.regenK;
     this.cyber = this.machine ? new Set() : L.cyber; this.healK = this.machine ? 1 : L.healK; this.govCd = 0; this.cyScanT = 0;
     this.weapon = this.weapons[0];
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.recoilKick = 0; this.ads = 0; this.swapT = 0; this.meleeT = 0;
@@ -591,7 +592,7 @@ export class Human {
     if (inp.reload && this.weapon === 'hack' && g.deck) g.deck.togglePause();
     if (inp.reload && W.bolt && a.mag >= W.mag && g.crossbow) g.crossbow.cycle();
     if (inp.reload && this.reloading <= 0 && a.mag < W.mag && a.reserve > 0) this.startReload(W);
-    if (inp.grenade && this.weapon === 'hack' && g.song) { g.song.harp(this); inp = { ...inp, grenade: false }; }
+    if (inp.grenade && this.weapon === 'hack' && g.song) { if (this.cunning?.has('harp')) g.song.harp(this); else g.hud?.toast('Witch-Static needs the Song-Harp (loadout)', 1400); inp = { ...inp, grenade: false }; }
     if (inp.grenade && this.grenades > 0 && this.cool <= 0) {
       this.grenades--; sfx.pin(); sfx.whoosh(0.6);
       this.cool = 0.6;
