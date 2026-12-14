@@ -1697,6 +1697,7 @@ function handleActions(dt) {
     if (input.held('tiltDown')) game.gimbal = clamp(game.gimbal - 0.02, -80 * DEG, 40 * DEG);
   } else {
     if (input.pressed('view')) game.thirdPerson = !game.thirdPerson;
+    if (input.pressed('sentry') && game.bot) { game.bot.sentry = game.bot.sentry === false; hud.toast(game.bot.sentry ? 'Sentry-Sparrow: it will guard you while parked (armed builds)' : 'Sentry-Sparrow: holding fire', 1600); }
     const w = input.takeWheel();
     if (w && game.human) { { const W = game.human.weapons; game.human.weapon = W[(W.indexOf(game.human.weapon) + (w > 0 ? 1 : W.length - 1)) % W.length]; } game.human.swapT = 0.35; game.human.reloading = 0; game.human.showWeapon(); }
   }

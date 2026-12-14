@@ -49,6 +49,7 @@ const ACTIONS = {
     check: { keys: ['KeyI'], pad: [] },
     kit: { keys: ['KeyK'], pad: [] },
     craft: { keys: ['KeyU'], pad: [] },
+    sentry: { keys: ['KeyO'], pad: [] },
   },
 };
 export { ACTIONS };

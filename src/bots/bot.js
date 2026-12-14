@@ -1,6 +1,6 @@
 /* A player-controlled bot: rigid body + locomotion + battery + signal + tools. */
 import * as THREE from 'three';
-import { R, phys, GROUPS, own, disown, removeBody, v3, quat } from '../core/physics.js';
+import { R, phys, GROUPS, own, disown, removeBody, v3, quat, raycast } from '../core/physics.js';
 import { resolve, computeStats, motorPower, RHO_AIR, G, AIR_TYPES } from './parts.js';
 import { Rider, Avian } from './locos.js';
 import { animateLoco } from './locomeshes.js';
@@ -402,6 +402,7 @@ export class Bot {
     }
     this.empT = Math.max(0, (this.empT || 0) - dt);
     this.powered = this.alive && this.energy > 0 && this.empT <= 0;
+    const piloted = !!inp;
     if (!inp) inp = this.holdInput();
     if (this.lost || !this.alive) inp = this.failsafe(inp);
     // Frequency hop blackout, or an intruder flying it at its own operator.
@@ -431,6 +432,7 @@ export class Bot {
 
     let power = this.loco.update(inp, dt) || 0;
     for (const t of this.tools) power += t.update(dt) || 0;
+    if (!piloted && !this.lost && this.powered && !this.deadBattery && !(this.hijackT > 0)) this.guard(dt);
     this.energy = Math.max(0, this.energy - (power + 1.5) * dt);
     // A flat battery is final: the drone is dead weight until recovered (the aura can't revive it).
     if (this.energy <= 0 && !this.deadBattery && this.alive) { this.deadBattery = true; game.onBatteryDead?.(this); }
@@ -445,6 +447,35 @@ export class Bot {
         break;
       }
     }
+  }
+
+  // Sentry-Sparrow: parked and unpiloted, an armed drone watches over its Falconer's body.
+  // It fires on a machine it can see that is near the drone or closing on the operator.
+  guard(dt) {
+    if (this.sentry === false || (this.guardT = (this.guardT || 0) - dt) > 0) return;
+    this.guardT = 0.2;
+    const gun = this.tools.find((t) => t.kind === 'gun' && t.reloading <= 0 && t.cool <= 0 && t.ammo > 0);
+    const game = this.game, h = game.human;
+    if (!gun || !h?.alive || h.machine || game.controlMode === 'drone') return;
+    const from = gun.muzzle(), op = h.pos;
+    let best = null, bd = 1e9;
+    for (const e of game.enemies?.list || []) {
+      if (!e.alive) continue;
+      const d = e.position.distanceTo(this.pos), dop = e.position.distanceTo(op);
+      if (d > 40 || dop > 45) continue;
+      const score = Math.min(d, dop * 0.8);
+      if (score < bd) { bd = score; best = e; }
+    }
+    if (!best) { this.guardLock = null; return; }
+    const to = best.center.sub(from), dist = to.length(); to.normalize();
+    const hit = raycast(from, to, dist + 0.5, { excludeBody: this.body });
+    if (hit && hit.owner?.type !== 'enemy') return; // no clear line
+    if (this.guardLock !== best) { this.guardLock = best; this.guardAim = 0.6; if (op.distanceTo(this.pos) < 60) game.hud?.toast(`Sentry-Sparrow: engaging ${best.T.name}`, 1000); return; } // settle the aim first
+    // Shooting blind from a parked gimbal: wide spread, worse at range.
+    const sp = 0.02 + dist * 0.0012;
+    to.x += (Math.random() - 0.5) * sp * 2; to.y += (Math.random() - 0.5) * sp * 2; to.z += (Math.random() - 0.5) * sp * 2;
+    gun.fire(to.normalize());
+    this.guardT = Math.max(this.guardT, 1 / gun.part.rate * 1.6);
   }
 
   // Hijacked: the intruder steers the drone at its own operator.

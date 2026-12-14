@@ -51,13 +51,13 @@ class Gun extends Tool {
     }
     return 0;
   }
-  fire() {
+  fire(aim = null) {
     const bot = this.bot, p = this.part;
     this.ammo--;
     this.cool = 1 / p.rate;
     if (this.ammo === 0) this.reloading = p.reload;
     const origin = this.info.muzzle.getWorldPosition(new THREE.Vector3());
-    const dir = this.game.aimDirection(bot);
+    const dir = aim ? aim.clone() : this.game.aimDirection(bot);
     dir.x += (Math.random() - 0.5) * p.spread * 2;
     dir.y += (Math.random() - 0.5) * p.spread * 2;
     dir.z += (Math.random() - 0.5) * p.spread * 2;
@@ -66,8 +66,9 @@ class Gun extends Tool {
     bot.body.applyImpulse(dir.clone().multiplyScalar(-p.recoil), true);
     this.game.combat.muzzleFlash(origin, p.id === 'tool-revolver');
     sfx.shot(p.id === 'tool-revolver');
-    this.game.input.rumble(p.id === 'tool-revolver' ? 0.6 : 0.25, 80);
+    if (!aim) this.game.input.rumble(p.id === 'tool-revolver' ? 0.6 : 0.25, 80);
   }
+  muzzle() { return this.info.muzzle.getWorldPosition(new THREE.Vector3()); }
   refill() { if (this.reloading <= 0) this.ammo = this.part.ammo; }
   hud() { return this.reloading > 0 ? 'RELOAD' : `${this.ammo}/${this.part.ammo}`; }
 }
