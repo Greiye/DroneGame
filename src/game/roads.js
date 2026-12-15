@@ -15,6 +15,7 @@ const ROADS = [
   { id: 'unbound', name: 'The Unbound path', s: 'A guide with no Eyrie: Hollowers’ roads, paid in silver the Order would not touch.', mods: ['reinforce'], k: 1.5, st: -10, unbound: true },
 ];
 
+export const roadById = (id) => ROADS.find((r) => r.id === id) || null;
 export function roadChoices(rnd = Math.random) {
   const st = getStanding();
   const pool = ROADS.filter((r) => (!r.unbound || st < 20) && r.id !== 'eyrie');

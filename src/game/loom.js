@@ -125,7 +125,7 @@ export class Loom {
   build() { if (this.scene) return; const g = this.gen ||= this.buildGen(); while (!g.next().done); }
   buildSome(ms) { if (this.scene) return; const g = this.gen ||= this.buildGen(), t = performance.now(); while (performance.now() - t < ms) if (g.next().done) return; }
   *buildGen() {
-    const w = this.game.world, r = this.r, P = [], C = [], S = [], L = [];
+    const w = this.game.world, r = this.r; let P = [], C = [], S = [], L = [];
     const push = (x, y, z, c, s, l = 0) => { if (P.length / 3 >= MAX_PTS) return; P.push(x, y, z); C.push(c[0], c[1], c[2]); S.push(s); L.push(l); };
     const cy = [0.12, 0.42, 0.62], edge = [0.3, 0.75, 1.0];
     // The ground: a sparse haze, darker; water reads a little brighter and bluer.
@@ -157,6 +157,11 @@ export class Loom {
         const c = dim(0.8 + r() * 0.7), sz = 0.8 + r() * 0.5, l = r() < 0.03 ? 1 : 0;
         if (side === 0) put(t * hx, -hz, y, c, sz, l); else if (side === 1) put(t * hx, hz, y, c, sz, l); else if (side === 2) put(-hx, t * hz, y, c, sz, l); else put(hx, t * hz, y, c, sz, l);
       }
+    }
+    // Low preset (older phones): keep one point in two; the ward still reads, the fill rate halves.
+    if (this.game.perfLow) {
+      const k = (a, n) => a.filter((_, i) => Math.floor(i / n) % 2 === 0);
+      P = k(P, 3); C = k(C, 3); S = k(S, 1); L = k(L, 1);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
@@ -190,13 +195,13 @@ export class Loom {
     const out = j.b.toWorld(0, -j.b.hz - 10, 0); this.yaw = Math.atan2(j.pos.x - out.x, j.pos.z - out.z); this.pitch = -0.15;
     this.cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     this.ui(true);
-    sfx.ok?.();
+    sfx.loomIn();
     this.hud?.toast('Plugged into the Crown-Web · the Loom', 1600);
   }
   exit(msg) {
     if (!this.active) return;
     this.exitEye();
-    this.active = false; this.ui(false);
+    this.active = false; this.ui(false); sfx.loomOut();
     if (msg) this.hud?.toast(msg, 1800);
   }
   cut() {
@@ -283,7 +288,7 @@ body.loom-eye #loom::after{content:'';position:absolute;inset:0;box-shadow:inset
     this.eye = { node, yaw: c.yaw, pitch: -0.35, scan: 0, seen: 0, cam: new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 600) };
     this.eye.cam.position.copy(c.pos).add(new THREE.Vector3(0, -0.25, 0));
     document.body.classList.add('loom-eye');
-    sfx.short?.();
+    sfx.eye();
   }
   exitEye(msg) {
     if (!this.eye) return;
@@ -364,6 +369,7 @@ body.loom-eye #loom::after{content:'';position:absolute;inset:0;box-shadow:inset
     this.t += dt;
     // Briars grow along the wire toward the junction while Trace is high.
     const want = this.trace > 40 ? Math.min(8, Math.floor((this.trace - 40) / 8) + 1) : 0;
+    if (want > this.briars.length) sfx.briar(want > 4 ? 1.4 : 1); // a new Briar on the wire: you hear it before you see it
     while (this.briars.length < want) {
       const a = this.r() * Math.PI * 2;
       this.briars.push({ pos: this.j.pos.clone().add(new THREE.Vector3(Math.cos(a) * 60, 2 + this.r() * 10, Math.sin(a) * 60)) });

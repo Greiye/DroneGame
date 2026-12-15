@@ -37,7 +37,7 @@ import { Rites } from './game/rites.js';
 import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
 import { Hints } from './ui/hints.js';
-import { pickRoad } from './game/roads.js';
+import { pickRoad, roadById } from './game/roads.js';
 import { ROLES, ROLE_K, role as roleOf, normalizeRole } from './game/roles.js';
 import { COUNTER_HEXES, SLOTS, SLOT_NAMES, counterHex, normalizeCounterHexes, getStanding, addStanding, standingName, blackBoxLines, isUnbound } from './game/counterhex.js';
 import { Cables } from './game/cables.js';
@@ -151,6 +151,15 @@ addEventListener('resize', applySize);
 // city block while aiming down sights) and restore it when there is headroom again.
 const dynRes = { t: 0, pr: BASE_PR, low: 0, high: 0, cool: 0 };
 function updateDynamicResolution(dt) {
+  // A phone that stays under 24 FPS on Medium for 20 s drops to Low once, and says so.
+  const pp = perf();
+  if (pp.preset === 'medium' && !settings.autoLowDone && matchMedia('(pointer: coarse)').matches && game.running && !game.paused) {
+    dynRes.slow = fpsAvg < 24 ? (dynRes.slow || 0) + dt : 0;
+    if (dynRes.slow > 20) {
+      settings.autoLowDone = true; Object.assign(pp, perfPresets().low, { preset: 'low' }); settings.shadows = pp.shadows; settings.blur = pp.dof;
+      writePerfUI(); applyPerf(); saveSettings(); hud.toast('Running slow: switched Graphics to Low (Settings → Graphics to change)', 3200);
+    }
+  }
   if (perf().scale !== 'auto') return;
   // Resizing reallocates the render targets (a stall of its own), so only change after the frame
   // rate has stayed low (or high) for a while, and never twice within a few seconds.
@@ -391,7 +400,7 @@ const game = {
   onMarks(m) {
     let n = 0;
     for (const id of m.ids || []) { const e = game.enemies?.byId?.(id); if (e?.alive) { if (!(e.spottedT > 0)) n++; e.spottedT = Math.max(e.spottedT || 0, m.s || 10); } }
-    if (n && performance.now() > (game.markToastT || 0)) { game.markToastT = performance.now() + 3500; hud.toast(`${m.n || 'A lance-mate'} (${roleOf(m.r).name}) calls ${n} mark${n > 1 ? 's' : ''}`, 1300); game.telemetry?.push?.(`LANCE ${roleOf(m.r).tag} MARK ×${n}`, 'ok'); }
+    if (n && performance.now() > (game.markToastT || 0)) { game.markToastT = performance.now() + 3500; sfx.mark(); hud.toast(`${m.n || 'A lance-mate'} (${roleOf(m.r).name}) calls ${n} mark${n > 1 ? 's' : ''}`, 1300); game.telemetry?.push?.(`LANCE ${roleOf(m.r).tag} MARK ×${n}`, 'ok'); }
   },
   tetherMachine(e, len) {
     if (!game.net || game.net.isHost) game.enemies.tether(e, () => (game.bot?.alive ? game.bot.pos : null), len, 14, game.selfId);
@@ -625,6 +634,7 @@ const game = {
       return;
     }
     // Ward 5 won: the run is over.
+    clearRun();
     game.exitOpen = false; game.huntOn = false;
     const el = $('#mission-end');
     el.querySelector('.panel').className = `panel end ${win ? 'win' : 'lose'}`;
@@ -1499,7 +1509,7 @@ function animateWorld(dt) {
 // ---------- Sparrow spotting ----------
 // Anything a Sparrow's camera sees (flying or parked) is marked for SPOT_TIME seconds: tagged on
 // everyone's HUD, takes +25% damage from you, and hacks into it skip the recon scan.
-const SPOT_TIME = 20, SPOT_BONUS = 1.25, SPOT_RANGE = 130, SPOT_CONE = 0.62; // rad half-angle
+const SPOT_TIME = 20, SPOT_MAX = 40, SPOT_BONUS = 1.25, SPOT_RANGE = 130, SPOT_CONE = 0.62; // rad half-angle
 const SPOT_LOS = pgroups(0xffff, GROUP.STATIC);
 const _sp = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sf = new THREE.Vector3();
 function spotEnemies(dt) {
@@ -1517,7 +1527,7 @@ function spotEnemies(dt) {
       const hit = raycast(_sp, to, d, { groups: SPOT_LOS });
       if (hit && hit.distance < d - 1.2) continue;
       if (!(e.spottedT > 0)) { fresh++; called.push(e); if (game.upg.has('sharedsight')) game.song?.raiseTrace(0.6, e.position); }
-      e.spottedT = SPOT_TIME * (game.upg.has('sharedsight') ? 2 : 1) * (game.role === 'falconer' ? ROLE_K.falconer.markTime : 1);
+      e.spottedT = Math.min(SPOT_MAX, SPOT_TIME * (game.upg.has('sharedsight') ? 2 : 1) * (game.role === 'falconer' ? ROLE_K.falconer.markTime : 1)); // stacked bonuses cap
     }
   }
   // Sonar: a ping every 2.5 s marks every machine within 60 m — through walls, water and murk.
@@ -1574,6 +1584,22 @@ function styleTick(dt) {
 const CAMPAIGN_SIDE_MISSIONS = 2; // legacy (campaign hint text)
 const RUN_WARDS = 5;   // a run: five wards, the Iron Margrave waits in the fifth
 const EXIT_TIME = 90;  // seconds the postern stays open before the hunt begins
+// Save/resume between wards (solo Falconer runs on the generated Burgh): written as each ward is
+// entered, cleared when the run ends. Standing, loadout and Counter-Hexes already live in settings.
+const RUN_KEY = 'skydrone.run';
+function saveRun() {
+  if (game.net || game.side === 'machine' || game.world?.kind === 'google') return;
+  const st = { ...game.stats, start: performance.now() - game.stats.start }; // elapsed ms, rebased on resume
+  try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, mode: game.mode, size: settings.citySize || 'medium', at: Date.now() })); } catch { /* storage full / private mode: no save */ }
+  syncContinue();
+}
+function loadRun() { try { const r = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return r?.v === 1 && r.ward > 0 ? r : null; } catch { return null; } }
+function clearRun() { try { localStorage.removeItem(RUN_KEY); } catch { /* ignore */ } syncContinue(); }
+function syncContinue() {
+  const b = document.getElementById('btn-continue'); if (!b) return;
+  const r = loadRun(); b.hidden = !r || game.running;
+  if (r) b.textContent = `Continue run · Ward ${r.ward + 1} of ${RUN_WARDS} · ${r.money} silver`;
+}
 function missionReward() { const w = game.mapIndex || 0; return Math.round((w >= RUN_WARDS - 1 ? 1200 : 200 + w * 100) * (game.road?.k || 1)); }
 game.missionReward = missionReward;
 const CAMPAIGN_UNLOCKS = [['walker', 'crawler'], ['runner', 'swarmer', 'diver'], ['heavy', 'hk', 'infiltrator'], ['sniper']];
@@ -1742,6 +1768,7 @@ async function travel(seed, entry, remoteCfg) {
   const pend = game.pendingMission;
   if (pend) { game.startMission(pend); game.pendingMission = null; }
   applyCounterHexes(true);
+  saveRun();
   loading('Warming the forge-shaders…');
   await warmShaders(); // the mission's own props (forge, junctions, cable pods) compile here, not mid-play
   loading(null);
@@ -2206,7 +2233,7 @@ async function startGame() {
   if (game.running) return;
   initAudio();
   readMenu();
-  const mode = settings.mp || 'solo';
+  const mode = game._resume ? 'solo' : settings.mp || 'solo';
   const btn = $('#btn-play');
   btn.disabled = true;
   loading('Starting…');
@@ -2248,10 +2275,19 @@ async function startGame() {
         ? { kind: 'google', seed: Math.floor(Math.random() * 1e9), lat: settings.glat ?? PLACES[0].lat, lng: settings.glng ?? PLACES[0].lng, place: settings.gplace || '', mapIndex: 0, mode: game.mode }
         : { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
     } else game.mode = worldConfig.mode || 'skirmish';
+    const resume = mode === 'solo' && game.side !== 'machine' ? game._resume : null; game._resume = null;
     game.money = 0;
     game.stats = { kills: 0, operatorDowns: 0, dronesLost: 0, start: performance.now(), damage: 0, ff: 0, style: 0, droneTime: 0, mercKills: 0 };
     game.bb = { seen: 0, traced: 0, intrusions: 0, hijacks: 0, lost: 0, drops: 0, trace: 0 };
     game.road = null;
+    if (resume) {
+      game.mode = resume.mode || game.mode;
+      worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: resume.size || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: resume.ward, mode: game.mode };
+      game.money = resume.money || 0;
+      Object.assign(game.stats, resume.stats || {}, { start: performance.now() - (resume.stats?.start || 0) });
+      Object.assign(game.bb, resume.bb || {});
+      game.road = roadById(resume.road);
+    } else if (mode === 'solo') clearRun(); // a fresh run replaces the old save
     applyCounterHexes(false);
     await buildZone(worldConfig);
     for (const i of game._wrecks || []) game.wreckBuilding(i, true); // late join: buildings already down
@@ -2267,7 +2303,7 @@ async function startGame() {
     await warmShaders(); // the mission's own props compile behind the loading screen too
     if (game.net?.isHost) game.net.announce();
     hud.scores(game);
-    game.running = true;
+    game.running = true; syncContinue();
     game.paused = false;
     input.enabled = true;
     $('#menu').hidden = true;
@@ -2290,7 +2326,7 @@ async function startGame() {
 }
 
 function leaveGame() {
-  game.running = false;
+  game.running = false; setTimeout(syncContinue, 0);
   teardownZone();
   game.hangar = null;
   game.net?.close(); game.net = null;
@@ -2530,6 +2566,8 @@ $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = 
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
+$('#btn-continue').addEventListener('click', () => { const r = loadRun(); if (!r) { syncContinue(); return; } game._resume = r; startGame(); });
+syncContinue();
 $('#btn-prologue')?.addEventListener('click', () => showPrologue());
 // The prologue plays once, the first time the menu comes up.
 {
@@ -2695,7 +2733,7 @@ $('#btn-fs-menu').addEventListener('click', () => setFullscreen(!isFullscreen())
 // (iPhone Safari has no full-screen API: skip quietly here; the full-screen buttons explain Add to Home Screen.)
 for (const id of ['#btn-play', '#btn-resume']) $(id).addEventListener('click', () => { if ($('#opt-fs').checked && canFullscreen) setFullscreen(true); });
 if (!canFullscreen && navigator.standalone) { $('#btn-fs').hidden = true; $('#btn-fs-menu').hidden = true; } // already full screen from the home screen
-$('#btn-next').addEventListener('click', () => { $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; travel(Math.floor(Math.random() * 1e9), null); });
+$('#btn-next').addEventListener('click', () => { clearRun(); $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; travel(Math.floor(Math.random() * 1e9), null); });
 $('#btn-end-menu').addEventListener('click', () => { $('#mission-end').hidden = true; openMenu(); });
 
 buildEnemyChecks();
@@ -2725,7 +2763,9 @@ function perfPresets() { return {
   high: { scale: 'auto', dist: 4000, shadows: true, shadowQ: 2048, pixel: true, detail: true, grow: true, grass: true, grassD: 1, fx: true, fires: true, pip: true, dof: true },
 }; }
 // Phones start on Medium the first time, everything else on High.
-function perf() { if (!settings.perf) { const k = matchMedia('(pointer: coarse)').matches ? 'medium' : 'high'; settings.perf = { preset: k, ...perfPresets()[k], fps: false }; } return settings.perf; }
+// Phones with little memory or few cores start on Low (navigator.deviceMemory is Chrome-only; absent = unknown).
+function weakDevice() { return matchMedia('(pointer: coarse)').matches && ((navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4); }
+function perf() { if (!settings.perf) { const k = weakDevice() ? 'low' : matchMedia('(pointer: coarse)').matches ? 'medium' : 'high'; settings.perf = { preset: k, ...perfPresets()[k], fps: false }; } return settings.perf; }
 function writePerfUI() {
   const p = perf();
   $('#perf-preset').value = p.preset; $('#perf-scale').value = p.scale; $('#perf-dist').value = String(p.dist);
@@ -2750,7 +2790,7 @@ function applyPerf() {
   else if (dynRes.pr !== renderer.getPixelRatio()) { dynRes.pr = BASE_PR; renderer.setPixelRatio(BASE_PR); applySize(); }
   const real = game.world?.kind === 'google';
   camera.far = real ? { 300: 1500, 700: 3000 }[p.dist] || 6000 : p.dist; camera.updateProjectionMatrix();
-  game.fxOn = p.fx;
+  game.fxOn = p.fx; game.perfLow = p.preset === 'low';
   game.world?.setPerf?.({ pixel: p.pixel, detail: p.detail, overgrowth: p.grow, grass: p.grass, grassDensity: p.grassD, fireLights: p.fires, shadowSize: p.shadowQ, tileError: { 300: 32, 700: 18 }[p.dist] || 10 });
   $('#fps-chip').hidden = !p.fps;
 }

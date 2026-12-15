@@ -123,6 +123,14 @@ export const sfx = {
     else if (kind === 'close') { tone(840, 420, 0.12, 0.04, 'triangle'); }
     else { tone(1100, 900, 0.04, 0.05, 'square'); }
   },
+  // State cues (the Loom, its Eye, the Briars, the Shepherd, lance marks): short, distinct, quiet.
+  loomIn() { tone(1760, 220, 0.7, 0.05, 'sine'); noise(0.8, 5200, 0.05, 'highpass'); tone(110, 110, 0.9, 0.04, 'triangle', 0, 0.3); },
+  loomOut() { tone(220, 1320, 0.35, 0.05, 'sine'); noise(0.18, 3000, 0.06, 'bandpass'); },
+  eye() { tone(7800, 7600, 0.5, 0.012, 'sine'); noise(0.25, 6000, 0.05, 'highpass'); tone(60, 60, 0.3, 0.05, 'square', 0, 0.05); },
+  briar(k = 1) { for (let i = 0; i < 4; i++) later(i * 45 + Math.random() * 30, () => noise(0.03, 900 + Math.random() * 700, 0.08 * k, 'bandpass')); tone(55, 48, 0.4, 0.06 * k, 'sawtooth'); },
+  shepNote() { tone(196, 196, 0.35, 0.05, 'triangle'); tone(233, 233, 0.5, 0.045, 'triangle', 0, 0.3); },
+  shepLearn() { tone(392, 392, 0.3, 0.05, 'sawtooth'); tone(311, 311, 0.3, 0.05, 'sawtooth', 0, 0.28); tone(196, 190, 0.7, 0.06, 'sawtooth', 0, 0.56); },
+  mark() { tone(2800, 3600, 0.07, 0.035, 'sine'); tone(3400, 2400, 0.12, 0.03, 'sine', 0, 0.09); },
   toast() { tone(1046, 1046, 0.07, 0.025, 'triangle'); },
 
   // pos: world-space source (omit for the player's own weapon, played full and centred).

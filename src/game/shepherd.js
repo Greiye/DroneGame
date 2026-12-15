@@ -150,10 +150,10 @@ export class Shepherd {
     if (!this.learned.has(k) && this.uses[k] >= need - 1 && this.uses[k] < need && !this.warned?.[k]) {
       (this.warned ||= {})[k] = true;
       this.game.telemetry?.push(`SHEP NOTING ${name.toUpperCase()} ${this.uses[k].toFixed(0)}/${need} · ONE MORE AND IT ADAPTS`, 'warn');
-      this.hud?.toast(`# shepherd: it has noticed your ${name}`, 1800);
+      this.hud?.toast(`# shepherd: it has noticed your ${name}`, 1800); sfx.shepNote();
     }
     if (this.uses[k] >= need && !this.learned.has(k)) {
-      this.game.telemetry?.push(`SHEP LEARNED ${name.toUpperCase()} · ${c.line.toUpperCase()}`, 'warn');
+      this.game.telemetry?.push(`SHEP LEARNED ${name.toUpperCase()} · ${c.line.toUpperCase()}`, 'warn'); sfx.shepLearn();
       this.learned.add(k);
       this.remember({ learned: [...this.learned] });
       this.hud?.toast(`# shepherd: ${c.line}`, 2600);
