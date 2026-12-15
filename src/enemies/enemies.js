@@ -1264,13 +1264,20 @@ export class Enemies {
     const byType = {};
     for (const e of this.list) if (e.alive && e.T.kind === 'humanoid') (byType[e.type] ||= []).push(e);
     for (const t of Object.keys({ ...byType, ...this.renderers })) this.renderer(t).render(byType[t] || [], camPos);
-    for (const l of this.lasers) this.game.scene.remove(l);
-    this.lasers.length = 0;
-    for (const req of this.laserReq || []) {
-      const g = new THREE.BufferGeometry().setFromPoints([req.a, req.b]);
-      const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#ff2020', transparent: true, opacity: 0.6 }));
-      this.game.scene.add(line);
-      this.lasers.push(line);
+    // Laser sights: a pool of two-point lines, rewritten in place each frame. (They used to be built new
+    // every frame and only removed — a geometry and a material leaked per laser per frame.)
+    const reqs = this.laserReq || [];
+    this.laserMat ||= new THREE.LineBasicMaterial({ color: '#ff2020', transparent: true, opacity: 0.6 });
+    while (this.lasers.length < reqs.length) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+      const line = new THREE.Line(g, this.laserMat); line.frustumCulled = false; line.visible = false;
+      this.game.scene.add(line); this.lasers.push(line);
+    }
+    for (let i = 0; i < this.lasers.length; i++) {
+      const line = this.lasers[i], req = reqs[i];
+      line.visible = !!req; if (!req) continue;
+      const a = line.geometry.attributes.position;
+      a.setXYZ(0, req.a.x, req.a.y, req.a.z); a.setXYZ(1, req.b.x, req.b.y, req.b.z); a.needsUpdate = true;
     }
     this.laserReq = [];
   }
@@ -1534,7 +1541,8 @@ export class Enemies {
     for (const r of Object.values(this.renderers)) r.dispose();
     this.renderers = {};
     this.fire.clear();
-    for (const l of this.lasers) this.game.scene.remove(l);
+    for (const l of this.lasers) { this.game.scene.remove(l); l.geometry.dispose(); }
+    this.lasers.length = 0; this.laserMat?.dispose(); this.laserMat = null;
     phys.world.removeCharacterController(this.controller);
   }
 }
