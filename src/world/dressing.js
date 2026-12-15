@@ -32,17 +32,19 @@ export class Dressing {
     if (!cores.length) return;
     const moss = new THREE.MeshStandardMaterial({ color: '#5d5f52', roughness: 1, transparent: true, opacity: 0.85, depthWrite: false });
     const geo = new THREE.CircleGeometry(1, 9); geo.rotateX(-Math.PI / 2);
+    // One instanced batch for every forge's moss (was a mesh per disc: ~130 draw calls).
+    const im = new THREE.InstancedMesh(geo, moss, cores.length * 26), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
+    let n = 0;
     for (const c of cores) {
       for (let k = 0; k < 26; k++) {
         const a = Math.random() * Math.PI * 2, d = 3 + Math.random() * 14;
         const x = c.pos.x + Math.cos(a) * d, z = c.pos.z + Math.sin(a) * d;
-        const m = new THREE.Mesh(geo, moss);
-        m.scale.setScalar(0.8 + Math.random() * 2.2);
-        m.position.set(x, this.game.world.groundAt(x, z) + 0.04 + k * 0.001, z);
-        m.renderOrder = 1; m.userData.noHeat = true;
-        this.add(m);
+        v.set(x, this.game.world.groundAt(x, z) + 0.04 + k * 0.001, z); s.setScalar(0.8 + Math.random() * 2.2);
+        im.setMatrixAt(n++, m4.compose(v, q, s));
       }
     }
+    im.computeBoundingSphere(); im.renderOrder = 1; im.userData.noHeat = true;
+    this.add(im);
   }
 
   boneyards(r) {

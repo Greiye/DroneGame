@@ -4,6 +4,7 @@
    them moving. Bullets hit the vehicle, not the people inside; blasts are mostly absorbed.
    Multiplayer: whoever drives simulates the vehicle (the host when nobody does) and streams it. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { R, phys, GROUP, groups, own, disown, v3, quat } from '../core/physics.js';
 import { rng } from '../world/arena.js';
 import { sfx } from '../core/audio.js';
@@ -17,6 +18,24 @@ const KINDS = {
 KINDS.boat = { name: 'Longship', half: [0.8, 0.3, 2.8], top: 9, turn: 1.1, hp: 320, parts: 2, seats: [[0, 0.25, 1.7], [0, 0.25, -0.6]], armor: 0.45 };
 const VEH_GROUPS = groups(GROUP.PROP, 0xffff & ~GROUP.REMOTE);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// Static body parts merged by look (colour, glass, lamp glow): a car went from 9 body meshes to 4 draw calls.
+function bakeParts(lean, keep) {
+  const groups = new Map();
+  for (const o of [...lean.children]) {
+    if (!o.isMesh || keep.includes(o)) continue;
+    const m = o.material, k = `${m.color.getHex()}|${m.transparent}|${m.emissive?.getHex()}|${m.metalness}|${m.roughness}`;
+    (groups.get(k) || groups.set(k, []).get(k)).push(o);
+  }
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map((o) => { o.updateMatrix(); const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix); return g; });
+    const mesh = new THREE.Mesh(mergeGeometries(geos), list[0].material); mesh.castShadow = true;
+    for (const o of list) { lean.remove(o); o.geometry.dispose(); }
+    geos.forEach((g) => g.dispose());
+    lean.add(mesh);
+  }
+}
 
 function buildMesh(kind, color) {
   const K = KINDS[kind];
@@ -54,6 +73,7 @@ function buildMesh(kind, color) {
   const rust = new THREE.Mesh(new THREE.BoxGeometry(kind === 'car' ? 1.6 : 0.2, 0.02, kind === 'car' ? 1.4 : 0.6), m('#6b3a1f', { roughness: 1 }));
   rust.position.set(0, kind === 'car' ? 0.89 : 0.51, kind === 'car' ? 0.15 : -0.15);
   lean.add(rust);
+  bakeParts(lean, [rust]);
   return { group: g, lean, wheels, rust };
 }
 
@@ -183,6 +203,7 @@ function buildBoatMesh() {
   add(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 6), iron, 0, -0.2, 2.82);
   const rust = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.02, 1.4), new THREE.MeshStandardMaterial({ color: '#6b3a1f', roughness: 1 }));
   rust.position.set(0, -0.15, 0.3); lean.add(rust);
+  bakeParts(lean, [rust]);
   return { group: g, lean, wheels: [], rust };
 }
 

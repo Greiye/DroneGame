@@ -907,6 +907,7 @@ function frame(now) {
       game.telT = 0;
     }
     game.telAt = telNow;
+    hideEmptyInstances(game.scene);
     if (!game.loom?.render(renderer, now / 1000)) feed.render(now / 1000, camera);
     mapSlate();
     if (!game.paused) animateWorld(dt);
@@ -920,6 +921,18 @@ function frame(now) {
 
 // Small props are many draw calls each (a fallen soldier is a whole humanoid): draw them only near the camera.
 let cullT = 0;
+// three still binds and issues a (zero-instance) draw for an InstancedMesh with count 0, in every pass
+// (main, shadows, PiP). Most machine/outline/sigil batches sit empty: hide them while empty. Only meshes
+// hidden here are shown again, so code that hides an InstancedMesh on purpose keeps it hidden.
+function hideEmptyInstances(root, depth = 0) {
+  for (const o of root.children) {
+    if (o.isInstancedMesh) {
+      if (o.count === 0) { if (o.visible) { o.visible = false; o.userData._zh = true; } }
+      else if (o.userData._zh) { o.visible = true; o.userData._zh = false; }
+    } else if (depth < 1 && o.children.length && o.visible) hideEmptyInstances(o, depth + 1);
+  }
+}
+
 function cullProps(dt) {
   if ((cullT -= dt) > 0) return;
   cullT = 0.25;
