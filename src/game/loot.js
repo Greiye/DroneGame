@@ -212,6 +212,11 @@ export class Loot {
       if (it.kind === 'body' && rr() < 0.5) { const m = 20 + Math.floor(rr() * 60); this.game.money += m; got.push(`${m} silver`); }
     }
     if (it.kind === 'book' && this.game.relics) got.push(this.game.relics.recover(it));
+    // Salvage Rite (Counter-Hex): reflashed Host parts give more, and sometimes still report home.
+    if (['sense', 'limb', 'scrap'].includes(it.kind) && this.game.upg?.has('salvage')) {
+      h.spareParts++; got.push('+1 reflashed');
+      if (rr() < 1 / 6) { this.game.song?.raiseTrace(12, h.pos); setTimeout(() => this.game.hud?.toast('A reflashed part reported home · Briars · Trace +12', 2000), 1600); }
+    }
     if (it.kind === 'sense') { const m = Math.round((60 + Math.floor(rr() * 70)) * (hasBook('hours') ? 1.3 : 1)); this.game.money += m; got.push(`a sense-table (${m} silver to the lens-grinders)`); h.spareParts++; got.push('1 scrap'); }
     if (it.kind === 'limb') { const n = 2 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap (actuators)`); }
     if (it.kind.startsWith('hostgun')) {

@@ -648,9 +648,9 @@ class Enemy {
     }
     if (this.hjCd > 0 || this.stunT > 0) return;
     for (const t of mgr.targets) {
-      if (t.kind !== 'bot' || t.wired) continue; // fibre: no radio link to break into
+      if (t.kind !== 'bot' || t.wired || t.sealed) continue; // fibre or a Sealed Tether: no way in
       const d = t.pos.distanceTo(this.eye);
-      if (d < 55 && this.canSee(this.eye, t.pos, d)) { this.hj = { id: t.id, t: 0, eta: 4.5, lost: 0 }; g.droneIntrusion(t.id, this.id, 4.5, this.position); break; }
+      if (d < 55 && this.canSee(this.eye, t.pos, d)) { const eta = 4.5 * (t.hard || 1); this.hj = { id: t.id, t: 0, eta, lost: 0 }; g.droneIntrusion(t.id, this.id, eta, this.position); break; }
     }
   }
   dropHack(lost) {

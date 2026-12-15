@@ -684,3 +684,6 @@ body.in-loom #telemetry { display: none; }
 
 /* Loading screen boot log (main.js loading()). */
 #ld-log { position: relative; z-index: 2; margin: 10px auto 0; max-width: min(560px, calc(100vw - 32px)); text-align: left; font: 12px/1.35 'VT323', 'Courier New', monospace; color: #6dff8f; text-shadow: 0 0 5px #1bff5a88; background: #000a; border: 1px solid #2fd35f55; padding: 6px 10px; white-space: pre-wrap; min-height: 6.8em; }
+
+/* Foveated Feed (Counter-Hex): the periphery is gone from the drone feed. */
+body.fovea::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:3;background:radial-gradient(ellipse 46% 50% at 50% 50%,transparent 70%,#000c 92%,#000 100%)}

@@ -29,7 +29,7 @@ function inBuilding(bd, x, y, z) {
   return Math.abs(lx) < bd.hx && Math.abs(lz) < bd.hz;
 }
 
-export function tetherPath(world, a, b) {
+export function tetherPath(world, a, b, wallK = 1) { // wallK: Diversity Ears scale stone/hall loss
   if (!world?.buildings) return { eff: Math.hypot(a.x - b.x, a.z - b.z), cause: null };
   const G = grids(world);
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len = Math.hypot(dx, dy, dz);
@@ -49,7 +49,7 @@ export function tetherPath(world, a, b) {
     }
   }
   let extra = 0, cause = null, worst = 0;
-  for (const m in lost) { const e = lost[m] * LOSS[m]; extra += e; if (e > worst && e > 8) { worst = e; cause = m; } }
+  for (const m in lost) { const e = lost[m] * LOSS[m] * (m === 'stone' || m === 'hall' ? wallK : 1); extra += e; if (e > worst && e > 8) { worst = e; cause = m; } }
   const eff = extra === 0 ? flat * 0.9 : flat + extra; // a clean line of sight carries a little further
   return { eff, cause, clear: extra === 0 };
 }

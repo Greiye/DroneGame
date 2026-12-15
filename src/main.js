@@ -36,6 +36,7 @@ import { Shepherd } from './game/shepherd.js';
 import { Rites } from './game/rites.js';
 import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
+import { COUNTER_HEXES, SLOTS, SLOT_NAMES, counterHex, normalizeCounterHexes, getStanding, addStanding, standingName, blackBoxLines } from './game/counterhex.js';
 import { Cables } from './game/cables.js';
 import { Telemetry } from './ui/telemetry.js';
 import { Song } from './game/song.js';
@@ -292,8 +293,10 @@ const game = {
     if (b?.alive) {
       const sp = b.preVel.length(), lvl = b.loco.level || 0;
       // Cold frames are seen late; cable-crawlers are near silent; fibre has no radio to hack.
-      const cold = b.P.frame.cold ? 0.6 : 1, quiet = b.P.loco.quiet ? 0.3 : 1;
-      T.push({ id: game.selfId, kind: 'bot', local: true, alive: true, pos: b.pos.clone(), vel: b.preVel, vis: Math.min(1.4, 0.35 + lvl * 0.6 + sp / 40) * cold, noise: b.tools.some((t) => t.cool > 0 && t.kind === 'gun'), noiseR: b.powered ? (b.air ? 10 + lvl * 35 : 3 + lvl * 12) * quiet : 0, side: game.side, wired: !!b.P.controller.fibre });
+      const U = game.upg, dark = b.lost && U.has('perch'); // Link-Loss Perch: settled and dark
+      const cold = (b.P.frame.cold ? 0.6 : 1) * (dark ? 0.3 : 1), quiet = (b.P.loco.quiet ? 0.3 : 1) * (U.has('quietwings') ? 0.6 : 1) * (U.has('diversity') ? 1.25 : 1) * (dark ? 0 : 1);
+      T.push({ id: game.selfId, kind: 'bot', local: true, alive: true, pos: b.pos.clone(), vel: b.preVel, vis: Math.min(1.4, 0.35 + lvl * 0.6 + sp / 40) * cold, noise: b.tools.some((t) => t.cool > 0 && t.kind === 'gun'), noiseR: b.powered ? (b.air ? 10 + lvl * 35 : 3 + lvl * 12) * quiet : 0, side: game.side, wired: !!b.P.controller.fibre,
+        sealed: U.has('sealed'), hard: (U.has('quiet') ? 2 : 1) * (U.has('hardened') ? 2 : 1) });
     }
     for (const [id, rh] of game.net?.humans || []) if (rh.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: rh.center, vel: rh.vel, vis: rh.stance === 'prone' ? 0.3 : rh.stance === 'crouch' ? 0.6 : 0.9, noiseR: stepNoise(rh.vel.length(), rh.stance, rh.vel.length() > 7), side: rh.side });
     for (const [id, r] of game.net?.remotes || []) if (r.alive) T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3(), vis: 0.8, side: game.net.humans.get(id)?.side });
@@ -327,6 +330,16 @@ const game = {
     if (bot.hasTargeting && lock?.alive) {
       const to = lock.center.add(new THREE.Vector3(0, lock.T.kind === 'flyer' ? 0 : 0.3, 0)).sub(bot.pos);
       if (dir.angleTo(to) < 6 * DEG) return to.normalize();
+    }
+    // Tracker, Not Pilot (†): hold on the machine nearest the aim, within 8° and 80 m.
+    if (game.upg.has('tracker') && bot === game.bot) {
+      let best = null, ba = 8 * DEG;
+      for (const e of game.enemies?.list || []) {
+        if (!e.alive) continue;
+        const to = e.center.sub(bot.pos), d = to.length(); if (d > 80) continue;
+        const a = dir.angleTo(to); if (a < ba) { ba = a; best = to; }
+      }
+      if (best) return best.normalize();
     }
     return dir;
   },
@@ -378,6 +391,7 @@ const game = {
   traceLink(ownerId, e) {
     const op = ownerId === game.selfId ? game.human?.pos : game.net?.humans.get(ownerId)?.position;
     if (!op || !game.enemies) return;
+    if (ownerId === game.selfId) { if (game.upg.has('quiet') && Math.random() < 0.5) return; game.bb.traced++; } // Quiet Tether
     const decoy = game.gadgets?.mimicNear(op);
     const guess = decoy || op.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
     for (const m of game.enemies.list) if (m.alive && !m.target && m.position.distanceTo(e.position) < 120) { m.heard = guess.clone(); m.heardT = 0; }
@@ -401,7 +415,7 @@ const game = {
   applyHack(e, payload) { game.enemies?.applyHack(e, payload, game.selfId); },
   // Host -> drone owner: a T-Infiltrator is breaking into your drone's control link.
   droneIntrusion(id, hid, eta, pos) {
-    if (id === game.selfId) onIntrusion(hid, eta);
+    if (id === game.selfId) { game.bb.intrusions++; onIntrusion(hid, eta); }
     else game.net?.t.sendTo(id, { t: 'intr', h: hid, eta });
   },
   droneIntrusionEnd(id, hid, why) {
@@ -409,7 +423,7 @@ const game = {
     else game.net?.t.sendTo(id, { t: 'intrx', h: hid, w: why });
   },
   droneHijack(id, hid, secs) {
-    if (id === game.selfId) onHijack(hid, secs);
+    if (id === game.selfId) { game.bb.hijacks++; onHijack(hid, secs); }
     else game.net?.t.sendTo(id, { t: 'hijack', h: hid, s: secs });
   },
 
@@ -425,7 +439,7 @@ const game = {
     else if (game.bot) game.bot.damage(d * (1 - game.bot.stats.armor), cause);
   },
   applyLocalEmp(w, secs) {
-    if (w === 'b' && game.bot) { game.bot.empT = secs; hud.toast('EMP — Sparrow systems down', 1500); }
+    if (w === 'b' && game.bot) { game.bot.empT = secs * (game.upg.has('hardened') ? 0.5 : 1); hud.toast('EMP — Sparrow systems down', 1500); }
     if (w === 'h' && game.human) { game.human.flash = 1; hud.toast('EMP blast', 900); }
   },
   damageOwner(o, d, cause, opts = {}) {
@@ -542,6 +556,11 @@ const game = {
     game.lastPos.copy(bot.pos);
     bot.dispose();
     game.stats.dronesLost++;
+    if (!stray) game.bb.lost++;
+    // Sealed Tether's catch: a bird lost near machines gives up its keys.
+    if (!stray && game.upg.has('sealed') && game.enemies?.list.some((e) => e.alive && e.position.distanceTo(bot.pos) < 40)) {
+      game.song?.raiseTrace(20, bot.pos); setTimeout(() => hud.toast('The Host reads the sealed keys off the wreck: Trace +20', 2200), 1900);
+    }
     if (stray) { game.strays = game.strays.filter((s) => s !== bot); hud.toast(`A parked Sparrow was lost: ${reason}`, 1800); return; }
     game.bot = null;
     game.droneState = 'ready';
@@ -921,6 +940,29 @@ function frame(now) {
 
 // Small props are many draw calls each (a fallen soldier is a whole humanoid): draw them only near the camera.
 let cullT = 0;
+// Counter-Hexes fitted for this ward; a crossed ward earns Eyrie standing, each † spends it.
+function applyCounterHexes(crossed) {
+  if (crossed) addStanding(4);
+  game.upg = new Set(normalizeCounterHexes(game.loadout?.upg));
+  const daggers = [...game.upg].filter((id) => counterHex(id).dagger);
+  if (daggers.length) {
+    const v = addStanding(-5 * daggers.length);
+    setTimeout(() => hud.toast(`The Eyrie marks your ${daggers.map((id) => counterHex(id).name).join(', ')}: standing ${v} (${standingName(v)})`, 2600), 3500);
+  } else if (crossed) setTimeout(() => hud.toast(`Ward crossed · Eyrie standing ${getStanding()}`, 1800), 3500);
+}
+// Black Box: count the moments, cheaply (rising edges).
+function blackBox(dt) {
+  const bb = game.bb, b = game.bot; if (!bb) return;
+  if (b?.alive && b.lost && !bb._lost) bb.drops++;
+  bb._lost = !!(b?.alive && b.lost);
+  if ((bb._t = (bb._t || 0) - dt) > 0) return;
+  bb._t = 0.5;
+  const seen = (game.enemies?.list || []).some((e) => e.alive && e.visible && (e.target?.id === game.selfId));
+  if (seen && !bb._seen) bb.seen++;
+  bb._seen = seen;
+  bb.trace = Math.max(bb.trace, game.song?.trace || 0);
+}
+
 // three still binds and issues a (zero-instance) draw for an InstancedMesh with count 0, in every pass
 // (main, shadows, PiP). Most machine/outline/sigil batches sit empty: hide them while empty. Only meshes
 // hidden here are shown again, so code that hides an InstancedMesh on purpose keeps it hidden.
@@ -934,6 +976,7 @@ function hideEmptyInstances(root, depth = 0) {
 }
 
 function cullProps(dt) {
+  blackBox(dt);
   if ((cullT -= dt) > 0) return;
   cullT = 0.25;
   const c = camera.position, near = (o, r) => o.position.distanceToSquared(c) < r * r;
@@ -1438,11 +1481,11 @@ function spotEnemies(dt) {
     for (const e of game.enemies.list) {
       if (!e.alive || e.hackedT > 0) continue;
       const to = e.center.sub(_sp), d = to.length();
-      if (d > SPOT_RANGE || to.normalize().angleTo(_sf) > SPOT_CONE) continue;
+      if (d > SPOT_RANGE || to.normalize().angleTo(_sf) > SPOT_CONE * (game.upg.has('sharedsight') ? 1.3 : 1)) continue;
       const hit = raycast(_sp, to, d, { groups: SPOT_LOS });
       if (hit && hit.distance < d - 1.2) continue;
-      if (!(e.spottedT > 0)) fresh++;
-      e.spottedT = SPOT_TIME;
+      if (!(e.spottedT > 0)) { fresh++; if (game.upg.has('sharedsight')) game.song?.raiseTrace(0.6, e.position); }
+      e.spottedT = SPOT_TIME * (game.upg.has('sharedsight') ? 2 : 1);
     }
   }
   // Sonar: a ping every 2.5 s marks every machine within 60 m — through walls, water and murk.
@@ -1651,6 +1694,7 @@ async function travel(seed, entry, remoteCfg) {
   }
   const pend = game.pendingMission;
   if (pend) { game.startMission(pend); game.pendingMission = null; }
+  applyCounterHexes(true);
   loading('Warming the forge-shaders…');
   await warmShaders(); // the mission's own props (forge, junctions, cable pods) compile here, not mid-play
   loading(null);
@@ -1754,7 +1798,7 @@ function awardsHtml() {
 function showScoreboard(title, sub) {
   const list = allStats().sort((a, b) => b.kills - a.kills);
   $('#sb-title').textContent = title;
-  $('#sb-sub').textContent = sub || '';
+  $('#sb-sub').textContent = (sub || '') + (game.upg?.has('blackbox') ? `\n${blackBoxLines(game.bb)}` : '');
   $('#sb-table').innerHTML = '<tr><th>Player</th><th>Kills</th><th>Damage</th><th>FF</th><th>Style</th><th>Familiar</th><th>Deaths</th><th>Cash</th></tr>'
     + list.map((p) => `<tr><td>${p.name}${p.id === game.selfId ? ' (you)' : ''}</td><td>${p.kills}</td><td>${p.damage}</td><td>${p.ff}</td><td>${p.style}</td><td>${Math.round(p.drone / 60)}m</td><td>${p.deaths}</td><td>$${p.cash}</td></tr>`).join('');
   $('#sb-awards').innerHTML = awardsHtml();
@@ -1942,7 +1986,8 @@ function updateFeed(now) {
   const ratio = drone ? bot.signalRatio : 0;
   const lost = drone && bot.lost && bot.alive;
   u.analog.value = fpv && cam.analog && game.staticOn ? 1 : 0;
-  let st = 0.05 + 0.9 * smooth(0.55, 1, ratio);
+  let st = 0.05 + (game.upg.has('fovea') ? 0.45 : 0.9) * smooth(0.55, 1, ratio); // Foveated Feed: half the weak-signal static
+  document.body.classList.toggle('fovea', !!(drone && fpv && game.upg.has('fovea')));
   if (drone && bot.energy < bot.stats.energy * 0.1) st += 0.12;
   if (drone) st += bot.flash * 0.35 + (bot.empT > 0 ? 0.6 : 0) + (1 - bot.parts.camera / 100) * 0.4;
   if (drone && game.intrusion) st += 0.25 + 0.4 * (1 - game.intrusion.t / game.intrusion.max);
@@ -1984,7 +2029,7 @@ function renderDroneCam(dt) {
   if (r.width < 10) return;
   // Signal: static grows toward the edge of radio range; past it, the picture is gone.
   const lost = bot.lost;
-  const noise = lost ? 1 : Math.max(0, Math.min(1, (bot.signalRatio - 0.55) / 0.45));
+  const noise = (lost ? 1 : Math.max(0, Math.min(1, (bot.signalRatio - 0.55) / 0.45))) * (game.upg.has('fovea') && !lost ? 0.5 : 1);
   el.style.setProperty('--noise', (bot.P.camera.analog ? noise : noise * 0.4).toFixed(2));
   el.classList.toggle('lost', lost);
   const label = `SPARROW CAM · ${Math.round(bot.pos.distanceTo(h.pos))} m · BAT ${Math.round((bot.energy / bot.stats.energy) * 100)}%`;
@@ -2157,6 +2202,8 @@ async function startGame() {
     } else game.mode = worldConfig.mode || 'skirmish';
     game.money = 0;
     game.stats = { kills: 0, operatorDowns: 0, dronesLost: 0, start: performance.now(), damage: 0, ff: 0, style: 0, droneTime: 0, mercKills: 0 };
+    game.bb = { seen: 0, traced: 0, intrusions: 0, hijacks: 0, lost: 0, drops: 0, trace: 0 };
+    applyCounterHexes(false);
     await buildZone(worldConfig);
     for (const i of game._wrecks || []) game.wreckBuilding(i, true); // late join: buildings already down
     game._wrecks = null;
@@ -2479,12 +2526,13 @@ document.addEventListener('pointerover', (e) => {
 
 // ---------- loadout ----------
 game.loadout = normalizeLoadout(settings.loadout);
+game.upg = new Set(); game.bb = { seen: 0, traced: 0, intrusions: 0, hijacks: 0, lost: 0, drops: 0, trace: 0 };
 const LO_PART_NAMES = { head: 'Head', torso: 'Torso', arms: 'Arms', legs: 'Legs' };
 function loadoutSummary() {
   const L = loadoutStats(game.loadout), l = game.loadout;
   const name = (slot, id) => LOADOUT_WEAPONS[slot].find((w) => w.id === id)?.name;
   const armor = Object.entries(l.armor).flatMap(([s, ids]) => ids.map((id) => ARMOR[s].find((a) => a.id === id).name));
-  $('#loadout-summary').textContent = `${[name('primary', l.primary), l.secondary !== 'none' && name('secondary', l.secondary), l.gadget !== 'none' && name('gadget', l.gadget)].filter(Boolean).join(' · ')} — ${armor.length ? armor.join(', ') : 'no armor'}${L.cyberNames.length ? ` · grafts: ${L.cyberNames.join(', ')}` : ''}${L.cunning.size ? ` · tools: ${[...L.cunning].map((id) => CUNNING.find((t) => t.id === id).name).join(', ')}` : ''} · ${L.kg.toFixed(1)} kg${L.speedK < 1 ? ` (−${Math.round((1 - L.speedK) * 100)}% speed)` : ''}`;
+  $('#loadout-summary').textContent = `${[name('primary', l.primary), l.secondary !== 'none' && name('secondary', l.secondary), l.gadget !== 'none' && name('gadget', l.gadget)].filter(Boolean).join(' · ')} — ${armor.length ? armor.join(', ') : 'no armor'}${L.cyberNames.length ? ` · grafts: ${L.cyberNames.join(', ')}` : ''}${L.cunning.size ? ` · tools: ${[...L.cunning].map((id) => CUNNING.find((t) => t.id === id).name).join(', ')}` : ''}${normalizeCounterHexes(l.upg).length ? ` · counter-hexes: ${normalizeCounterHexes(l.upg).map((id) => counterHex(id).name).join(', ')}` : ''} · ${L.kg.toFixed(1)} kg${L.speedK < 1 ? ` (−${Math.round((1 - L.speedK) * 100)}% speed)` : ''}`;
 }
 function renderLoadout() {
   const l = game.loadout, wrap = $('#lo-slots');
@@ -2529,6 +2577,24 @@ function renderLoadout() {
     for (const t of CUNNING) {
       const on = l.cunning.includes(t.id);
       c.appendChild(card(t.name, t.desc, `${t.kg} kg · ${t.w} W${t.scent ? ` · scent ${t.scent}` : ''}`, on, () => { l.cunning = on ? l.cunning.filter((x) => x !== t.id) : [...l.cunning, t.id]; saveLoadout(); }));
+    }
+  }
+  {
+    // Counter-Hexes: slots per kind; † items spend Eyrie standing and need it above 0.
+    const st = getStanding(), fit = new Set(normalizeCounterHexes(l.upg, st));
+    for (const slot of Object.keys(SLOTS)) {
+      const used = [...fit].filter((id) => counterHex(id).slot === slot).length;
+      const c = section(`Counter-Hexes · ${SLOT_NAMES[slot]}`, `${used}/${SLOTS[slot]} fitted${slot === 'bird' ? ` · Eyrie standing ${st} (${standingName(st)})` : ''}`);
+      for (const x of COUNTER_HEXES.filter((x) => x.slot === slot)) {
+        const on = fit.has(x.id), barred = x.dagger && st <= 0, full = !on && used >= SLOTS[slot];
+        c.appendChild(card(`${x.name}${x.dagger ? ' †' : ''}`, `${x.desc} Catch: ${x.catch}`, barred ? 'the Eyrie refuses it (standing ≤ 0)' : full ? `${SLOT_NAMES[slot]} slots full` : x.upg, on, () => {
+          if (on) l.upg = l.upg.filter((id) => id !== x.id);
+          else if (barred) { hud.toast('The Eyrie will not fit that while your standing is spent', 1600); return; }
+          else if (full) { const drop = [...fit].find((id) => counterHex(id).slot === slot); l.upg = [...l.upg.filter((id) => id !== drop), x.id]; }
+          else l.upg = [...(l.upg || []), x.id];
+          l.upg = normalizeCounterHexes(l.upg, st); saveLoadout();
+        }));
+      }
     }
   }
   const L = loadoutStats(l);

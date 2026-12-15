@@ -84,6 +84,7 @@ export function normalize(l) {
   out.armor = { ...DEFAULT_LOADOUT.armor, ...(out.armor || {}) };
   out.cyber = { ...DEFAULT_LOADOUT.cyber, ...(out.cyber || {}) };
   for (const s of Object.keys(CYBER)) out.cyber[s] = (out.cyber[s] || []).filter((id) => find(CYBER[s], id));
+  out.upg = Array.isArray(out.upg) ? out.upg.filter((id, i, a) => typeof id === 'string' && a.indexOf(id) === i) : []; // Counter-Hexes (slot rules in counterhex.js)
   out.cunning = (Array.isArray(out.cunning) ? out.cunning : DEFAULT_LOADOUT.cunning).filter((id, i, a) => find(CUNNING, id) && a.indexOf(id) === i);
   for (const k of ['primary', 'secondary', 'gadget']) if (!find(LOADOUT_WEAPONS[k], out[k])) out[k] = DEFAULT_LOADOUT[k];
   if (out.secondary === out.primary) out.secondary = 'none';

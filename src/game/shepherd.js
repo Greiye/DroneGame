@@ -142,7 +142,7 @@ export class Shepherd {
     if (k === 'sunder') this.forkT = 80;
     if (k === 'forgeq') this.starveT = 30;
     const c = COUNTERS[k]; if (!c) return;
-    this.uses[k] = (this.uses[k] || 0) + 1;
+    this.uses[k] = (this.uses[k] || 0) + (this.game.upg?.has('blackbox') ? 1.34 : 1); // a Black Box's habits leak
     if (this.uses[k] >= c.n && !this.learned.has(k)) {
       this.learned.add(k);
       this.remember({ learned: [...this.learned] });

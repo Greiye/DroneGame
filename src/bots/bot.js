@@ -287,6 +287,7 @@ export class Bot {
     this.loco2Id = this.P.loco2?.id || null;
     this.activeLoco = this.primaryLoco;
     this.stats = computeStats(design);
+    if (game.upg?.has('windcraft')) this.stats = { ...this.stats, hp: Math.round(this.stats.hp * 0.9) }; // Wind-Craft: capacitors for plating
     this.type = this.P.loco.type;
     this.air = AIR_TYPES.has(this.type);
     this.transformT = 0;
@@ -369,7 +370,7 @@ export class Bot {
         b.applyImpulse(back.multiplyScalar((d - C.range) * this.mass * 30 * dt + Math.max(0, -this.preVel.dot(back)) * this.mass * 0.8), true);
       }
     } else {
-      const rs = game.rangeScale || 1, R0 = C.range * rs;
+      const U = game.upg || new Set(), rs = game.rangeScale || 1, R0 = C.range * rs * (U.has('quiet') ? 0.75 : 1); // Quiet Tether: shorter reach
       // Tether physics: stone, flood water and canopy between source and bird eat the signal.
       this._tq = (this._tq || 0) - dt;
       const sources = [home];
@@ -377,7 +378,7 @@ export class Bot {
       const vin = game.vaults?.inside(this.pos), fib = vin && game.vaults.fibred(vin);
       const tp = fib ? vin.duct : this.pos, vLoss = vin && !fib ? (vin.open ? 70 : 240) : 0;
       this.fibreTail = !!fib;
-      const path = (src) => { const a = src.clone(); a.y += 1.5; return tetherPath(game.world, a, tp); };
+      const path = (src) => { const a = src.clone(); a.y += 1.5; return tetherPath(game.world, a, tp, U.has('diversity') ? 0.6 : 1); };
       let best;
       // Lantern-link: hop through Signal-Lanterns (up to 4) chained from the operator.
       const L = C.lanternLink ? (game.lanterns || []) : [];
@@ -425,10 +426,11 @@ export class Bot {
       b.applyImpulse(v.clone().multiplyScalar(-(this.mass * 2.2 + sp * 0.8) * this.submerged * dt), true);
       b.setAngvel(v3(b.angvel()).multiplyScalar(1 - Math.min(1, 2.5 * this.submerged * dt)), true);
     }
+    const mine0 = this === game.bot;
     // Water in the electronics: unsealed builds short out after a moment fully under.
     if (this.submerged > 0.85 && !this.stats.sealed && this.alive) {
       this.wetT = (this.wetT || 0) + dt;
-      if (this.wetT > 1.2) { this.damage(14 * dt, 'Flooded'); this.empT = Math.max(this.empT, 0.2); if (Math.random() < dt * 3) sfx.short(); }
+      if (this.wetT > 1.2) { this.damage(14 * dt, 'Flooded'); this.empT = Math.max(this.empT, mine0 && game.upg?.has('hardened') ? 0.1 : 0.2); if (Math.random() < dt * 3) sfx.short(); }
       if (this.wetT > 1.2 && !this.wetWarned) { this.wetWarned = true; game.hud?.toast('Water in the electronics — surface or lose it (Sealed Hull dives safely)', 2200); }
     } else { this.wetT = 0; this.wetWarned = false; }
     const cda = (this.P.loco.cda || 0.06) * this.P.frame.scale;
@@ -437,7 +439,9 @@ export class Bot {
     let power = this.loco.update(inp, dt) || 0;
     for (const t of this.tools) power += t.update(dt) || 0;
     if (!piloted && !this.lost && this.powered && !this.deadBattery && !(this.hijackT > 0)) this.guard(dt);
-    this.energy = Math.max(0, this.energy - (power + 1.5) * dt);
+    const U = game.upg || new Set(), mine = this === game.bot;
+    const drain = !mine ? 1 : (this.lost && U.has('perch') ? 0.2 : 1) * (U.has('windcraft') ? 0.8 : 1) * (U.has('quietwings') ? 1.1 : 1);
+    this.energy = Math.max(0, this.energy - (power + 1.5) * dt * drain);
     // A flat battery is final: the drone is dead weight until recovered (the aura can't revive it).
     if (this.energy <= 0 && !this.deadBattery && this.alive) { this.deadBattery = true; game.onBatteryDead?.(this); }
 
@@ -446,7 +450,7 @@ export class Bot {
     for (const p of game.supplyPoints()) {
       if (!this.deadBattery && this.pos.distanceTo(p.pos) < p.r && sp < 4) {
         this.charging = true;
-        this.energy = Math.min(this.stats.energy, this.energy + this.stats.energy * 0.15 * dt);
+        this.energy = Math.min(this.stats.energy, this.energy + this.stats.energy * 0.15 * dt * (mine && U.has('hardened') ? 0.7 : 1));
         if (!p.chargeOnly) this.tools.forEach((t) => t.refill && t.refill());
         break;
       }
@@ -611,6 +615,7 @@ export class Bot {
     this.air = AIR_TYPES.has(this.type);
     const energy = this.energy;
     this.stats = computeStats(this.design, next);
+    if (this.game.upg?.has('windcraft')) this.stats = { ...this.stats, hp: Math.round(this.stats.hp * 0.9) };
     this.energy = Math.max(0, energy - this.stats.energy * 0.03);
     this.mesh = buildBotMesh(this.design, { loco: next });
     this.game.scene.add(this.mesh.group);
