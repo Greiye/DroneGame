@@ -11,7 +11,7 @@
    credentials; heavies are hardened (SSH, signed firmware, a firewall). The Iron Margrave is air-gapped.
    NPC hackers run the same profiles without the UI. */
 import { hasBook } from './relics.js';
-import { addStanding } from './counterhex.js';
+import { addStanding, getStanding, isUnbound } from './counterhex.js';
 import * as THREE from 'three';
 import { raycast, groups, GROUP } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
@@ -269,7 +269,7 @@ export class HackDeck {
       this.game.song?.raiseTrace(s.payload.trace * 0.5 * (hasBook('canons') ? 0.85 : 1), e.position);
       if (s.payload.id === 'iff') this.game.hackCam = { e, until: performance.now() + 25000 };
       if (s.payload.id === 'eyes') this.game.hackCam = { e, until: performance.now() + 20000 };
-      if (s.payload.id === 'hollow') { this.game.hackCam = { e, until: performance.now() + 25000 }; const v = addStanding(-8); this.game.hud.toast(`Hood down. It is awake in there, and it is reading you back. (Eyrie standing ${v})`, 2600); }
+      if (s.payload.id === 'hollow') { this.game.hackCam = { e, until: performance.now() + 25000 }; const v = isUnbound() ? getStanding() : addStanding(-8); this.game.hud.toast(`Hood down. It is awake in there, and it is reading you back. (Eyrie standing ${v})`, 2600); }
       s.lines.push(`[+] the Word is rendered. ${{ iff: 'Target now treats machines as hostile.', halt: 'Watchdog cut its power.', beacon: 'Beacon live.', verse: 'Verse sung: they walk to your mark.', claim: 'Claim posted: the bidders stand down.', eyes: 'Feed open.', hollow: 'You are inside it. It is inside you.', ears: 'Every voice near it plotted.', fever: 'Its cores run hot.', stale: 'Old all-clear replayed.', unbal: 'Its gimbals drift.', starve: 'Heartbeat starved.', rollback: 'Catechism rolled back to an old version.', friend: 'It takes you for kin, for now.', busoff: 'The bus floods; its limbs fall slack.', bell: 'Its clock drifts: the Song passes it by.', writ: 'Writ posted: the squad holds your mark.', honey: 'They associate to your mast.', sunder: 'The host splits: two maps, two minds.', dazzle: 'Strobe: its sense-table is white.', landmark: 'Its reckoning drifts.', tremor: 'Footfalls through the stone.', whisper: 'It hears an order you never spoke.', gyro: 'Its gyros sing themselves sick.', stall: 'Joints grind against the stops.', wake: 'It will not sleep.', forgeq: 'The charge queue fills with ghosts.' }[s.payload.id]}`);
       s.lines.push('logout');
       sfx.ok();

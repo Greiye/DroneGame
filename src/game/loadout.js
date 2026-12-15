@@ -2,6 +2,7 @@
    past a comfortable load the operator slows down. Armor layers on the same section stack:
    protection combines (1 - (1-a)(1-b)), durability adds up. Armor soaks a share of each hit on its
    section until its durability is used up. */
+import { getStanding, isUnbound } from './counterhex.js';
 export const LOADOUT_WEAPONS = {
   primary: [
     { id: 'rifle', name: 'Carbine', kg: 3.4, desc: 'Red dot, 30 rounds, full auto.' },
@@ -62,16 +63,20 @@ export const CYBER = {
    signal-scent. Power drains the deck's wind-cell (slower recharge); scent widens how far machines
    notice you while the slate is up. No kit maxes all three. */
 export const CUNNING = [
-  { id: 'harp', name: 'Song-Harp', kg: 4.0, w: 45, scent: 3, desc: 'Transmit at R2: lies and claims past 30 m, and Witch-Static. Without it the slate only whispers close.' },
+  { id: 'harp', tier: 'lance', name: 'Song-Harp', kg: 4.0, w: 45, scent: 3, desc: 'Transmit at R2: lies and claims past 30 m, and Witch-Static. Without it the slate only whispers close.' },
   { id: 'ear', name: 'Ear-Trumpet', kg: 1.5, w: 5, scent: 0, desc: 'SDR and Yagi: acquire machines to 85 m (from 55), sniff through walls to 45 m.' },
   { id: 'tapper', name: 'Joint-Tapper', kg: 0.5, w: 5, scent: 0, desc: 'CAN clips: the physical way into sealed T2 machines (4 m), and Bus-Off.' },
   { id: 'key', name: 'Skeleton Key', kg: 0.2, w: 2, scent: 0, desc: 'Knocks the Smallfolk doors open: their caches are yours, once each.' },
   { id: 'dazzler', name: 'Dazzler', kg: 0.6, w: 15, scent: 1, desc: 'IR strobe: Dazzle blinds the machine and any in a narrow cone where you look (5 s).' },
-  { id: 'horn', name: 'Whisper Horn', kg: 1.0, w: 20, scent: 1, desc: 'Ultrasonic horn, close work: Whisper sends a T0-T1 walking off; Gyro-Song shakes flyers out of the air.' },
-  { id: 'thumper', name: 'Tremor Thumper', kg: 2.5, w: 30, scent: 1, desc: 'Seismic actuator: Tremor-Lie walks false footfalls where you aim, for machines that feel the ground.' },
-  { id: 'honey', name: 'Honey-Mast', kg: 6.0, w: 60, scent: 3, desc: 'Portable false mast: machines near the one you breach report to you (60 s) and idle a while.' },
+  { id: 'horn', tier: 'lance', name: 'Whisper Horn', kg: 1.0, w: 20, scent: 1, desc: 'Ultrasonic horn, close work: Whisper sends a T0-T1 walking off; Gyro-Song shakes flyers out of the air.' },
+  { id: 'thumper', tier: 'lance', name: 'Tremor Thumper', kg: 2.5, w: 30, scent: 1, desc: 'Seismic actuator: Tremor-Lie walks false footfalls where you aim, for machines that feel the ground.' },
+  { id: 'honey', tier: 'bench', name: 'Honey-Mast', kg: 6.0, w: 60, scent: 3, desc: 'Portable false mast: machines near the one you breach report to you (60 s) and idle a while.' },
 ];
 export const SLATE_W = 8, POWER_OK = 40;
+// Tool tiers by Eyrie standing (campaign layer): Pocket always; Lance at 0+ (or Unbound, through the
+// Hollowers' black market); the Eyrie bench at 30+.
+export const TIER_NAMES = { pocket: 'Pocket', lance: 'Lance', bench: 'Eyrie bench' };
+export function tierOpen(tier, st = getStanding()) { return !tier || tier === 'pocket' || (tier === 'lance' ? st >= 0 || isUnbound(st) : st >= 30); }
 export const RUST_HEAL = 0.08; // healing lost per point of Rust
 export const SECTION_PARTS = { head: ['head'], torso: ['torso'], arms: ['armL', 'armR'], legs: ['legL', 'legR'] };
 export const COMFORT_KG = 8;
@@ -85,7 +90,7 @@ export function normalize(l) {
   out.cyber = { ...DEFAULT_LOADOUT.cyber, ...(out.cyber || {}) };
   for (const s of Object.keys(CYBER)) out.cyber[s] = (out.cyber[s] || []).filter((id) => find(CYBER[s], id));
   out.upg = Array.isArray(out.upg) ? out.upg.filter((id, i, a) => typeof id === 'string' && a.indexOf(id) === i) : []; // Counter-Hexes (slot rules in counterhex.js)
-  out.cunning = (Array.isArray(out.cunning) ? out.cunning : DEFAULT_LOADOUT.cunning).filter((id, i, a) => find(CUNNING, id) && a.indexOf(id) === i);
+  out.cunning = (Array.isArray(out.cunning) ? out.cunning : DEFAULT_LOADOUT.cunning).filter((id, i, a) => find(CUNNING, id) && a.indexOf(id) === i && tierOpen(find(CUNNING, id).tier));
   for (const k of ['primary', 'secondary', 'gadget']) if (!find(LOADOUT_WEAPONS[k], out[k])) out[k] = DEFAULT_LOADOUT[k];
   if (out.secondary === out.primary) out.secondary = 'none';
   for (const s of Object.keys(ARMOR)) out.armor[s] = (out.armor[s] || []).filter((id) => find(ARMOR[s], id));

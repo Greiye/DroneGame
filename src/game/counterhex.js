@@ -37,7 +37,7 @@ export function normalizeCounterHexes(list, standing = getStanding()) {
   const used = {}, out = [];
   for (const id of Array.isArray(list) ? list : []) {
     const c = byId.get(id);
-    if (!c || out.includes(id) || (c.dagger && standing <= 0)) continue;
+    if (!c || out.includes(id) || (c.dagger && standing <= 0 && !isUnbound(standing))) continue;
     if ((used[c.slot] = (used[c.slot] || 0) + 1) > SLOTS[c.slot]) continue;
     out.push(id);
   }
@@ -53,8 +53,9 @@ export function addStanding(d) {
   try { localStorage.setItem(KEY, String(v)); } catch {}
   return v;
 }
+export const isUnbound = (v = getStanding()) => v <= -40; // the Eyrie has given you up: no † cost, the Host learns you faster
 export function standingName(v) {
-  return v >= 60 ? 'Honoured of the Eyrie' : v >= 25 ? 'Trusted' : v > 0 ? 'In good standing' : v > -40 ? 'Under the Eyrie\'s eye' : 'Near to Unbound';
+  return v >= 60 ? 'Honoured of the Eyrie' : v >= 30 ? 'Trusted · Eyrie bench' : v >= 0 ? 'In good standing · Lance' : v > -40 ? 'Under the Eyrie\'s eye · Pocket kit only' : 'Unbound';
 }
 
 // Black Box counters, per sortie.

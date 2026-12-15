@@ -694,3 +694,14 @@ body.fovea::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:
 body.side-machine #hint{border-color:#7a2f2f;color:#ffb0a0;text-shadow:0 0 6px #a01f1f88}
 body.side-machine #hint b{color:#ffe0d8}
 .ghost.mini{padding:1px 8px;font-size:.7rem;margin-left:8px}
+
+/* The road between wards. */
+#roads{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:#000b;padding:16px}
+#roads .panel{max-width:760px;width:100%;background:#0b0f0d;border:1px solid #2f7a45;padding:18px 20px;color:#cfe9d6;font-family:'VT323','Courier New',monospace}
+#roads h2{margin:0 0 4px;font-size:1.8rem;color:#e8fff0;letter-spacing:.04em}
+#roads .sub{margin:0 0 12px;color:#7fbf92}
+#roads .road-list{display:grid;gap:10px}
+#roads .road{display:grid;gap:4px;text-align:left;background:#07120b;border:1px solid #24563a;color:inherit;padding:10px 12px;font:inherit;font-size:1.05rem;cursor:pointer}
+#roads .road:hover,#roads .road:focus{border-color:#7cff9e;background:#0c1f13}
+#roads .road b{color:#d8ffe2;font-weight:normal;font-size:1.2rem}
+#roads .road em{color:#ffbf6a;font-style:normal}

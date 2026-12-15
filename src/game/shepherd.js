@@ -12,6 +12,7 @@
    - Adaptation: per-Hex counters, capped, shown as toasts and on the marker. Three Forged Verses and it
      wants a second report before it believes a lone contact (never immune: half of them still land).
    Host-side simulation; clients only see machines move. */
+import { isUnbound } from './counterhex.js';
 import * as THREE from 'three';
 import { sfx } from '../core/audio.js';
 import { phys, R, GROUPS, own, disown } from '../core/physics.js';
@@ -145,12 +146,13 @@ export class Shepherd {
     this.uses[k] = (this.uses[k] || 0) + (this.game.upg?.has('blackbox') ? 1.34 : 1); // a Black Box's habits leak
     // It shows its hand a little before it adapts: one use short, the wire says it is listening.
     const name = { verse: 'Forged Verses', static: 'Witch-Static', dazzle: 'Dazzles', claim: 'False Claims' }[k];
-    if (!this.learned.has(k) && this.uses[k] >= c.n - 1 && this.uses[k] < c.n && !this.warned?.[k]) {
+    const need = c.n - (isUnbound() ? 1 : 0); // an Unbound signal is learned faster
+    if (!this.learned.has(k) && this.uses[k] >= need - 1 && this.uses[k] < need && !this.warned?.[k]) {
       (this.warned ||= {})[k] = true;
-      this.game.telemetry?.push(`SHEP NOTING ${name.toUpperCase()} ${this.uses[k].toFixed(0)}/${c.n} · ONE MORE AND IT ADAPTS`, 'warn');
+      this.game.telemetry?.push(`SHEP NOTING ${name.toUpperCase()} ${this.uses[k].toFixed(0)}/${need} · ONE MORE AND IT ADAPTS`, 'warn');
       this.hud?.toast(`# shepherd: it has noticed your ${name}`, 1800);
     }
-    if (this.uses[k] >= c.n && !this.learned.has(k)) {
+    if (this.uses[k] >= need && !this.learned.has(k)) {
       this.game.telemetry?.push(`SHEP LEARNED ${name.toUpperCase()} · ${c.line.toUpperCase()}`, 'warn');
       this.learned.add(k);
       this.remember({ learned: [...this.learned] });

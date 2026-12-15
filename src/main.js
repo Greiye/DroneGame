@@ -15,7 +15,7 @@ import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
 import { resolve, computeStats } from './bots/parts.js';
 import { Combat } from './game/combat.js';
 import { Human, AURA_RADIUS, partAt, HUMAN_WEAPONS } from './game/human.js';
-import { LOADOUT_WEAPONS, ARMOR, CYBER, CUNNING, POWER_OK, RUST_HEAL, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
+import { LOADOUT_WEAPONS, ARMOR, CYBER, CUNNING, POWER_OK, RUST_HEAL, TIER_NAMES, tierOpen, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
 import { Mission, generateMission } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS, SENSE_TABLES } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
@@ -37,7 +37,8 @@ import { Rites } from './game/rites.js';
 import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
 import { Hints } from './ui/hints.js';
-import { COUNTER_HEXES, SLOTS, SLOT_NAMES, counterHex, normalizeCounterHexes, getStanding, addStanding, standingName, blackBoxLines } from './game/counterhex.js';
+import { pickRoad } from './game/roads.js';
+import { COUNTER_HEXES, SLOTS, SLOT_NAMES, counterHex, normalizeCounterHexes, getStanding, addStanding, standingName, blackBoxLines, isUnbound } from './game/counterhex.js';
 import { Cables } from './game/cables.js';
 import { Telemetry } from './ui/telemetry.js';
 import { Song } from './game/song.js';
@@ -712,6 +713,7 @@ const game = {
     if (game.net && !game.net.isHost) return;
     const forced = game.side === 'machine' ? 'purge' : (game.mapIndex || 0) >= RUN_WARDS - 1 ? 'commander' : settings.mission && settings.mission !== 'random' ? settings.mission : null;
     const cfg = generateMission(Math.floor(Math.random() * 1e9), forced);
+    if (game.road && game.side !== 'machine') cfg.mods = [...game.road.mods]; // the road chosen at the postern sets the trials
     game.startMission(cfg);
     game.net?.send({ t: 'mnew', mission: cfg });
   },
@@ -958,7 +960,7 @@ function applyCounterHexes(crossed) {
   if (crossed) addStanding(4);
   game.upg = new Set(normalizeCounterHexes(game.loadout?.upg));
   const daggers = [...game.upg].filter((id) => counterHex(id).dagger);
-  if (daggers.length) {
+  if (daggers.length && !isUnbound()) {
     const v = addStanding(-5 * daggers.length);
     setTimeout(() => hud.toast(`The Eyrie marks your ${daggers.map((id) => counterHex(id).name).join(', ')}: standing ${v} (${standingName(v)})`, 2600), 3500);
   } else if (crossed) setTimeout(() => hud.toast(`Ward crossed · Eyrie standing ${getStanding()}`, 1800), 3500);
@@ -1556,24 +1558,38 @@ function styleTick(dt) {
 const CAMPAIGN_SIDE_MISSIONS = 2; // legacy (campaign hint text)
 const RUN_WARDS = 5;   // a run: five wards, the Iron Margrave waits in the fifth
 const EXIT_TIME = 90;  // seconds the postern stays open before the hunt begins
-function missionReward() { const w = game.mapIndex || 0; return w >= RUN_WARDS - 1 ? 1200 : 200 + w * 100; }
+function missionReward() { const w = game.mapIndex || 0; return Math.round((w >= RUN_WARDS - 1 ? 1200 : 200 + w * 100) * (game.road?.k || 1)); }
 game.missionReward = missionReward;
 const CAMPAIGN_UNLOCKS = [['walker', 'crawler'], ['runner', 'swarmer', 'diver'], ['heavy', 'hk', 'infiltrator'], ['sniper']];
 const OPPOSITE = { east: 'west', west: 'east', north: 'south', south: 'north' };
 function checkGates() {
   const h = game.human, w = game.world;
-  if (!h?.alive || game.traveling || game.intro) return;
+  if (!h?.alive || game.traveling || game.intro || game.roadOpen) return;
   for (const g of w.gates || []) {
     if (Math.hypot(h.pos.x - g.pos.x, h.pos.z - g.pos.z) > g.zoneR) continue;
     if (!game.exitOpen || g.side !== game.exitSide) {
       if (!game._gateMsg || performance.now() - game._gateMsg > 4000) { game._gateMsg = performance.now(); hud.toast(game.exitOpen ? `Wrong gate — the postern is ${game.exitSide.toUpperCase()}` : 'The postern is sealed — fulfil the writ first', 2000); }
       continue;
     }
-    if (!game.net || game.net.isHost) travel(Math.floor(Math.random() * 1e9), OPPOSITE[g.side]);
+    if (!game.net || game.net.isHost) roadTravel(g.side);
     else if (!game._gateReq) { game._gateReq = true; game.net.send({ t: 'gate', side: g.side }); setTimeout(() => { game._gateReq = false; }, 3000); }
     return;
   }
 }
+
+// The road between wards: pick it at the postern (host or solo), then cross.
+async function roadTravel(side) {
+  if (game.roadOpen || game.traveling) return;
+  if (game.side === 'machine') { travel(Math.floor(Math.random() * 1e9), OPPOSITE[side]); return; }
+  game.roadOpen = true; input.enabled = false; document.exitPointerLock?.();
+  const r = await pickRoad((game.mapIndex || 0) + 2);
+  game.roadOpen = false; input.enabled = true;
+  game.road = r;
+  if (r.st) addStanding(r.st);
+  game.net?.send({ t: 'ann', text: `The party takes ${r.name}` });
+  travel(Math.floor(Math.random() * 1e9), OPPOSITE[side]);
+}
+game.roadTravel = roadTravel;
 
 function campaignTypes(i) {
   const types = {};
@@ -2219,6 +2235,7 @@ async function startGame() {
     game.money = 0;
     game.stats = { kills: 0, operatorDowns: 0, dronesLost: 0, start: performance.now(), damage: 0, ff: 0, style: 0, droneTime: 0, mercKills: 0 };
     game.bb = { seen: 0, traced: 0, intrusions: 0, hijacks: 0, lost: 0, drops: 0, trace: 0 };
+    game.road = null;
     applyCounterHexes(false);
     await buildZone(worldConfig);
     for (const i of game._wrecks || []) game.wreckBuilding(i, true); // late join: buildings already down
@@ -2591,10 +2608,11 @@ function renderLoadout() {
     }
   }
   {
-    const c = section('Cunning-man tools', l.gadget === 'hack' ? 'travel with the hack deck · weight, power, scent' : 'need the hack deck in the gadget slot');
+    const st = getStanding();
+    const c = section('Cunning-man tools', `${l.gadget === 'hack' ? 'travel with the hack deck · weight, power, scent' : 'need the hack deck in the gadget slot'} · ${standingName(st)}`);
     for (const t of CUNNING) {
-      const on = l.cunning.includes(t.id);
-      c.appendChild(card(t.name, t.desc, `${t.kg} kg · ${t.w} W${t.scent ? ` · scent ${t.scent}` : ''}`, on, () => { l.cunning = on ? l.cunning.filter((x) => x !== t.id) : [...l.cunning, t.id]; saveLoadout(); }));
+      const on = l.cunning.includes(t.id), open = tierOpen(t.tier, st);
+      c.appendChild(card(`${t.name}${t.tier && t.tier !== 'pocket' ? ` · ${TIER_NAMES[t.tier]}` : ''}`, open ? t.desc : `${t.desc} The Eyrie keeps it back: ${t.tier === 'bench' ? 'standing 30+' : 'standing 0+'}.`, `${t.kg} kg · ${t.w} W${t.scent ? ` · scent ${t.scent}` : ''}${open ? '' : ' · locked'}`, on, () => { if (!open) { hud.toast(`${TIER_NAMES[t.tier]} tools need more Eyrie standing`, 1400); return; } l.cunning = on ? l.cunning.filter((x) => x !== t.id) : [...l.cunning, t.id]; saveLoadout(); }));
     }
   }
   {
