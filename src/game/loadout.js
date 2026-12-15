@@ -3,6 +3,7 @@
    protection combines (1 - (1-a)(1-b)), durability adds up. Armor soaks a share of each hit on its
    section until its durability is used up. */
 import { getStanding, isUnbound } from './counterhex.js';
+import { normalizeRole } from './roles.js';
 export const LOADOUT_WEAPONS = {
   primary: [
     { id: 'rifle', name: 'Carbine', kg: 3.4, desc: 'Red dot, 30 rounds, full auto.' },
@@ -89,6 +90,7 @@ export function normalize(l) {
   out.armor = { ...DEFAULT_LOADOUT.armor, ...(out.armor || {}) };
   out.cyber = { ...DEFAULT_LOADOUT.cyber, ...(out.cyber || {}) };
   for (const s of Object.keys(CYBER)) out.cyber[s] = (out.cyber[s] || []).filter((id) => find(CYBER[s], id));
+  out.role = normalizeRole(out.role); // lance role (roles.js)
   out.upg = Array.isArray(out.upg) ? out.upg.filter((id, i, a) => typeof id === 'string' && a.indexOf(id) === i) : []; // Counter-Hexes (slot rules in counterhex.js)
   out.cunning = (Array.isArray(out.cunning) ? out.cunning : DEFAULT_LOADOUT.cunning).filter((id, i, a) => find(CUNNING, id) && a.indexOf(id) === i && tierOpen(find(CUNNING, id).tier));
   for (const k of ['primary', 'secondary', 'gadget']) if (!find(LOADOUT_WEAPONS[k], out[k])) out[k] = DEFAULT_LOADOUT[k];

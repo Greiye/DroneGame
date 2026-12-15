@@ -38,6 +38,7 @@ import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
 import { Hints } from './ui/hints.js';
 import { pickRoad } from './game/roads.js';
+import { ROLES, ROLE_K, role as roleOf, normalizeRole } from './game/roles.js';
 import { COUNTER_HEXES, SLOTS, SLOT_NAMES, counterHex, normalizeCounterHexes, getStanding, addStanding, standingName, blackBoxLines, isUnbound } from './game/counterhex.js';
 import { Cables } from './game/cables.js';
 import { Telemetry } from './ui/telemetry.js';
@@ -355,7 +356,7 @@ const game = {
   // ---------- damage routing ----------
   hitEnemy(e, dmg, impulse, point) {
     if (!e?.alive || game.side === 'machine') return;
-    if (e.spottedT > 0) dmg *= SPOT_BONUS; // marked by a Sparrow: you know where to hit
+    if (e.spottedT > 0) dmg *= SPOT_BONUS * (game.role === 'sapper' ? ROLE_K.sapper.markedDmg : 1); // marked by a Sparrow: you know where to hit (a sapper knows best)
     game.stats.damage += dmg;
     if (!game.net || game.net.isHost) game.enemies.damage(e, dmg, impulse, point, game.selfId);
     else game.net.send({ t: 'hit', id: e.id, d: dmg, i: impulse.toArray(), p: point.toArray() });
@@ -376,8 +377,21 @@ const game = {
   },
   earn(amt, why) { game.money += amt; hud.toast(`+${amt} silver · ${why}`, 1200); },
   empMachines(pos, r, secs) {
+    if (game.role === 'sapper') { r *= ROLE_K.sapper.empR; secs *= ROLE_K.sapper.empSecs; }
     if (!game.net || game.net.isHost) game.enemies.emp(pos, r, secs, game.selfId);
     else game.net.send({ t: 'empm', p: pos.toArray(), r, s: secs });
+  },
+  // Lance hand-off: marks called over the radio. Local marks are set here; the lance gets them by id.
+  callMarks(list, secs, quiet) {
+    const ids = [];
+    for (const e of list) { if (!e?.alive) continue; e.spottedT = Math.max(e.spottedT || 0, secs); ids.push(e.id); }
+    if (ids.length && game.net) game.net.send({ t: 'mark', ids, s: secs, r: game.role, n: game.pilotName });
+    if (!quiet && ids.length) hud.toast(`Called ${ids.length} mark${ids.length > 1 ? 's' : ''} to the lance`, 1000);
+  },
+  onMarks(m) {
+    let n = 0;
+    for (const id of m.ids || []) { const e = game.enemies?.byId?.(id); if (e?.alive) { if (!(e.spottedT > 0)) n++; e.spottedT = Math.max(e.spottedT || 0, m.s || 10); } }
+    if (n && performance.now() > (game.markToastT || 0)) { game.markToastT = performance.now() + 3500; hud.toast(`${m.n || 'A lance-mate'} (${roleOf(m.r).name}) calls ${n} mark${n > 1 ? 's' : ''}`, 1300); game.telemetry?.push?.(`LANCE ${roleOf(m.r).tag} MARK ×${n}`, 'ok'); }
   },
   tetherMachine(e, len) {
     if (!game.net || game.net.isHost) game.enemies.tether(e, () => (game.bot?.alive ? game.bot.pos : null), len, 14, game.selfId);
@@ -959,6 +973,7 @@ let cullT = 0;
 function applyCounterHexes(crossed) {
   if (crossed) addStanding(4);
   game.upg = new Set(normalizeCounterHexes(game.loadout?.upg));
+  game.role = normalizeRole(game.loadout?.role);
   const daggers = [...game.upg].filter((id) => counterHex(id).dagger);
   if (daggers.length && !isUnbound()) {
     const v = addStanding(-5 * daggers.length);
@@ -1492,7 +1507,7 @@ function spotEnemies(dt) {
   if ((game.spotScanT = (game.spotScanT || 0) - dt) > 0) return;
   game.spotScanT = 0.2;
   const eyes = [game.bot, ...(game.strays || [])].filter((b) => b?.alive && !b.deadBattery && b.mesh?.camMount);
-  let fresh = 0;
+  let fresh = 0; const called = [];
   for (const b of eyes) {
     b.mesh.camMount.getWorldPosition(_sp); b.mesh.camMount.getWorldQuaternion(_sq); _sf.set(0, 0, -1).applyQuaternion(_sq);
     for (const e of game.enemies.list) {
@@ -1501,8 +1516,8 @@ function spotEnemies(dt) {
       if (d > SPOT_RANGE || to.normalize().angleTo(_sf) > SPOT_CONE * (game.upg.has('sharedsight') ? 1.3 : 1)) continue;
       const hit = raycast(_sp, to, d, { groups: SPOT_LOS });
       if (hit && hit.distance < d - 1.2) continue;
-      if (!(e.spottedT > 0)) { fresh++; if (game.upg.has('sharedsight')) game.song?.raiseTrace(0.6, e.position); }
-      e.spottedT = SPOT_TIME * (game.upg.has('sharedsight') ? 2 : 1);
+      if (!(e.spottedT > 0)) { fresh++; called.push(e); if (game.upg.has('sharedsight')) game.song?.raiseTrace(0.6, e.position); }
+      e.spottedT = SPOT_TIME * (game.upg.has('sharedsight') ? 2 : 1) * (game.role === 'falconer' ? ROLE_K.falconer.markTime : 1);
     }
   }
   // Sonar: a ping every 2.5 s marks every machine within 60 m — through walls, water and murk.
@@ -1516,6 +1531,7 @@ function spotEnemies(dt) {
       e.spottedT = Math.max(e.spottedT || 0, 4);
     }
   }
+  if (called.length && game.role === 'falconer') game.callMarks(called, SPOT_TIME * ROLE_K.falconer.markTime, true);
   if (fresh && performance.now() > (game.spotToastT || 0)) { game.spotToastT = performance.now() + 4000; hud.toast(`Sparrow marked ${fresh} machine${fresh > 1 ? 's' : ''}`, 1200); }
 }
 
@@ -1803,7 +1819,7 @@ function teardownZone() {
 
 // ---------- scoreboard & awards ----------
 function myStats() {
-  return { name: game.pilotName, kills: game.stats.kills, damage: Math.round(game.stats.damage), ff: Math.round(game.stats.ff), style: Math.round(game.stats.style), drone: Math.round(game.stats.droneTime), deaths: game.stats.operatorDowns, drones: game.stats.dronesLost, mercs: game.stats.mercKills, cash: game.money };
+  return { name: game.pilotName, role: game.role, kills: game.stats.kills, damage: Math.round(game.stats.damage), ff: Math.round(game.stats.ff), style: Math.round(game.stats.style), drone: Math.round(game.stats.droneTime), deaths: game.stats.operatorDowns, drones: game.stats.dronesLost, mercs: game.stats.mercKills, cash: game.money };
 }
 function allStats() {
   const list = [{ id: game.selfId, ...myStats() }];
@@ -1831,7 +1847,7 @@ function showScoreboard(title, sub) {
   $('#sb-title').textContent = title;
   $('#sb-sub').textContent = (sub || '') + (game.upg?.has('blackbox') ? `\n${blackBoxLines(game.bb)}` : '');
   $('#sb-table').innerHTML = '<tr><th>Player</th><th>Kills</th><th>Damage</th><th>FF</th><th>Style</th><th>Familiar</th><th>Deaths</th><th>Cash</th></tr>'
-    + list.map((p) => `<tr><td>${p.name}${p.id === game.selfId ? ' (you)' : ''}</td><td>${p.kills}</td><td>${p.damage}</td><td>${p.ff}</td><td>${p.style}</td><td>${Math.round(p.drone / 60)}m</td><td>${p.deaths}</td><td>$${p.cash}</td></tr>`).join('');
+    + list.map((p) => `<tr><td>${p.name}${p.role ? ` <small>${roleOf(p.role).tag}</small>` : ''}${p.id === game.selfId ? ' (you)' : ''}</td><td>${p.kills}</td><td>${p.damage}</td><td>${p.ff}</td><td>${p.style}</td><td>${Math.round(p.drone / 60)}m</td><td>${p.deaths}</td><td>$${p.cash}</td></tr>`).join('');
   $('#sb-awards').innerHTML = awardsHtml();
   $('#scoreboard').hidden = false;
   document.exitPointerLock?.();
@@ -2580,6 +2596,10 @@ function renderLoadout() {
     return b;
   };
   const section = (title, sub) => { const sec = document.createElement('div'); sec.className = 'slot'; sec.innerHTML = `<h3>${title}${sub ? ` <small>${sub}</small>` : ''}</h3>`; const c = document.createElement('div'); c.className = 'cards'; sec.appendChild(c); wrap.appendChild(sec); return c; };
+  {
+    const c = section('Lance role', 'co-op trades hand work to each other · solo it is just your training');
+    for (const r of ROLES) c.appendChild(card(r.name, r.desc, r.hand, (l.role || 'falconer') === r.id, () => { l.role = r.id; saveLoadout(); }));
+  }
   for (const [slot, title] of [['primary', 'Primary'], ['secondary', 'Secondary'], ['gadget', 'Gadget']]) {
     const c = section(title);
     for (const w of LOADOUT_WEAPONS[slot]) {
