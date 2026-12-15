@@ -93,8 +93,10 @@ export class Loom {
   }
 
   // ---------- the point cloud ----------
-  build() {
-    if (this.scene) return;
+  // The cloud is sampled in slices in the background (loom update), so plugging in never stalls a frame.
+  build() { if (this.scene) return; const g = this.gen ||= this.buildGen(); while (!g.next().done); }
+  buildSome(ms) { if (this.scene) return; const g = this.gen ||= this.buildGen(), t = performance.now(); while (performance.now() - t < ms) if (g.next().done) return; }
+  *buildGen() {
     const w = this.game.world, r = this.r, P = [], C = [], S = [], L = [];
     const push = (x, y, z, c, s, l = 0) => { if (P.length / 3 >= MAX_PTS) return; P.push(x, y, z); C.push(c[0], c[1], c[2]); S.push(s); L.push(l); };
     const cy = [0.12, 0.42, 0.62], edge = [0.3, 0.75, 1.0];
@@ -104,9 +106,11 @@ export class Loom {
       const x = (r() * 2 - 1) * B, z = (r() * 2 - 1) * B, wl = w.waterLevelAt?.(x, z) ?? -Infinity;
       const y = Math.max(w.groundAt(x, z), wl);
       push(x, y + 0.05, z, wl > -Infinity ? [0.1, 0.42, 0.75] : [0.09, 0.28, 0.4], 1.1, r() < 0.02 ? 1 : 0);
+      if (i % 2000 === 1999) yield;
     }
     const J = () => (r() - 0.5) * 0.12;
     for (const b of w.buildings || []) {
+      yield;
       if (b.wrecked) continue;
       const H = b.h, hx = b.hx, hz = b.hz;
       const put = (lx, lz, y, c, sz, l = 0) => { const v = b.toWorld(lx + J(), lz + J(), y + J()); push(v.x, v.y, v.z, c, sz, l); };
@@ -245,7 +249,7 @@ body.in-loom #hud>*:not(#toast):not(#poster){visibility:hidden}
   update(dt) {
     this.thread = Math.min(100, this.thread + dt * (this.active ? 4 : 8));
     this.trace = Math.max(0, this.trace - dt * (this.active ? 1.2 : 4));
-    if (!this.active) { this.briars.length = 0; return; }
+    if (!this.active) { this.briars.length = 0; if (this.t0 === undefined) this.t0 = 0; if ((this.t0 += dt) > 3) this.buildSome(0.8); return; }
     this.t += dt;
     // Briars grow along the wire toward the junction while Trace is high.
     const want = this.trace > 40 ? Math.min(8, Math.floor((this.trace - 40) / 8) + 1) : 0;

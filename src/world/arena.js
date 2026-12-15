@@ -1734,19 +1734,33 @@ export function createArena(ctx, opts = {}) {
     const wood = new THREE.MeshStandardMaterial({ color: '#5a4330', roughness: 0.9 });
     const dark = new THREE.MeshStandardMaterial({ color: '#141210', roughness: 1 });
     const jamb = new THREE.MeshStandardMaterial({ color: '#2c2824', roughness: 0.9 });
-    for (const d of npcDoorLocal) {
-      const grp = new THREE.Group();
-      const y = d.p.y || heightAt(d.p.x, d.p.z);
-      grp.position.set(d.p.x + d.n.x * 0.02, y, d.p.z + d.n.z * 0.02);
-      grp.rotation.y = Math.atan2(d.n.x, d.n.z);
-      const hole = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 0.02), dark); hole.position.set(0, 1.1, 0.01); grp.add(hole);
-      for (const sx of [-0.66, 0.66]) { const j = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.32, 0.14), jamb); j.position.set(sx, 1.16, 0.05); grp.add(j); }
-      const lin = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.12, 0.14), jamb); lin.position.set(0, 2.32, 0.05); grp.add(lin);
-      const pivot = new THREE.Group(); pivot.position.set(-0.6, 0, 0.06); grp.add(pivot);
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 0.06), wood); panel.position.set(0.6, 1.1, 0); panel.castShadow = true; pivot.add(panel);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.03), jamb); bar.position.set(0.6, 1.0, 0.04); pivot.add(bar);
-      root.add(grp);
-      npcDoors.push({ pos: new THREE.Vector3(d.p.x + d.n.x * 0.9, y, d.p.z + d.n.z * 0.9), at: grp.position.clone(), out: d.n.clone(), pivot, open: 0, hold: 0 });
+    // Batched: every door's frame is merged into two meshes and the swinging leaves are two InstancedMeshes
+    // (was six meshes per door: ~350 draw calls a ward, plus shadows).
+    const N = npcDoorLocal.length, holes = [], jambs = [];
+    const leafGeo = new THREE.BoxGeometry(1.2, 2.2, 0.06).translate(0.6, 1.1, 0), barGeo = new THREE.BoxGeometry(1.1, 0.1, 0.03).translate(0.6, 1.0, 0.04);
+    const leaves = new THREE.InstancedMesh(leafGeo, wood, Math.max(1, N)), bars = new THREE.InstancedMesh(barGeo, jamb, Math.max(1, N));
+    leaves.castShadow = true; leaves.receiveShadow = true; leaves.count = bars.count = N;
+    const M = new THREE.Matrix4(), R = new THREE.Matrix4();
+    const part = (geo, x, y, z, m, list) => list.push(geo.translate(x, y, z).applyMatrix4(m));
+    npcDoorLocal.forEach((d, i) => {
+      const y = d.p.y || heightAt(d.p.x, d.p.z), yaw = Math.atan2(d.n.x, d.n.z);
+      const base = new THREE.Matrix4().makeRotationY(yaw).setPosition(d.p.x + d.n.x * 0.02, y, d.p.z + d.n.z * 0.02);
+      part(new THREE.BoxGeometry(1.2, 2.2, 0.02), 0, 1.1, 0.01, base, holes);
+      for (const sx of [-0.66, 0.66]) part(new THREE.BoxGeometry(0.12, 2.32, 0.14), sx, 1.16, 0.05, base, jambs);
+      part(new THREE.BoxGeometry(1.44, 0.12, 0.14), 0, 2.32, 0.05, base, jambs);
+      const hinge = base.clone().multiply(new THREE.Matrix4().makeTranslation(-0.6, 0, 0.06));
+      const set = (o) => { M.copy(hinge).multiply(R.makeRotationY(-1.45 * o)); leaves.setMatrixAt(i, M); bars.setMatrixAt(i, M); leaves.instanceMatrix.needsUpdate = bars.instanceMatrix.needsUpdate = true; };
+      set(0);
+      // mercs.js swings it through pivot.rotation.y, as before.
+      const pivot = { rotation: { get y() { return this._y || 0; }, set y(v) { this._y = v; set(-v / 1.45); } } };
+      npcDoors.push({ pos: new THREE.Vector3(d.p.x + d.n.x * 0.9, y, d.p.z + d.n.z * 0.9), at: new THREE.Vector3(d.p.x, y, d.p.z), out: d.n.clone(), pivot, open: 0, hold: 0 });
+    });
+    if (N) {
+      leaves.computeBoundingSphere(); bars.computeBoundingSphere();
+      const hm = new THREE.Mesh(mergeGeometries(holes), dark), jm = new THREE.Mesh(mergeGeometries(jambs), jamb);
+      jm.receiveShadow = true; hm.matrixAutoUpdate = jm.matrixAutoUpdate = false;
+      root.add(hm, jm, leaves, bars);
+      holes.forEach((g) => g.dispose()); jambs.forEach((g) => g.dispose());
     }
   }
   // ---------- destruction ----------

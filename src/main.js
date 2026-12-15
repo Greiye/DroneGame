@@ -37,6 +37,7 @@ import { Rites } from './game/rites.js';
 import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
 import { Cables } from './game/cables.js';
+import { Telemetry } from './ui/telemetry.js';
 import { Song } from './game/song.js';
 import { Dressing } from './world/dressing.js';
 import { Crossbow } from './game/crossbow.js';
@@ -898,14 +899,41 @@ function frame(now) {
     updateFeed(now);
     goggleFx(dt);
     hud.update(game);
+    // Telemetry feed: ~30 Hz is plenty for a terminal.
+    const telNow = performance.now(), telDt = Math.min(0.25, (telNow - (game.telAt || telNow)) / 1000); // wall clock: the feed streams even when the sim is clamped
+    if ((game.telT = (game.telT || 0) + telDt) > 1 / 30) {
+      game.fps = fpsAvg; game.elapsed = (game.elapsed || 0) + game.telT;
+      game.telemetry?.update(game.telT, settings.telemetry !== false && !game.paused && !game.loom?.active);
+      game.telT = 0;
+    }
+    game.telAt = telNow;
     if (!game.loom?.render(renderer, now / 1000)) feed.render(now / 1000, camera);
     mapSlate();
     if (!game.paused) animateWorld(dt);
+    cullProps(dt);
     renderPip();
     renderDroneCam(dt);
     renderHackCam(dt);
     renderSlateFeed(dt);
   } catch (e) { loopError('render', e); }
+}
+
+// Small props are many draw calls each (a fallen soldier is a whole humanoid): draw them only near the camera.
+let cullT = 0;
+function cullProps(dt) {
+  if ((cullT -= dt) > 0) return;
+  cullT = 0.25;
+  const c = camera.position, near = (o, r) => o.position.distanceToSquared(c) < r * r;
+  for (const it of game.loot?.items?.values() || []) { const v = near(it.g, it.kind === 'body' ? 55 : 75); if (it.g.visible !== v) it.g.visible = v; }
+  for (const j of game.loom?.junctions || []) j.group.visible = near(j.group, 110);
+  for (const k of game.cables?.list || []) k.group.visible = near(k.group, 70);
+  // Tagged prop groups (animals, yards, mines, lampreys): moved to an unrendered layer when far, so a
+  // module's own visible flag is never fought over. Layers also drop them from the shadow pass.
+  for (const o of scene.children) {
+    const R = o.userData.cullR; if (!R) continue;
+    const far = !near(o, R);
+    if (o.userData.far !== far) { o.userData.far = far; o.traverse((m) => m.layers.set(far ? 7 : 0)); }
+  }
 }
 
 // ---- Scrying-slate on the tablet ----
@@ -1495,18 +1523,24 @@ async function buildZone(cfg) {
     applyPerf();
     await game.world.prepare((p) => loading(`Streaming ${cfg.place || 'the city'} — ${Math.round(p * 100)}%`));
     loading('Building world…');
-  } else game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry, interiors: cfg.interiors ?? INTERIORS });
+  } else {
+    await step('Raising the ward · streets, halls, water');
+    game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry, interiors: cfg.interiors ?? INTERIORS });
+  }
   applyPerf();
+  await step(`Charting cover and paths · ${game.world.buildings?.length || 0} buildings`);
   game.cover = new CoverMap(game.world);
   game.gates = new Gates(game, game.world);
   game.nav = new NavGrid(game.world, game.gates);
   game.warfront = new Warfront(game, game.world);
   game.alert = new AlertMap(game);
   game.killLog = [];
+  await step('Laying salvage, books and the Crown-Web');
   game.loot = new Loot(game, game.world);
   game.relics = new Relics(game, game.world, game.loot, rng(((game.world.seed ?? 1) | 0) * 31 + 3));
   game.loom = new Loom(game, hud, rng(((game.world.seed ?? 1) | 0) * 37 + 5));
   game.cables = new Cables(game, hud, rng(((game.world.seed ?? 1) | 0) * 41 + 7));
+  game.telemetry?.dispose(); game.telemetry = new Telemetry(game, hud); game.elapsed = 0;
   game.vehicles = new Vehicles(game, game.world);
   game.benches = new Workbenches(game, game.world);
   game.mines = new WaterMines(game, game.world);
@@ -1528,6 +1562,7 @@ async function buildZone(cfg) {
   game.combat = new Combat(game);
   const isAuthority = !game.net || game.net.isHost;
   if (game.mode === 'campaign') game.enemyCfg = { ...game.enemyCfg, types: campaignTypes(game.mapIndex) };
+  await step('Mustering the Host');
   game.enemies = new Enemies(game, isAuthority, game.enemyCfg);
   {
     const r = rng(((game.world.seed ?? 1) | 0) * 17 + 3), rival = r() < 0.3, stale = !rival && r() < 0.3;
@@ -1551,8 +1586,11 @@ async function buildZone(cfg) {
     if (npc.on || game.side === 'machine') game.mercs.spawnSquads(npc.squads);
   }
   game.droneState = 'ready';
+  await step(`Compiling shaders · ${game.enemies.list.length} machines in the ward`);
   await warmShaders();
 }
+// A loading stage: log it on the loading screen and give the browser a frame to paint it.
+async function step(text) { loading(text); await new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 60); }); }
 
 /* Compile every material in the new zone behind the loading screen (in parallel where the driver
    supports KHR_parallel_shader_compile), instead of stalling the first seconds of play. Hidden
@@ -1598,10 +1636,13 @@ async function travel(seed, entry, remoteCfg) {
     const fresh = CAMPAIGN_UNLOCKS[Math.min(game.mapIndex, CAMPAIGN_UNLOCKS.length - 1)];
     if (game.mapIndex > 0 && game.mapIndex < CAMPAIGN_UNLOCKS.length) setTimeout(() => hud.toast(`Zone ${game.mapIndex + 1}: new machines — ${fresh.map((k) => ENEMY_TYPES[k].name).join(', ')}`, 4000), 2600);
   }
+  const pend = game.pendingMission;
+  if (pend) { game.startMission(pend); game.pendingMission = null; }
+  loading('Warming the forge-shaders…');
+  await warmShaders(); // the mission's own props (forge, junctions, cable pods) compile here, not mid-play
   loading(null);
   game.traveling = false;
-  if (!game.pendingMission) hud.poster({ ascii: 'lion', k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${settings.citySize || 'medium'} ward  ·  seed ${String(seed).slice(-6)}`, ms: 2600 });
-  if (game.pendingMission) { game.startMission(game.pendingMission); game.pendingMission = null; }
+  if (!pend) hud.poster({ ascii: 'lion', k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${settings.citySize || 'medium'} ward  ·  seed ${String(seed).slice(-6)}`, ms: 2600 });
 }
 
 // Collect every GPU resource the scene graph references (geometry, materials, their textures).
@@ -1650,6 +1691,7 @@ function teardownZone() {
   game.shepherd?.dispose(); game.shepherd = null; game.rites = null;
   game.loom?.dispose(); game.loom = null;
   game.cables?.dispose(); game.cables = null;
+  game.telemetry?.dispose(); game.telemetry = null;
   game.dressing?.dispose(); game.dressing = null;
   game.crossbow?.dispose(); game.crossbow = null;
   game.gadgets?.clear(); game.gadgets = null;
@@ -2112,6 +2154,8 @@ async function startGame() {
       missionCfg = generateMission(Math.floor(Math.random() * 1e9), forced);
     }
     game.startMission(missionCfg);
+    loading('Warming the forge-shaders…');
+    await warmShaders(); // the mission's own props compile behind the loading screen too
     if (game.net?.isHost) game.net.announce();
     hud.scores(game);
     game.running = true;
@@ -2184,9 +2228,19 @@ function loading(text) {
     el.querySelector('.ld-joan').dataset.art = LD_ART[(Math.random() * LD_ART.length) | 0];
     ldStop = mountSpin(el.querySelector('.ld-spin'), { cols: 44, rows: 20, cycle: 5 });
   } else if (!text && ldStop) { ldStop(); ldStop = null; }
+  // Boot log: every stage with the time the one before it took (a real terminal, not decoration).
+  let log = $('#ld-log');
+  if (!log) { log = document.createElement('pre'); log.id = 'ld-log'; el.appendChild(log); }
+  const now = performance.now();
+  if (text && el.hidden) { ldLog = []; ldT = now; }
+  if (ldLog.length) { const l = ldLog[ldLog.length - 1]; if (!l.done) { l.done = true; l.ms = now - ldT; } }
+  ldT = now;
+  if (text) ldLog.push({ text, done: false });
+  log.textContent = ldLog.slice(-7).map((l) => l.done ? `[${(l.ms / 1000).toFixed(2).padStart(5, ' ')}s] OK  ${l.text}` : `[ ....  ] >>  ${l.text}`).join('\n') + (text ? `\nheap ${performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) + 'MB' : '—'} · ${navigator.hardwareConcurrency || '?'} cores` : '');
   el.hidden = !text;
   if (text) $('#loading-msg').textContent = text;
 }
+let ldLog = [], ldT = 0;
 function msg(text, err) {
   const el = $('#menu-msg');
   el.textContent = text; el.classList.toggle('err', !!err);
@@ -2271,6 +2325,7 @@ function syncMenu() {
   $('#opt-grade').value = String(settings.grade ?? 0);
   $('#opt-fogd').value = Math.round((settings.fogMult || 1) * 100); $('#fogd-label').textContent = `${$('#opt-fogd').value}%`;
   $('#opt-bodycam').checked = !!settings.bodycam;
+  $('#opt-telemetry').checked = settings.telemetry !== false;
   $('#opt-dof').checked = settings.blur !== false;
   $('#opt-crouch').value = settings.crouchMode || 'toggle';
   $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
@@ -2306,6 +2361,7 @@ function readMenu() {
   settings.grade = +$('#opt-grade').value;
   settings.fogMult = +$('#opt-fogd').value / 100;
   settings.bodycam = $('#opt-bodycam').checked;
+  settings.telemetry = $('#opt-telemetry').checked;
   settings.blur = $('#opt-dof').checked;
   settings.crouchMode = $('#opt-crouch').value; game.crouchMode = settings.crouchMode;
   settings.adsSens = +$('#opt-adssens').value; game.adsSens = settings.adsSens; $('#adssens-label').textContent = `${Math.round(settings.adsSens * 100)}%`;
@@ -2359,7 +2415,7 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
@@ -2523,6 +2579,7 @@ game.showScoreboard = showScoreboard;
 // Dev/test hook.
 window.__game = game;
 window.__fps = () => fpsAvg;
+window.__renderer = renderer;
 
 // ---------- performance settings ----------
 // A function (hoisted): menu code runs before this part of the module does.

@@ -32,7 +32,7 @@ export class WaterMines {
       const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, depth, 4), chain); c.position.y = -depth / 2 - 0.3; g.add(c);
       g.userData.noHeat = true;
       const pos = new THREE.Vector3(x, world.floodY - 0.05, z);
-      g.position.copy(pos);
+      g.position.copy(pos); g.userData.cullR = 90;
       game.scene.add(g);
       this.list.push({ id: this.list.length, pos, g, ph: r() * 6, alive: true });
     }

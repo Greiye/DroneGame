@@ -33,7 +33,7 @@ export class Lampreys {
         if (i === 0) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.05), eye); e.position.set(0, 0.1, -0.22); s.add(e); }
         g.add(s); segs.push(s);
       }
-      g.userData.heat = 0.35;
+      g.userData.heat = 0.35; g.userData.cullR = 90;
       game.scene.add(g);
       // The wake: a pale V-ring on the surface while it runs shallow.
       const wake = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.75, 20), new THREE.MeshBasicMaterial({ color: '#dfe8e4', transparent: true, opacity: 0, depthWrite: false }));

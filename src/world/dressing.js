@@ -66,7 +66,7 @@ export class Dressing {
         g.add(m);
       }
       g.position.set(p.x, w.groundAt(p.x, p.z), p.z);
-      this.add(g); this.yards.push(g.position.clone());
+      this.add(g).userData.cullR = 110; this.yards.push(g.position.clone());
     }
   }
 
@@ -90,7 +90,7 @@ export class Dressing {
         g.userData.heat = 0.75; // warm blood shows on thermal
         const pos = home.clone().add(new THREE.Vector3((r() - 0.5) * 4, 0, (r() - 0.5) * 4));
         pos.y = w.groundAt(pos.x, pos.z); g.position.copy(pos);
-        this.add(g);
+        this.add(g).userData.cullR = 110;
         pack.list.push({ g, pos, vel: new THREE.Vector3(), legs, ph: r() * 6 });
       }
       this.packs.push(pack);

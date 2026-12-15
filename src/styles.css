@@ -667,3 +667,20 @@ body.touch #dronecam { width: 20vw; }
 }
 #menu-msg:empty { display: none; }
 .md-brand .subtitle { color: var(--accent); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: .8em; }
+
+/* Telemetry feed (ui/telemetry.js): green phosphor for the Falconers, red for the Host. */
+#telemetry { position: absolute; right: 12px; top: 130px; margin: 0; width: min(400px, 42vw); min-height: calc(8 * 1.25em); padding: 6px 9px; font: 13px/1.25 'VT323', 'Courier New', monospace; color: #6dff8f; text-shadow: 0 0 5px #1bff5a88; background: linear-gradient(#000d05d9, #000a04c0); border-left: 2px solid #2fd35f66; white-space: pre; overflow: hidden; pointer-events: none; }
+#telemetry .tl { display: block; overflow: hidden; text-overflow: clip; }
+#telemetry .dim { color: #3fae5c; }
+#telemetry .warn { color: #ffd34d; text-shadow: 0 0 5px #ffb00088; }
+#telemetry .ev { color: #c9ffd6; }
+#telemetry .cur i { font-style: normal; animation: tlblink .5s steps(1) infinite; }
+@keyframes tlblink { 50% { opacity: 0; } }
+body.side-machine #telemetry { color: #ff5a4a; text-shadow: 0 0 5px #ff1a0a88; background: linear-gradient(#0d0002d9, #0a0001c0); border-left-color: #d32f2f66; }
+body.side-machine #telemetry .dim { color: #a83a30; }
+body.side-machine #telemetry .ev { color: #ffc9c0; }
+body.touch #telemetry { top: 150px; width: 44vw; font-size: 10px; }
+body.in-loom #telemetry { display: none; }
+
+/* Loading screen boot log (main.js loading()). */
+#ld-log { position: relative; z-index: 2; margin: 10px auto 0; max-width: min(560px, calc(100vw - 32px)); text-align: left; font: 12px/1.35 'VT323', 'Courier New', monospace; color: #6dff8f; text-shadow: 0 0 5px #1bff5a88; background: #000a; border: 1px solid #2fd35f55; padding: 6px 10px; white-space: pre-wrap; min-height: 6.8em; }
