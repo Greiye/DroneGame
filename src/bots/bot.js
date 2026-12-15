@@ -275,6 +275,7 @@ const LOCOS = { quad: Quad, wing: Wing, wheels: Wheels, boat: Boat, avian: Avian
 const locoClass = (L) => LOCOS[L.type] || (L.ground ? Rider : Quad);
 const PART_NAME = { wheels: 'Wheel', quad: 'Motor', moto: 'Wheel', treads: 'Track', avian: 'Wing', biped: 'Leg', quadruped: 'Leg', spider: 'Leg', scorpion: 'Leg', centipede: 'Leg', cable: 'Gripper', sub: 'Thruster' };
 const LANTERN_HOP = 220; // m between Signal-Lanterns
+const path0 = (b) => Math.hypot(b.pos.x - b.game.operatorPos().x, b.pos.z - b.game.operatorPos().z); // laser: plain distance
 
 // ---------- bot ----------
 export class Bot {
@@ -383,9 +384,9 @@ export class Bot {
       // Lantern-link: hop through Signal-Lanterns (up to 4) chained from the operator.
       const L = C.lanternLink ? (game.lanterns || []) : [];
       if (L.length) {
-        const reach = new Set(), hop = LANTERN_HOP * rs;
+        const reach = new Set(), hop = LANTERN_HOP * rs * (U.has('prophet') ? 1.3 : 1);
         let frontier = [home];
-        for (let k = 0; k < 4 && frontier.length; k++) {
+        for (let k = 0; k < (U.has('prophet') ? 6 : 4) && frontier.length; k++) {
           const next = [];
           for (const l of L) if (!reach.has(l) && frontier.some((f) => flat(f, l.pos) <= hop)) { reach.add(l); next.push(l.pos); }
           frontier = next;
@@ -398,8 +399,11 @@ export class Bot {
         let bt = null;
         for (const src of sources) { const t = path(src); if (!bt || t.eff < bt.eff) bt = t; }
         this._tl = bt;
+        // Laser Tether: a clear line from the hand (not via lanterns), unsmoked.
+        if (U.has('laser') && this === game.bot) { const a = home.clone(); a.y += 1.5; const t = path(home); this.laser = !vin && t.clear && !game.gadgets?.smoked(a, this.pos); }
+        else this.laser = false;
       }
-      best = (this._tl.eff + vLoss) / R0;
+      best = (this.laser ? path0(this) : this._tl.eff + vLoss) / R0 * (this === game.bot && U.has('laser') ? (this.laser ? 0.5 : 1.35) : 1);
       this.tetherCause = best > 0.35 ? (vLoss ? 'vault' : this._tl.cause) : null;
       if (this.game.song?.jammed(this.pos)) { best = Math.max(best, 0.92); this.tetherCause = 'WITCH-STATIC'; }
       this.signalRatio = best;
@@ -410,6 +414,8 @@ export class Bot {
     const piloted = !!inp;
     if (!inp) inp = this.holdInput();
     if (this.lost || !this.alive) inp = this.failsafe(inp);
+    if (this.lagT > 0) { this.lagT -= dt; inp = this.failsafe(inp); } // Prophet's Lag: a surprise breaks the prediction
+    if (this.throttleT > 0) this.throttleT -= dt; // Cold Bird: feed throttled, motors kept
     // Frequency hop blackout, or an intruder flying it at its own operator.
     if (this.hopT > 0) { this.hopT -= dt; inp = this.failsafe(inp); }
     else if (this.hijackT > 0) { this.hijackT -= dt; inp = this.hijackInput(); }
@@ -524,6 +530,7 @@ export class Bot {
   damage(amount, cause) {
     if (!this.alive || amount <= 0) return;
     this.hp -= amount;
+    if (this === this.game.bot && this.game.upg?.has('prophet') && amount > 2) this.lagT = 0.35;
     const m = this.parts.motors, i = Math.floor(Math.random() * m.length);
     if (m[i] > 0) {
       m[i] = Math.max(0, m[i] - amount * (0.9 - this.stats.armor));

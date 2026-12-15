@@ -182,7 +182,7 @@ export class Session {
       case 'dropTaken': g.takeDropById(m.id); break;
       case 'gate': if (this.isHost && !g.traveling && g.exitOpen && m.side === g.exitSide) g.travel(Math.floor(Math.random() * 1e9), { east: 'west', west: 'east', north: 'south', south: 'north' }[m.side]); break;
       case 'mapnext': if (!this.isHost) g.travel(m.cfg.seed, m.cfg.entry, m.cfg); break;
-      case 'st': g.playerStats.set(from, m.s); break;
+      case 'st': g.playerStats.set(from, m.s); if (m.u) (this.upgs ||= new Map()).set(from, new Set(m.u)); break;
       case 'kill': g.addKill(m.by, m.name); break;
       case 'fx': this.onFx(m.fx); break;
       case 'hitg': case 'gst': g.gates?.onMsg(m, this.isHost); break;
@@ -197,7 +197,7 @@ export class Session {
       case 'intr': g.onIntrusion?.(m.h, m.eta); break;
       case 'intrx': g.endIntrusion?.(m.w); break;
       case 'hijack': g.onHijack?.(m.h, m.s); break;
-      case 'traced': g.hud.toast('⚠ Your Sparrow signal was traced — machines are moving on your position', 3000); break;
+      case 'traced': if (g.bb) g.bb.traced++; g.hud.toast('⚠ Your Sparrow signal was traced — machines are moving on your position', 3000); break;
       case 'hop': if (this.isHost) g.enemies?.byId(m.h)?.dropHack(false); break;
       case 'vseat': case 'vfix': case 'vst': g.vehicles?.onMsg(m, from); break;
       default: break;

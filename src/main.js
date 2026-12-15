@@ -294,12 +294,12 @@ const game = {
       const sp = b.preVel.length(), lvl = b.loco.level || 0;
       // Cold frames are seen late; cable-crawlers are near silent; fibre has no radio to hack.
       const U = game.upg, dark = b.lost && U.has('perch'); // Link-Loss Perch: settled and dark
-      const cold = (b.P.frame.cold ? 0.6 : 1) * (dark ? 0.3 : 1), quiet = (b.P.loco.quiet ? 0.3 : 1) * (U.has('quietwings') ? 0.6 : 1) * (U.has('diversity') ? 1.25 : 1) * (dark ? 0 : 1);
+      const cold = (b.P.frame.cold ? 0.6 : 1) * (dark ? 0.3 : 1) * (U.has('coldbird') ? 1.15 : 1), quiet = (b.P.loco.quiet ? 0.3 : 1) * (U.has('quietwings') ? 0.6 : 1) * (U.has('diversity') ? 1.25 : 1) * (dark ? 0 : 1);
       T.push({ id: game.selfId, kind: 'bot', local: true, alive: true, pos: b.pos.clone(), vel: b.preVel, vis: Math.min(1.4, 0.35 + lvl * 0.6 + sp / 40) * cold, noise: b.tools.some((t) => t.cool > 0 && t.kind === 'gun'), noiseR: b.powered ? (b.air ? 10 + lvl * 35 : 3 + lvl * 12) * quiet : 0, side: game.side, wired: !!b.P.controller.fibre,
-        sealed: U.has('sealed'), hard: (U.has('quiet') ? 2 : 1) * (U.has('hardened') ? 2 : 1) });
+        sealed: U.has('sealed') || !!b.laser, hard: (U.has('quiet') ? 2 : 1) * (U.has('hardened') ? 2 : 1) });
     }
     for (const [id, rh] of game.net?.humans || []) if (rh.alive) T.push({ id, kind: 'human', local: false, alive: true, pos: rh.center, vel: rh.vel, vis: rh.stance === 'prone' ? 0.3 : rh.stance === 'crouch' ? 0.6 : 0.9, noiseR: stepNoise(rh.vel.length(), rh.stance, rh.vel.length() > 7), side: rh.side });
-    for (const [id, r] of game.net?.remotes || []) if (r.alive) T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3(), vis: 0.8, side: game.net.humans.get(id)?.side });
+    for (const [id, r] of game.net?.remotes || []) if (r.alive) { const U = game.net.upgs?.get(id) || new Set(); T.push({ id, kind: 'bot', local: false, alive: true, pos: r.position.clone(), vel: new THREE.Vector3(), vis: 0.8, side: game.net.humans.get(id)?.side, sealed: U.has('sealed'), hard: (U.has('quiet') ? 2 : 1) * (U.has('hardened') ? 2 : 1) }); }
     if (!game.net || game.net.isHost) for (const m of game.mercs?.list || []) if (m.alive && !m.inside) T.push({ id: m.id, kind: 'merc', local: true, alive: true, pos: m.center, vel: m.vel, vis: m.anim.prone ? 0.25 : m.anim.crouch ? 0.6 : 1.0, noise: m.firedT > 0, ref: m, noiseR: m.vel.length() > 4 ? 18 : m.vel.length() > 0.5 && !m.anim.crouch ? 7 : 0 });
     if (game.side !== 'machine') game.lanterns.forEach((l, i) => T.push({ id: 'L' + i, kind: 'lantern', local: true, alive: true, pos: l.pos.clone().setY(l.pos.y + 0.7), vel: new THREE.Vector3(), vis: 1.1, lit: true, noiseR: 6, ref: l, side: 'human' }));
     return T;
@@ -391,7 +391,18 @@ const game = {
   traceLink(ownerId, e) {
     const op = ownerId === game.selfId ? game.human?.pos : game.net?.humans.get(ownerId)?.position;
     if (!op || !game.enemies) return;
-    if (ownerId === game.selfId) { if (game.upg.has('quiet') && Math.random() < 0.5) return; game.bb.traced++; } // Quiet Tether
+    const U = ownerId === game.selfId ? game.upg : game.net?.upgs?.get(ownerId);
+    if (U?.has('quiet') && Math.random() < 0.5) return; // Quiet Tether
+    if (ownerId === game.selfId && game.bot?.laser) return; // Laser Tether: no radio to trace
+    // Offset Voice: the trace resolves to the nearest Signal-Lantern, and they go to break it.
+    const lan = U?.has('offset') && (game.lanterns || []).filter((l) => l.pos.distanceTo(op) < 250).sort((a, b) => a.pos.distanceTo(op) - b.pos.distanceTo(op))[0];
+    if (lan) {
+      for (const m of game.enemies.list) if (m.alive && !m.target && m.position.distanceTo(e.position) < 120) { m.heard = lan.pos.clone(); m.heardT = 0; }
+      game.alert?.raise(lan.pos, 0.8);
+      if (ownerId === game.selfId) { game.bb.traced++; hud.toast('Your signal was traced — to your Signal-Lantern. They go to break it.', 3000); }
+      return;
+    }
+    if (ownerId === game.selfId) game.bb.traced++;
     const decoy = game.gadgets?.mimicNear(op);
     const guess = decoy || op.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
     for (const m of game.enemies.list) if (m.alive && !m.target && m.position.distanceTo(e.position) < 120) { m.heard = guess.clone(); m.heardT = 0; }
@@ -415,7 +426,7 @@ const game = {
   applyHack(e, payload) { game.enemies?.applyHack(e, payload, game.selfId); },
   // Host -> drone owner: a T-Infiltrator is breaking into your drone's control link.
   droneIntrusion(id, hid, eta, pos) {
-    if (id === game.selfId) { game.bb.intrusions++; onIntrusion(hid, eta); }
+    if (id === game.selfId) onIntrusion(hid, eta);
     else game.net?.t.sendTo(id, { t: 'intr', h: hid, eta });
   },
   droneIntrusionEnd(id, hid, why) {
@@ -423,7 +434,7 @@ const game = {
     else game.net?.t.sendTo(id, { t: 'intrx', h: hid, w: why });
   },
   droneHijack(id, hid, secs) {
-    if (id === game.selfId) { game.bb.hijacks++; onHijack(hid, secs); }
+    if (id === game.selfId) onHijack(hid, secs);
     else game.net?.t.sendTo(id, { t: 'hijack', h: hid, s: secs });
   },
 
@@ -439,7 +450,7 @@ const game = {
     else if (game.bot) game.bot.damage(d * (1 - game.bot.stats.armor), cause);
   },
   applyLocalEmp(w, secs) {
-    if (w === 'b' && game.bot) { game.bot.empT = secs * (game.upg.has('hardened') ? 0.5 : 1); hud.toast('EMP — Sparrow systems down', 1500); }
+    if (w === 'b' && game.bot) { const k = game.upg.has('hardened') ? 0.5 : 1; if (game.upg.has('coldbird')) { game.bot.throttleT = secs * k; game.bot.empT = secs * k * 0.25; } else game.bot.empT = secs * k; hud.toast('EMP — Sparrow systems down', 1500); }
     if (w === 'h' && game.human) { game.human.flash = 1; hud.toast('EMP blast', 900); }
   },
   damageOwner(o, d, cause, opts = {}) {
@@ -1087,7 +1098,7 @@ function simStep(dt) {
     if (droneCtl) { game.stats.droneTime += dt; styleTick(dt); }
     checkGates();
     game.tickExit(dt);
-    if (game.net && (game.statT = (game.statT || 0) - dt) <= 0) { game.statT = 2; game.net.send({ t: 'st', s: myStats() }); }
+    if (game.net && (game.statT = (game.statT || 0) - dt) <= 0) { game.statT = 2; game.net.send({ t: 'st', s: myStats(), u: [...game.upg] }); } // u: Counter-Hexes, so the host hacks/traces this bird as fitted
     acc += dt;
     let steps = 0;
     while (acc >= FIXED && steps < 4) {
@@ -1207,6 +1218,7 @@ function goggleFx(dt) {
 // ---- drone link intrusion (T-Infiltrator) ----
 // Defence: frequency-hop (J / touch ⌁). The link drops for a moment but the intruder loses its session.
 function onIntrusion(hid, eta) {
+  game.bb.intrusions++;
   if (!game.bot?.alive) return;
   game.intrusion = { h: hid, t: eta, max: eta };
   hud.toast('⚠ UNAUTHORIZED UPLINK on your Sparrow — frequency hop (J)!', 2500);
@@ -1218,6 +1230,7 @@ function endIntrusion(why) {
   if (why === 'lost') hud.toast('Intrusion dropped', 1000);
 }
 function onHijack(hid, secs) {
+  game.bb.hijacks++;
   game.intrusion = null;
   const bot = game.bot;
   if (!bot?.alive) return;
@@ -1991,6 +2004,7 @@ function updateFeed(now) {
   if (drone && bot.energy < bot.stats.energy * 0.1) st += 0.12;
   if (drone) st += bot.flash * 0.35 + (bot.empT > 0 ? 0.6 : 0) + (1 - bot.parts.camera / 100) * 0.4;
   if (drone && game.intrusion) st += 0.25 + 0.4 * (1 - game.intrusion.t / game.intrusion.max);
+  if (drone && bot.throttleT > 0) st += 0.55;
   if (drone && (bot.hijackT > 0 || bot.hopT > 0)) st += bot.hopT > 0 ? 0.8 : 0.35;
   u.staticAmt.value = lost ? 0.93 : clamp(st, 0, 0.95);
   u.pixelate.value = fpv && !cam.analog && game.staticOn ? smooth(0.7, 1, ratio) * 0.5 + (bot.empT > 0 ? 0.4 : 0) : 0;
@@ -2656,9 +2670,9 @@ game.takeDropById = (id) => { const d = game.drops.find((x) => x.id === id); if 
 game.showScoreboard = showScoreboard;
 
 // Dev/test hook.
-window.__game = game;
+window.__game = game; window.__launch = () => launchDrone();
 window.__fps = () => fpsAvg;
-window.__renderer = renderer;
+window.__renderer = renderer; window.__phys = phys;
 
 // ---------- performance settings ----------
 // A function (hoisted): menu code runs before this part of the module does.
