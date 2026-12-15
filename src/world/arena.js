@@ -180,6 +180,7 @@ export function createArena(ctx, opts = {}) {
   const floodRooms = [];
   const roomWater = (x, z) => {
     for (const f of floodRooms) {
+      if (f.drained > 0) continue; // sluiced by a Loom-Weaver
       const dx = x - f.cx, dz = z - f.cz, lx = dx * f.c - dz * f.s, lz = dx * f.s + dz * f.c;
       if (Math.abs(lx) < f.hx && Math.abs(lz) < f.hz) return f.y;
     }

@@ -12,13 +12,23 @@
    unplugs you. Host effects go through applyHack so they work for a client weaver. */
 import * as THREE from 'three';
 import { sfx } from '../core/audio.js';
+import { raycast } from '../core/physics.js';
 
 const LOOM_R = 120, MAX_PTS = 160000;
 const HEX = [
-  { id: 'lure', name: 'Lure', cost: 25, trace: 18 },
-  { id: 'scram', name: 'Scramble', cost: 35, trace: 25 },
-  { id: 'arc', name: 'Arc-Surge', cost: 50, trace: 35 },
+  { id: 'lure', name: 'Lure', cost: 25, trace: 18, rank: 0 },
+  { id: 'scram', name: 'Scramble', cost: 35, trace: 25, rank: 1 },
+  { id: 'arc', name: 'Arc-Surge', cost: 50, trace: 35, rank: 2 },
+  { id: 'eye', name: 'Eye', cost: 10, trace: 6, rank: 1 },
+  { id: 'sluice', name: 'Sluice', cost: 30, trace: 20, rank: 2 },
 ];
+// Weaver ranks: casts that landed, kept across runs on this device. Each rank opens Hexes; a Master's
+// Thread comes back faster and every Hex costs less.
+export const RANKS = [
+  { name: 'Carder', at: 0 }, { name: 'Spinner', at: 5 }, { name: 'Weaver', at: 15 }, { name: 'Master of the Loom', at: 40 },
+];
+const RANK_KEY = 'skydrone.loom';
+const EYE_DRAIN = 3, EYE_R = 60, SLUICE_R = 45, SLUICE_T = 90;
 
 const VERT = `
 attribute vec3 color; attribute float size; attribute float loose;
@@ -55,7 +65,8 @@ export class Loom {
     this.game = game; this.hud = hud; this.r = rnd;
     this.active = false; this.thread = 100; this.trace = 0; this.hex = 0; this.briars = []; this.fetchSent = 0;
     this.cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 400);
-    this.scene = null; this.junctions = [];
+    this.scene = null; this.junctions = []; this.cams = []; this.eye = null; this.ray = raycast;
+    try { this.casts = JSON.parse(localStorage.getItem(RANK_KEY) || '{}').casts | 0; } catch { this.casts = 0; }
     this.place();
   }
 
@@ -83,8 +94,25 @@ export class Loom {
       const stand = b.toWorld(lx, -b.hz - 0.9, 0);
       this.junctions.push({ pos, stand, group: g, led, b, dead: false });
     }
-    // The other live nodes the Loom can reach: payphones (speakers on the Crown-Web).
-    this.nodes = [...this.junctions.map((j) => ({ pos: j.pos, j })), ...(w.payphones || []).map((p) => ({ pos: p.pos.clone().setY(p.pos.y + 1.6) }))];
+    // Crown-Web CCTV: small domes high on building corners (red eye). The Eye Hex looks through them.
+    const domeGeo = new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), armGeo = new THREE.BoxGeometry(0.06, 0.06, 0.4);
+    const domeMat = new THREE.MeshStandardMaterial({ color: '#20262b', roughness: 0.25, metalness: 0.6 }), eyeMat = new THREE.MeshBasicMaterial({ color: '#ff2a1c' });
+    const nc = Math.min(pool.length, 4 + Math.floor(r() * 5));
+    for (let i = 0; i < nc; i++) {
+      const b = pool.splice(Math.floor(r() * pool.length), 1)[0], sx = r() < 0.5 ? -1 : 1;
+      const y = Math.min(b.h - 0.5, 4.5 + r() * 2), pos = b.toWorld(sx * (b.hx - 0.3), -b.hz - 0.45, y);
+      const g = new THREE.Group();
+      const dome = new THREE.Mesh(domeGeo, domeMat); dome.rotation.x = Math.PI; // hanging
+      const arm = new THREE.Mesh(armGeo, domeMat); arm.position.set(0, 0.03, 0.22);
+      const led = new THREE.Mesh(ledGeo, eyeMat); led.position.set(0, -0.12, -0.12);
+      g.add(dome, arm, led); g.position.copy(pos); g.rotation.y = b.yaw; this.game.scene.add(g);
+      // Look out from the face and a little along it, toward the street.
+      const aim = b.toWorld(-sx * b.hx * 0.2, -b.hz - 10, 0);
+      this.cams.push({ pos, group: g, b, yaw: Math.atan2(pos.x - aim.x, pos.z - aim.z) });
+    }
+    // The other live nodes the Loom can reach: payphones (speakers on the Crown-Web) and the domes.
+    this.nodes = [...this.junctions.map((j) => ({ pos: j.pos, j })), ...this.cams.map((c) => ({ pos: c.pos, cam: c })),
+      ...(w.payphones || []).map((p) => ({ pos: p.pos.clone().setY(p.pos.y + 1.6) }))];
   }
 
   near(h) {
@@ -159,7 +187,7 @@ export class Loom {
     this.build();
     this.active = true; this.j = j; this.hp0 = h.hp; this.t = 0;
     this.cam.position.copy(j.pos).add(new THREE.Vector3(0, 2, 0));
-    this.yaw = j.b.yaw + Math.PI; this.pitch = -0.15;
+    const out = j.b.toWorld(0, -j.b.hz - 10, 0); this.yaw = Math.atan2(j.pos.x - out.x, j.pos.z - out.z); this.pitch = -0.15;
     this.cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     this.ui(true);
     sfx.ok?.();
@@ -167,6 +195,7 @@ export class Loom {
   }
   exit(msg) {
     if (!this.active) return;
+    this.exitEye();
     this.active = false; this.ui(false);
     if (msg) this.hud?.toast(msg, 1800);
   }
@@ -189,6 +218,9 @@ export class Loom {
 #loom .tears{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 37px,#4fe8ff22 37px 38px,transparent 38px 91px,#4fe8ff14 91px 93px);opacity:var(--tear,0.2);mix-blend-mode:screen;animation:loomflick .18s steps(2) infinite}
 #loom.hot .read{color:#ff6a5a;border-color:#80241d;text-shadow:0 0 6px #ff2a1c}
 body.in-loom #hud>*:not(#toast):not(#poster){visibility:hidden}
+body.loom-eye canvas{filter:grayscale(1) contrast(1.35) brightness(1.1) sepia(.25) hue-rotate(60deg)}
+body.loom-eye #loom .tears{background:repeating-linear-gradient(0deg,transparent 0 2px,#0006 2px 4px);opacity:.6;animation:none}
+body.loom-eye #loom::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 160px #000}
 @keyframes loomflick{50%{transform:translateX(3px)}}`;
       document.head.appendChild(st);
     }
@@ -202,7 +234,8 @@ body.in-loom #hud>*:not(#toast):not(#poster){visibility:hidden}
     if (!h?.alive) return this.exit('The body is down · the Loom lets go');
     if (h.hp < this.hp0 - 0.5) return this.exit('Your body is hit · you tear out of the Loom');
     if (hin.reload) return this.exit('Unplugged');
-    if (hin.grenade) return this.cut();
+    if (hin.grenade) { this.exitEye(); return this.cut(); }
+    if (this.eye) return this.eyeControl(dt, hin);
     this.yaw -= hin.lookX || 0; this.pitch = THREE.MathUtils.clamp(this.pitch - (hin.lookY || 0), -1.45, 1.45);
     this.cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     // Fast along the wiring (near a node or the conduit up the junction's wall), slow drift through void.
@@ -216,7 +249,8 @@ body.in-loom #hud>*:not(#toast):not(#poster){visibility:hidden}
     if (d.length() > LOOM_R) this.cam.position.copy(o).addScaledVector(d.normalize(), LOOM_R);
     const w = this.game.world, gy = w.groundAt(this.cam.position.x, this.cam.position.z);
     this.cam.position.y = THREE.MathUtils.clamp(this.cam.position.y, gy + 0.4, gy + 90);
-    if (hin.weapon1) this.hex = 0; else if (hin.weapon2) this.hex = 1; else if (hin.weapon3) this.hex = 2;
+    if (hin.weapon1) this.pick(0); else if (hin.weapon2) this.pick(1); else if (hin.weapon3) this.pick(2);
+    else if (hin.weapon4) this.pick(this.hex === 3 ? 4 : 3); // 4: Eye ↔ Sluice
     this.focus = this.nearNode(this.cam.position, 9);
     if ((hin.firePressed || hin.interactPressed) && this.focus) this.cast(HEX[this.hex], this.focus);
   }
@@ -227,7 +261,83 @@ body.in-loom #hud>*:not(#toast):not(#poster){visibility:hidden}
     return best;
   }
 
+  get rank() { let k = 0; for (let i = 0; i < RANKS.length; i++) if (this.casts >= RANKS[i].at) k = i; return k; }
+  costOf(hx) { return Math.round(hx.cost * (this.rank >= 3 ? 0.8 : 1)); }
+  landed() {
+    const before = this.rank; this.casts++;
+    try { localStorage.setItem(RANK_KEY, JSON.stringify({ casts: this.casts })); } catch {}
+    if (this.rank > before) {
+      const open = HEX.filter((x) => x.rank === this.rank).map((x) => x.name).join(', ');
+      this.hud?.poster?.({ k: 'The Loom', t: RANKS[this.rank].name, ascii: 'seraph', s: open ? `The wire opens to you: ${open}.` : 'Your Thread comes back faster; every Hex costs less.', m: `${this.casts} casts`, tone: 'win', ms: 2200 });
+    }
+  }
+  pick(i) {
+    const hx = HEX[i]; if (!hx) return;
+    if (hx.rank > this.rank) { const R = RANKS[hx.rank]; this.hud?.toast(`${hx.name} opens at ${R.name} (${R.at - this.casts} more casts)`, 1200); return; }
+    this.hex = i;
+  }
+
+  // ---------- the Eye: look through a CCTV dome ----------
+  enterEye(node) {
+    const c = node.cam;
+    this.eye = { node, yaw: c.yaw, pitch: -0.35, scan: 0, seen: 0, cam: new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 600) };
+    this.eye.cam.position.copy(c.pos).add(new THREE.Vector3(0, -0.25, 0));
+    document.body.classList.add('loom-eye');
+    sfx.short?.();
+  }
+  exitEye(msg) {
+    if (!this.eye) return;
+    this.eye = null; document.body.classList.remove('loom-eye');
+    if (msg) this.hud?.toast(msg, 1100);
+  }
+  eyeControl(dt, hin) {
+    const E = this.eye, c = E.node.cam;
+    if (hin.reload || hin.weapon4) return this.exitEye('Eye closed');
+    this.thread -= EYE_DRAIN * (this.rank >= 3 ? 0.67 : 1) * dt;
+    if (this.thread <= 0) { this.thread = 0; return this.exitEye('Thread spent · the Eye goes dark'); }
+    // A dome turns about ±80° off its mount and tips down to the street.
+    let dy = E.yaw - c.yaw - (hin.lookX || 0); dy = THREE.MathUtils.clamp(dy, -1.4, 1.4);
+    E.yaw = c.yaw + dy; E.pitch = THREE.MathUtils.clamp(E.pitch - (hin.lookY || 0), -1.2, 0.25);
+    E.cam.rotation.set(E.pitch, E.yaw, 0, 'YXZ');
+    if ((E.scan -= dt) <= 0) { E.scan = 0.3; this.eyeScan(); }
+  }
+  // Machines the dome can see are marked for every Falconer weapon (spottedT, as a Sparrow spot).
+  eyeScan() {
+    const E = this.eye, o = E.cam.position, f = new THREE.Vector3(0, 0, -1).applyEuler(E.cam.rotation);
+    const cosA = Math.cos(THREE.MathUtils.degToRad(E.cam.fov * 0.75)), tmp = new THREE.Vector3();
+    for (const e of this.game.enemies?.list || []) {
+      if (!e.alive) continue;
+      tmp.copy(e.position); tmp.y += 1.2 * (e.T?.scale || 1); tmp.sub(o);
+      const d = tmp.length(); if (d > EYE_R || d < 0.5) continue;
+      tmp.divideScalar(d); if (tmp.dot(f) < cosA) continue;
+      const hit = this.ray?.(o, tmp, d);
+      if (hit && hit.distance < d - 1.5 && hit.owner?.ref !== e) continue;
+      if (!(e.spottedT > 0)) E.seen++;
+      e.spottedT = 20;
+    }
+  }
+
+  // ---------- Sluice: drain the flooded halls on this wire ----------
+  sluice(p) {
+    const rooms = (this.game.world.floodRooms || []).filter((f) => !(f.drained > 0) && Math.hypot(f.cx - p.x, f.cz - p.z) < SLUICE_R);
+    for (const f of rooms) { f.drained = SLUICE_T; if (f.mesh) f.mesh.visible = false; }
+    return rooms.length;
+  }
+
   cast(hx, node) {
+    if (hx.id === 'eye' && !node.cam) { this.hud?.toast('The Eye needs a CCTV dome', 1000); return; }
+    if (hx.id === 'sluice' && !(this.game.world.floodRooms || []).some((f) => !(f.drained > 0) && Math.hypot(f.cx - node.pos.x, f.cz - node.pos.z) < SLUICE_R)) { this.hud?.toast('No flooded hall on this wire', 1000); return; }
+    const cost = this.costOf(hx);
+    if (this.thread < cost) { this.hud?.toast(`Not enough Thread (${Math.floor(this.thread)}/${cost})`, 1000); return; }
+    if (hx.id === 'eye' || hx.id === 'sluice') {
+      this.thread -= cost; this.trace += hx.trace; this.landed();
+      this.game.song?.raiseTrace(hx.id === 'eye' ? 1 : 3, node.pos);
+      if (hx.id === 'eye') return this.enterEye(node);
+      const n = this.sluice(node.pos); sfx.short?.();
+      this.flash = { pos: node.pos.clone(), t: 0.6, c: [0.2, 0.6, 1] };
+      this.hud?.toast(`Sluice · ${n} hall${n > 1 ? 's' : ''} pumped dry for ${SLUICE_T} s`, 1400);
+      return;
+    }
     if (this.thread < hx.cost) { this.hud?.toast(`Not enough Thread (${Math.floor(this.thread)}/${hx.cost})`, 1000); return; }
     const g = this.game, list = g.enemies?.list || [], p = node.pos;
     const w = g.world, wet = (w.waterLevelAt?.(p.x, p.z) ?? -Infinity) > -Infinity;
@@ -238,7 +348,7 @@ body.in-loom #hud>*:not(#toast):not(#poster){visibility:hidden}
       g.applyHack(e, hx.id === 'lure' ? `lure:${p.x.toFixed(1)}:${p.z.toFixed(1)}` : hx.id === 'scram' ? 'scram' : 'arc');
       n++;
     }
-    this.thread -= hx.cost; this.trace += hx.trace;
+    this.thread -= cost; this.trace += hx.trace; this.landed();
     g.song?.raiseTrace(3, p);
     sfx.short?.();
     this.flash = { pos: p.clone(), t: 0.6, c: hx.id === 'arc' ? [0.7, 0.9, 1] : [0.3, 1, 1] };
@@ -247,7 +357,8 @@ body.in-loom #hud>*:not(#toast):not(#poster){visibility:hidden}
 
   // ---------- always (Thread, Trace, Briars, the Fetch) ----------
   update(dt) {
-    this.thread = Math.min(100, this.thread + dt * (this.active ? 4 : 8));
+    if (!this.eye) this.thread = Math.min(100, this.thread + dt * (this.active ? 4 : 8) * (this.rank >= 3 ? 1.5 : 1));
+    for (const f of this.game.world.floodRooms || []) if (f.drained > 0 && (f.drained -= dt) <= 0) { f.drained = 0; if (f.mesh) f.mesh.visible = true; }
     this.trace = Math.max(0, this.trace - dt * (this.active ? 1.2 : 4));
     if (!this.active) { this.briars.length = 0; if (this.t0 === undefined) this.t0 = 0; if ((this.t0 += dt) > 3) this.buildSome(0.8); return; }
     this.t += dt;
@@ -280,15 +391,26 @@ body.in-loom #hud>*:not(#toast):not(#poster){visibility:hidden}
     el.classList.toggle('hot', hot);
     el.style.setProperty('--tear', (0.15 + this.trace / 140).toFixed(2));
     const bar = (v) => '█'.repeat(Math.round(v / 10)).padEnd(10, '·');
-    const hx = HEX.map((x, i) => `${i === this.hex ? '▶' : ' '}${i + 1} ${x.name} (${x.cost})`).join('  ');
-    const node = this.focus ? (this.focus.j ? 'JUNCTION' : 'SPEAKER') : '—';
-    const txt = `THE LOOM · CROWN-WEB\nTHREAD ${bar(this.thread)} ${Math.floor(this.thread)}\nTRACE  ${bar(this.trace)} ${Math.floor(this.trace)}${hot ? '  BRIARS ON THE WIRE' : ''}\nNODE ${node}\n${hx}\nFire/F cast at node · R unplug · G cut the thread`;
+    const rk = this.rank, nx = RANKS[rk + 1];
+    const hx = HEX.map((x, i) => x.rank > rk ? `  ${Math.min(i + 1, 4)} ░░░░` : `${i === this.hex ? '▶' : ' '}${Math.min(i + 1, 4)} ${x.name} (${this.costOf(x)})`).join('  ');
+    const node = this.focus ? (this.focus.j ? 'JUNCTION' : this.focus.cam ? 'CCTV DOME' : 'SPEAKER') : '—';
+    const rank = `${RANKS[rk].name.toUpperCase()} · ${this.casts} casts${nx ? ` · ${nx.at - this.casts} to ${nx.name}` : ''}`;
+    let txt;
+    if (this.eye) {
+      const E = this.eye, deg = Math.round(THREE.MathUtils.radToDeg(E.yaw - E.node.cam.yaw));
+      txt = `THE EYE · CROWN-WEB CCTV  ● REC\nTHREAD ${bar(this.thread)} ${Math.floor(this.thread)}  (−${EYE_DRAIN}/s)\nTRACE  ${bar(this.trace)} ${Math.floor(this.trace)}\nPAN ${deg > 0 ? '+' : ''}${deg}°  MARKED ${E.seen}\nLook to pan · machines in view are marked · 4/R close the Eye`;
+    } else txt = `THE LOOM · CROWN-WEB · ${rank}\nTHREAD ${bar(this.thread)} ${Math.floor(this.thread)}\nTRACE  ${bar(this.trace)} ${Math.floor(this.trace)}${hot ? '  BRIARS ON THE WIRE' : ''}\nNODE ${node}\n${hx}\nFire/F cast at node · 4 Eye↔Sluice · R unplug · G cut the thread`;
     if (pre.textContent !== txt) pre.textContent = txt;
   }
 
   // ---------- render ----------
   render(renderer, now) {
     if (!this.active || !this.scene) return false;
+    if (this.eye) {
+      const c = this.eye.cam; c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix();
+      renderer.setRenderTarget(null); renderer.render(this.game.scene, c);
+      return true;
+    }
     const g = this.game, d = this.dyn, P = d.attributes.position.array, C = d.attributes.color.array, S = d.attributes.size.array, L = d.attributes.loose.array;
     let k = 0;
     const put = (x, y, z, c, s, l = 0) => { if (k >= this.dynMax) return; P[k * 3] = x; P[k * 3 + 1] = y; P[k * 3 + 2] = z; C[k * 3] = c[0]; C[k * 3 + 1] = c[1]; C[k * 3 + 2] = c[2]; S[k] = s; L[k] = l; k++; };
@@ -335,6 +457,7 @@ body.in-loom #hud>*:not(#toast):not(#poster){visibility:hidden}
   dispose() {
     this.exit();
     for (const j of this.junctions) this.game.scene.remove(j.group);
+    for (const c of this.cams) this.game.scene.remove(c.group);
     this.cloud?.geometry.dispose(); this.dyn?.dispose(); this.mat?.dispose();
     this.scene = null;
   }
