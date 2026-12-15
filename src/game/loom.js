@@ -217,7 +217,7 @@ export class Loom {
 #loom .read{position:absolute;left:16px;bottom:16px;margin:0;white-space:pre-wrap;max-width:min(560px,calc(100vw - 32px));background:#000a;padding:8px 10px;border:1px solid #1d6b80}
 #loom .tears{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 37px,#4fe8ff22 37px 38px,transparent 38px 91px,#4fe8ff14 91px 93px);opacity:var(--tear,0.2);mix-blend-mode:screen;animation:loomflick .18s steps(2) infinite}
 #loom.hot .read{color:#ff6a5a;border-color:#80241d;text-shadow:0 0 6px #ff2a1c}
-body.in-loom #hud>*:not(#toast):not(#poster){visibility:hidden}
+body.in-loom #hud>*:not(#toast):not(#poster):not(#hint){visibility:hidden}
 body.loom-eye canvas{filter:grayscale(1) contrast(1.35) brightness(1.1) sepia(.25) hue-rotate(60deg)}
 body.loom-eye #loom .tears{background:repeating-linear-gradient(0deg,transparent 0 2px,#0006 2px 4px);opacity:.6;animation:none}
 body.loom-eye #loom::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 160px #000}

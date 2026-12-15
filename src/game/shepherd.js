@@ -143,7 +143,15 @@ export class Shepherd {
     if (k === 'forgeq') this.starveT = 30;
     const c = COUNTERS[k]; if (!c) return;
     this.uses[k] = (this.uses[k] || 0) + (this.game.upg?.has('blackbox') ? 1.34 : 1); // a Black Box's habits leak
+    // It shows its hand a little before it adapts: one use short, the wire says it is listening.
+    const name = { verse: 'Forged Verses', static: 'Witch-Static', dazzle: 'Dazzles', claim: 'False Claims' }[k];
+    if (!this.learned.has(k) && this.uses[k] >= c.n - 1 && this.uses[k] < c.n && !this.warned?.[k]) {
+      (this.warned ||= {})[k] = true;
+      this.game.telemetry?.push(`SHEP NOTING ${name.toUpperCase()} ${this.uses[k].toFixed(0)}/${c.n} · ONE MORE AND IT ADAPTS`, 'warn');
+      this.hud?.toast(`# shepherd: it has noticed your ${name}`, 1800);
+    }
     if (this.uses[k] >= c.n && !this.learned.has(k)) {
+      this.game.telemetry?.push(`SHEP LEARNED ${name.toUpperCase()} · ${c.line.toUpperCase()}`, 'warn');
       this.learned.add(k);
       this.remember({ learned: [...this.learned] });
       this.hud?.toast(`# shepherd: ${c.line}`, 2600);

@@ -945,6 +945,7 @@ export function createArena(ctx, opts = {}) {
   // Flooded hollow interiors: hollow buildings that stand low or by the water take the canal in on the ground floor
   // (0.9 m: wading; machines wade too, which the Loom's Arc-Surge likes).
   {
+    const bagMat = new THREE.MeshStandardMaterial({ map: PT.crate, color: '#8a7a5c', roughness: 1 });
     const fr = rng(seed + 131), murk = new THREE.MeshStandardMaterial({ color: '#25372f', roughness: 0.4, metalness: 0.1, transparent: true, opacity: 0.84, depthWrite: false });
     for (const b of buildings) {
       if (!b.hollow || floodRooms.length >= 4) continue;
@@ -957,6 +958,14 @@ export function createArena(ctx, opts = {}) {
       m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, b.yaw, 0);
       m.position.copy(b.toWorld(0, 0, 0.9)); m.renderOrder = 2;
       root.add(m); f.mesh = m;
+      // Sandbag course just inside the walls (1 m): it holds the water at the doorways. Vaultable.
+      const bags = [], th = 0.4, hh = 1.0, q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.yaw);
+      for (const [lx, lz, sx, sz] of [[0, -f.hz + th / 2, f.hx * 2, th], [0, f.hz - th / 2, f.hx * 2, th], [-f.hx + th / 2, 0, th, f.hz * 2 - 2 * th], [f.hx - th / 2, 0, th, f.hz * 2 - 2 * th]]) {
+        const c = b.toWorld(lx, lz, hh / 2), g = new THREE.BoxGeometry(sx, hh, sz);
+        g.applyQuaternion(q); g.translate(c.x, c.y, c.z); bags.push(g.toNonIndexed());
+        addStatic(R.ColliderDesc.cuboid(sx / 2, hh / 2, sz / 2).setTranslation(c.x, c.y, c.z).setRotation(q), 'building');
+      }
+      const sb = new THREE.Mesh(mergeGeometries(bags), bagMat); sb.receiveShadow = true; root.add(sb); f.bags = sb;
     }
   }
   const lotPt = (lot, u, v) => ({ x: lot.x + u * Math.cos(lot.yaw) + v * Math.sin(lot.yaw), z: lot.z - u * Math.sin(lot.yaw) + v * Math.cos(lot.yaw) });

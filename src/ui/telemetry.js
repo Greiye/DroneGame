@@ -82,7 +82,7 @@ export class Telemetry {
       });
     }
     const sh = g.shepherd;
-    if (sh?.ready && sh.tier >= 1) C.push(() => [`SHEP ${sh.label.split(' · ')[0]} ${String(sh.state || '').toUpperCase()} WRITS ${sh.writs || 0}${sh.learned?.size ? ' CTR ' + sh.learned.size : ''}${sh.failT > 0 ? ` FAILOVER ${Math.ceil(sh.failT)}s` : ''}`, sh.state === 'Response' ? 'warn' : '']);
+    if (sh?.ready && sh.tier >= 1) C.push(() => [`SHEP ${sh.label.split(' · ')[0]} ${String(sh.state || '').toUpperCase()} WRITS ${sh.writs || 0}${sh.learned?.size ? ' CTR ' + [...sh.learned].map((k) => k.toUpperCase()).join('/') : ''}${sh.failT > 0 ? ` FAILOVER ${Math.ceil(sh.failT)}s` : ''}`, sh.state === 'Response' ? 'warn' : '']);
     const E = g.enemies?.list;
     if (E && h) {
       C.push(() => {

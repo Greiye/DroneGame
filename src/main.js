@@ -36,6 +36,7 @@ import { Shepherd } from './game/shepherd.js';
 import { Rites } from './game/rites.js';
 import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
+import { Hints } from './ui/hints.js';
 import { COUNTER_HEXES, SLOTS, SLOT_NAMES, counterHex, normalizeCounterHexes, getStanding, addStanding, standingName, blackBoxLines } from './game/counterhex.js';
 import { Cables } from './game/cables.js';
 import { Telemetry } from './ui/telemetry.js';
@@ -934,6 +935,7 @@ function frame(now) {
     if ((game.telT = (game.telT || 0) + telDt) > 1 / 30) {
       game.fps = fpsAvg; game.elapsed = (game.elapsed || 0) + game.telT;
       game.telemetry?.update(game.telT, settings.telemetry !== false && !game.paused && !game.loom?.active);
+      if (game.running) (game.hints ||= new Hints(game)).update(game.telT, settings.hints !== false && !game.paused && !game.intro && !game.traveling);
       game.telT = 0;
     }
     game.telAt = telNow;
@@ -2400,6 +2402,7 @@ function syncMenu() {
   $('#opt-fogd').value = Math.round((settings.fogMult || 1) * 100); $('#fogd-label').textContent = `${$('#opt-fogd').value}%`;
   $('#opt-bodycam').checked = !!settings.bodycam;
   $('#opt-telemetry').checked = settings.telemetry !== false;
+  $('#opt-hints').checked = settings.hints !== false;
   $('#opt-dof').checked = settings.blur !== false;
   $('#opt-crouch').value = settings.crouchMode || 'toggle';
   $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
@@ -2436,6 +2439,7 @@ function readMenu() {
   settings.fogMult = +$('#opt-fogd').value / 100;
   settings.bodycam = $('#opt-bodycam').checked;
   settings.telemetry = $('#opt-telemetry').checked;
+  settings.hints = $('#opt-hints').checked;
   settings.blur = $('#opt-dof').checked;
   settings.crouchMode = $('#opt-crouch').value; game.crouchMode = settings.crouchMode;
   settings.adsSens = +$('#opt-adssens').value; game.adsSens = settings.adsSens; $('#adssens-label').textContent = `${Math.round(settings.adsSens * 100)}%`;
@@ -2489,7 +2493,7 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
@@ -2627,6 +2631,7 @@ const opView = new OperatorView($('#lo-view'));
 $('#btn-loadout').addEventListener('click', () => { $('#menu').hidden = true; $('#loadout').hidden = false; renderLoadout(); opView.open(); });
 $('#lo-close').addEventListener('click', () => { $('#loadout').hidden = true; $('#menu').hidden = false; if (game.running) hud.toast('New loadout applies when you respawn', 2200); });
 loadoutSummary();
+$('#btn-hints-reset').addEventListener('click', (ev) => { ev.preventDefault(); Hints.reset(); if (game.hints) game.hints.done.clear(); hud.toast('Field notes will show again', 1200); });
 
 // ---------- full screen ----------
 const fsEl = document.documentElement;
