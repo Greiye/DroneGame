@@ -22,6 +22,7 @@ const RULES = [
   ['vehicle', (g) => !!(g.human && g.vehicles?.list?.some((v) => v.mesh.group.position.distanceTo(g.human.pos) < 6)), 'A wreck. Hold F to weld it running with scrap; tap F to get in. A passenger can fly a Sparrow while the driver keeps moving.'],
   ['dronelost', (g) => (g.stats?.dronesLost || 0) > 0, 'Sparrow lost. You carry a spare; build or refit more at a forge workbench. A flat battery is final until you recover the bird.'],
   ['intrusion', (g) => !!g.intrusion, 'A machine is breaking into your link! Press J to frequency-hop (a short blackout), or break its line of sight.'],
+  [(g) => `role:${g.role}`, (g) => g.elapsed > 12 && (!!g.net || (g.role && g.role !== 'falconer')), (g) => ({ falconer: 'Lance role: Falconer. Your marks last longer and reach the whole lance. Hood-glass: aim down sights at a machine for half a second to mark it on foot.', cunning: 'Lance role: Cunning-man. Cheaper, quieter probes and a deck that recharges twice as fast. Every machine you hijack is called to the lance as a mark.', sapper: 'Lance role: Sapper. Wider, longer EMP; two extra grenades; called marks take more from you. A lance-mate’s mark you break pays you both.' }[g.role] || '')],
   ['counterhex', (g) => g.upg?.size > 0, 'Counter-Hexes fitted. Each has a catch; † items cost Eyrie standing every ward you fly them.'],
 ];
 
@@ -40,10 +41,13 @@ export class Hints {
     if ((this.t -= dt) > 0) return;
     this.t = 0.5;
     const g = this.game;
-    for (const [id, test, text, ttext] of RULES) {
+    for (const [rid, test, text, ttext] of RULES) {
+      const id = typeof rid === 'function' ? rid(g) : rid; // per-variant ids (one note per lance role)
       if (this.done.has(id) || this.queue.some((q) => q.id === id)) continue;
       let hit = false; try { hit = !!test(g); } catch { hit = false; }
-      if (hit) { this.done.add(id); this.save(); this.queue.push({ id, text: touch() && ttext ? ttext : text }); }
+      if (!hit) continue;
+      const t = touch() && ttext ? ttext : text, msg = typeof t === 'function' ? t(g) : t;
+      this.done.add(id); this.save(); if (msg) this.queue.push({ id, text: msg });
     }
     if (this.showT <= 0 && this.queue.length) {
       const q = this.queue.shift();

@@ -1,6 +1,7 @@
 /* The human operator: first-person shooter with rifle, pistol and grenades. Deploys drones and
    projects a repair aura that recharges, repairs and rearms friendly drones. */
 import { hasBook } from './relics.js';
+import { ROLE_K } from './roles.js';
 import * as THREE from 'three';
 import { R, phys, GROUPS, own, removeBody, raycast, groups, GROUP } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid } from './humanoid.js';
@@ -91,7 +92,7 @@ export class Human {
     this.slideT = 0; this.mantle = null; this.climbing = null;
     this.hurtT = 99; this.flash = 0; this.noiseT = 0;
     this.ammo = Object.fromEntries(Object.entries(HUMAN_WEAPONS).map(([k, w]) => [k, { mag: this.W(k).mag, reserve: w.reserve }]));
-    this.grenades = GRENADES;
+    this.grenades = this.maxGrenades = GRENADES + (!this.machine && game.role === 'sapper' ? ROLE_K.sapper.grenades : 0); // the Sapper's satchel
     this.spareParts = 4;
     game.gadgets?.issue(this);
     this.medkits = 1; this.healT = 0;
@@ -100,7 +101,7 @@ export class Human {
     this.weapons = this.machine ? ['plasma', 'shotgun'] : L.weapons.length ? L.weapons : ['pistol'];
     this.armor = this.machine ? {} : L.parts;
     this.loadKg = L.kg; this.speedK = L.speedK;
-    this.cunning = this.machine ? new Set() : L.cunning; this.scent = this.machine ? 0 : L.scent; this.deckRegenK = L.regenK;
+    this.cunning = this.machine ? new Set() : L.cunning; this.scent = this.machine ? 0 : L.scent; this.deckRegenK = L.regenK * (!this.machine && game.role === 'cunning' ? 2 : 1); // the Cunning-man's spare cell
     this.cyber = this.machine ? new Set() : L.cyber; this.healK = this.machine ? 1 : L.healK; this.govCd = 0; this.cyScanT = 0;
     this.weapon = this.weapons[0];
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.recoilKick = 0; this.ads = 0; this.swapT = 0; this.meleeT = 0;
@@ -780,7 +781,7 @@ export class Human {
     for (const a of Object.values(this.armor || {})) a.dur = Math.min(a.max, a.dur + a.max * 0.2 * dt); // spare plates at the crate
     for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 30 * dt);
     for (const [k, W] of Object.entries(HUMAN_WEAPONS)) this.ammo[k].reserve = W.reserve;
-    this.grenades = GRENADES;
+    this.grenades = Math.max(this.grenades, this.maxGrenades || GRENADES);
     this.spareParts = Math.max(this.spareParts, 4);
     if (this.kit) for (const k of ['smoke', 'rattler']) this.kit[k] = Math.max(this.kit[k], 1);
     this.hp = Math.min(this.maxHp, this.hp + 25 * dt);

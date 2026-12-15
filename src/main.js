@@ -393,13 +393,13 @@ const game = {
   // Lance hand-off: marks called over the radio. Local marks are set here; the lance gets them by id.
   callMarks(list, secs, quiet) {
     const ids = [];
-    for (const e of list) { if (!e?.alive) continue; e.spottedT = Math.max(e.spottedT || 0, secs); ids.push(e.id); }
+    for (const e of list) { if (!e?.alive) continue; e.spottedT = Math.max(e.spottedT || 0, secs); e.markBy = game.selfId; ids.push(e.id); }
     if (ids.length && game.net) game.net.send({ t: 'mark', ids, s: secs, r: game.role, n: game.pilotName });
     if (!quiet && ids.length) hud.toast(`Called ${ids.length} mark${ids.length > 1 ? 's' : ''} to the lance`, 1000);
   },
-  onMarks(m) {
+  onMarks(m, from) {
     let n = 0;
-    for (const id of m.ids || []) { const e = game.enemies?.byId?.(id); if (e?.alive) { if (!(e.spottedT > 0)) n++; e.spottedT = Math.max(e.spottedT || 0, m.s || 10); } }
+    for (const id of m.ids || []) { const e = game.enemies?.byId?.(id); if (e?.alive) { if (!(e.spottedT > 0)) n++; e.spottedT = Math.max(e.spottedT || 0, m.s || 10); if (from) e.markBy = from; } }
     if (n && performance.now() > (game.markToastT || 0)) { game.markToastT = performance.now() + 3500; sfx.mark(); hud.toast(`${m.n || 'A lance-mate'} (${roleOf(m.r).name}) calls ${n} mark${n > 1 ? 's' : ''}`, 1300); game.telemetry?.push?.(`LANCE ${roleOf(m.r).tag} MARK ×${n}`, 'ok'); }
   },
   tetherMachine(e, len) {
@@ -562,6 +562,19 @@ const game = {
     game.addKill(by, name);
     game.net?.send({ t: 'kill', by, name });
     if (by === game.selfId) game.money += 5; else game.net?.t.sendTo(by, { t: 'money', amt: 5 });
+    // Lance hand-off: a mark one lance-mate called, broken by another, pays both.
+    const caller = e.markBy;
+    if (game.net && caller && caller !== by && e.spottedT > 0 && (caller === game.selfId || game.net.humans?.has(caller))) {
+      for (const id of [caller, by]) {
+        if (id === game.selfId) game.onHandoff(ROLE_K.handoff, id === caller ? name : null);
+        else game.net.t.sendTo(id, { t: 'handoff', amt: ROLE_K.handoff, breaker: id === caller ? name : null });
+      }
+    }
+  },
+  onHandoff(amt, breaker) {
+    game.stats.handoffs = (game.stats.handoffs || 0) + 1;
+    game.earn(amt, breaker ? `Hand-off · ${breaker} broke your mark` : 'Hand-off · you broke a called mark');
+    game.telemetry?.push?.(`LANCE HAND-OFF +${amt}`, 'ok');
   },
   addKill(by, name) {
     const s = game.scores.get(by) || { name, kills: 0 };
@@ -1541,6 +1554,22 @@ function spotEnemies(dt) {
       e.spottedT = Math.max(e.spottedT || 0, 4);
     }
   }
+  // Falconer's Hood-glass: on foot, aiming down sights at a machine for a moment marks it and calls it.
+  const H = game.human;
+  if (game.role === 'falconer' && H?.alive && !H.machine && game.controlMode !== 'drone' && H.ads > 0.8) {
+    camera.getWorldDirection(_sf);
+    let best = null, ba = ROLE_K.falconer.glassCone * DEG;
+    for (const e of game.enemies.list) {
+      if (!e.alive || e.hackedT > 0 || e.spottedT > 2) continue;
+      const to = e.center.sub(camera.position), d = to.length(); if (d > ROLE_K.falconer.glassR) continue;
+      const a = to.normalize().angleTo(_sf); if (a >= ba) continue;
+      const hit = raycast(camera.position, to, d, { groups: SPOT_LOS }); if (hit && hit.distance < d - 1.2) continue;
+      best = e; ba = a;
+    }
+    if (best && best === game.glassE) {
+      if ((game.glassT += 0.2) >= ROLE_K.falconer.glassT) { best.spottedT = 0; called.push(best); fresh++; game.glassE = null; sfx.mark(); }
+    } else { game.glassE = best; game.glassT = 0; }
+  } else game.glassE = null;
   if (called.length && game.role === 'falconer') game.callMarks(called, SPOT_TIME * ROLE_K.falconer.markTime, true);
   if (fresh && performance.now() > (game.spotToastT || 0)) { game.spotToastT = performance.now() + 4000; hud.toast(`Sparrow marked ${fresh} machine${fresh > 1 ? 's' : ''}`, 1200); }
 }
@@ -1846,7 +1875,7 @@ function teardownZone() {
 
 // ---------- scoreboard & awards ----------
 function myStats() {
-  return { name: game.pilotName, role: game.role, kills: game.stats.kills, damage: Math.round(game.stats.damage), ff: Math.round(game.stats.ff), style: Math.round(game.stats.style), drone: Math.round(game.stats.droneTime), deaths: game.stats.operatorDowns, drones: game.stats.dronesLost, mercs: game.stats.mercKills, cash: game.money };
+  return { name: game.pilotName, role: game.role, kills: game.stats.kills, damage: Math.round(game.stats.damage), ff: Math.round(game.stats.ff), style: Math.round(game.stats.style), drone: Math.round(game.stats.droneTime), deaths: game.stats.operatorDowns, drones: game.stats.dronesLost, mercs: game.stats.mercKills, cash: game.money, handoffs: game.stats.handoffs || 0 };
 }
 function allStats() {
   const list = [{ id: game.selfId, ...myStats() }];
@@ -1867,6 +1896,7 @@ function awardsHtml() {
     best('drone', 'Falconer of the Company', (v) => `${Math.round(v / 60)} min piloting`, 10),
     best('mercs', 'Sellsword Hunter', (v) => `${v} sellswords`),
     best('cash', 'Richest', (v) => `${v} silver`),
+    best('handoffs', 'Best of the Lance', (v) => `${v} hand-offs`),
   ].join('');
 }
 function showScoreboard(title, sub) {
@@ -2636,7 +2666,7 @@ function renderLoadout() {
   const section = (title, sub) => { const sec = document.createElement('div'); sec.className = 'slot'; sec.innerHTML = `<h3>${title}${sub ? ` <small>${sub}</small>` : ''}</h3>`; const c = document.createElement('div'); c.className = 'cards'; sec.appendChild(c); wrap.appendChild(sec); return c; };
   {
     const c = section('Lance role', 'co-op trades hand work to each other · solo it is just your training');
-    for (const r of ROLES) c.appendChild(card(r.name, r.desc, r.hand, (l.role || 'falconer') === r.id, () => { l.role = r.id; saveLoadout(); }));
+    for (const r of ROLES) c.appendChild(card(r.name, `${r.desc} Gear: ${r.gear} — ${r.gearDesc}`, r.hand, (l.role || 'falconer') === r.id, () => { l.role = r.id; saveLoadout(); }));
   }
   for (const [slot, title] of [['primary', 'Primary'], ['secondary', 'Secondary'], ['gadget', 'Gadget']]) {
     const c = section(title);
@@ -2753,7 +2783,7 @@ game.showScoreboard = showScoreboard;
 // Dev/test hook.
 window.__game = game; window.__launch = () => launchDrone();
 window.__fps = () => fpsAvg;
-window.__renderer = renderer; window.__phys = phys;
+window.__renderer = renderer; window.__phys = phys; window.__input = input;
 
 // ---------- performance settings ----------
 // A function (hoisted): menu code runs before this part of the module does.
