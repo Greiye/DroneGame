@@ -5,11 +5,11 @@
   "ticks": 1800,
   "outcome": "standoff",
   "player": {
-    "hp": 392.8,
+    "hp": 400,
     "shots": 0,
     "hits": 0,
-    "hitsTaken": 1,
-    "damageTaken": 7.2
+    "hitsTaken": 0,
+    "damageTaken": 0
   },
   "kills": [],
   "machines": {
@@ -20,25 +20,26 @@
       "broken": 0,
       "action": "Patrolling",
       "sawPlayerAt": 2.93,
-      "shots": 4,
+      "shots": 12,
       "coverSpots": 1,
       "lastSeen": null,
       "at": [
-        -24.89,
-        37.11
+        -3.99,
+        54.83
       ],
       "actions": [
         "0 Patrolling",
-        "2.8 Investigating",
+        "2.87 Investigating",
         "2.93 Engaging",
-        "12.8 Throwing grenade",
-        "12.87 Searching",
-        "15.6 Moving to cover",
-        "23.47 Searching",
-        "25 Engaging",
-        "26.47 Moving to cover",
-        "29.13 In cover",
-        "30.47 Patrolling"
+        "8.6 Suppressing",
+        "12.8 Calling for help",
+        "14.33 Throwing grenade",
+        "14.4 Searching",
+        "15.27 Engaging",
+        "21.6 Suppressing",
+        "24.13 Moving to cover",
+        "26.13 Searching",
+        "32.47 Patrolling"
       ]
     },
     "walker#102": {
@@ -47,24 +48,28 @@
       "role": "flanker",
       "broken": 0,
       "action": "Patrolling",
-      "sawPlayerAt": 2.77,
-      "shots": 4,
+      "sawPlayerAt": 2.83,
+      "shots": 12,
       "coverSpots": 1,
       "lastSeen": null,
       "at": [
-        -23.29,
-        32.17
+        -0.62,
+        52.34
       ],
       "actions": [
         "0 Idle",
         "0.03 Patrolling",
-        "2.77 Engaging",
-        "12.97 Searching",
-        "14.03 Throwing grenade",
-        "14.1 Searching",
-        "15.77 Moving to cover",
-        "23.63 Searching",
-        "30.63 Patrolling"
+        "2.83 Engaging",
+        "8.5 Suppressing",
+        "12.7 Throwing grenade",
+        "12.77 Suppressing",
+        "13.57 Searching",
+        "15.5 Engaging",
+        "15.63 Suppressing",
+        "19.5 Engaging",
+        "24.57 Moving to cover",
+        "26.03 Searching",
+        "31.37 Patrolling"
       ]
     }
   }

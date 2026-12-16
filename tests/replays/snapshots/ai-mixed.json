@@ -5,11 +5,11 @@
   "ticks": 900,
   "outcome": "standoff",
   "player": {
-    "hp": 1267.3,
+    "hp": 1427.91,
     "shots": 7,
     "hits": 7,
-    "hitsTaken": 10,
-    "damageTaken": 232.7
+    "hitsTaken": 5,
+    "damageTaken": 72.09
   },
   "kills": [
     {
@@ -52,23 +52,27 @@
       "role": "leader",
       "broken": 0,
       "action": "In cover",
-      "sawPlayerAt": 0.77,
-      "shots": 24,
+      "sawPlayerAt": 0.83,
+      "shots": 6,
       "coverSpots": 1,
       "lastSeen": [
         -10,
         15
       ],
       "at": [
-        23.88,
-        45.9
+        -11.76,
+        32.9
       ],
       "actions": [
         "0 Idle",
         "0.03 Patrolling",
         "0.5 Investigating",
-        "0.77 Moving to cover",
-        "4.63 In cover"
+        "0.83 Moving to cover",
+        "7.83 In cover",
+        "8.03 Regrouping",
+        "20.1 Calling for help",
+        "21.63 Moving to cover",
+        "21.7 In cover"
       ]
     },
     "runner#103": {
@@ -85,8 +89,8 @@
         7.93
       ],
       "at": [
-        -5.26,
-        24.26
+        -4.82,
+        24.73
       ],
       "actions": [
         "0 Patrolling",
@@ -100,7 +104,7 @@
       "role": "overwatch",
       "broken": 0,
       "action": "Engaging",
-      "sawPlayerAt": 0.63,
+      "sawPlayerAt": 0.5,
       "shots": 3,
       "coverSpots": 1,
       "lastSeen": [
@@ -108,15 +112,14 @@
         15
       ],
       "at": [
-        30.98,
-        71.86
+        34.79,
+        68.83
       ],
       "actions": [
         "0 Idle",
         "0.03 Patrolling",
-        "0.5 Investigating",
-        "0.63 Moving to cover",
-        "10.63 Engaging"
+        "0.5 Moving to cover",
+        "10.5 Engaging"
       ]
     }
   }

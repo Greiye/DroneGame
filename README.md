@@ -118,6 +118,11 @@ Script format: `{ kind: 'ai', seed, seconds, difficulty, behavior, walls: [{ x, 
 #### AI debug overlay
 Press **F8** in game (or open the game with `?aidebug`) to see what every machine within 120 m is thinking: its action, target and how long it has searched against its memory, its sight range, where it last saw you (fading as it forgets), and the cover, peek, flank and retreat spots it picked.
 
+#### How machines decide
+- **Utility scores** (`src/ai/utility.js`): every 0.5 s each machine rates retreat, cover, flank, suppress, push and call-for-help from 0 to 1 with fuzzy rules over its health, ammo, range, exposure, squad support, how long the target has been lost and incoming fire ([Yuka](https://github.com/Mugen87/yuka)'s fuzzy module, MIT). Type and role tilt the scores (heavies suppress, runners push, leaders call for help). The behaviour tree still decides what can run; the scores pick among the branches that can.
+- **Fading memory** (`src/ai/memory.js`): sightings, radio reports and sounds are stored with a confidence that fades over the machine's memory span. The search point drifts along the target's last heading and the search radius widens with time; a machine gives up once confidence drops below 8%.
+- **Position scoring** (`src/ai/tactics.js`): cover spots are ranked by travel, range, flank angle, distance from the threat and crowding next to squadmates, with profiles for cover, advance, flank, retreat and overwatch; the best few are checked with rays for real cover and a clear sight line from the peek spot.
+
 Each replay's outcome summary (damage dealt and taken, time to kill, shots and hits, ammo used, final state; depth, sink rate and battery for the dive) is compared with `tests/replays/snapshots/<name>.json`. An unexpected change fails CI with a diff such as `actors.falconer.ammoUsed.rifle: 50 -> 46`.
 
 After an intended balance change:
