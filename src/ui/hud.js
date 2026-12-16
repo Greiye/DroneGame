@@ -143,7 +143,7 @@ export class Hud {
     const bot = game.bot, h = game.human;
     const drone = game.controlMode === 'drone' && bot;
     if (this.frame % 3 === 0) {
-      if (drone) { this.droneReadouts(game, bot); if (this._breath) this._breath.hidden = true; }
+      if (drone) { this.droneReadouts(game, bot); if (this._breath) this._breath.hidden = true; if (this._stam) this._stam.hidden = true; }
       else if (h) this.humanReadouts(game, h);
       this.droneChip(game);
       this.objectives(game);
@@ -261,6 +261,13 @@ export class Hud {
     br.hidden = bv >= 0.999 || !h.alive;
     if (!br.hidden) { br.firstChild.style.width = `${Math.round(bv * 100)}%`; br.classList.toggle('low', bv < 0.3); }
     const now = performance.now(), dg = game.diegetic;
+    // Stamina: a bar on the classic HUD while it is not full. Diegetic shows none: you hear yourself
+    // breathe and see the sights sway.
+    let sb = this._stam;
+    if (!sb) { sb = this._stam = document.createElement('div'); sb.id = 'stamina'; sb.innerHTML = '<i></i><span>STAMINA</span>'; document.body.appendChild(sb); }
+    const st = h.st, sv = st ? st.v / Math.max(1, st.max) : 1;
+    sb.hidden = dg || !st || sv >= 0.999 || !h.alive;
+    if (!sb.hidden) { sb.firstChild.style.width = `${Math.round(sv * 100)}%`; sb.classList.toggle('low', !!st.winded || sv < 0.3); }
     // Diegetic: the ammo readout is a mag check (estimate, like feeling the magazine), shown when you
     // check (I), reload or switch weapons; the body diagram when you check, get hit or patch up.
     const wk = h.weapon + (h.reloading > 0 ? 'r' : '');

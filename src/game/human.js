@@ -11,6 +11,7 @@ import { loadoutStats } from './loadout.js';
 import { modStats, applyModVisuals } from './gunsmith.js';
 import { sfx } from '../core/audio.js';
 import { stepIndex, stepLoudness } from '../core/audiomath.js';
+import { STAMINA, freshStamina, tickStamina, spend, canSprint, canJump, groundAccel, breathing, swayAt } from './stamina.js';
 import { BOLT_TRACER, newAmmo, spareBolts, reloadPlan, swapMagazine, finishLegacy, thumbBolt, thumbTime, packBolt, canPack, pickUpMagazine, fitCapacity, COUNT_TIME } from './magazine.js';
 import { HUMAN_WEAPONS } from './weapons.js';
 import { BODY_PARTS, randomPart, partAtHeight, woundHit, freshWounds, woundRoll, bleedTick, limbsHurt, triage, applyTreatment, freshMeds, MEDS, BLEED_NAME } from './wounds.js';
@@ -82,6 +83,7 @@ export class Human {
     this.weapons = this.machine ? ['plasma', 'shotgun'] : [...(L.weapons.length ? L.weapons : ['pistol']), 'hammer'];
     this.armor = this.machine ? {} : L.parts;
     this.loadKg = L.kg; this.speedK = L.speedK;
+    this.st = freshStamina(L.kg); this.sway = { x: 0, y: 0 }; this.swayT = 0; this.breathN = 0; // stamina.js
     this.cunning = this.machine ? new Set() : L.cunning; this.scent = this.machine ? 0 : L.scent; this.deckRegenK = L.regenK * (!this.machine && game.role === 'cunning' ? 2 : 1); // the Cunning-man's spare cell
     this.cyber = this.machine ? new Set() : L.cyber; this.healK = this.machine ? 1 : L.healK; this.govCd = 0; this.cyScanT = 0;
     this.weapon = this.weapons[0];
@@ -152,9 +154,10 @@ export class Human {
     if (this.lean) e.add(new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(this.lean * 0.5)).setY(e.y - Math.abs(this.lean) * 0.08);
     return e;
   }
-  get forward() { return new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ')); }
+  // Breathing sway (stamina.js) moves the sights: what you see is where the bolt goes.
+  get forward() { return new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch + this.sway.y, this.yaw + this.sway.x, 0, 'YXZ')); }
   // Where the gun points (with free aim it leads or trails the view).
-  get aimDir() { return new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch + this.fa.sy, this.yaw + this.fa.sx, 0, 'YXZ')); }
+  get aimDir() { return new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch + this.fa.sy + this.sway.y, this.yaw + this.fa.sx + this.sway.x, 0, 'YXZ')); }
   get flatForward() { return new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
 
   // How easy this operator is to spot (machines multiply this into their detection rate).
@@ -370,6 +373,16 @@ export class Human {
     this.under = under;
     this.breath = Math.max(0, Math.min(1, (this.breath ?? 1) + (under ? -dt / 20 : dt / 2.5)));
     if (under && this.breath <= 0) this.damage(10 * dt, 'drowned', { part: 'torso' });
+    // Stamina: sprinting, climbing, jumping spend it; weight shrinks it and slows it coming back.
+    tickStamina(this.st, dt, { sprinting: this.sprinting, climbing: !!(this.climbing || this.rope), moving: (this.moved || 0) > 0.5, kg: this.machine ? 0 : this.loadKg });
+    this.swayT += dt;
+    if (this.alive && !this.vehicle && !this.machine) {
+      const sw = swayAt(this.st, this.swayT, { ads: 0.25 + 0.75 * this.ads, stance: this.stance, kg: this.loadKg });
+      this.sway.x = sw.yaw * DEG; this.sway.y = sw.pitch * DEG;
+      // Heavy breathing once tired, one breath per cycle: you hear yourself run out.
+      const br = breathing(this.st), n = Math.floor(this.swayT * br.rate);
+      if (n !== this.breathN) { this.breathN = n; if (br.tired > 0.35 && !under) sfx.breathe(br.tired); }
+    } else { this.sway.x = this.sway.y = 0; }
     if (swimming !== !!this.wasSwim) { if (swimming) sfx.splash(Math.min(1.5, 0.5 + Math.abs(this.vy) / 6)); this.wasSwim = swimming; }
     if (active) {
       // Aiming down sights narrows the FOV 75° -> 45°: scale look speed to match so the view
@@ -403,7 +416,7 @@ export class Human {
       this.lean += ((inp.lean || 0) - this.lean) * Math.min(1, 10 * dt);
       const legs = this.legsHurt;
       const hare = this.cyber.has('hare-tendons');
-      const sprint = inp.sprint && inp.moveY > 0.3 && this.stance === 'stand' && this.ads < 0.5 && (legs === 0 || hare);
+      const sprint = inp.sprint && inp.moveY > 0.3 && this.stance === 'stand' && this.ads < 0.5 && (legs === 0 || hare) && (this.machine || canSprint(this.st));
       const wade = swimming ? 0 : Math.min(1, Math.max(0, (wl - this.pos.y) / 1.2)); // knee to chest deep
       if (wade > 0.15 && this.stance === 'prone') this.setStance('crouch');
       const speed = (swimming ? 2.5 : sprint ? SPRINT_SPEED * (hare ? 1.15 : 1) : this.S.speed) * (hare ? [1, 0.85, 0.85] : [1, 0.7, 0.5])[legs] * this.speedK * (1 - 0.5 * wade);
@@ -414,7 +427,11 @@ export class Human {
       this.sprinting = sprint && move.lengthSq() > 1;
       if (inp.jump && !this.mantle && this.legsHurt < 2) {
         if (this.stance !== 'stand') this.setStance('stand');
-        else if (!this.tryMantle() && (this.grounded || swimming)) { this.vy = swimming ? 3 : 5.6 * (this.cyber.has('spring-shanks') ? 1.2 : 1); this.grounded = false; this.jumped = true; }
+        else if (this.tryMantle()) spend(this.st, STAMINA.mantle);
+        else if ((this.grounded || swimming) && (swimming || this.machine || canJump(this.st))) {
+          if (!swimming && !this.machine) spend(this.st, STAMINA.jump);
+          this.vy = swimming ? 3 : 5.6 * (this.cyber.has('spring-shanks') ? 1.2 : 1); this.grounded = false; this.jumped = true;
+        }
       }
     } else this.lean *= 0.8;
 
@@ -440,8 +457,10 @@ export class Human {
         if (sp > 0.1) this.vel.setLength(Math.max(0, sp - 9 * dt));
         if (this.slideT <= 0 || sp < 3) this.slideT = 0;
       } else {
-        this.vel.x += (move.x - this.vel.x) * Math.min(1, (this.grounded ? 12 : 3) * dt);
-        this.vel.z += (move.z - this.vel.z) * Math.min(1, (this.grounded ? 12 : 3) * dt);
+        // Weight: a heavy kit is slow to get going and slow to stop (stamina.js groundAccel).
+        const acc = this.grounded ? groundAccel(this.machine ? 0 : this.loadKg) : 3;
+        this.vel.x += (move.x - this.vel.x) * Math.min(1, acc * dt);
+        this.vel.z += (move.z - this.vel.z) * Math.min(1, acc * dt);
       }
       this.vy -= 9.81 * dt * (swimming ? 0.2 : 1);
       // Crouch held while swimming dives (down to ~3 m); let go and you bob back up.
@@ -948,7 +967,7 @@ export class Human {
       const ch = 1 - this.ads, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
       camera.position.x += (0.06 * c - 0.08 * s) * ch; camera.position.z += (-0.06 * s - 0.08 * c) * ch; camera.position.y -= 0.24 * ch;
     }
-    camera.quaternion.setFromEuler(new THREE.Euler(this.pitch + px + H.x + wobP, this.yaw + py + H.y + wobY, H.z + wobR + (this.camRoll || 0) - this.lean * 0.2, 'YXZ'));
+    camera.quaternion.setFromEuler(new THREE.Euler(this.pitch + px + H.x + wobP + this.sway.y, this.yaw + py + H.y + wobY + this.sway.x, H.z + wobR + (this.camRoll || 0) - this.lean * 0.2, 'YXZ'));
   }
 
   dispose() {
