@@ -93,6 +93,9 @@ export const sfx = {
   dry() { tone(2400, 1800, 0.03, 0.08, 'square'); },
   magOut() { tone(900, 600, 0.05, 0.08, 'square'); noise(0.06, 2500, 0.08, 'highpass'); },
   magIn() { noise(0.05, 1800, 0.14, 'bandpass'); tone(700, 500, 0.04, 0.1, 'square', 0, 0.03); },
+  magCheck() { noise(0.04, 2600, 0.06, 'highpass'); tone(820, 700, 0.03, 0.05, 'square'); }, // magazine half out, a look
+  boltLoad() { noise(0.025, 3200, 0.07, 'bandpass'); tone(1400, 1100, 0.02, 0.04, 'square'); }, // one bolt thumbed in
+  magDrop() { later(220, () => { noise(0.07, 900, 0.12, 'lowpass'); tone(260, 180, 0.05, 0.06, 'triangle'); }); }, // the old magazine hits the ground
   rack() { noise(0.05, 2200, 0.12, 'bandpass'); later(90, () => { noise(0.05, 1500, 0.14, 'bandpass'); tone(500, 380, 0.04, 0.08, 'square'); }); },
   swap() { noise(0.12, 900, 0.08, 'bandpass'); tone(1200, 900, 0.03, 0.04, 'square', 0, 0.08); },
   pin() { tone(3200, 2600, 0.05, 0.06, 'triangle'); noise(0.04, 4000, 0.04, 'highpass'); },

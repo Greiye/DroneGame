@@ -17,7 +17,7 @@
 import { HUMAN_WEAPONS } from '../game/weapons.js';
 import { BODY_PARTS, partAtHeight, woundHit } from '../game/wounds.js';
 import { loadoutStats, normalize } from '../game/loadout.js';
-import { loadMagazine, looseBolt } from '../game/magazine.js';
+import { loadMagazine, looseBolt, newAmmo, spareBolts, reloadPlan, swapMagazine, finishLegacy, thumbBolt, thumbTime } from '../game/magazine.js';
 import { boltEffect, TIPS } from '../game/crossbow.js';
 import { HEADSHOT_MULT } from '../game/combat.js';
 import { ENEMY_TYPES, ENEMY_WEAPONS, DIFFICULTY, AMMO } from '../enemies/enemies.js';
@@ -65,7 +65,7 @@ function makeFalconer(spec, seed) {
   const L = loadoutStats(l);
   const armor = JSON.parse(JSON.stringify(L.parts)); // per-part { protect, dur, max, lattice? }
   const ammo = {};
-  for (const w of L.weapons) { const W = HUMAN_WEAPONS[w]; if (W && !W.gadget) ammo[w] = { mag: W.mag, reserve: W.reserve }; }
+  for (const w of L.weapons) { const W = HUMAN_WEAPONS[w]; if (W && !W.gadget) ammo[w] = newAmmo(W); }
   const slots = { primary: l.primary, secondary: l.secondary, gadget: l.gadget };
   const first = [l.primary, l.secondary, l.gadget].find((w) => ammo[w]) || l.primary;
   return {
@@ -174,15 +174,17 @@ export function runSkirmish(script) {
     a.cool -= DT;
     if (a.reloading > 0) {
       a.reloading -= DT;
-      if (a.reloading <= 0) { const m = a.ammo[a.weapon], W = HUMAN_WEAPONS[a.weapon]; const r = loadMagazine(m.mag, W.mag, m.reserve); m.mag = r.mag; m.reserve = r.reserve; }
+      if (a.reloading <= 0) finishReload(a);
     }
     const pressed = a.trigger && !a.triggerPrev;
     a.triggerPrev = a.trigger;
     const W = HUMAN_WEAPONS[a.weapon], m = a.ammo[a.weapon];
     if (!W || W.gadget || !m) return;
     const want = W.auto ? a.trigger : pressed;
+    // Thumbing loose bolts in: pulling the trigger stops it once there is a bolt to loose.
+    if (want && a.plan?.kind === 'thumb' && m.mag > 0) { a.reloading = 0; a.plan = null; }
     if (!(want && a.cool <= 0 && a.reloading <= 0 && a.swapT <= 0)) return;
-    if (m.mag <= 0) { if (m.reserve > 0) startReload(a, W); return; }
+    if (m.mag <= 0) { startReload(a, W); return; }
     let t = byId.get(a.target);
     if (!alive(t)) { a.target = nearest(a, foes(a))?.id ?? null; t = byId.get(a.target); }
     m.mag--;
@@ -218,12 +220,29 @@ export function runSkirmish(script) {
     if (anyHit) a.stats.hits++;
     if (head) a.stats.headshots++;
     a.bloom = Math.min(4, a.bloom + 0.35);
-    if (m.mag === 0 && m.reserve > 0) startReload(a, W);
+    if (m.mag === 0) startReload(a, W);
   }
-  function startReload(a, W) {
-    const armsHurt = (a.parts.armL <= 0 ? 1 : 0) + (a.parts.armR <= 0 ? 1 : 0);
-    a.reloading = W.reload * (1 + 0.3 * armsHurt);
+  // The game's reload rules (magazine.js): magazine changes, thumbing loose bolts, the old reserve reload.
+  const armsK = (a) => 1 + 0.3 * ((a.parts.armL <= 0 ? 1 : 0) + (a.parts.armR <= 0 ? 1 : 0));
+  function startReload(a, W, fast = false) {
+    const plan = reloadPlan(a.ammo[a.weapon], W, W.mag, { fast });
+    if (!plan) return;
+    a.plan = plan;
+    a.reloading = plan.time * armsK(a);
     a.stats.reloads++;
+  }
+  function finishReload(a) {
+    const m = a.ammo[a.weapon], W = HUMAN_WEAPONS[a.weapon], plan = a.plan;
+    a.plan = null;
+    if (!plan || !m) return;
+    if (plan.kind === 'legacy') finishLegacy(m, W.mag);
+    else if (plan.kind === 'thumb') {
+      thumbBolt(m, W.mag); // one bolt per step, after the handling time
+      if (m.mag < W.mag && m.reserve > 0) { a.plan = plan; a.reloading = thumbTime(W) * armsK(a); }
+    } else {
+      const { dropped } = swapMagazine(m, plan.pick, plan.kind);
+      if (dropped !== null) a.stats.dropped = (a.stats.dropped || 0) + dropped;
+    }
   }
 
   /* ---------- Sparrow crossbow tool (bots/tools.js Gun) ---------- */
@@ -345,12 +364,12 @@ export function runSkirmish(script) {
       case 'tip': if (a.tips?.[ev.tip] > 0) a.tip = ev.tip; break;
       case 'weapon': {
         const w = a.slots?.[ev.slot] ?? ev.slot;
-        if (a.ammo?.[w] && w !== a.weapon) { a.weapon = w; a.reloading = 0; a.swapT = 0.35 * (HUMAN_WEAPONS[w].swap || 1); }
+        if (a.ammo?.[w] && w !== a.weapon) { a.weapon = w; a.reloading = 0; a.plan = null; a.swapT = 0.35 * (HUMAN_WEAPONS[w].swap || 1); }
         break;
       }
       case 'reload': {
         const W = HUMAN_WEAPONS[a.weapon], m = a.ammo?.[a.weapon];
-        if (m && a.reloading <= 0 && m.mag < W.mag && m.reserve > 0) startReload(a, W);
+        if (m && a.reloading <= 0) startReload(a, W, !!ev.fast); // { do: 'reload', fast: true } drops the magazine
         break;
       }
       default: throw new Error(`replay: unknown input "${ev.do}"`);
@@ -394,8 +413,8 @@ function summarize(script, actors, kills, tick, outcome) {
     if (a.kind === 'falconer') {
       o.parts = Object.fromEntries(Object.entries(a.parts).map(([k, v]) => [k, r2(v)]));
       o.armour = Object.fromEntries(Object.entries(a.armor).filter(([, v]) => v.max > 0).map(([k, v]) => [k, r2(v.dur)]));
-      o.ammo = Object.fromEntries(Object.entries(a.ammo).map(([k, v]) => [k, `${v.mag}/${v.reserve}`]));
-      o.ammoUsed = Object.fromEntries(Object.entries(a.ammo).map(([k, v]) => [k, HUMAN_WEAPONS[k].mag + HUMAN_WEAPONS[k].reserve - v.mag - v.reserve]));
+      o.ammo = Object.fromEntries(Object.entries(a.ammo).map(([k, v]) => [k, `${v.mag}/${spareBolts(v)}`]));
+      o.ammoUsed = Object.fromEntries(Object.entries(a.ammo).map(([k, v]) => [k, HUMAN_WEAPONS[k].mag + HUMAN_WEAPONS[k].reserve - v.mag - spareBolts(v) - (a.stats.dropped || 0)]));
       o.tipsLeft = Object.fromEntries(Object.entries(a.tips).filter(([, n]) => Number.isFinite(n)).map(([k, n]) => [k, n]));
     }
     if (a.kind === 'sparrow' && a.gun) { o.gun = a.gun.p.id; o.ammo = `${a.gun.ammo}/${a.gun.p.ammo}`; }
