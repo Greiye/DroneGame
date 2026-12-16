@@ -6,7 +6,8 @@ import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP, R, G
 import { Input } from './core/input.js';
 import { Feed, Thermal } from './core/effects.js';
 import { SLATE_SCREEN } from './game/viewmodel.js';
-import { initAudio, sfx, motorSound, silenceMotor, setListener, setUnderwater } from './core/audio.js';
+import { initAudio, sfx, motorSound, silenceMotor, setListener, setUnderwater, setOcclusion, updateListener } from './core/audio.js';
+import { wallsBetween } from './core/audiomath.js';
 import { createArena, rng } from './world/arena.js';
 import { PLACES } from './world/places.js'; // google.js (3d-tiles) loads on demand, only for Real world
 import { Mercs } from './game/mercs.js';
@@ -104,6 +105,18 @@ const envTex = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(
 scene.environment = envTex;
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.03, 4000);
 setListener(camera);
+// Sound through walls: a ray each way between the ear and the source, against the level only.
+setOcclusion((from, to) => {
+  if (!phys.world) return 0;
+  const dir = new THREE.Vector3(to.x - from.x, to.y - from.y, to.z - from.z), d = dir.length();
+  if (d < 1) return 0;
+  dir.divideScalar(d);
+  const opt = { groups: pgroups(0xffff, GROUP.STATIC) };
+  const a = raycast(from, dir, d - 0.3, opt);
+  if (!a) return 0;
+  const b = raycast(to, dir.clone().negate(), d - 0.3, opt);
+  return wallsBetween(d, a.distance, b ? b.distance : null);
+});
 scene.add(camera); // the operator's view model and flashlight hang off the camera
 const pipCam = new THREE.PerspectiveCamera(60, 4 / 3, 0.05, 600);
 // Drone-cam viewport shown while on foot: rendered small into a texture a few times a second,
@@ -980,6 +993,7 @@ function frame(now) {
   if (!game.running) return;
   if (!game.enemies) return; // between wards: the zone is torn down and the loading screen is up
   try { simStep(dt); } catch (e) { loopError('update', e); }
+  updateListener();
   // Rendering runs even if a system above threw, so one bad update can't freeze the picture.
   try {
     updateCamera(dt);

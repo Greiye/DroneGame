@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HMATS } from './humanoid.js';
 import { sfx } from '../core/audio.js';
+import { stepIndex, stepLoudness } from '../core/audiomath.js';
 import { BOLT_TRACER } from './magazine.js';
 import { ARMOUR } from './crossbow.js';
 import { freeTree } from '../core/dispose.js';
@@ -311,6 +312,8 @@ class Merc {
     const a = this.anim;
     a.move = Math.min(1, sp / 2); a.run = run || sp > 4;
     a.phase += dt * Math.min(sp, 6) * (a.run ? 2.2 : 3.2);
+    const n = stepIndex(a.phase);
+    if (n !== this.stepN) { this.stepN = n; sfx.footfall('soldier', this.pos, stepLoudness({ speed: sp, stance: a.prone ? 'prone' : 'stand', sprint: a.run, kg: 14 })); }
     const m = this.model;
     m.root.position.copy(this.pos);
     m.root.rotation.set(a.prone ? -1.45 : 0, this.yaw, 0, 'YXZ');
