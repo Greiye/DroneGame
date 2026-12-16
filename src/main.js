@@ -8,6 +8,7 @@ import { Feed, Thermal } from './core/effects.js';
 import { SLATE_SCREEN } from './game/viewmodel.js';
 import { initAudio, sfx, motorSound, silenceMotor, setListener, setUnderwater, setOcclusion, updateListener } from './core/audio.js';
 import { wallsBetween } from './core/audiomath.js';
+import { stepNoiseR } from './game/stamina.js';
 import { createArena, rng } from './world/arena.js';
 import { PLACES } from './world/places.js'; // google.js (3d-tiles) loads on demand, only for Real world
 import { Mercs } from './game/mercs.js';
@@ -327,9 +328,9 @@ const game = {
     const h = game.human, b = game.bot;
     // vis: how conspicuous the target is (stance, motion, cover); noise: recent gunfire; lit: own light source.
     // noiseR: how far your movement can be heard (sprinting is loud, prone is silent; drones whine).
-    const stepNoise = (sp, stance, sprint) => (sprint ? 24 : sp < 0.5 ? 0 : stance === 'prone' ? 1.5 : stance === 'crouch' ? 5 : 10);
+    const stepNoise = (sp, stance, sprint, kg) => stepNoiseR(sp, stance, sprint, kg); // stamina.js: weight makes each step louder
     const cv = h?.alive && game.blinds ? game.blinds.cover(h.pos) : { vis: 1, noise: 1 }, shroud = cv.vis;
-    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility() * shroud, noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : (h.weapon === 'hack' ? (h.scent || 0) * 5 : 0) + stepNoise(h.moved || 0, h.stance, h.sprinting) * (h.swimNow ? 0.3 : h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1) * cv.noise + (cv.hot ? 14 : 0), side: game.side });
+    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility() * shroud, noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : (h.weapon === 'hack' ? (h.scent || 0) * 5 : 0) + stepNoise(h.moved || 0, h.stance, h.sprinting, h.machine ? 0 : h.loadKg) * (h.swimNow ? 0.3 : h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1) * cv.noise + (cv.hot ? 14 : 0), side: game.side });
     if (b?.alive) {
       const sp = b.preVel.length(), lvl = b.loco.level || 0;
       // Cold frames are seen late; cable-crawlers are near silent; fibre has no radio to hack.

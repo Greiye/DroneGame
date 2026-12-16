@@ -162,6 +162,8 @@ export const sfx = {
   slash() { noise(0.18, 2500, 0.14, 'bandpass'); },
   // ---- items ----
   pickup() { noise(0.08, 1600, 0.1, 'bandpass'); tone(660, 880, 0.08, 0.05, 'triangle', 0, 0.05); },
+  // Your own breathing when tired (k: 0..1): in, then out.
+  breathe(k = 1) { noise(0.32, 900, 0.035 * k, 'bandpass'); later(380, () => noise(0.42, 650, 0.045 * k, 'bandpass')); },
   bandage(pos) { const s = cue(pos, 20); if (!s) return; noise(0.35, 3000, 0.12 * s.k, 'highpass', s.out); later(450, () => noise(0.3, 2600, 0.1 * s.k, 'highpass', s.out)); },
   healed() { tone(523, 523, 0.14, 0.06, 'sine'); tone(784, 784, 0.22, 0.05, 'sine', 0, 0.12); },
   graft() { tone(180, 420, 0.18, 0.06, 'sawtooth'); tone(1500, 1500, 0.03, 0.05, 'square', 0, 0.18); },
