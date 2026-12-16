@@ -264,7 +264,8 @@ export class Input {
       out = {
         throttle: pick(k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), p.rt - p.lt, -p.ry, -t.r.y),
         steer: pick(k('KeyD') + k('ArrowRight') + k('KeyE') - k('KeyA') - k('ArrowLeft') - k('KeyQ'), p.lx, t.l.x),
-        dive: pick(k('Space') - k('KeyC') - k('ControlLeft'), (p.a ? 1 : 0) - (p.b ? 1 : 0), t.held.has('action') ? 1 : 0, -p.ly),
+        // Pad: A or D-pad up rises, D-pad down dives (B stays redeploy), left stick too.
+        dive: pick(k('Space') - k('KeyC') - k('ControlLeft'), (p.a || p.buttons[12] ? 1 : 0) - (p.buttons[13] ? 1 : 0), t.held.has('action') ? 1 : 0, -p.ly),
         action: false,
       };
     } else {

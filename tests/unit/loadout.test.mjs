@@ -146,7 +146,12 @@ test('deck power over budget slows recharge, never below 35%', () => {
   assert.equal(hungry.regenK, 0.35);
 });
 
-test('the crossbow can fill both the secondary and the gadget slot', { todo: 'possible bug: weighed twice and listed twice in the weapon list; see PR notes' }, () => {
+test('one crossbow: secondary and gadget cannot both hold it', () => {
   const s = loadoutStats({ primary: 'rifle', secondary: 'crossbow', gadget: 'crossbow' });
-  assert.deepEqual(s.weapons, ['rifle', 'crossbow'], 'expected the crossbow once');
+  assert.deepEqual(s.weapons, ['rifle', 'crossbow'], 'listed once');
+  const once = loadoutStats({ primary: 'rifle', secondary: 'crossbow', gadget: 'none' });
+  assert.equal(s.kg, once.kg, 'weighed once');
+  assert.equal(normalize({ secondary: 'crossbow', gadget: 'crossbow' }).gadget, 'none');
+  assert.equal(normalize({ secondary: 'none', gadget: 'crossbow' }).gadget, 'crossbow', 'the gadget slot alone still takes it');
+  assert.equal(normalize({ secondary: 'none', gadget: 'none' }).gadget, 'none');
 });

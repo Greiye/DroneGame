@@ -47,7 +47,7 @@ export const PARTS = {
     { id: 'loco-spider', name: 'Weaver · eight legs', type: 'spider', ground: true, wall: true, mass: 0.7, speed: 4.5, turn: 3.2, accel: 10, ride: 0.2, power: 24, parts: 8, desc: 'Crawls up walls and across ceilings: walk into a wall to climb it.' },
     { id: 'loco-scorpion', name: 'Manticore · scorpion', type: 'scorpion', ground: true, mass: 0.85, speed: 5, turn: 3, accel: 10, ride: 0.2, sting: 70, power: 24, parts: 8, desc: 'Eight legs and a stinger: action stabs whatever is in front.' },
     { id: 'loco-centipede', name: 'Hundredfoot · centipede', type: 'centipede', ground: true, wall: true, mass: 0.75, speed: 5.5, turn: 2.6, accel: 9, ride: 0.11, power: 22, parts: 8, desc: 'Long, low and creepy. Climbs walls, slips under gaps.' },
-    { id: 'loco-sub', name: 'Sub Thrusters', type: 'sub', sealed: true, mass: 0.55, thrust: 26, parts: 2, desc: 'True submarine: ballast holds depth, Space rises, C/Ctrl dives. Useless on land.' },
+    { id: 'loco-sub', name: 'Sub Thrusters', type: 'sub', sealed: true, mass: 0.55, thrust: 26, parts: 2, desc: 'True submarine: ballast holds depth. Space rises, C/Ctrl dives (pad: A or D-pad up rises, D-pad down dives). Useless on land.' },
     { id: 'loco-cable', name: 'Cable-crawler', type: 'cable', ground: true, wall: true, wallSpeed: 1, quiet: true, mass: 0.45, speed: 9, turn: 2.8, accel: 12, ride: 0.1, power: 18, parts: 8, desc: 'Gripper feet for cables, pipes and walls: full speed up a wall, almost silent.' },
     { id: 'loco-avian', name: 'Raven · flapping wings', type: 'avian', air: true, mass: 0.4, thrust: 30, wingArea: 0.45, float: 0.5, parts: 2, desc: 'Flapping wings: quiet, glides, weaker than props.' },
     { id: 'loco-hover', name: 'Wherry · hover skirt', type: 'hover', ground: true, hover: true, mass: 0.6, speed: 18, turn: 2, accel: 8, grip: 0.12, ride: 0.32, stiff: 40, power: 34, float: 3, parts: 1, desc: 'Floats on an air cushion over land and water. Drifts like ice.' },
@@ -163,7 +163,7 @@ export function computeStats(design, activeLoco) {
   } else if (t === 'sub') {
     out.topSpeed = Math.sqrt(r.loco.thrust / (mass * 0.12)) * 1.8;
     out.endurance = energy / (r.loco.thrust * 2.2 + 4) / 60;
-    out.notes = 'Holds depth on ballast. Space rises, C dives.';
+    out.notes = 'Holds depth on ballast. Space rises, C dives (pad: D-pad up/down).';
   } else if (t === 'avian') {
     out.twr = r.loco.thrust / W;
     out.topSpeed = 18 * Math.min(1.2, out.twr / 2);
