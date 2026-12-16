@@ -19,27 +19,24 @@
       "role": "leader",
       "broken": 0,
       "action": "Patrolling",
-      "sawPlayerAt": 2.93,
+      "sawPlayerAt": 3.27,
       "shots": 12,
       "coverSpots": 1,
       "lastSeen": null,
       "at": [
-        -3.99,
-        54.83
+        21.5,
+        45.43
       ],
       "actions": [
         "0 Patrolling",
         "2.87 Investigating",
-        "2.93 Engaging",
+        "3.27 Engaging",
         "8.6 Suppressing",
         "12.8 Calling for help",
-        "14.33 Throwing grenade",
-        "14.4 Searching",
-        "15.27 Engaging",
-        "21.6 Suppressing",
-        "24.13 Moving to cover",
-        "26.13 Searching",
-        "32.47 Patrolling"
+        "14.33 Engaging",
+        "24.47 Moving to cover",
+        "24.8 Searching",
+        "30.13 Patrolling"
       ]
     },
     "walker#102": {
@@ -53,8 +50,8 @@
       "coverSpots": 1,
       "lastSeen": null,
       "at": [
-        -0.62,
-        52.34
+        16.33,
+        46
       ],
       "actions": [
         "0 Idle",
@@ -64,11 +61,12 @@
         "12.7 Throwing grenade",
         "12.77 Suppressing",
         "13.57 Searching",
-        "15.5 Engaging",
-        "15.63 Suppressing",
-        "19.5 Engaging",
-        "24.57 Moving to cover",
-        "26.03 Searching",
+        "14.17 Engaging",
+        "14.57 Suppressing",
+        "19.63 Engaging",
+        "22.17 Moving to cover",
+        "25.03 Searching",
+        "30.57 Calling for help",
         "31.37 Patrolling"
       ]
     }

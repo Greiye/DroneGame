@@ -5,11 +5,11 @@
   "ticks": 900,
   "outcome": "standoff",
   "player": {
-    "hp": 1196.39,
+    "hp": 1256.97,
     "shots": 7,
     "hits": 7,
-    "hitsTaken": 10,
-    "damageTaken": 303.61
+    "hitsTaken": 13,
+    "damageTaken": 243.03
   },
   "kills": [
     {
@@ -26,7 +26,7 @@
       "broken": 0,
       "action": "Engaging",
       "sawPlayerAt": 0.47,
-      "shots": 24,
+      "shots": 26,
       "coverSpots": 0,
       "lastSeen": [
         -10,
@@ -39,8 +39,8 @@
       "actions": [
         "0 Patrolling",
         "0.47 Engaging",
-        "28.2 Rearming",
-        "28.27 Engaging"
+        "27.13 Rearming",
+        "27.2 Engaging"
       ]
     },
     "crawler#102": {
@@ -49,7 +49,7 @@
       "role": "leader",
       "broken": 0,
       "action": "In cover",
-      "sawPlayerAt": 0.83,
+      "sawPlayerAt": 1.5,
       "shots": 12,
       "coverSpots": 1,
       "lastSeen": [
@@ -64,8 +64,8 @@
         "0 Idle",
         "0.03 Patrolling",
         "0.5 Investigating",
-        "0.83 Moving to cover",
-        "7.83 In cover",
+        "1.5 Moving to cover",
+        "7.97 In cover",
         "8.03 Calling for help",
         "9.57 In cover"
       ]
@@ -84,8 +84,8 @@
         7.93
       ],
       "at": [
-        -4.82,
-        24.73
+        -4.74,
+        23.78
       ],
       "actions": [
         "0 Patrolling",
@@ -99,7 +99,7 @@
       "role": "overwatch",
       "broken": 0,
       "action": "Engaging",
-      "sawPlayerAt": 0.5,
+      "sawPlayerAt": 0.83,
       "shots": 3,
       "coverSpots": 1,
       "lastSeen": [
@@ -107,14 +107,15 @@
         15
       ],
       "at": [
-        22.26,
-        77.16
+        27.83,
+        73.92
       ],
       "actions": [
         "0 Idle",
         "0.03 Patrolling",
-        "0.5 Moving to cover",
-        "10.5 Engaging"
+        "0.5 Investigating",
+        "0.83 Moving to cover",
+        "10.83 Engaging"
       ]
     }
   }

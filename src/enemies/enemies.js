@@ -14,6 +14,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rand } from '../ai/rng.js';
 import { rate, inputsOf } from '../ai/utility.js';
 import { MemoryBook, FORGET_BELOW } from '../ai/memory.js';
+import { PART_BIT } from './parts-bits.js';
+import { sensesOf, senseLabel, coneFactor, vibrationRate, sonarRate } from '../ai/senses.js';
+import { injuries, bias as injuryBias, hearK } from '../ai/injury.js';
 
 /* Sense tables: a host builds its eyes and ears from what its forge salvages (bible §3.3, parts culture).
    sight scales sight range, hear scales gunfire and footstep radii, night is the exponent on darkness,
@@ -297,7 +300,7 @@ let nextId = 1;
    armR  - gun arm off: the gun is gone, the machine closes to claw; drops the captured Host weapon
    armL  - off arm off: a little less steady; drops actuators (scrap)
    legs  - knee servos shot out: limps at 45% speed, never runs; drops actuators (scrap) */
-export const PART_BIT = { head: 1, armR: 2, armL: 4, legs: 8 };
+export { PART_BIT };
 export const PART_SHARE = { head: 0.22, armR: 0.3, armL: 0.3, legs: 0.38 };
 const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
 const CAPTURABLE = { plasma: 'wyrmfire', minigun: 'hailgun' };
@@ -357,6 +360,7 @@ class Enemy {
     this.cover = null; this.phase = 'hide'; this.phaseT = 0; this.coverRetryT = 0; this.checkT = 0; this.blindPeeks = 0;
     this.suppressT = 0; this.hurtT = 99; this.repaired = false; this.repairT = 0; this.crouch = false;
     this.heard = null; this.heardT = 99; this.flankCd = 4 + rand() * 6; this.action = 'Idle';
+    { const TS = sensesOf(type); this.fov = TS.fov < 360 ? TS.fov * Math.PI / 180 : 0; this.sense = senseLabel(TS); } // for the F8 overlay
     this.mind = new MemoryBook(); this.utility = null; this.utilT = 0; this.suppressUntil = 0; this.callCd = 8 + rand() * 8;
     this.bt = this.T.kind !== 'flyer' && !this.proxy ? buildTree(this) : null;
     this.weapons = (opts.weapons || mgr.pickWeapons(this.T)).map((w) => ({ id: w, W: ENEMY_WEAPONS[w], left: ENEMY_WEAPONS[w].burst, cd: rand() * 2, charge: 0, ammo: AMMO[ENEMY_WEAPONS[w].proj] ?? Infinity, full: AMMO[ENEMY_WEAPONS[w].proj] ?? Infinity }));
@@ -404,6 +408,9 @@ class Enemy {
     const fogD = world.fogDensity || 0;
     let best = null, bestScore = Infinity, bestVisible = false;
     const alert = mgr.game.alert?.level(this.position) || 0;
+    const TS = sensesOf(this.type), fwd = this.forward, hk = hearK(this.inj || injuries(this));
+    const wetAt = (p) => (world.waterLevelAt ? world.waterLevelAt(p.x, p.z) : -Infinity) > p.y;
+    const meWet = this.swims && wetAt(eye);
     for (const t of targets) {
       if (t.sunder) { if (t.ref === this || !(this.sunderT > 0) || t.ref.split === this.split) continue; } // a Sundered host: only the other half
       else if (t.rival && (t.ref === this || t.ref.host === this.host)) continue; // our own host
@@ -411,18 +418,28 @@ class Enemy {
       const d = t.pos.distanceTo(eye);
       if (t.rival && d > 70) continue; // rival hosts only fight where their patrols meet
       const S = mgr.senseOf(this); // the ward forge's sense table (parts culture)
-      const range = this.T.detect * 1.3 * S.sight * (1 + alert * 0.1) * (this.broken & 1 ? 0.35 : 1);
+      const to = { x: t.pos.x - eye.x, z: t.pos.z - eye.z };
+      const range = this.T.detect * 1.3 * S.sight * TS.sight * coneFactor(TS, fwd, to) * (1 + alert * 0.1) * (this.broken & 1 ? 0.35 : 1);
       let aw = this.aw[key] || 0;
       if (beh === 'swarm' || (this.aggroT > 0 && d < this.T.detect * 2 && aw < 1 && this.aggroKey === key)) aw = Math.max(aw, 1);
-      const see = d < range && this.canSee(eye, t.pos, d);
+      const see = d < range && this.canSee(eye, t.pos, d, TS.thermal);
       if (see) {
         const fog = Math.exp(-fogD * d * 1.4);
-        const light = t.lit ? 1 : S.heat ? Math.max(night, 0.9) : night ** S.night;
+        const light = t.lit ? 1 : S.heat || TS.thermal ? Math.max(night, 0.9) : night ** S.night;
         const rate = 2.2 * (t.vis ?? 1) * light * fog * Math.max(0, 1 - d / range) ** 1.2 * (1 + alert * 0.25);
         aw += rate * dtp;
       } else aw -= (this.targetKey === key && this.seenT < this.memory * 0.6 ? 0.08 : 0.3) * dtp; // stays keyed up while searching
       const deaf = mgr.staleWrit; // a stale writ ignores noise until its pattern breaks
-      const gunR = 90 * S.hear, stepR = (t.noiseR || 0) * S.hear;
+      const gunR = 90 * S.hear * TS.hear * hk, stepR = (t.noiseR || 0) * S.hear * TS.hear * hk;
+      // Ground vibration (crawlers) and sonar (swimmers): no line of sight needed.
+      if (!see && !deaf) {
+        const spd = t.vel ? Math.hypot(t.vel.x, t.vel.z) : 0;
+        const felt = vibrationRate(TS, d, spd, t.kind !== 'bot' && t.pos.y - world.groundAt(t.pos.x, t.pos.z) < 2.2) + sonarRate(TS, d, wetAt(t.pos) || (meWet && t.kind === 'bot'));
+        if (felt > 0) {
+          aw += felt * dtp;
+          if (!this.target || this.targetKey === key) { const err = d * 0.1; this.heard = t.pos.clone().add(new THREE.Vector3((rand() - 0.5) * err, 0, (rand() - 0.5) * err)); this.heardT = 0; this.mind.note(key, this.heard, t.vel, mgr.time || 0, 'heard'); }
+        }
+      }
       if (t.noise && d < gunR && !deaf) aw += 0.6 * dtp * (1 - d / gunR); // heard gunfire
       // Hearing: footsteps, sprinting, landings, drone motors. Turns them toward the sound.
       if (!see && stepR && d < stepR && !deaf) {
@@ -461,8 +478,8 @@ class Enemy {
     this.wasVisible = this.visible;
   }
 
-  canSee(from, to, d) {
-    if (this.mgr.game.gadgets?.smoked(from, to)) return false; // a smoke pot's cloud
+  canSee(from, to, d, thermal = false) {
+    if (!thermal && this.mgr.game.gadgets?.smoked(from, to)) return false; // a smoke pot's cloud (heat shows through it)
     const dir = to.clone().sub(from);
     const hit = raycast(from, dir.normalize(), d, { groups: LOS_GROUPS });
     return !hit || hit.distance > d - 1.5;
@@ -499,7 +516,7 @@ class Enemy {
     const o = this.out = { goal: null, run: false, face: null, crouch: false, shoot: false };
     if (this.closeRanks > 0) this.closeRanks -= dt;
     if (this.target && (this.utilT -= dt) <= 0) {
-      this.utilT = 0.5; this.utility = rate(inputsOf(this), this);
+      this.utilT = 0.5; this.inj = injuries(this); this.utility = injuryBias(rate(inputsOf(this), this), this.inj);
       if (this.closeRanks > 0) { const u = this.utility; u.push = Math.min(1, u.push * 1.4 + 0.2); u.flank = Math.min(1, u.flank * 1.3); u.retreat *= 0.3; } // closing ranks: press, don't hide
     }
     else if (!this.target) this.utility = null;
@@ -722,8 +739,11 @@ class Enemy {
   }
 
   // ---------- behavior-tree leaves ----------
-  get kMin() { return this.T.keep[0]; }
-  get kMax() { return this.T.keep[1]; }
+  // A gunner whose gun arm is gone fights like a Reaver: it closes to claw range instead of holding off.
+  get meleeOnly() { return this.weapons.length > 0 && this.weapons.every((w) => w.W.proj === 'melee' || w.W.proj === 'kamikaze'); }
+  get keep() { return this.T.keep[1] > 2 && this.meleeOnly ? [0, 1.3] : this.T.keep; }
+  get kMin() { return this.keep[0]; }
+  get kMax() { return this.keep[1]; }
   get range() {
     let r = 0;
     for (const w of this.weapons) if (w.W.proj !== 'melee' && w.W.proj !== 'kamikaze') r = Math.max(r, w.W.range);
@@ -868,7 +888,7 @@ class Enemy {
   engageOpen() {
     const o = this.out, t = this.target, dt = this.dt;
     const d = t.pos.distanceTo(this.position);
-    const [kMin, kMax] = this.T.keep;
+    const [kMin, kMax] = this.keep;
     const see = this.visible;
     if (!see || d > kMax) { o.goal = this.lastSeen || t.pos; o.run = d > kMax * 1.5 || kMax < 2; }
     else if (d < kMin) o.goal = this.position.clone().sub(t.pos).setLength(10).add(this.position);
@@ -909,7 +929,8 @@ class Enemy {
   wanderGoal(dt) {
     const world = this.mgr.game.world;
     // A stale writ: every machine keeps the post its old order gave it.
-    if (this.mgr.staleWrit && !this.anchor) { this.post ||= this.position.clone(); return this.flat(this.position, this.post) > 2.5 ? this.post : null; }
+    // A sentry (holdPost) does the same: it stands its ground until something draws it off.
+    if ((this.mgr.staleWrit || this.holdPost) && !this.anchor) { this.post ||= this.position.clone(); return this.flat(this.position, this.post) > 2.5 ? this.post : null; }
     if (!this.wp || this.position.distanceTo(this.wp) < 2.5) {
       if ((this.idle -= dt) > 0) return null;
       const base = this.anchor || this.position;
