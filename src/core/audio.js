@@ -1,4 +1,8 @@
-/* Tiny synthesized sound effects (no audio files). */
+/* Tiny synthesized sound effects (no audio files).
+   World-space sounds go through the browser's built-in HRTF PannerNode, so direction reads front and
+   back and above and below on headphones, and through a lowpass when walls stand between (an
+   occlusion probe that main.js sets to a physics raycast). Levels and wall numbers: audiomath.js. */
+import { falloff, airLp, occlusion, audible, earFrame, STEP_KIND } from './audiomath.js';
 let ctx = null, master = null, noiseBuf = null, uwf = null, uwOn = false;
 let motor = null;
 
@@ -30,15 +34,58 @@ export function setUnderwater(on) {
 // Listener for positional one-shots: the active camera (set once from main).
 let ear = null;
 export function setListener(cam) { ear = cam; }
-const _m = [];
-// Distance falloff, air absorption (muffling) and stereo pan for a world-space source.
-function spatial(pos) {
-  if (!pos || !ear) return { k: 1, lp: 1, pan: 0 };
+// Occlusion probe: (from, to, d) → walls between (0, 1, 2). A few probes per frame at most.
+let occlude = null, probes = 0;
+const PROBES_PER_FRAME = 12;
+export function setOcclusion(fn) { occlude = fn; }
+// Once a frame: move the Web Audio listener to the camera, and refill the probe budget.
+export function updateListener() {
+  probes = 0;
+  if (!ctx || !ear) return;
+  const { pos, fwd, up } = earFrame(ear.matrixWorld.elements), L = ctx.listener;
+  if (L.positionX) {
+    L.positionX.value = pos[0]; L.positionY.value = pos[1]; L.positionZ.value = pos[2];
+    L.forwardX.value = fwd[0]; L.forwardY.value = fwd[1]; L.forwardZ.value = fwd[2];
+    L.upX.value = up[0]; L.upY.value = up[1]; L.upZ.value = up[2];
+  } else { L.setPosition(...pos); L.setOrientation(...fwd, ...up); }
+}
+const SILENT = { k: 0, lp: 1, pan: 0, d: Infinity, out: null, walls: 0 };
+/* Where a world-space sound goes: level (falloff × walls), air absorption, and the node to play into
+   (lowpass for walls → HRTF panner → master). range: beyond it (scaled down by walls) nothing plays. */
+function spatial(pos, range = Infinity) {
+  if (!pos || !ear || !ctx) return { k: 1, lp: 1, pan: 0, d: 0, out: null, walls: 0 };
   const e = ear.matrixWorld.elements, dx = pos.x - e[12], dy = pos.y - e[13], dz = pos.z - e[14];
   const d = Math.hypot(dx, dy, dz);
-  const k = 1 / (1 + (d / 12) ** 1.6); // ~0.5 at 12 m, ~0.1 at 50 m, ~0.03 at 100 m
-  const pan = d > 0.5 ? Math.max(-1, Math.min(1, (dx * e[0] + dy * e[1] + dz * e[2]) / d)) * Math.min(1, d / 6) * 0.8 : 0;
-  return { k, lp: 1 / (1 + d / 35), pan, d };
+  if (d > range) return SILENT;
+  let walls = 0;
+  if (occlude && d > 2 && probes < PROBES_PER_FRAME) { probes++; walls = occlude({ x: e[12], y: e[13], z: e[14] }, { x: pos.x, y: pos.y + 0.5, z: pos.z }, d) || 0; } // lifted: a footfall sits on the ground itself
+  if (!audible(d, range, walls)) return SILENT;
+  const oc = occlusion(walls);
+  let out = null;
+  if (d > 0.5 && ctx.createPanner) {
+    const p = ctx.createPanner();
+    p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; // level is ours (falloff), direction is the panner's
+    if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } else p.setPosition(pos.x, pos.y, pos.z);
+    p.connect(master); out = p;
+  }
+  if (walls) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = oc.cutoff; f.connect(out || master); out = f; }
+  return { k: falloff(d) * oc.gain, lp: airLp(d), pan: 0, d, out, walls };
+}
+// A short positional cue (reloads, dressings): full and centred for your own, placed for others'.
+// Returns { k, out } to scale and route by, or null when it is out of earshot.
+function cue(pos, range = 35) {
+  if (!pos) return { k: 1, out: 0 };
+  const s = spatial(pos, range);
+  return s.k > 0.004 ? s : null;
+}
+// Footfall voice budget: a squad's steps fold into a few voices.
+const stepTimes = [];
+function stepVoice() {
+  const t = ctx.currentTime;
+  while (stepTimes.length && t - stepTimes[0] > 0.25) stepTimes.shift();
+  if (stepTimes.length >= 8) return false;
+  stepTimes.push(t);
+  return true;
 }
 // Gunfire voice budget: overlapping distant shots fold into a few voices instead of stacking up.
 const shotTimes = [];
@@ -50,6 +97,12 @@ function shotVoice(k) {
   return true;
 }
 
+// pan: a stereo position (-1..1), or a node from spatial() to play into.
+function route(g, pan) {
+  if (pan && typeof pan === 'object') g.connect(pan);
+  else if (pan && ctx.createStereoPanner) { const sp = ctx.createStereoPanner(); sp.pan.value = pan; g.connect(sp); sp.connect(master); }
+  else g.connect(master);
+}
 function noise(dur, freq, gain, type = 'lowpass', pan = 0) {
   if (!ctx || gain < 0.004) return;
   const src = ctx.createBufferSource();
@@ -60,8 +113,7 @@ function noise(dur, freq, gain, type = 'lowpass', pan = 0) {
   const t = ctx.currentTime;
   g.gain.setValueAtTime(gain, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  src.connect(f); f.connect(g);
-  if (pan && ctx.createStereoPanner) { const sp = ctx.createStereoPanner(); sp.pan.value = pan; g.connect(sp); sp.connect(master); } else g.connect(master);
+  src.connect(f); f.connect(g); route(g, pan);
   src.start(t, Math.random()); src.stop(t + dur);
 }
 
@@ -73,8 +125,7 @@ function tone(f0, f1, dur, gain, type = 'sine', pan = 0, delay = 0) {
   o.frequency.setValueAtTime(f0, t);
   if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.01, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g);
-  if (pan && ctx.createStereoPanner) { const sp = ctx.createStereoPanner(); sp.pan.value = pan; g.connect(sp); sp.connect(master); } else g.connect(master);
+  o.connect(g); route(g, pan);
   o.start(t); o.stop(t + dur + 0.02);
 }
 const later = (ms, fn) => setTimeout(fn, ms);
@@ -88,18 +139,32 @@ export const sfx = {
   whoosh(k = 1) { noise(0.28, 1400, 0.12 * k, 'bandpass'); },
   slide() { noise(0.6, 700, 0.12, 'bandpass'); },
   ladder() { tone(520 + Math.random() * 80, 300, 0.09, 0.06, 'triangle'); noise(0.04, 3000, 0.04, 'highpass'); },
+  // Someone else's footfall at a world position. kind: audiomath.js STEP_KIND (soldier, walker, heavy, crawler...).
+  footfall(kind, pos, k = 1) {
+    if (!ctx || !pos || k <= 0) return;
+    const K = STEP_KIND[kind] || STEP_KIND.soldier, s = spatial(pos, K.range);
+    if (s.k * K.gain * k < 0.004 || !stepVoice()) return;
+    noise(0.08, K.f * (0.9 + Math.random() * 0.2) * (0.4 + 0.6 * s.lp), K.gain * k * s.k, 'lowpass', s.out || s.pan);
+    if (K.band) noise(0.035, K.band, K.gain * 0.3 * k * s.k, 'bandpass', s.out || s.pan);
+  },
   splash(k = 1) { noise(0.5, 1200, 0.3 * k, 'bandpass'); noise(0.25, 400, 0.2 * k); },
   // ---- weapons ----
   dry() { tone(2400, 1800, 0.03, 0.08, 'square'); },
-  magOut() { tone(900, 600, 0.05, 0.08, 'square'); noise(0.06, 2500, 0.08, 'highpass'); },
-  magIn() { noise(0.05, 1800, 0.14, 'bandpass'); tone(700, 500, 0.04, 0.1, 'square', 0, 0.03); },
-  rack() { noise(0.05, 2200, 0.12, 'bandpass'); later(90, () => { noise(0.05, 1500, 0.14, 'bandpass'); tone(500, 380, 0.04, 0.08, 'square'); }); },
+  // Reload cues take an optional world position: someone else's reload, heard from where they stand.
+  magOut(pos) { const s = cue(pos); if (!s) return; tone(900, 600, 0.05, 0.08 * s.k, 'square', s.out); noise(0.06, 2500, 0.08 * s.k, 'highpass', s.out); },
+  magIn(pos) { const s = cue(pos); if (!s) return; noise(0.05, 1800, 0.14 * s.k, 'bandpass', s.out); tone(700, 500, 0.04, 0.1 * s.k, 'square', s.out, 0.03); },
+  magCheck(pos) { const s = cue(pos, 15); if (!s) return; noise(0.04, 2600, 0.06 * s.k, 'highpass', s.out); tone(820, 700, 0.03, 0.05 * s.k, 'square', s.out); }, // magazine half out, a look
+  boltLoad(pos) { const s = cue(pos, 20); if (!s) return; noise(0.025, 3200, 0.07 * s.k, 'bandpass', s.out); tone(1400, 1100, 0.02, 0.04 * s.k, 'square', s.out); }, // one bolt thumbed in
+  magDrop(pos) { const s = cue(pos, 30); if (!s) return; later(220, () => { noise(0.07, 900, 0.12 * s.k, 'lowpass', s.out); tone(260, 180, 0.05, 0.06 * s.k, 'triangle', s.out); }); }, // the old magazine hits the ground
+  rack(pos) { const s = cue(pos); if (!s) return; noise(0.05, 2200, 0.12 * s.k, 'bandpass', s.out); later(90, () => { noise(0.05, 1500, 0.14 * s.k, 'bandpass', s.out); tone(500, 380, 0.04, 0.08 * s.k, 'square', s.out); }); },
   swap() { noise(0.12, 900, 0.08, 'bandpass'); tone(1200, 900, 0.03, 0.04, 'square', 0, 0.08); },
   pin() { tone(3200, 2600, 0.05, 0.06, 'triangle'); noise(0.04, 4000, 0.04, 'highpass'); },
   slash() { noise(0.18, 2500, 0.14, 'bandpass'); },
   // ---- items ----
   pickup() { noise(0.08, 1600, 0.1, 'bandpass'); tone(660, 880, 0.08, 0.05, 'triangle', 0, 0.05); },
-  bandage() { noise(0.35, 3000, 0.12, 'highpass'); later(450, () => noise(0.3, 2600, 0.1, 'highpass')); },
+  // Your own breathing when tired (k: 0..1): in, then out.
+  breathe(k = 1) { noise(0.32, 900, 0.035 * k, 'bandpass'); later(380, () => noise(0.42, 650, 0.045 * k, 'bandpass')); },
+  bandage(pos) { const s = cue(pos, 20); if (!s) return; noise(0.35, 3000, 0.12 * s.k, 'highpass', s.out); later(450, () => noise(0.3, 2600, 0.1 * s.k, 'highpass', s.out)); },
   healed() { tone(523, 523, 0.14, 0.06, 'sine'); tone(784, 784, 0.22, 0.05, 'sine', 0, 0.12); },
   graft() { tone(180, 420, 0.18, 0.06, 'sawtooth'); tone(1500, 1500, 0.03, 0.05, 'square', 0, 0.18); },
   thud(k = 1) { tone(110, 50, 0.18, 0.3 * k); noise(0.08, 500, 0.15 * k); },
@@ -137,19 +202,20 @@ export const sfx = {
   shot(big, pos) {
     if (!ctx) return;
     const s = spatial(pos);
-    if (pos && (s.d > 220 || !shotVoice(s.k))) return;
+    if (pos && (s.k <= 0 || s.d > 220 || !shotVoice(s.k))) return;
     const dur = (big ? 0.35 : 0.15) * (pos ? 1 + Math.min(1.2, s.d / 60) : 1); // far shots ring out softer and longer
-    noise(dur, (big ? 1800 : 3000) * (pos ? 0.25 + 0.75 * s.lp : 1), (big ? 0.9 : 0.5) * s.k, 'lowpass', s.pan);
+    noise(dur, (big ? 1800 : 3000) * (pos ? 0.25 + 0.75 * s.lp : 1), (big ? 0.9 : 0.5) * s.k, 'lowpass', s.out || s.pan);
   },
   // A crossbow loosing: string thrum and the clack of the lock (heavy: a bigger prod). pos as for shot().
   bolt(heavy, pos) {
     if (!ctx) return;
     const s = spatial(pos);
-    if (pos && (s.d > 140 || !shotVoice(s.k))) return;
+    if (pos && (s.k <= 0 || s.d > 140 || !shotVoice(s.k))) return;
     const k = s.k * (heavy ? 1 : 0.75);
-    tone(heavy ? 150 : 210, heavy ? 85 : 130, heavy ? 0.16 : 0.1, 0.16 * k, 'triangle', s.pan);
-    noise(heavy ? 0.07 : 0.05, (heavy ? 1500 : 2200) * (pos ? 0.4 + 0.6 * s.lp : 1), 0.22 * k, 'bandpass', s.pan);
-    noise(0.03, 3800, 0.06 * k, 'highpass', s.pan);
+    const o = s.out || s.pan;
+    tone(heavy ? 150 : 210, heavy ? 85 : 130, heavy ? 0.16 : 0.1, 0.16 * k, 'triangle', o);
+    noise(heavy ? 0.07 : 0.05, (heavy ? 1500 : 2200) * (pos ? 0.4 + 0.6 * s.lp : 1), 0.22 * k, 'bandpass', o);
+    noise(0.03, 3800, 0.06 * k, 'highpass', o);
   },
   explosion(dist = 0) { const k = 1 / (1 + dist / 40); noise(1.6, 400, 1.2 * k); noise(0.4, 2000, 0.5 * k); },
   hit() { noise(0.06, 5000, 0.3, 'highpass'); },

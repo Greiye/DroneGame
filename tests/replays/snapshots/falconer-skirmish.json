@@ -2,8 +2,8 @@
   "name": "falconer-skirmish",
   "seed": 20261216,
   "outcome": "folk-won",
-  "seconds": 12.43,
-  "ticks": 746,
+  "seconds": 12.67,
+  "ticks": 760,
   "kills": [
     {
       "t": 0.73,
@@ -24,25 +24,25 @@
       "ttk": 0
     },
     {
-      "t": 1.95,
+      "t": 2.18,
       "victim": "ironclad",
       "by": "falconer",
-      "ttk": 1.1
+      "ttk": 1.33
     },
     {
-      "t": 2.7,
+      "t": 3.05,
       "victim": "reaver",
       "by": "falconer",
-      "ttk": 0.63
+      "ttk": 0.35
     },
     {
-      "t": 4.25,
+      "t": 4.48,
       "victim": "testudo",
       "by": "falconer",
-      "ttk": 1.43
+      "ttk": 1.32
     },
     {
-      "t": 12.42,
+      "t": 12.65,
       "victim": "siegebreaker",
       "by": "falconer",
       "ttk": 8.05
@@ -53,8 +53,8 @@
       "kind": "falconer",
       "alive": true,
       "hp": 100,
-      "shots": 50,
-      "hits": 40,
+      "shots": 52,
+      "hits": 41,
       "headshots": 0,
       "damageDealt": 796,
       "damageTaken": 0,
@@ -68,6 +68,7 @@
         "legL": 60,
         "legR": 60
       },
+      "wounds": "none",
       "armour": {
         "head": 60,
         "torso": 100,
@@ -75,11 +76,11 @@
         "legR": 40
       },
       "ammo": {
-        "rifle": "10/180",
+        "rifle": "8/180",
         "crossbow": "1/14"
       },
       "ammoUsed": {
-        "rifle": 50,
+        "rifle": 52,
         "crossbow": 0
       },
       "tipsLeft": {
@@ -107,6 +108,9 @@
       "at": [
         48,
         12
+      ],
+      "knocked": [
+        "chest @ 1.83 s"
       ]
     },
     "reaver": {
@@ -126,8 +130,8 @@
         "emp": 2
       },
       "at": [
-        52.67,
-        -15.29
+        51.46,
+        -14.94
       ]
     },
     "hornet-1": {
