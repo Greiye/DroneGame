@@ -1,8 +1,19 @@
-# Iron Sparrow — *Sword of the Sky*
+# Iron Sparrow
+Swords of the Sky
 
-Falconers on foot, their drones (Sparrows) in the air, and the Iron Host in the streets of the Unending Burgh, a city with no outer wall. Build your Sparrow from parts, then fight the machines solo or in multiplayer. Set in **Artheria**, on Southern Emeris in the Era of the Iron Sparrows, where robots have taken over and rogue machine swarms roam the Burgh. Setting and terminology: [docs/LORE.md](docs/LORE.md).
+This is a game by Michael P Go.
 
-**Play:** https://greiye.github.io/DroneGame/
+In a fictional world where the modern world has fallen, human scavengers roam the wastes in a vast megalopolis known as the Unending Burgh.
+
+Human drone operators are called Falconers; Their drone rigs are referred to as Sparrows.
+The machine collective once known as the Iron Host roam the streets of the Unending Burgh.
+
+Falconers must get to the demon forge and slay it to end the robotic rogue cells.
+
+---------
+
+Nov 30 or so:
+I wanted to create a drone game and fly around my city, but I got this
 
 ## Features
 - **Bot Builder** — mix and match parts; each part changes weight, thrust, speed, endurance, handling, armor and range.
