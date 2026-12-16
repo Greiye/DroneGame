@@ -1,0 +1,33 @@
+{
+  "name": "rebel-fight",
+  "about": "A full rebel squad (Yeoman, Volleyer, Longshot, Sapper, Arbalester) against a machine squad (two Ironclads, a Testudo, a Longeye, a Wyvern), with the Falconer's Bolt-ship Sparrow (Repeater crossbow) working the Testudo and then the Wyvern.",
+  "kind": "skirmish",
+  "seed": 4242,
+  "difficulty": "veteran",
+  "duration": 150,
+  "rebels": [
+    { "id": "yeoman", "kit": "rifle", "at": [0, 0] },
+    { "id": "volleyer", "kit": "gunner", "at": [4, 6] },
+    { "id": "longshot", "kit": "marksman", "at": [-12, -4] },
+    { "id": "sapper", "kit": "breacher", "at": [10, -8] },
+    { "id": "arbalester", "kit": "crossbow", "at": [6, 3] }
+  ],
+  "sparrow": {
+    "at": [2, -2],
+    "parts": { "controller": "ctl-basic", "frame": "frame-light", "battery": "bat-20", "locomotion": "loco-quad", "camera": "cam-digital-th", "tools": ["tool-pistol"] },
+    "target": "testudo"
+  },
+  "machines": [
+    { "id": "ironclad-1", "type": "walker", "at": [55, 8], "weapons": ["plasma", "melee"] },
+    { "id": "ironclad-2", "type": "walker", "at": [58, -10], "weapons": ["plasma", "melee"] },
+    { "id": "testudo", "type": "crawler", "at": [70, 0] },
+    { "id": "longeye", "type": "sniper", "at": [140, 20], "weapons": ["railgun", "melee"] },
+    { "id": "wyvern", "type": "hk", "at": [95, -30] }
+  ],
+  "inputs": [
+    { "t": 1, "actor": "sparrow", "do": "fire", "hold": 12 },
+    { "t": 14, "actor": "sparrow", "do": "target", "id": "wyvern" },
+    { "t": 14.2, "actor": "sparrow", "do": "fire", "hold": 15 },
+    { "t": 30, "actor": "sparrow", "do": "fire", "hold": 20 }
+  ]
+}

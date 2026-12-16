@@ -30,6 +30,8 @@ jobs:
       - run: npm ci
       - name: Unit tests
         run: npm run test:unit
+      - name: Replays (seeded fights and a sub dive against stored snapshots)
+        run: npm run test:replay
       - name: Build
         run: npm run build
 

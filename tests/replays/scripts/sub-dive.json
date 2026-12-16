@@ -1,0 +1,126 @@
+{
+  "name": "sub-dive",
+  "about": "A heavy-frame Sparrow on Sub Thrusters dives in a flooded canal using recorded gamepad and keyboard input through the real Input class: D-pad down to dive to the bed, the right trigger to drive forward until the bed rises under it, C on the keyboard to dive again, then D-pad up and A to surface.",
+  "kind": "dive",
+  "device": true,
+  "seed": 1,
+  "duration": 28,
+  "reach": -4,
+  "sampleEvery": 1,
+  "water": {
+    "line": 0,
+    "bed": [
+      [
+        -10,
+        -6.5
+      ],
+      [
+        12,
+        -6.5
+      ],
+      [
+        30,
+        -2.5
+      ],
+      [
+        60,
+        -2.5
+      ]
+    ]
+  },
+  "sparrow": {
+    "at": [
+      0,
+      -0.25
+    ],
+    "parts": {
+      "controller": "ctl-lr",
+      "frame": "frame-heavy",
+      "battery": "bat-20",
+      "locomotion": "loco-sub",
+      "camera": "cam-digital",
+      "tools": [
+        "tool-revolver"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "t": 0,
+      "pad": {
+        "buttons": []
+      }
+    },
+    {
+      "t": 1,
+      "pad": {
+        "buttons": [
+          13
+        ]
+      }
+    },
+    {
+      "t": 4,
+      "pad": {
+        "buttons": []
+      }
+    },
+    {
+      "t": 5,
+      "pad": {
+        "buttons": [],
+        "rt": 0.6
+      }
+    },
+    {
+      "t": 14,
+      "pad": {
+        "buttons": []
+      }
+    },
+    {
+      "t": 14.5,
+      "keys": {
+        "down": [
+          "KeyC"
+        ]
+      }
+    },
+    {
+      "t": 16,
+      "keys": {
+        "up": [
+          "KeyC"
+        ]
+      }
+    },
+    {
+      "t": 17,
+      "pad": {
+        "buttons": [
+          12
+        ]
+      }
+    },
+    {
+      "t": 19,
+      "pad": {
+        "buttons": []
+      }
+    },
+    {
+      "t": 20,
+      "pad": {
+        "buttons": [
+          0
+        ]
+      }
+    },
+    {
+      "t": 24,
+      "pad": {
+        "buttons": []
+      }
+    }
+  ]
+}

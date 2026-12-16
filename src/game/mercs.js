@@ -16,7 +16,7 @@ const DEG = Math.PI / 180;
 const LOS = groups(0xffff, GROUP.STATIC);
 export const MERC_BOUNTY = 60;
 export const MERC_AMMO = 90;   // rounds carried; resupply at camp
-const MAX_HIT = 0.75;          // NPC-vs-machine fights: never better than 75% accuracy
+export const MAX_HIT = 0.75;   // NPC-vs-machine fights: never better than 75% accuracy
 const RESPAWN_S = 20;
 
 // A hacker's kit: a rugged laptop held open in front, with a directional antenna.
@@ -42,6 +42,11 @@ export const MERC_KITS = {
   hacker: { name: 'Hacker', range: 100 },
 };
 const ROLES = Object.keys(MERC_KITS);
+// A rebel's chance to put a bolt on target at `d` metres (the rest go wide).
+export const mercHitChance = (K, d) => Math.min(MAX_HIT, 0.9 - d / 260 + K.acc);
+/* A rebel bolt on a machine. The silent crossbow is armour-limited like the Falconer's (it does
+   real harm only to vermin, flyers and a Testudo with its plates gone); magazine kits do their full dmgE. */
+export const mercBoltDamage = (K, type, hpFrac = 1) => (K.silent ? K.dmgE * (ARMOUR[type] ?? 0.4) * (type === 'crawler' && hpFrac < 0.5 ? 3.5 : 1) : K.dmgE);
 export function rollRole() {
   const r = Math.random();
   return r < 0.05 ? 'hacker' : r < 0.42 ? 'rifle' : r < 0.58 ? 'gunner' : r < 0.72 ? 'marksman' : r < 0.86 ? 'crossbow' : 'breacher';
@@ -171,7 +176,7 @@ class Merc {
     this.burst--; this.cd = this.burst > 0 ? K.gap : K.rest + Math.random(); if (this.burst <= 0) this.burst = K.burst;
     this.ammo--; this.firedT = 1;
     const tp = t.center, d = tp.distanceTo(this.pos);
-    const hitP = Math.min(MAX_HIT, 0.9 - d / 260 + K.acc);
+    const hitP = mercHitChance(K, d);
     const wide = Math.random() > hitP ? 0.14 : 0.03;
     const dir = tp.clone().sub(this.eye).normalize().add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(wide)).normalize();
     const hit = raycast(this.eye, dir, 200, { excludeBody: this.body });
@@ -184,7 +189,7 @@ class Merc {
       if (e) {
         const head = e.T.kind === 'humanoid' && hit.point.y > e.headY;
         if (head) e.blindT = Math.max(e.blindT || 0, 8); else if (e.T.kind !== 'flyer' && d < 25) e.lameT = Math.max(e.lameT || 0, 8);
-        g.enemies.damage(e, K.dmgE * (ARMOUR[e.type] ?? 0.4) * (e.type === 'crawler' && e.hp < e.maxHp * 0.5 ? 3.5 : 1), null, hit.point, 'merc');
+        g.enemies.damage(e, mercBoltDamage(K, e.type, e.hp / e.maxHp), null, hit.point, 'merc');
       }
       return;
     }
