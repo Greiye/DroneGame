@@ -244,7 +244,7 @@
     }
   },
   "rebelMorale": {
-    "value": 0.98,
+    "value": 0.92,
     "broken": false,
     "breaks": 0,
     "rallies": []
