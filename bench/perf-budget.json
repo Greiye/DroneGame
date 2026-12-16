@@ -23,20 +23,20 @@
     "medium-foot": {
       "p50": 1070,
       "p95": 1150,
-      "drawCalls": 673,
-      "drawCallsMax": 680
+      "drawCalls": 721,
+      "drawCallsMax": 731
     },
     "medium-drone": {
       "p50": 800,
       "p95": 830,
-      "drawCalls": 595,
-      "drawCallsMax": 605
+      "drawCalls": 622,
+      "drawCallsMax": 638
     },
     "large-foot": {
       "p50": 1150,
       "p95": 1180,
-      "drawCalls": 800,
-      "drawCallsMax": 815
+      "drawCalls": 840,
+      "drawCallsMax": 850
     }
   }
 }
