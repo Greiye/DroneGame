@@ -1,0 +1,42 @@
+{
+  "$comment": "Per-scene budget: frame time in ms (median over rounds of p50 / p95 of steady frames) and draw calls per frame (median steady frame / heaviest frame, shadow-refresh frame included). Regenerate with npm run bench:update, or copy suggested-budget.json from the perf-budget CI artifact.",
+  "env": {
+    "width": 640,
+    "height": 360,
+    "settle": 0,
+    "warmup": 8,
+    "frames": 8,
+    "rounds": 2,
+    "graphics": "high, scale 0.5",
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "calibrationMs": 125
+  },
+  "tolerance": {
+    "p50": 0.6,
+    "p95": 0.8,
+    "minMs": 4,
+    "drawCalls": 0.1,
+    "minCalls": 15,
+    "drawCallsDrop": 0.4
+  },
+  "scenes": {
+    "medium-foot": {
+      "p50": 1070,
+      "p95": 1150,
+      "drawCalls": 673,
+      "drawCallsMax": 680
+    },
+    "medium-drone": {
+      "p50": 800,
+      "p95": 830,
+      "drawCalls": 595,
+      "drawCallsMax": 605
+    },
+    "large-foot": {
+      "p50": 1150,
+      "p95": 1180,
+      "drawCalls": 800,
+      "drawCallsMax": 815
+    }
+  }
+}
