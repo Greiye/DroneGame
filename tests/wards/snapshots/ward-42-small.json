@@ -10,9 +10,9 @@
   },
   "hash": {
     "kind": "43bd293c",
-    "level": "9c4ddc9b",
-    "ramp": "972332b8",
-    "props": "8b5c201d"
+    "level": "01c6b6e3",
+    "ramp": "29dd41ec",
+    "props": "48e8d911"
   },
   "districts": [
     "downtown",
@@ -31,22 +31,24 @@
     "walk": 1542
   },
   "levels": {
-    "0": 88,
-    "1": 1679,
-    "2": 2465,
+    "0": 90,
+    "1": 1681,
+    "2": 2451,
     "3": 2002,
     "4": 676,
     "5": 119,
-    "6": 169
+    "6": 169,
+    "-1": 2,
+    "-2": 8
   },
-  "ramps": 176,
+  "ramps": 184,
   "roads": {
     "segments": 64,
     "junctions": 88,
     "arterials": 7
   },
   "blocks": 61,
-  "walls": 929,
+  "walls": 957,
   "buildings": {
     "count": 186,
     "byStyle": {
@@ -97,7 +99,8 @@
       "outstair": 7,
       "scaffold": 2,
       "stair": 54,
-      "tower": 14
+      "tower": 14,
+      "tunnel": 1
     },
     "floors": {
       "2": 5,
@@ -168,7 +171,7 @@
     "pallet": 47,
     "pipes": 18,
     "rubble": 6,
-    "sandbags": 28,
+    "sandbags": 27,
     "scrap": 20,
     "stall": 93,
     "well": 12

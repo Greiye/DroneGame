@@ -213,7 +213,17 @@ export function propBoxes(rec, r = Math.random) {
 // Wall segments the nav grid blocks, and the stair runs (bottom to top landing) that open them again.
 export function navLines(w) {
   const block = [], open = [];
-  for (const wl of w.walls) if (Math.max(wl.top[0] - wl.bot[0], wl.top[1] - wl.bot[1]) > WALL_NAV) block.push([wl.x0, wl.z0, wl.x1, wl.z1]);
+  const tun = w.tiles.tun;
+  for (const wl of w.walls) {
+    if (tun && (tun[wl.up] === 2 || tun[wl.low] === 2)) continue; // under a tunnel deck: the 2D grid walks the street on top
+    if (Math.max(wl.top[0] - wl.bot[0], wl.top[1] - wl.bot[1]) > WALL_NAV) block.push([wl.x0, wl.z0, wl.x1, wl.z1]);
+  }
+  // Across each tunnel deck's ends: the drop into the ramp below.
+  for (const U of w.tunnels || []) {
+    const D = U.deck;
+    if (U.axis === 'h') block.push([D.x0, D.z0, D.x0, D.z1], [D.x1, D.z0, D.x1, D.z1]);
+    else block.push([D.x0, D.z0, D.x1, D.z0], [D.x0, D.z1, D.x1, D.z1]);
+  }
   for (const S of w.structures || []) {
     if (S.kind !== 'stair') continue;
     const f = S.parts.find((p) => p.t === 'flight'), land = S.parts.find((p) => p.t === 'slab');
@@ -229,5 +239,5 @@ export function navLines(w) {
 // Quick numbers for the PR and the perf overlay.
 export function wardStats(w) {
   const roads = w.tiles.kind.reduce((a, k) => a + (isRoad(k) ? 1 : 0), 0);
-  return { tiles: w.nx * w.nz, roads, walls: w.walls.length, structures: (w.structures || []).length, props: (w.props || []).length, buildings: w.buildings.length };
+  return { tiles: w.nx * w.nz, roads, walls: w.walls.length, structures: (w.structures || []).length, tunnels: (w.tunnels || []).length, props: (w.props || []).length, buildings: w.buildings.length };
 }
