@@ -7,6 +7,7 @@
      carry deck.edge sockets, so crossbow nests and sandbags snap up there through the same rules.
    - Outside stairs: a switchback bay against the back wall of a low building, up to its roof.
    - Bridges: a walkway between two structures whose top decks are level and face each other.
+   - Tunnel decks: the street over the covered middle of each underpass, with rails round the cut.
 
    Parts (every structure has { id, kind, district, x0, z0, x1, z1, base, top, floors, mat, parts }):
      post   { x, z, y0, y1, s }            square post of side s
@@ -57,6 +58,25 @@ export function buildStructures(w, { r, reserved = () => false }) {
   };
   const tileBusy = (t) => occ.has(t);
   const add = (s) => { s.id = list.length; list.push(s); return s; };
+
+  // ---------- tunnel decks ----------
+  // The street over each underpass (src/world/grid/gridgen.js cuts the trench): a deck flush with the
+  // side lanes, a beam under each end at the mouths, rails along the open ramps and across the deck
+  // ends. Claimed first, so no stair, stand or prop lands in the cut.
+  for (const U of w.tunnels || []) {
+    const S = add({ kind: 'tunnel', district: U.district, base: U.floor, top: U.y, floors: 0, mat: 'concrete', parts: [], tunnel: U.id, x0: U.x0, z0: U.z0, x1: U.x1, z1: U.z1 });
+    const D = U.deck, h = U.axis === 'h', y = U.y;
+    S.parts.push({ t: 'slab', x0: D.x0, z0: D.z0, x1: D.x1, z1: D.z1, y, th: 0.35, solid: true });
+    for (const e of [0, 1]) { // mouth beams and the rails across the deck ends
+      if (h) { const x = e ? D.x1 : D.x0, xi = e ? x - 0.5 : x; S.parts.push({ t: 'slab', x0: xi, z0: D.z0, x1: xi + 0.5, z1: D.z1, y, th: 1.1, solid: true }, { t: 'rail', x0: x, z0: D.z0, x1: x, z1: D.z1, y, h: RAIL_H }); }
+      else { const z = e ? D.z1 : D.z0, zi = e ? z - 0.5 : z; S.parts.push({ t: 'slab', x0: D.x0, z0: zi, x1: D.x1, z1: zi + 0.5, y, th: 1.1, solid: true }, { t: 'rail', x0: D.x0, z0: z, x1: D.x1, z1: z, y, h: RAIL_H }); }
+    }
+    for (const side of [0, 1]) for (const [a0, a1] of h ? [[U.x0, D.x0], [D.x1, U.x1]] : [[U.z0, D.z0], [D.z1, U.z1]]) { // rails along the open ramps
+      if (h) { const z = side ? U.z1 : U.z0; S.parts.push({ t: 'rail', x0: a0, z0: z, x1: a1, z1: z, y, h: RAIL_H }); }
+      else { const x = side ? U.x1 : U.x0; S.parts.push({ t: 'rail', x0: x, z0: a0, x1: x, z1: a1, y, h: RAIL_H }); }
+    }
+    claim(U.x0, U.z0, U.x1, U.z1, S.id);
+  }
 
   /* Switchback bay. Runs along axis ax ('x' or 'z') from a0 to a1; lanes across c0..c0+2*STAIR_W,
      lane A at c0 (outer), lane B beside it (inner, next to whatever it climbs). Flight k climbs one

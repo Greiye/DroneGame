@@ -163,7 +163,7 @@ export function createArena(ctx, opts = {}) {
   const TUN = { L: 64, RAMP: 15, HW: 4.5 };
   const TUNNELS = (() => {
     const out = [];
-    if (opts.flood === false || GRID) return out; // grid wards: no cut-and-cover tunnels (yet)
+    if (opts.flood === false || GRID) return out; // grid wards cut their own, at crossroads (src/world/grid/gridgen.js)
     const tr = rng(seed + 313), { L, RAMP, HW } = TUN;
     const clear = (x, z) => city.isStreet(x, z) && !city.occupied(x, z);
     for (let tries = 0; tries < 1500 && out.length < 2; tries++) {
@@ -200,6 +200,7 @@ export function createArena(ctx, opts = {}) {
   }
   // The street on the deck over a tunnel's drowned middle (null elsewhere).
   function deckAt(x, z) {
+    if (GRID) return city.deckAt(x, z); // grid wards: underpasses at crossroads (src/world/grid/gridgen.js)
     for (const T of TUNNELS) { const { t, l } = tunnelLocal(T, x, z); if (Math.abs(t) < T.cover && Math.abs(l) < TUN.HW + 0.8) return T.deckY; }
     return null;
   }
@@ -2185,7 +2186,7 @@ export function createArena(ctx, opts = {}) {
     get fogDensity() { return scene.fog ? scene.fog.density : 0; },
     waterLevelAt, waterDepthAt, deepAt, floodY: FLOOD_Y, machineRoad, greenwood, floodRooms,
     get roofTreesPlanted() { return roofPlantedAt; },
-    groundAt: (x, z) => deckAt(x, z) ?? heightAt(x, z), tunnels: TUNNELS,
+    groundAt: (x, z) => deckAt(x, z) ?? heightAt(x, z), tunnels: GRID ? city.tunnels : TUNNELS,
     // Grid wards: retaining walls block the nav grid; stair runs open them again (src/world/gridward.js).
     layout: GRID ? 'grid' : 'organic', ward: GRID ? city : null, gridChunks,
     // Lightmap hook: give one ground chunk a baked lightmap (a texture over the chunk, read with uv1).

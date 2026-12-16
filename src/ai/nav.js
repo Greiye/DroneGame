@@ -2,9 +2,12 @@
    The map is rasterised into 2 m cells: buildings, trees, fences, water and the map edge block;
    gate openings are passable but cost more (machines may have to bash the gate). Searches are
    budgeted per frame, capped in size, and the result is string-pulled into a few waypoints.
-   (Same idea as Cult Quarry's level.find_path, on a much bigger map.) */
+   (Same idea as Cult Quarry's level.find_path, on a much bigger map.)
+   In a grid ward, decks up on towers, galleries and outside stairs sit on top as a portal graph
+   (src/ai/decks.js): navSteer walks to the foot of the right flight on this grid, then climbs. */
 import * as THREE from 'three';
 import { rand } from './rng.js';
+import { DeckGraph, deckStep } from './decks.js';
 
 const CELL = 2;
 const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
@@ -22,6 +25,8 @@ export class NavGrid {
     this.search = 0;
     this.budget = 4;
     this.build(world, gates);
+    // Grid wards: decks two to four floors up, joined by stair flights (src/ai/decks.js).
+    this.decks = world.ward?.structures?.length ? new DeckGraph(world.ward) : null;
   }
 
   idx(x, z) {
@@ -145,6 +150,16 @@ export class NavGrid {
    agent needs: position (or pos), and keeps _path/_pathGoal/_repathT on itself. */
 export function navSteer(nav, agent, goal, dt) {
   if (!nav || !goal) return goal;
+  if (nav.decks) {
+    // Up on a deck, or the goal is: follow the flights (a route shares this frame's search budget).
+    const b = { n: nav.budget }, ds = deckStep(nav.decks, agent, goal, dt, b);
+    nav.budget = b.n;
+    if (ds) {
+      const g = goal.clone().set(ds.goal.x, ds.goal.y, ds.goal.z);
+      if (ds.direct) { agent._path = null; return g; }
+      goal = g;
+    }
+  }
   const p = agent.position || agent.pos;
   const d = Math.hypot(goal.x - p.x, goal.z - p.z);
   if (d < 5 || nav.clear(p, goal)) { agent._path = null; return goal; }

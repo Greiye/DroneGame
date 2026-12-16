@@ -10,8 +10,8 @@
   },
   "hash": {
     "kind": "7bfc72cb",
-    "level": "fecd2df2",
-    "ramp": "4cdd4be0",
+    "level": "678dc8be",
+    "ramp": "71c505a4",
     "props": "5153ea41"
   },
   "districts": [
@@ -35,24 +35,27 @@
     "walk": 13919
   },
   "levels": {
-    "0": 1033,
-    "1": 5691,
-    "2": 12764,
-    "3": 17157,
-    "4": 14961,
+    "0": 1064,
+    "1": 5689,
+    "2": 12759,
+    "3": 17165,
+    "4": 14910,
     "5": 6183,
     "6": 1634,
     "7": 800,
-    "8": 293
+    "8": 293,
+    "-1": 4,
+    "-2": 9,
+    "-3": 6
   },
-  "ramps": 1240,
+  "ramps": 1288,
   "roads": {
     "segments": 575,
     "junctions": 821,
     "arterials": 7
   },
   "blocks": 572,
-  "walls": 9268,
+  "walls": 9420,
   "buildings": {
     "count": 1504,
     "byStyle": {
@@ -103,7 +106,8 @@
       "outstair": 78,
       "scaffold": 5,
       "stair": 816,
-      "tower": 92
+      "tower": 92,
+      "tunnel": 6
     },
     "floors": {
       "2": 82,

@@ -22,6 +22,9 @@ import { choosePrefab } from './prefab.js';
 
 // Share of ordinary building slots given to a building file from the pool, when it has one that fits.
 export const PREFAB_SHARE = 0.35;
+// Underpasses: levels down (1 m each, one ramp tile a level), level tiles kept at each mouth, metres
+// between two tunnels, and one tunnel more per this many tiles.
+export const TUNNEL = { depth: 4, margin: 1, spacing: 120, perTiles: 12000 };
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -257,6 +260,66 @@ export function generateGridWard(o) {
     if (b.plaza) lots.push({ x: bx, z: bz, w: (lf.i1 - lf.i0 + 1) * TILE - 2, d: (lf.j1 - lf.j0 + 1) * TILE - 2, yaw: 0, plaza: true, district: lf.district });
   }
 
+  // ---------- tunnels ----------
+  // Underpasses at crossroads: one lane of a straight road dips under the junction. Ramps drop one
+  // level a tile to TUNNEL.depth below the street on both sides, and a deck carries the crossing over
+  // the covered middle (the deck is a structure: src/world/grid/structures.js). The road's other
+  // lanes stay at street level beside the open ramps. Chosen without the ward's rng (inner main roads, then
+  // the longest level runs first), so the rest of the layout never moves with them. Below the flood
+  // line the floor is drowned: swim it, or cross on top.
+  const tun = new Uint8Array(N); // 1 = ramp, 2 = covered
+  const tunnels = [];
+  {
+    const { depth, margin, spacing, perTiles } = TUNNEL;
+    const want = 1 + Math.floor(N / perTiles), need = depth + margin + 1;
+    const levelRun = (ru, L) => {
+      const s = ru.seg;
+      for (let a = ru.a0; a <= ru.a1; a++) for (let c = s.c0; c <= s.c1; c++) { const t = s.axis === 'h' ? id(a, c) : id(c, a); if (t < 0 || ramp[t] || level[t] !== L || !isRoad(kind[t])) return false; }
+      return true;
+    };
+    const cands = [];
+    for (const A of runs) {
+      if (A.jr < 0 || A.seg.w < 2) continue;
+      const B = runs.find((q) => q.seg === A.seg && q.jl === A.jr && q.a0 > A.a1);
+      if (!B) continue;
+      const L = junctions[A.jr].level, s = A.seg;
+      if (A.a1 - A.a0 + 1 < need || B.a1 - B.a0 + 1 < need || !levelRun(A, L) || !levelRun(B, L)) continue;
+      const c = s.w === 3 ? s.c0 + 1 : s.c0, a0 = A.a1 - depth, a1 = B.a0 + depth; // one tile of cover either side of the junction
+      const P = (a) => (s.axis === 'h' ? [a, c] : [c, a]);
+      let ok = true;
+      for (let a = a0; a <= a1 && ok; a++) {
+        const [i, j] = P(a), t = id(i, j);
+        if (t < 0 || ramp[t] || level[t] !== L || !isRoad(kind[t]) || reserved(cx(i), cz(j), 12)) ok = false;
+        // Both sides of the cut stand at street level (so its rails stand on the ground), with no kerb
+        // ramp stepping down onto it.
+        for (const d of [-1, 1]) { const [ni, nj] = s.axis === 'h' ? [i, j + d] : [i + d, j], u = id(ni, nj); if (u < 0 || ramp[u] || level[u] !== L) ok = false; }
+      }
+      if (ok) cands.push({ s, c, a0, a1, L, n: A.a1 - A.a0 + B.a1 - B.a0 });
+    }
+    const ring = (x) => (x.s.id < 4 ? 1 : 0); // the ring road hugs the ward wall: inner roads first
+    cands.sort((p, q) => ring(p) - ring(q) || (q.s.kind === T.MAIN) - (p.s.kind === T.MAIN) || q.n - p.n || p.s.id - q.s.id || p.a0 - q.a0);
+    for (const { s, c, a0, a1, L } of cands) {
+      if (tunnels.length >= want) break;
+      const P = (a) => (s.axis === 'h' ? [a, c] : [c, a]);
+      const [i0, j0] = P(a0), [i1, j1] = P(a1);
+      const mx = (tx(i0) + tx(i1 + 1)) / 2, mz = (tz(j0) + tz(j1 + 1)) / 2;
+      if (tunnels.some((q) => Math.hypot(q.cx - mx, q.cz - mz) < spacing)) continue;
+      const down = s.axis === 'h' ? 2 : 4, up = s.axis === 'h' ? 1 : 3; // ramps rise back toward their mouths
+      for (let a = a0; a <= a1; a++) {
+        const [i, j] = P(a), t = id(i, j), k = a - a0, e = a1 - a;
+        if (k < depth) { level[t] = L - k - 1; ramp[t] = down; tun[t] = 1; }
+        else if (e < depth) { level[t] = L - e - 1; ramp[t] = up; tun[t] = 1; }
+        else { level[t] = L - depth; ramp[t] = 0; tun[t] = 2; }
+      }
+      const [ci0, cj0] = P(a0 + depth), [ci1, cj1] = P(a1 - depth);
+      tunnels.push({
+        id: tunnels.length, axis: s.axis, cx: mx, cz: mz, y: L * LEVEL, floor: (L - depth) * LEVEL, district: DISTRICTS[dist[id(i0, j0)]],
+        x0: tx(i0), z0: tz(j0), x1: tx(i1 + 1), z1: tz(j1 + 1), // the whole cut, mouth to mouth
+        deck: { x0: tx(ci0), z0: tz(cj0), x1: tx(ci1 + 1), z1: tz(cj1 + 1) },
+      });
+    }
+  }
+
   // ---------- surface ----------
   // Height of tile t's surface at (x, z) (inside or on the edge of the tile): flat, or a ramp.
   function surf(t, x, z) {
@@ -386,8 +449,9 @@ export function generateGridWard(o) {
   });
 
   const ward = {
-    kind: 'grid', TILE, LEVEL, gx0, gz0, nx, nz, tiles: { kind, level, ramp, dist, flags, block, bld, roadW }, id, tileAt, tileOf, inGrid,
-    segments, junctions, blocks, walls, surf, heightAt, field,
+    kind: 'grid', TILE, LEVEL, gx0, gz0, nx, nz, tiles: { kind, level, ramp, dist, flags, block, bld, roadW, tun }, id, tileAt, tileOf, inGrid,
+    segments, junctions, blocks, walls, surf, heightAt, field, tunnels,
+    deckAt: (x, z) => { for (const q of tunnels) if (x >= q.deck.x0 && x <= q.deck.x1 && z >= q.deck.z0 && z <= q.deck.z1) return q.y; return null; },
     centres, buildings, lots, arterials, density,
     isStreet, roadKind, roadDir, occupied: inBuilding, district: (x, z) => { const t = tileOf(x, z); return t < 0 ? null : DISTRICTS[dist[t]]; },
   };

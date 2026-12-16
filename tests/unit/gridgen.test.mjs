@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { wardFor, wardLayout } from '../../src/world/grid/ward.js';
 import { T, TILE, DIR, isRoad, MAX_LEVEL } from '../../src/world/grid/constants.js';
 import { STOREY, structureFloorAt } from '../../src/world/grid/structures.js';
+import { TUNNEL } from '../../src/world/grid/gridgen.js';
 import { PROP_RULES, SOCKET_TYPES } from '../../src/world/grid/snaprules.js';
 import { snapTo, socketsNear, pieceFits, toBuildWorldPoints, KIND_NAME } from '../../src/world/grid/snap.js';
 
@@ -48,7 +49,7 @@ test('same seed gives the same ward, another seed a different one', () => {
 test('every tile sits on the 4 m grid and every level is a whole 1 m step', () => {
   for (const w of wards.values()) {
     assert.equal(Math.abs(w.gx0 % TILE), 0); assert.equal(Math.abs(w.gz0 % TILE), 0);
-    for (const l of w.tiles.level) assert.ok(l >= 0 && l <= MAX_LEVEL + 3);
+    w.tiles.level.forEach((l, t) => assert.ok(l >= (w.tiles.tun[t] ? -TUNNEL.depth : 0) && l <= MAX_LEVEL + 3)); // tunnel floors sit below level 0
     for (const wl of w.walls) for (const k of [0, 1]) {
       const drop = wl.top[k] - wl.bot[k];
       assert.ok(Math.abs(drop - Math.round(drop)) < 1e-6 || Math.abs(wl.top[0] - wl.top[1]) > 1e-6 || Math.abs(wl.bot[0] - wl.bot[1]) > 1e-6, 'flat walls drop whole levels');
