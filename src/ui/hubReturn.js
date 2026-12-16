@@ -24,14 +24,18 @@ export function mountHubReturn(doc = document, search = location.search, store =
     if (hub) store?.setItem(KEY, hub.href);
     else { const saved = store?.getItem(KEY); hub = saved ? hubReturn('?from=artheria&return=' + encodeURIComponent(saved)) : null; }
   } catch { /* storage blocked */ }
-  const spot = doc.querySelector('#menu .md-brand .tag');
+  // The menu's own slot under the title choices (index.html #hub-slot).
+  const spot = doc.getElementById('hub-slot');
   if (!hub || !spot || doc.getElementById('hub-back')) return null;
   const a = doc.createElement('a');
   a.id = 'hub-back';
-  a.className = 'pl-link hub-back';
+  a.className = 'ms-item hub-back';
+  a.dataset.item = 'hub';
   a.href = hub.href;
   a.rel = 'noopener';
-  a.textContent = '[ ‹ ' + hub.label + ' ]';
-  spot.append(' ', a);
+  const t = doc.createElement('span'); t.className = 'ms-t'; t.textContent = '‹ ' + hub.label;
+  const sub = doc.createElement('small'); sub.textContent = 'Through the ring, back to the hub';
+  a.append(t, sub);
+  spot.replaceWith(a);
   return a;
 }
