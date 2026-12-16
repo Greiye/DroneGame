@@ -8,7 +8,7 @@ const PANES = { prep: ['operator', 'drone', 'mission', 'world', 'machines', 'mp'
 module.exports = async (t) => {
   const shots = process.env.MENU_SHOTS;
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  const shot = async (page, name) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) }); };
+  const shot = async (page, name) => { if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
 
   const { page, errors } = await t.open();
   const ui = () => page.evaluate(() => {
@@ -24,6 +24,7 @@ module.exports = async (t) => {
   t.check(s.screen === 'title' && !s.hidden, 'menu opens on the title screen', s);
   t.check(JSON.stringify(s.shown) === JSON.stringify(['new', 'options', 'codex']), 'title shows New run, Options, Codex', s.shown);
   t.check(await page.evaluate(() => document.querySelector('#btn-new').classList.contains('primary-item')), 'New run is the highlighted choice');
+  t.check(await page.evaluate(() => { const r = document.querySelector('#menu > .ms-title').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; }), 'title fits a 960x540 window');
   await shot(page, 'title');
 
   // Keyboard on the title: ↓ moves, Enter opens, Q/E switch tabs, Esc goes back.
@@ -74,6 +75,7 @@ module.exports = async (t) => {
   s = await ui();
   t.check(s.screen === 'title' && JSON.stringify(s.shown) === JSON.stringify(['resume', 'options', 'codex', 'leave']), 'pause menu: Resume, Options, Codex, Leave', s);
   t.check(await page.isVisible('#ms-paused'), 'pause menu says Paused');
+  t.check(await page.evaluate(() => { const r = document.querySelector('#btn-leave').getBoundingClientRect(); return r.bottom <= innerHeight + 1; }), 'Leave run is on screen in the pause menu');
   await shot(page, 'paused');
   await page.click('#btn-options'); await settle();
   t.check((await ui()).screen === 'options', 'Options opens mid-run', await ui());

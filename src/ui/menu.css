@@ -8,7 +8,7 @@
 
 /* ---------- title ---------- */
 .ms-title { display: grid; gap: var(--ms-gap); width: min(500px, 100%); }
-.ms-brand h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); letter-spacing: .1em; }
+.ms-brand h1 { font-size: clamp(2rem, min(6vw, 8vh), 3.6rem); letter-spacing: .1em; white-space: nowrap; }
 .ms-era { margin: 0 0 6px; font-family: var(--f-meta); font-size: .72rem; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
 .ms-sub { margin: 6px 0 0; font-family: var(--f-caps); font-size: 1.05rem; letter-spacing: .3em; color: var(--gild); }
 .ms-sub::before { content: "✦ "; color: var(--frame-dim); letter-spacing: 0; }
@@ -19,7 +19,7 @@
 
 .ms-list { display: grid; gap: 6px; }
 .ms-item { display: grid; gap: 2px; width: 100%; padding: 11px 16px 11px 18px; text-align: left; text-decoration: none; color: var(--ink);
-  background: linear-gradient(90deg, rgba(0,0,0,.42), rgba(0,0,0,.12)); border: 1px solid transparent; border-left: 3px solid var(--frame-dim);
+  background: linear-gradient(90deg, rgba(0,0,0,.62), rgba(0,0,0,.3)); border: 1px solid transparent; border-left: 3px solid var(--frame-dim);
   transition: background-color .15s ease, border-color .15s ease, transform .15s ease; }
 .ms-item .ms-t { font-family: var(--f-caps); font-size: 1.25rem; letter-spacing: .1em; text-transform: uppercase; }
 .ms-item small { color: var(--muted); font-family: var(--f-meta); font-size: .78rem; letter-spacing: .02em; }
@@ -96,16 +96,23 @@ body[data-device="touch"] .ms-hints { display: none; }
   .ms-panes { padding: 14px; }
   .ms-deploy #btn-play { min-width: 0; padding: 11px 18px; }
 }
-/* Phones in landscape: short, wide. Keep the side tabs, shrink the chrome. */
+/* Short, wide screens (laptops at 540-720 px tall, phones in landscape): brand beside the choices,
+   so the list never runs off the bottom. The ambient spinner would sit under the list, so it goes. */
+@media (max-height: 720px) and (min-width: 721px) {
+  #menu[data-screen="title"] { place-items: center; padding: 16px 4vw; }
+  .ms-title { width: min(920px, 100%); grid-template-columns: 1fr minmax(280px, 1fr); align-items: center; column-gap: clamp(16px, 4vw, 48px); }
+  .ms-foot { grid-column: 1 / -1; }
+  #menu > .menu-spin { display: none; }
+}
 @media (max-height: 520px) {
   #menu[data-screen="title"] { padding: 10px 4vw; }
-  .ms-title { gap: 8px; width: min(760px, 100%); grid-template-columns: 1fr 1fr; align-items: center; }
+  .ms-title { gap: 8px; }
   .ms-brand h1 { font-size: 2rem; }
   .ms-blurb { display: none; }
   .ms-item { padding: 7px 12px; }
   .ms-item .ms-t { font-size: 1rem; }
   .ms-item small { font-size: .7rem; }
-  .ms-foot { grid-column: 1 / -1; }
+  #menu > .menu-spin { display: none; }
   #menu:not([data-screen="title"]) { padding: 6px; }
   #menu > .ms-screen.panel { height: calc(100dvh - 12px); }
   .ms-head { padding: 6px 12px; }
