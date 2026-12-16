@@ -10,6 +10,7 @@ import { initAudio, sfx, motorSound, silenceMotor, setListener, setUnderwater, s
 import { wallsBetween } from './core/audiomath.js';
 import { stepNoiseR } from './game/stamina.js';
 import { createArena, rng } from './world/arena.js';
+import { prebake, takeBake, hasBake } from './world/bake/prebake.js';
 import { PLACES } from './world/places.js'; // google.js (3d-tiles) loads on demand, only for Real world
 import { Mercs } from './game/mercs.js';
 import { glyph } from './core/input.js';
@@ -1771,14 +1772,19 @@ async function roadTravel(side) {
   if (game.side === 'machine') { travel(Math.floor(Math.random() * 1e9), OPPOSITE[side]); return; }
   game.roadOpen = true; input.enabled = false; document.exitPointerLock?.();
   const r = await pickRoad((game.mapIndex || 0) + 2);
+  // Bake the next ward in a worker while the stash is open (src/world/bake).
+  const nextSeed = Math.floor(Math.random() * 1e9);
+  prebake(arenaBakeCfg({ seed: nextSeed, size: settings.citySize || 'medium', layout: settings.cityLayout || 'grid' }));
   await stashBetweenWards((game.mapIndex || 0) + 2);
   game.roadOpen = false; input.enabled = true;
   game.road = r;
   if (r.st) addStanding(r.st);
   game.net?.send({ t: 'ann', text: `The party takes ${r.name}` });
-  travel(Math.floor(Math.random() * 1e9), OPPOSITE[side]);
+  travel(nextSeed, OPPOSITE[side]);
 }
 game.roadTravel = roadTravel;
+// What the ward bake depends on: the ward (seed, size, layout) and the Low graphics preset (lite boxes).
+function arenaBakeCfg(cfg) { return { seed: cfg.seed, size: cfg.size || 'medium', layout: cfg.layout || 'organic', lite: perf().preset === 'low' }; }
 
 function campaignTypes(i) {
   const types = {};
@@ -1802,7 +1808,10 @@ async function buildZone(cfg) {
     loading('Building world…');
   } else {
     await step('Raising the ward · streets, halls, water');
-    game.world = createArena(game, { seed: cfg.seed, size: cfg.size, layout: cfg.layout || 'organic', vegetation: cfg.vegetation, entry: cfg.entry, interiors: cfg.interiors ?? INTERIORS });
+    const bc = arenaBakeCfg(cfg);
+    const pb = hasBake(bc) ? await takeBake(bc) : null; // baked ahead in a worker, else the arena bakes it here
+    game.world = createArena(game, { seed: cfg.seed, size: cfg.size, layout: cfg.layout || 'organic', vegetation: cfg.vegetation, entry: cfg.entry, interiors: cfg.interiors ?? INTERIORS, lite: bc.lite, bake: pb?.bake, bakeSource: pb && `${pb.source}, ${Math.round(pb.ms)} ms` });
+    if (game.world.stats) console.info('[ward]', JSON.stringify(game.world.stats));
   }
   applyPerf();
   await step(`Charting cover and paths · ${game.world.buildings?.length || 0} buildings`);

@@ -99,7 +99,8 @@ const lineBox = (x0, z0, x1, z1, y0, y1, th) => { // a thin upright box along a 
   const len = Math.hypot(x1 - x0, z1 - z0);
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, w: th, h: y1 - y0, d: len, yaw: Math.atan2(x1 - x0, z1 - z0), pitch: 0 };
 };
-export function structureBoxes(w) {
+export function structureBoxes(w, { lite = false } = {}) {
+  // lite (Low graphics): no mid rail, fewer balusters, half as many visible steps. Colliders never change.
   const visual = [], colliders = [];
   for (const S of w.structures || []) {
     const mat = S.mat || 'concrete';
@@ -120,15 +121,15 @@ export function structureBoxes(w) {
         } else {
           const top = { ...lineBox(p.x0, p.z0, p.x1, p.z1, p.y + p.h - 0.08, p.y + p.h, 0.1), mat: 'metal' };
           const mid = { ...lineBox(p.x0, p.z0, p.x1, p.z1, p.y + p.h * 0.45, p.y + p.h * 0.5, 0.06), mat: 'metal' };
-          visual.push(top, mid);
-          for (let k = 0, n = Math.max(1, Math.round(run / 1.5)); k <= n; k++) { const t = k / n; visual.push({ x: p.x0 + (p.x1 - p.x0) * t, y: p.y + p.h / 2, z: p.z0 + (p.z1 - p.z0) * t, w: 0.07, h: p.h, d: 0.07, yaw: 0, pitch: 0, mat: 'metal' }); }
+          visual.push(top); if (!lite) visual.push(mid);
+          for (let k = 0, n = Math.max(1, Math.round(run / (lite ? 3 : 1.5))); k <= n; k++) { const t = k / n; visual.push({ x: p.x0 + (p.x1 - p.x0) * t, y: p.y + p.h / 2, z: p.z0 + (p.z1 - p.z0) * t, w: 0.07, h: p.h, d: 0.07, yaw: 0, pitch: 0, mat: 'metal' }); }
           colliders.push({ ...lineBox(p.x0, p.z0, p.x1, p.z1, p.y, p.y + p.h, 0.1), mat: 'metal' });
         }
       } else if (p.t === 'flight') {
         const run = Math.hypot(p.x1 - p.x0, p.z1 - p.z0), rise = p.y1 - p.y0;
         if (run < 0.1) continue;
         const yaw = Math.atan2(p.x1 - p.x0, p.z1 - p.z0), ux = (p.x1 - p.x0) / run, uz = (p.z1 - p.z0) / run;
-        const n = Math.max(2, Math.round(rise / 0.22)), sr = rise / n, sg = run / n;
+        const n = Math.max(2, Math.round(rise / (lite ? 0.44 : 0.22))), sr = rise / n, sg = run / n;
         // Steps: each a block from the flight's underside line up to its tread.
         for (let k = 0; k < n; k++) {
           const u = (k + 0.5) * sg, top = p.y0 + (k + 1) * sr, bot = Math.max(p.y0, top - 0.5);

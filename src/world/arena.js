@@ -8,7 +8,8 @@ import { pixelTextures, projUV, skylineAtlas } from './pixeltex.js';
 import { generateCity } from './citygen.js';
 import { generateGridWard } from './grid/gridgen.js';
 import { BUILDING_POOL } from './buildings/index.js';
-import { groundChunks, structureBoxes, propBoxes, navLines, MAT_COL } from './gridward.js';
+import { MAT_COL } from './gridward.js';
+import { bakeGrid, withPacks, wardSig, COLLIDER_TYPES } from './bake/bake.js';
 import { buildOvergrowth } from './overgrowth.js';
 import { propGeo, propSize, paletteMaterial, kitGeo, kitSize, kitTexture } from '../game/models.js';
 
@@ -50,6 +51,7 @@ function helipadTexture() {
 }
 
 export function createArena(ctx, opts = {}) {
+  const T_ARENA = performance.now();
   const { scene } = ctx;
   const world = phys.world;
   const seed = opts.seed ?? 1337;
@@ -85,6 +87,15 @@ export function createArena(ctx, opts = {}) {
   const city = GRID ? generateGridWard({ ...cityOpts, propRng: rng(seed + 8), prefabRng: rng(seed + 9), prefabs: BUILDING_POOL }) : generateCity(cityOpts);
   const GX0 = GRID ? city.gx0 : 0, GZ0 = GRID ? city.gz0 : 0, GX1 = GRID ? city.gx0 + city.nx * city.TILE : 0, GZ1 = GRID ? city.gz0 + city.nz * city.TILE : 0;
   const inGridRect = (x, z) => GRID && x >= GX0 && x < GX1 && z >= GZ0 && z < GZ1;
+  // The ward's bake (src/world/bake): ground chunks, merged box geometry, colliders, nav lines,
+  // prop lists. A bake made in a worker is used when it is of this very ward; otherwise bake here.
+  const T_WARD = performance.now() - T_ARENA;
+  let GB = null, bakeSource = null;
+  if (GRID) {
+    const ext = opts.bake;
+    if (ext && ext.packs && ext.sig === wardSig(city) && !!ext.lite === !!opts.lite) { GB = ext; bakeSource = opts.bakeSource || 'worker'; }
+    else { GB = withPacks(bakeGrid(city, { seed, lite: !!opts.lite })); bakeSource = ext ? 'main (stale bake)' : 'main'; }
+  }
   // "Block" = city ground that is not street (sidewalks, yards, building footprints).
   const inCityBlock = (x, z) => inCity(x, z) && !city.isStreet(x, z);
   // Machine roads: the arterials and district borders the Host walks every day (raster kind 2).
@@ -338,11 +349,12 @@ export function createArena(ctx, opts = {}) {
         .replace('#include <map_fragment>', 'vec2 tuv = vPaved > 1.5 ? vec2(vW.x + vW.z, vW.y) / 4.0 : vW.xz / 4.0; diffuseColor.rgb *= mix(vec3(1.0), mix(texture2D(tGrass, tuv).rgb, texture2D(tStone, tuv).rgb, step(0.5, vPaved)) * 1.55, uPix);');
     };
     gridMat.customProgramCacheKey = () => 'pixel-grid-ground';
-    for (const C of groundChunks(city)) {
+    for (const C of GB.ground) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(C.pos, 3));
       g.setAttribute('color', new THREE.BufferAttribute(C.col, 3));
       g.setAttribute('paved', new THREE.BufferAttribute(C.paved, 1));
+      g.setAttribute('uv1', new THREE.BufferAttribute(C.uv1, 2)); // lightmap hook (setGroundLightmap)
       g.computeVertexNormals();
       const m = new THREE.Mesh(g, gridMat);
       m.receiveShadow = true; m.castShadow = true; m.userData.gridChunk = [C.ci, C.cj];
@@ -1390,34 +1402,30 @@ export function createArena(ctx, opts = {}) {
   // market stalls, industrial yards, residential benches and wells, ruined debris.
   const gridLamps = [], gridDyn = [];
   if (GRID) {
-    const GRID_LIST = { concrete: concreteGeos, stone: concreteGeos, sand: concreteGeos, wood: woodGeos, metal: metalGeos, plaster: plasterGeos, cloth: plasterGeos, roof: roofGeos };
-    const gq = new THREE.Quaternion(), ge = new THREE.Euler(0, 0, 0, 'YXZ');
-    const gridBox = (b, draw, type) => {
-      gq.setFromEuler(ge.set(b.pitch || 0, b.yaw || 0, 0, 'YXZ'));
-      if (draw) {
-        const g = new THREE.BoxGeometry(b.w, b.h, b.d); projUV(g, 2); g.userData.uvDone = true; g.applyQuaternion(gq); g.translate(b.x, b.y, b.z);
-        const col = new THREE.Color(MAT_COL[b.mat] || MAT_COL.concrete); if (b.col) col.multiplyScalar(b.col);
-        (GRID_LIST[b.mat] || concreteGeos).push(tinted(g, col));
-      }
-      if (type) addStatic(R.ColliderDesc.cuboid(b.w / 2, b.h / 2, b.d / 2).setTranslation(b.x, b.y, b.z).setRotation({ x: gq.x, y: gq.y, z: gq.z, w: gq.w }), type);
-    };
-    const SB = structureBoxes(city);
-    for (const b of SB.visual) gridBox(b, true, null);
-    for (const b of SB.colliders) gridBox(b, false, b.stairs ? 'stairs' : 'static');
-    const pr2 = rng(seed + 61);
-    for (const rec of city.props || []) {
-      const o = propBoxes(rec, pr2);
-      const raised = rec.y > heightAt(rec.x, rec.z) + 1.5; // up on a deck: the 2D nav and cover maps are for the ground
-      if (o.lamp) { gridLamps.push(o.lamp); continue; }
-      if (o.dynamic.length) { gridDyn.push(...o.dynamic); continue; }
-      if (o.container) { container(o.container.x, o.container.z, o.container.yaw); continue; }
-      for (const b of o.boxes) gridBox(b, true, null);
-      if (o.collider) gridBox(o.collider, false, 'barricade');
-      if (raised) continue;
-      if (o.nav && o.collider) blocks.push(obbRect(frame(rec.x, rec.z, rec.yaw), -rec.w / 2, -rec.d / 2, rec.w / 2, rec.d / 2));
-      if (o.cover === 'low') lowCover.push({ x: rec.x, z: rec.z, r: Math.max(rec.w, rec.d) * 0.4, low: true });
-      else if (o.cover === 'high') highCover.push({ cx: rec.x, cz: rec.z, hx: rec.w / 2, hz: rec.d / 2, c: Math.cos(rec.yaw), s: Math.sin(rec.yaw) });
+    // Visual boxes arrive merged per material and per 192 m tile; addMerged folds them in with the rest.
+    const GRID_LIST = { concrete: concreteGeos, wood: woodGeos, metal: metalGeos, plaster: plasterGeos, roof: roofGeos };
+    for (const [list, packs] of Object.entries(GB.packs)) for (const pk of packs) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pk.position, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(pk.normal, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(pk.uv, 2));
+      g.setAttribute('color', new THREE.BufferAttribute(pk.color, 3));
+      g.userData.uvDone = true;
+      (GRID_LIST[list] || concreteGeos).push(g);
     }
+    // Colliders: 9 floats a box (x y z w h d yaw pitch type).
+    const gq = new THREE.Quaternion(), ge = new THREE.Euler(0, 0, 0, 'YXZ'), CB = GB.colliders;
+    for (let o = 0; o < CB.length; o += 9) {
+      gq.setFromEuler(ge.set(CB[o + 7], CB[o + 6], 0, 'YXZ'));
+      addStatic(R.ColliderDesc.cuboid(CB[o + 3] / 2, CB[o + 4] / 2, CB[o + 5] / 2).setTranslation(CB[o], CB[o + 1], CB[o + 2]).setRotation({ x: gq.x, y: gq.y, z: gq.z, w: gq.w }), COLLIDER_TYPES[CB[o + 8]] || 'static');
+    }
+    const GP = GB.props;
+    gridLamps.push(...GP.lamps);
+    gridDyn.push(...GP.dynamic);
+    for (const c of GP.containers) container(c.x, c.z, c.yaw);
+    for (const q of GP.navRects) blocks.push(obbRect(frame(q.x, q.z, q.yaw), -q.w / 2, -q.d / 2, q.w / 2, q.d / 2));
+    lowCover.push(...GP.lowCover);
+    highCover.push(...GP.highCover);
   }
   // Rubble piles (CC0 model, palette atlas) where facades came down.
   const rubSpots = [];
@@ -2172,11 +2180,20 @@ export function createArena(ctx, opts = {}) {
     groundAt: (x, z) => deckAt(x, z) ?? heightAt(x, z), tunnels: TUNNELS,
     // Grid wards: retaining walls block the nav grid; stair runs open them again (src/world/gridward.js).
     layout: GRID ? 'grid' : 'organic', ward: GRID ? city : null, gridChunks,
+    // Lightmap hook: give one ground chunk a baked lightmap (a texture over the chunk, read with uv1).
+    setGroundLightmap(ci, cj, tex, intensity = 1) {
+      const m = gridChunks.find((c) => c.userData.gridChunk[0] === ci && c.userData.gridChunk[1] === cj);
+      if (!m) return false;
+      const base = m.userData.baseMat ||= m.material, mat = base.clone();
+      mat.onBeforeCompile = base.onBeforeCompile; mat.customProgramCacheKey = () => 'pixel-grid-ground-lm';
+      tex.channel = 1; mat.lightMap = tex; mat.lightMapIntensity = intensity; m.material = mat;
+      return true;
+    },
     navMask: GRID ? (nav) => {
-      const L = navLines(city), walled = new Set();
+      const L = GB.nav, walled = new Set();
       const walk = (x0, z0, x1, z1, fn) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.5)); for (let k = 0; k <= n; k++) fn(nav.idx(x0 + (x1 - x0) * (k / n), z0 + (z1 - z0) * (k / n))); };
-      for (const [x0, z0, x1, z1] of L.block) walk(x0, z0, x1, z1, (k) => { if (k >= 0 && nav.cost[k] !== 255) { nav.cost[k] = 255; walled.add(k); } });
-      for (const [x0, z0, x1, z1] of L.open) walk(x0, z0, x1, z1, (k) => { if (walled.has(k)) nav.cost[k] = 0; });
+      for (let o = 0; o < L.block.length; o += 4) walk(L.block[o], L.block[o + 1], L.block[o + 2], L.block[o + 3], (k) => { if (k >= 0 && nav.cost[k] !== 255) { nav.cost[k] = 255; walled.add(k); } });
+      for (let o = 0; o < L.open.length; o += 4) walk(L.open[o], L.open[o + 1], L.open[o + 2], L.open[o + 3], (k) => { if (walled.has(k)) nav.cost[k] = 0; });
     } : undefined,
     // Geometry the AI can hide behind (see src/ai/cover.js).
     coverSources() {
@@ -2302,5 +2319,10 @@ export function createArena(ctx, opts = {}) {
     },
   };
   api.setTime('day');
+  api.stats = {
+    layout: GRID ? 'grid' : 'organic',
+    ms: { ward: Math.round(T_WARD), arena: Math.round(performance.now() - T_ARENA) },
+    bake: GB ? { source: bakeSource, ms: Object.fromEntries(Object.entries(GB.stats.ms).map(([k, v]) => [k, Math.round(v)])), chunks: GB.stats.chunks, groundTris: GB.stats.groundTris, boxes: GB.stats.boxes, colliders: GB.stats.colliders } : null,
+  };
   return api;
 }
