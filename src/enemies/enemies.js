@@ -5,6 +5,8 @@ import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../cor
 import { buildHumanoid, buildWeapon, poseHumanoid, HEAT } from '../game/humanoid.js';
 import { EnemyFire } from './fire.js';
 import { sfx } from '../core/audio.js';
+import { stepIndex } from '../core/audiomath.js';
+import { zoneAt, localHit, freshPlates, strike, PLATE_BIT, PLATE_TOAST } from './weakpoints.js';
 import { freeTree } from '../core/dispose.js';
 import { sel, seq, cond, act, SUCCESS, FAILURE, RUNNING } from '../ai/bt.js';
 import { Blackboard } from '../ai/blackboard.js';
@@ -1109,11 +1111,12 @@ class Enemy {
       if (this.type === 'swarmer') target = this.target.pos.clone();
       else { target = this.target.pos.clone(); target.y += 10; const off = p.clone().sub(this.target.pos).setY(0).setLength(this.T.keep[0] + 10); target.add(off); }
     } else target.y = ground + this.alt;
+    if (this.rotorOff) target.y = Math.min(target.y, ground + 6); // rotor shot out: it can't climb
     target.y = Math.max(target.y, ground + ((this.type === 'swarmer' || this.T.diver) && this.target ? 0.5 : this.T.diver && wet ? 0.4 : 4));
     this.submerged = this.T.diver && p.y < floodY - 0.4 && wet;
     const want = target.sub(p);
     const dist = want.length();
-    const speed = this.T.speed * (this.target ? 1 : 0.5);
+    const speed = this.T.speed * (this.target ? 1 : 0.5) * (this.rotorOff ? 0.55 : 1);
     const desired = dist > 0.5 ? want.multiplyScalar(Math.min(speed, dist * 2) / dist) : new THREE.Vector3();
     // Climb over obstacles ahead.
     if (desired.lengthSq() > 1) {
@@ -1158,6 +1161,12 @@ class Enemy {
     a.run = false; // machines don't run: a faster stride, same gait
     a.phase += dt * Math.min(speed, 8) * (a.run ? 2.2 : 3.4);
     a.swing = Math.max(0, a.swing - dt * 4);
+    // Footfalls you can place: a Siegebreaker's thud carries, a Fetch's step barely does.
+    const n = stepIndex(a.phase);
+    if (n !== this.stepN) {
+      this.stepN = n;
+      if (this.T.kind !== 'flyer' && speed > 0.6 && !this.submerged) sfx.footfall(this.T.kind === 'crawler' ? 'crawler' : this.type, this.position, Math.min(1.3, 0.6 + speed / 5));
+    }
     this.sync(dt);
   }
 
@@ -1539,8 +1548,34 @@ export class Enemies {
     g.loot?.partDrop?.(e, r, gun ? CAPTURABLE[gun.id] : null, at);
     if (g.hud && g.controlMode !== 'drone' && at.distanceTo(g.camera.position) < 90) g.hud.toast({ head: 'Sense-table sheared off', armR: gun ? 'Gun arm off: its ' + gun.W.name + ' falls' : 'Gun arm off', armL: 'Arm torn away', legs: 'Knee servos shot out: it limps' }[r], 1100);
   }
-  damage(e, amount, impulse, point, by) {
+  // Which weak-point zone a world hit point lands on (weakpoints.js).
+  weakZone(e, p) {
+    if (!p) return null;
+    if (e.T.kind === 'flyer') return zoneAt('flyer', { r: p.distanceTo(e.center) / (e.T.radius || 0.6) });
+    const sc = e.T.kind === 'humanoid' ? e.T.scale || 1 : 1;
+    return zoneAt(e.T.kind, localHit(p, { px: e.position.x, py: e.position.y, pz: e.position.z, yaw: e.yaw, scale: sc }), e.crouch);
+  }
+  // An aimed hit: weak points take their bonus, plates soak until knocked off.
+  weakHit(e, point, amount, pry) {
+    const zone = this.weakZone(e, point);
+    if (!zone) return amount;
+    e.plates ||= freshPlates();
+    const res = strike(e.type, zone, amount, e.plates, { pry });
+    if (res.knocked) this.knockPlate(e, res.knocked, point);
+    return res.dmg;
+  }
+  knockPlate(e, name, point) {
+    const g = this.game, at = (point || e.center).clone();
+    g.combat?.sparks?.(at, new THREE.Vector3(0, 1, 0), 24);
+    sfx.thud(0.9);
+    // Bare armour makes a machine careful: it looks for cover. A Wyvern without its rotor flies low and slow.
+    if (name === 'rotor') e.rotorOff = true;
+    else if (e.T.kind !== 'flyer' && !e.weapons.every((w) => w.id === 'melee')) e.usesCover = true;
+    if (g.hud && g.controlMode !== 'drone' && at.distanceTo(g.camera.position) < 90) g.hud.toast(PLATE_TOAST[name](e.T.name), 1300);
+  }
+  damage(e, amount, impulse, point, by, opt = {}) {
     if (!e.alive) return false;
+    if (opt.aimed && !e.proxy) amount = this.weakHit(e, point, amount, opt.pry || 0);
     this.partHit(e, point, amount);
     e.hp -= amount;
     e.aggro = true; e.aggroT = 10;
@@ -1598,15 +1633,16 @@ export class Enemies {
   // ---------- networking ----------
   snapshot() {
     const r = (v) => Math.round(v * 10) / 10;
-    return this.list.map((e) => [e.id, TYPE_IDS.indexOf(e.type), r(e.position.x), r(e.position.y), r(e.position.z), Math.round(e.yaw * 100) / 100, (e.anim.aim > 0.5 ? 1 : 0) | (e.anim.run ? 2 : 0) | (e.stunT > 0 ? 4 : 0) | (e.anim.crouch ? 8 : 0) | (e.hackedT > 0 ? 16 : 0) | (e.beaconT > 0 ? 32 : 0), Math.round((e.hp / e.maxHp) * 9), e.broken || 0]);
+    return this.list.map((e) => [e.id, TYPE_IDS.indexOf(e.type), r(e.position.x), r(e.position.y), r(e.position.z), Math.round(e.yaw * 100) / 100, (e.anim.aim > 0.5 ? 1 : 0) | (e.anim.run ? 2 : 0) | (e.stunT > 0 ? 4 : 0) | (e.anim.crouch ? 8 : 0) | (e.hackedT > 0 ? 16 : 0) | (e.beaconT > 0 ? 32 : 0), Math.round((e.hp / e.maxHp) * 9), e.broken || 0, e.plates?.off || 0]);
   }
   applySnapshot(arr) {
     const seen = new Set(), now = performance.now();
-    for (const [id, ti, x, y, z, yaw, flags, hp, br] of arr) {
+    for (const [id, ti, x, y, z, yaw, flags, hp, br, po] of arr) {
       seen.add(id);
       let e = this.byId(id);
       if (!e) { e = new Enemy(this, TYPE_IDS[ti], new THREE.Vector3(x, y, z), { id, proxy: true, weapons: [] }); this.list.push(e); }
       e.hp = (hp / 9) * e.maxHp; e.broken = br || 0;
+      if (po) { e.plates ||= freshPlates(); e.plates.off = po; e.rotorOff = !!(po & PLATE_BIT.rotor); }
       e.buffer.push({ t: now, p: new THREE.Vector3(x, y, z), yaw, aim: flags & 1, run: !!(flags & 2), crouch: !!(flags & 8) });
       e.hackedT = flags & 16 ? 1 : 0; e.beaconT = flags & 32 ? 1 : 0;
       if (e.buffer.length > 10) e.buffer.shift();

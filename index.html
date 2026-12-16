@@ -69,6 +69,7 @@
         <rect id="bp-legL" x="13" y="45" width="6.5" height="32" rx="3"/>
         <rect id="bp-legR" x="20.5" y="45" width="6.5" height="32" rx="3"/>
       </svg>
+      <div id="body-cond"></div>
     </div>
     <button id="btn-menu" class="hud-btn" title="Menu (Esc)">☰</button>
     <button id="btn-fs" class="hud-btn" title="Full screen">⛶</button>
@@ -188,8 +189,10 @@
         <label>Falconer loadout</label>
         <div class="row">
           <button id="btn-loadout" class="ghost" type="button">Loadout</button>
+          <button id="btn-stash" class="ghost" type="button">Stash</button>
         </div>
         <p id="loadout-summary" class="hint"></p>
+        <p id="stash-summary" class="hint"></p>
       </section>
         </div>
         <div class="md-pane" role="tabpanel" id="mp-drone" aria-labelledby="mi-drone" data-pane="drone" hidden>
@@ -534,11 +537,12 @@
           <tr><td>Left / right click</td><td>Fire / aim down sights</td></tr>
           <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> / <kbd>X</kbd> / wheel</td><td>Primary / secondary / gadget / swap</td></tr>
           <tr><td><kbd>V</kbd> · <kbd>G</kbd> · <kbd>R</kbd></td><td>Machete (cuts foliage) · grenade · reload</td></tr>
+          <tr><td>Tap / double-tap / hold <kbd>R</kbd></td><td>Reload (the part-used magazine goes back in its pouch) · fast reload (drop the old magazine; walk over it to pick it up) · check the magazine (hold longer to count it exactly, longer still to pack loose bolts into your spare magazines)</td></tr>
           <tr><td><kbd>K</kbd> · hold <kbd>K</kbd> · hold <kbd>U</kbd></td><td>Use kit (smoke pot, rattler, snap-jaw, pavise, grapnel: reel up, or aim down to string a zipline; mimic-beacon: a false signal that draws hunters and link traces; fibre spool: set at a vault duct so a Sparrow keeps its link inside; signal coffin: shut a stunned hardened machine or its wreck in it to steal ward seals) · next kit item · make one from scrap</td></tr>
           <tr><td><kbd>O</kbd></td><td>Sentry-Sparrow on/off: a parked, armed Sparrow fires on machines near it or closing on you</td></tr>
           <tr><td><kbd>Space</kbd></td><td>Jump · vault/mantle onto ledges</td></tr>
           <tr><td><kbd>C</kbd> · <kbd>Z</kbd></td><td>Crouch (hold or toggle in Settings) · prone</td></tr>
-          <tr><td><kbd>Shift</kbd> + <kbd>C</kbd></td><td>Sprint, then crouch to slide</td></tr>
+          <tr><td><kbd>Shift</kbd> + <kbd>C</kbd></td><td>Sprint, then crouch to slide. Sprinting and jumping spend stamina; run out and you're winded (no sprint, no jump) until you get your breath back, and your sights sway with each breath. The heavier your kit, the less stamina you have and the slower you start and stop.</td></tr>
           <tr><td>In deep water</td><td>Swim; hold <kbd>C</kbd> to dive (watch your breath), <kbd>Space</kbd> to climb out. Only the hand-bow fires while treading water. Under the surface the Host can neither see nor feel your heat.</td></tr>
           <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>Lean / peek around corners</td></tr>
           <tr><td><kbd>F</kbd></td><td>Interact: bell-post · hold near your Sparrow to weld/repair · hold standing still to rig a Field-Blind</td></tr>
@@ -546,7 +550,7 @@
           <tr><td><kbd>W</kbd> at a ladder</td><td>Climb</td></tr>
           <tr><td><kbd>L</kbd> · <kbd>B</kbd></td><td>Flashlight · third person</td></tr>
           <tr><td><kbd>Y</kbd></td><td>Launch your other Sparrow (the first one parks) · switch between Sparrows in the air</td></tr>
-          <tr><td><kbd>H</kbd></td><td>Use a physick kit</td></tr>
+          <tr><td><kbd>H</kbd></td><td>Treat the worst wound: tourniquet (heavy bleed), bandage (light bleed), splint (broken limb) or physick kit</td></tr>
           <tr><td><kbd>J</kbd></td><td>Frequency hop: kick an intruder off your Sparrow link (short blackout)</td></tr>
           <tr><td>Hack deck: aim + fire, then <kbd>1</kbd>–<kbd>3</kbd></td><td>Recon → pick an exploit that fits a service → pick a payload. Watch the trace meter.</td></tr>
           <tr><td><kbd>T</kbd> / <kbd>Tab</kbd></td><td>Tap: hood up, deploy / pilot the Sparrow · hood down · Hold: redesign the Sparrow</td></tr>
@@ -561,7 +565,7 @@
           <tr><td><kbd>M</kbd></td><td>Flight mode: Beginner / Level / Acro / 3D</td></tr>
           <tr><td><kbd>[</kbd> <kbd>]</kbd> / wheel · <kbd>Shift</kbd></td><td>Camera tilt · boost</td></tr>
           <tr><th colspan="2">Gamepad (Xbox layout)</th></tr>
-          <tr><td>Falconer</td><td>Left stick move, right stick look, RT fire, LT aim, RB grenade, LB machete, X reload, Y swap, A jump/vault, B crouch (hold: prone), L3 sprint, R3 third person, D-pad ◀▶ lean, ▲ light, ▼ interact/weld</td></tr>
+          <tr><td>Falconer</td><td>Left stick move, right stick look, RT fire, LT aim, RB grenade, LB machete, X reload (double-tap: drop the magazine; hold: check it, then pack spares), Y swap (hold: treat wounds), A jump/vault, B crouch (hold: prone), L3 sprint, R3 third person, D-pad ◀▶ lean, ▲ light, ▼ interact/weld</td></tr>
           <tr><td>Sparrow (air)</td><td>Mode 2: left stick throttle/yaw, right stick pitch/roll; RB/LB tools, X heat, Y camera, L3 boost, D-pad ▶ flight mode</td></tr>
           <tr><td>Sparrow (ground)</td><td>Left stick steer, RT gas, LT brake, A handbrake</td></tr>
           <tr><td>Sparrow (sub)</td><td>Left stick steer and depth, RT/LT throttle, A or D-pad ▲ rise, D-pad ▼ dive, B redeploy</td></tr>
