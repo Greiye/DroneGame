@@ -253,7 +253,7 @@ async function main() {
     width: +(args.width || env.width || 640),
     height: +(args.height || env.height || 360),
     settle: +(args.settle ?? env.settle ?? 0),
-    warmup: +(args.warmup || env.warmup || 3),
+    warmup: +(args.warmup || env.warmup || 8),
     frames: +(args.frames || env.frames || 8),
     rounds: +(args.rounds || env.rounds || 2),
   };
