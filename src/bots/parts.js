@@ -66,8 +66,9 @@ export const PARTS = {
   tools: [
     { id: 'tool-target', name: 'Target Identifier', mass: 0.08, kind: 'target', special: true, desc: 'Special: marks enemies through walls, warns of incoming fire, locks on and gives aim assist.' },
     { id: 'tool-bomb', name: 'Undercarriage Cam + Bomb', mass: 0.5, kind: 'bomb', ammo: 3, desc: 'Down-looking camera and 3 drop bombs.' },
-    { id: 'tool-pistol', name: 'Gun, Pistol', mass: 0.6, kind: 'gun', damage: 25, rate: 4, ammo: 15, reload: 1.5, recoil: 0.5, spread: 0.012, desc: 'Quick semi-auto, 15 rounds.' },
-    { id: 'tool-revolver', name: 'Gun, Revolver', mass: 0.9, kind: 'gun', damage: 80, rate: 1.1, ammo: 6, reload: 2.5, recoil: 2.2, spread: 0.004, desc: 'Big hits, big recoil, 6 rounds.' },
+    // The Sparrow's crossbows (ids kept from the old guns so saved designs still load).
+    { id: 'tool-pistol', name: 'Crossbow, Repeater', mass: 0.6, kind: 'gun', feed: 'box', damage: 25, rate: 4, ammo: 15, reload: 1.5, recoil: 0.5, spread: 0.012, desc: 'Quick repeating crossbow: 15-bolt box magazine.' },
+    { id: 'tool-revolver', name: 'Crossbow, Heavy', mass: 0.9, kind: 'gun', feed: 'drum', damage: 80, rate: 1.1, ammo: 6, reload: 2.5, recoil: 2.2, spread: 0.004, desc: 'Heavy prod, big bolts, big kick: 6-bolt drum.' },
     { id: 'tool-chainsaw', name: 'Chainsaw', mass: 1.0, kind: 'saw', dps: 140, desc: 'Hold to rev. Shreds on contact.' },
     { id: 'tool-rocket', name: 'Rocket Pod', mass: 0.8, kind: 'rocket', ammo: 4, damage: 220, radius: 6, recoil: 9, desc: '4 rockets. Huge blast — and the kick sends your Sparrow reeling.' },
     { id: 'tool-emp', name: 'EMP Emitter', mass: 0.55, kind: 'emp', radius: 13, stun: 5, cooldown: 12, drain: 0.12, desc: 'Pulse stuns machines for 5 s and fries Hornets. Costs 12% battery.' },
@@ -85,7 +86,7 @@ export const part = (id) => byId.get(id);
 export const PRESETS = [
   { id: 'preset-racer', name: 'Iron Sparrow', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-sparrow', camera: 'cam-analog', tools: [] } },
   { id: 'preset-bomber', name: 'Bomber Quad', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-analog-th', tools: ['tool-bomb'] } },
-  { id: 'preset-gunship', name: 'Gunship Quad', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-digital-th', tools: ['tool-pistol'] } },
+  { id: 'preset-gunship', name: 'Bolt-ship Quad', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-digital-th', tools: ['tool-pistol'] } },
   { id: 'preset-spotter', name: 'Spotter (Target ID)', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-digital-th', tools: ['tool-target', 'tool-pistol'] } },
   { id: 'preset-rammer', name: 'Heavy Rammer', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-heavy', battery: 'bat-10', locomotion: 'loco-quad', camera: 'cam-analog', tools: ['tool-chainsaw'] } },
   { id: 'preset-subtruck', name: 'Sub Truck', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-heavy', battery: 'bat-20', locomotion: 'loco-wheels', camera: 'cam-digital-th', tools: ['tool-revolver'] } },

@@ -1,4 +1,5 @@
-/* The human operator: first-person shooter with rifle, pistol and grenades. Deploys drones and
+/* The human operator: first-person shooter with magazine crossbows (repeater, hand-bow, fanbow; no guns
+   among the Free Folk, by design) and grenades. Deploys drones and
    projects a repair aura that recharges, repairs and rearms friendly drones. */
 import { hasBook } from './relics.js';
 import { ROLE_K } from './roles.js';
@@ -9,6 +10,7 @@ import { buildViewModel, buildWristArm, ViewModelAnimator } from './viewmodel.js
 import { loadoutStats } from './loadout.js';
 import { modStats, applyModVisuals } from './gunsmith.js';
 import { sfx } from '../core/audio.js';
+import { BOLT_TRACER, loadMagazine } from './magazine.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -16,8 +18,9 @@ const mix = (a, b, t) => a + (b - a) * t;
 export const AURA_RADIUS = 5;
 
 export const HUMAN_WEAPONS = {
-  rifle: { name: 'Rifle', mag: 30, reserve: 210, rate: 10, auto: true, dmg: 22, spread: 1.6, adsSpread: 0.35, recoil: 1.1, reload: 2.2, range: 400 },
-  pistol: { name: 'Pistol', mag: 12, reserve: 72, rate: 5, auto: false, dmg: 30, spread: 1.2, adsSpread: 0.5, recoil: 1.6, reload: 1.4, range: 200 },
+  // Ids rifle/pistol/shotgun are kept (saves, net, gunsmith); all three are magazine-fed crossbows (xbow).
+  rifle: { name: 'Rattler', xbow: true, feed: 'box', mag: 30, reserve: 210, rate: 10, auto: true, dmg: 22, spread: 1.6, adsSpread: 0.35, recoil: 1.1, reload: 2.2, range: 400 },
+  pistol: { name: 'Hand-bow', xbow: true, feed: 'clip', mag: 12, reserve: 72, rate: 5, auto: false, dmg: 30, spread: 1.2, adsSpread: 0.5, recoil: 1.6, reload: 1.4, range: 200 },
   // 9 pellets per shell; devastating up close, falls off with range.
   // Silent tool: one bolt at a time, recoverable, armour-limited (see crossbow.js).
   crossbow: { name: 'Crossbow', mag: 1, reserve: 14, rate: 0.9, auto: false, dmg: 60, spread: 0.5, adsSpread: 0.08, recoil: 1.4, reload: 1.5, range: 140, noise: 0.05, bolt: true },
@@ -29,7 +32,7 @@ export const HUMAN_WEAPONS = {
   // Captured Host weapons (torn from a machine's gun arm): no reloads, they fire until they burn out.
   wyrmfire: { name: 'Wyrmfire', mag: 36, reserve: 0, rate: 6, auto: true, dmg: 34, spread: 1.6, adsSpread: 0.4, recoil: 0.9, reload: 0, range: 300, tracer: 0xff3355, captured: true, vm: 'plasma', noise: 1.4, swap: 1.4 },
   hailgun: { name: 'Hailgun', mag: 90, reserve: 0, rate: 13, auto: true, dmg: 12, spread: 3, adsSpread: 1.6, recoil: 0.7, reload: 0, range: 160, tracer: 0xffb347, captured: true, vm: 'plasma', noise: 1.7, swap: 1.8 },
-  shotgun: { name: 'Shotgun', mag: 6, reserve: 36, rate: 1.3, auto: false, dmg: 13, pellets: 9, cone: 4.5, spread: 1.0, adsSpread: 0.6, recoil: 5, reload: 2.8, range: 70 },
+  shotgun: { name: 'Fanbow', xbow: true, feed: 'clip', mag: 6, reserve: 36, rate: 1.3, auto: false, dmg: 13, pellets: 9, cone: 4.5, spread: 1.0, adsSpread: 0.6, recoil: 5, reload: 2.8, range: 70 },
 };
 const GRENADES = 4;
 // Sprint is 1.6x the old 7.2 m/s.
@@ -117,7 +120,7 @@ export class Human {
     this.wobble = 0; this.headBob = 0;
 
     this.model = buildHumanoid(this.machine ? 'terminator' : 'soldier', { kit: 'player' });
-    this.model.hand.add(buildWeapon('rifle'));
+    this.model.hand.add(buildWeapon(this.machine ? 'plasma' : 'xb-repeater'));
     game.scene.add(this.model.root);
     game.thermal.add(this.model.root, 0.9);
 
@@ -507,9 +510,9 @@ export class Human {
       if (this.reloading > 0 && this.reloadMax) this.reloadP = 1 - this.reloading / this.reloadMax; else this.reloadP = -1;
       if (this.reloading <= 0) {
         const a = this.ammo[this.weapon], W = this.W(this.weapon);
-        const take = Math.min(W.mag - a.mag, a.reserve);
+        const r = loadMagazine(a.mag, W.mag, a.reserve);
         if (this.weapon === 'shotgun') sfx.rack(); else sfx.magIn();
-        a.mag += take; a.reserve -= take;
+        a.mag = r.mag; a.reserve = r.reserve;
       }
     }
     if (this.meleeT > 0) {
@@ -628,7 +631,7 @@ export class Human {
       }
       return;
     }
-    if (this.swimNow && this.weapon !== 'pistol') { if (inp.firePressed) g.hud?.toast('Treading water: only the pistol fires', 1000); return; }
+    if (this.swimNow && this.weapon !== 'pistol') { if (inp.firePressed) g.hud?.toast('Treading water: only the hand-bow fires', 1000); return; }
     const want = W.auto ? inp.fire : inp.firePressed;
     if (want && this.cool <= 0 && this.reloading <= 0 && this.swapT <= 0 && !this.sprinting) {
       if (a.mag <= 0) { if (a.reserve > 0) this.startReload(W); else sfx.dry(); return; }
@@ -650,15 +653,14 @@ export class Human {
         if (cone) dir.add(new THREE.Vector3((Math.random() - 0.5) * cone * 2, (Math.random() - 0.5) * cone * 2, (Math.random() - 0.5) * cone * 2)).normalize();
         const cb = W.bolt && g.crossbow;
         if (cb) cb.fire();
-        const res = g.combat.hitscan(origin, dir, W.range, W.dmg, this, false, W.tracer ?? (cb ? 0x6b5a44 : undefined), 70 * (W.noise ?? 1), cb ? (e, hit, hs) => cb.onEnemy(e, hit, hs, origin) : null);
+        const res = g.combat.hitscan(origin, dir, W.range, W.dmg, this, false, W.tracer ?? (cb ? 0x6b5a44 : W.xbow ? BOLT_TRACER : undefined), 70 * (W.noise ?? 1), cb ? (e, hit, hs) => cb.onEnemy(e, hit, hs, origin) : null, !!W.xbow);
         if (cb) cb.landed(res, origin, dir);
         headshot ||= !!res?.headshot;
       }
       if (headshot) g.hud.toast('HEADSHOT', 500);
       const muzzle = this.vms[this.weapon].userData.muzzle.getWorldPosition(new THREE.Vector3());
-      if (!W.bolt) g.combat.muzzleFlash(muzzle, this.weapon !== 'pistol');
-      if (!W.bolt) sfx.shot(this.weapon === 'pistol');
-      if (this.weapon === 'shotgun') sfx.shot(false);
+      if (W.xbow) sfx.bolt(this.weapon !== 'pistol'); // a crossbow looses: no flash, a string and a lock
+      else if (!W.bolt) { g.combat.muzzleFlash(muzzle, true); sfx.shot(false); }
       const kick = [1, 1.35, 1.7][this.armsHurt] * stanceK * (this.cyber.has('grip-hands') ? 0.6 : 1);
       if (this.freeAim) { // recoil throws the gun; the view only takes a little of it
         const F = this.fa, rk = W.recoil * DEG * kick * (this.ads > 0.5 ? 0.55 : 1);
@@ -871,7 +873,7 @@ export class RemoteHuman {
     this.anim = { phase: 0, move: 0, aim: 1 };
     this.side = 'human';
     this.model = buildHumanoid('soldier', { kit: 'player' });
-    this.model.hand.add(buildWeapon('rifle'));
+    this.model.hand.add(buildWeapon('xb-repeater'));
     game.scene.add(this.model.root);
     game.thermal.add(this.model.root, 0.9);
     this.body = phys.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0));
@@ -890,7 +892,7 @@ export class RemoteHuman {
     const g = this.game, old = this.model;
     g.scene.remove(old.root); g.thermal.remove(old.root);
     this.model = buildHumanoid(side === 'machine' ? 'terminator' : 'soldier', { kit: 'player' });
-    this.model.hand.add(buildWeapon('rifle'));
+    this.model.hand.add(buildWeapon(side === 'machine' ? 'plasma' : 'xb-repeater'));
     g.scene.add(this.model.root);
     g.thermal.add(this.model.root, side === 'machine' ? 0.5 : 0.9);
   }

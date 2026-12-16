@@ -200,7 +200,7 @@ export class Loot {
   take(it, h) {
     const rr = rng(it.seed);
     const got = [];
-    const ammo = (k, n) => { const a = h.ammo[k]; if (!a) return; a.reserve = Math.min(HUMAN_WEAPONS[k].reserve * 2, a.reserve + n); got.push(`${HUMAN_WEAPONS[k].name} ammo`); };
+    const ammo = (k, n) => { const a = h.ammo[k]; if (!a) return; a.reserve = Math.min(HUMAN_WEAPONS[k].reserve * 2, a.reserve + n); got.push(`${HUMAN_WEAPONS[k].name} ${HUMAN_WEAPONS[k].xbow ? 'bolts' : 'ammo'}`); };
     if (it.kind === 'medkit') { if (h.medkits >= MEDKIT_MAX) { this.game.hud.toast(`Physick kits full (${MEDKIT_MAX})`, 1200); return false; } h.medkits++; got.push('medkit'); }
     if (it.kind === 'body' || it.kind === 'gear') {
       ammo('rifle', 30 + Math.floor(rr() * 60));

@@ -210,6 +210,23 @@ export function buildWeapon(kind) {
     m(B(0.05, 0.07, 0.6), wood, 0, 0, -0.15); m(B(0.62, 0.03, 0.04), 'gun', 0, 0.02, -0.42);
     m(B(0.6, 0.004, 0.004), 'dark', 0, 0.02, -0.36); m(B(0.012, 0.012, 0.4), wood, 0, 0.05, -0.28);
   }
+  else if (kind.startsWith('xb-')) {
+    /* The Free Folk's magazine crossbows: a wooden stock, a steel prod and string, and a box, clip or drum
+       of bolts. xb-repeater (rifle), xb-hand (hand-bow), xb-fan (fanbow, wide prod), xb-heavy (belt-fed
+       volley bow), xb-long (long-rail marksman). */
+    const wood = std('#6b4527', 0.05, 0.75);
+    const S = { 'xb-repeater': [0.6, 0.5, 0.62], 'xb-hand': [0.24, 0.26, 0.3], 'xb-fan': [0.72, 0.5, 0.56], 'xb-heavy': [0.7, 0.6, 0.72], 'xb-long': [0.56, 0.42, 0.82] }[kind] || [0.6, 0.5, 0.62];
+    const [span, z0, len] = S;
+    m(B(0.05, 0.07, len), wood, 0, 0, -len / 4);                       // stock and tiller
+    m(B(span, 0.03, 0.04), 'gun', 0, 0.02, -z0 - 0.02);                 // prod
+    m(B(span * 0.96, 0.004, 0.004), 'dark', 0, 0.02, -z0 + 0.05);        // string
+    m(B(0.012, 0.012, len * 0.6), wood, 0, 0.05, -len * 0.4);            // rail
+    if (kind === 'xb-hand') m(B(0.03, 0.09, 0.04), 'dark', 0, -0.07, -0.02);            // clip in the grip
+    else if (kind === 'xb-heavy') m(B(0.1, 0.1, 0.12), 'dark', 0, -0.1, -0.12);         // bolt drum
+    else if (kind === 'xb-fan') { m(B(0.12, 0.05, 0.08), 'dark', 0, 0.07, -0.16); m(B(0.04, 0.05, 0.12), wood, 0, -0.05, -0.32); } // clip and cocking grip
+    else m(B(0.04, 0.12, 0.08), 'dark', 0, 0.09, -0.12);                                 // box magazine on top
+    if (kind === 'xb-long') m(C(0.026, 0.24), 'glass', 0, 0.1, -0.06, Math.PI / 2);     // glass
+  }
   else if (kind === 'rifle') { m(B(0.06, 0.1, 0.62), 'gun', 0, 0, -0.18); m(B(0.04, 0.14, 0.06), 'gun', 0, -0.1, -0.1); m(C(0.012, 0.25), 'gun', 0, 0.02, -0.58, Math.PI / 2); m(B(0.05, 0.06, 0.14), 'glass', 0, 0.08, -0.12); }
   g.position.set(0, -0.32, -0.05);
   g.userData.weapon = true;

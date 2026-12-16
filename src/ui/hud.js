@@ -73,7 +73,7 @@ export class Hud {
     $('#btn-fire2').textContent = drone ? '②' : '●';
   }
 
-  // Rebel name tags (Rifleman 2, Marksman 1, …) for rebels close to you and in view.
+  // Rebel name tags (Yeoman 2, Longshot 1, …) for rebels close to you and in view.
   npcTags(game) {
     const el = this.tagEl || (this.tagEl = document.getElementById('npc-tags'));
     const h = game.human;
@@ -274,7 +274,7 @@ export class Hud {
       const f = a.mag / W.mag;
       const est = a.mag === 0 ? 'Empty' : f >= 1 ? 'Full' : f > 0.75 ? 'Nearly full' : f > 0.45 ? 'About half' : f > 0.15 ? 'Less than half' : 'Almost empty';
       const mags = Math.round(a.reserve / W.mag);
-      ammo = `${est}<small>${mags > 0 ? `~${mags} mag${mags > 1 ? 's' : ''} left` : a.reserve > 0 ? 'a few rounds left' : 'no spare ammo'}</small>`;
+      ammo = `${est}<small>${mags > 0 ? `~${mags} mag${mags > 1 ? 's' : ''} left` : a.reserve > 0 ? 'a few bolts left' : 'no spare ammo'}</small>`;
     }
     const ae = $('#hh-ammo');
     if (ae.innerHTML !== ammo) ae.innerHTML = ammo;

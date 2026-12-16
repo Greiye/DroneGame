@@ -190,12 +190,15 @@ export function buildBotMesh(design, opts = {}) {
       out.pipMount.position.set(0, bottom - 0.08, -0.1);
       body.add(out.pipMount);
     } else if (tool.kind === 'gun') {
+      // The Sparrow's crossbows: tiller, steel prod and string; the repeater has a box magazine on top,
+      // the heavy a bolt drum under a wider prod.
       const rev = tool.id === 'tool-revolver';
-      g.add(box(0.05, 0.07, 0.16, '#222'));
-      const barrel = cyl(rev ? 0.017 : 0.012, rev ? 0.017 : 0.012, rev ? 0.24 : 0.16, '#3a3a3a', 10, { metalness: 0.8, roughness: 0.3 });
-      barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.015, rev ? -0.18 : -0.14);
-      g.add(barrel);
-      if (rev) { const drum = cyl(0.035, 0.035, 0.06, '#555', 8, { metalness: 0.8 }); drum.rotation.x = Math.PI / 2; drum.position.set(0, 0.01, -0.05); g.add(drum); }
+      const span = rev ? 0.3 : 0.22, z = rev ? -0.2 : -0.15;
+      g.add(at(box(0.04, 0.04, rev ? 0.32 : 0.26, '#5b3d22'), 0, 0, -0.06));
+      g.add(at(box(span, 0.014, 0.02, '#3a3a3a', { metalness: 0.8, roughness: 0.3 }), 0, 0.012, z));
+      const str = box(span * 0.95, 0.003, 0.003, '#0d0f12'); g.add(at(str, 0, 0.014, z + 0.05));
+      if (rev) { const drum = cyl(0.04, 0.04, 0.05, '#2b2b2b', 8, { metalness: 0.7 }); drum.rotation.z = Math.PI / 2; drum.position.set(0, -0.04, -0.04); g.add(drum); }
+      else g.add(at(box(0.03, 0.06, 0.05, '#1b1c1f'), 0, 0.045, -0.02));
       info.muzzle = new THREE.Object3D();
       info.muzzle.position.set(0, 0.015, rev ? -0.31 : -0.23);
       g.add(info.muzzle);

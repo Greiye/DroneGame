@@ -900,7 +900,7 @@ function openGunsmith() {
   const h = game.human;
   const carried = (h?.weapons || []).filter((w) => MODDABLE.includes(w));
   gsWeapon = carried.includes(h?.weapon) ? h.weapon : carried[0] || null;
-  $('#gs-msg').textContent = carried.length ? '' : 'No moddable firearm carried.';
+  $('#gs-msg').textContent = carried.length ? '' : 'No moddable crossbow carried.';
   $('#gunsmith').hidden = false;
   renderGunsmith();
 }

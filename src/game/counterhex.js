@@ -24,7 +24,7 @@ export const COUNTER_HEXES = [
   { id: 'windcraft', upg: 'UPG-16', slot: 'bird', name: 'Wind-Craft', desc: 'Capacitor bank and updraft routing: +25% endurance.', catch: 'Mass for payload: −10% hull.' },
   { id: 'quietwings', upg: 'UPG-17', slot: 'bird', name: 'Quiet Wings', desc: 'Slow wide props: heard 40% less far.', catch: 'Draws 10% more power.' },
   { id: 'coldbird', upg: 'UPG-18', slot: 'bird', name: 'Cold Bird', desc: 'EMP and short-outs throttle the feed instead of the motors: it keeps flying, half-blind.', catch: 'The throttled boards run warm: 15% easier to see.' },
-  { id: 'tracker', upg: 'UPG-14', slot: 'bird', name: 'Tracker, Not Pilot', dagger: true, desc: 'The bird holds its gun on the machine nearest your aim (within 8°).', catch: 'The Eyrie calls it autopilot: −5 standing a ward.' },
+  { id: 'tracker', upg: 'UPG-14', slot: 'bird', name: 'Tracker, Not Pilot', dagger: true, desc: 'The bird holds its crossbow on the machine nearest your aim (within 8°).', catch: 'The Eyrie calls it autopilot: −5 standing a ward.' },
   { id: 'sharedsight', upg: 'UPG-13', slot: 'squad', name: 'Shared Sight', desc: 'What the bird sees stays marked twice as long, and its eye takes a wider cone.', catch: 'More talk on the wire: each fresh mark adds a little Trace.' },
   { id: 'blackbox', upg: 'UPG-20', slot: 'squad', name: 'Black Box', desc: 'After-action record: how often you were seen, traced, broken into, and what the ward cost.', catch: 'A captured slate tells the Host your habits: the Shepherd learns 25% faster.' },
   { id: 'salvage', upg: 'UPG-19', slot: 'doctrine', name: 'Salvage Rite', desc: 'Reflash Host parts: +1 scrap from every machine part you pick up.', catch: '1 in 6 still reports home: Briars, Trace +12.' },

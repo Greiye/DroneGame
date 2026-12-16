@@ -141,6 +141,16 @@ export const sfx = {
     const dur = (big ? 0.35 : 0.15) * (pos ? 1 + Math.min(1.2, s.d / 60) : 1); // far shots ring out softer and longer
     noise(dur, (big ? 1800 : 3000) * (pos ? 0.25 + 0.75 * s.lp : 1), (big ? 0.9 : 0.5) * s.k, 'lowpass', s.pan);
   },
+  // A crossbow loosing: string thrum and the clack of the lock (heavy: a bigger prod). pos as for shot().
+  bolt(heavy, pos) {
+    if (!ctx) return;
+    const s = spatial(pos);
+    if (pos && (s.d > 140 || !shotVoice(s.k))) return;
+    const k = s.k * (heavy ? 1 : 0.75);
+    tone(heavy ? 150 : 210, heavy ? 85 : 130, heavy ? 0.16 : 0.1, 0.16 * k, 'triangle', s.pan);
+    noise(heavy ? 0.07 : 0.05, (heavy ? 1500 : 2200) * (pos ? 0.4 + 0.6 * s.lp : 1), 0.22 * k, 'bandpass', s.pan);
+    noise(0.03, 3800, 0.06 * k, 'highpass', s.pan);
+  },
   explosion(dist = 0) { const k = 1 / (1 + dist / 40); noise(1.6, 400, 1.2 * k); noise(0.4, 2000, 0.5 * k); },
   hit() { noise(0.06, 5000, 0.3, 'highpass'); },
   beep() {

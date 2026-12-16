@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HMATS } from './humanoid.js';
 import { sfx } from '../core/audio.js';
+import { BOLT_TRACER } from './magazine.js';
 import { ARMOUR } from './crossbow.js';
 import { freeTree } from '../core/dispose.js';
 import { npcHackPlan } from './hacking.js';
@@ -29,12 +30,14 @@ function hackKit() {
   return g;
 }
 
-// Rebel kits. Names come from the weapon: Rifleman, Gunner, Marksman, Breacher, Hacker.
+// Rebel kits. Names come from the weapon; every one but the hacker carries a crossbow (no guns among
+// the Free Folk): repeater, drum-fed heavy, long-rail, fanbow, or the silent single-shot.
+// Kit ids (rifle, gunner, …) are kept for saves and the net.
 export const MERC_KITS = {
-  rifle: { name: 'Yeoman', model: 'rifle', burst: 4, gap: 0.13, rest: 1.1, dmgE: 14, dmgP: 9, acc: 0, range: 100, ideal: 30 },
-  gunner: { name: 'Handgunner', model: 'lmg', burst: 10, gap: 0.09, rest: 1.8, dmgE: 9, dmgP: 6, acc: -0.08, range: 95, ideal: 30 },
-  marksman: { name: 'Longshot', model: 'marksman', burst: 1, gap: 0, rest: 2.0, dmgE: 42, dmgP: 22, acc: 0.1, range: 150, ideal: 55 },
-  breacher: { name: 'Sapper', model: 'shotgun', burst: 1, gap: 0, rest: 1.0, dmgE: 34, dmgP: 18, acc: 0.05, range: 50, ideal: 12, falloff: 40 },
+  rifle: { name: 'Yeoman', model: 'xb-repeater', burst: 4, gap: 0.13, rest: 1.1, dmgE: 14, dmgP: 9, acc: 0, range: 100, ideal: 30 },
+  gunner: { name: 'Volleyer', model: 'xb-heavy', burst: 10, gap: 0.09, rest: 1.8, dmgE: 9, dmgP: 6, acc: -0.08, range: 95, ideal: 30 },
+  marksman: { name: 'Longshot', model: 'xb-long', burst: 1, gap: 0, rest: 2.0, dmgE: 42, dmgP: 22, acc: 0.1, range: 150, ideal: 55 },
+  breacher: { name: 'Sapper', model: 'xb-fan', burst: 1, gap: 0, rest: 1.0, dmgE: 34, dmgP: 18, acc: 0.05, range: 50, ideal: 12, falloff: 40 },
   crossbow: { name: 'Arbalester', model: 'crossbow', burst: 1, gap: 0, rest: 2.6, dmgE: 60, dmgP: 20, acc: 0.12, range: 60, ideal: 25, silent: true },
   hacker: { name: 'Hacker', range: 100 },
 };
@@ -185,9 +188,10 @@ class Merc {
       }
       return;
     }
-    g.combat.tracer(this.eye, end);
-    g.net?.fx({ t: 'shot', a: this.eye.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)) });
-    if (Math.random() < 0.5) sfx.shot(false, this.eye);
+    // A magazine crossbow: a pale bolt streak and the clack of the lock (loud enough for machines, unlike the silent kit).
+    g.combat.tracer(this.eye, end, BOLT_TRACER);
+    g.net?.fx({ t: 'shot', a: this.eye.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)), x: 1 });
+    if (Math.random() < 0.5) sfx.bolt(false, this.eye);
     if (hit?.owner?.type === 'enemy') g.enemies.damage(hit.owner.ref, K.dmgE, dir, hit.point, 'merc');
   }
 
