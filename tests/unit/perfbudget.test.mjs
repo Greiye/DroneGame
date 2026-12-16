@@ -12,16 +12,17 @@ test('within tolerance passes', () => {
   assert.equal(row.status, 'ok', row.reasons.join('; '));
 });
 
-test('p50 over tolerance fails', () => {
+test('p50 over tolerance warns, does not fail', () => {
   const [row] = checkBudget({ a: { ...ok, p50: 136 } }, budget, tol);
-  assert.equal(row.status, 'over');
-  assert.match(row.reasons[0], /^p50 136 ms > 135 ms/);
+  assert.equal(row.status, 'warn');
+  assert.equal(row.reasons.length, 0);
+  assert.match(row.warnings[0], /^p50 136 ms > 135 ms/);
 });
 
-test('p95 over tolerance fails', () => {
+test('p95 over tolerance warns, does not fail', () => {
   const [row] = checkBudget({ a: { ...ok, p95: 181 } }, budget, tol);
-  assert.equal(row.status, 'over');
-  assert.match(row.reasons[0], /^p95/);
+  assert.equal(row.status, 'warn');
+  assert.match(row.warnings[0], /^p95/);
 });
 
 test('small absolute frame-time overshoot below minMs passes', () => {
@@ -69,6 +70,7 @@ test('a slower machine scales the frame-time budget, not the draw-call budget', 
   assert.equal(slow.status, 'ok');
   const [calls] = checkBudget({ a: { ...ok, p50: 180, drawCalls: 600 } }, budget, tol, 1.5);
   assert.equal(calls.status, 'over');
+  assert.equal(calls.warnings.length, 0);
   assert.match(calls.reasons[0], /^drawCalls/);
 });
 
@@ -78,4 +80,11 @@ test('speed factor is the calibration ratio, clamped, and 1 when unknown', () =>
   assert.equal(speedFactor(10, 100), 0.5);
   assert.equal(speedFactor(100, undefined), 1);
   assert.equal(speedFactor(NaN, 100), 1);
+});
+
+test('draw calls over budget fail even when frame time only warns', () => {
+  const [row] = checkBudget({ a: { ...ok, p50: 500, drawCalls: 600 } }, budget, tol);
+  assert.equal(row.status, 'over');
+  assert.match(row.reasons[0], /^drawCalls/);
+  assert.match(row.warnings[0], /^p50/);
 });

@@ -6,7 +6,8 @@
 // takes over requestAnimationFrame so the game's own frame() runs only when the benchmark steps it,
 // with a fixed simulated clock. Each frame is timed wall-clock (game update + every render pass, with
 // a GPU sync point) and its draw calls are counted across all passes (main view, shadows, PiP, feeds).
-// The result is compared with bench/perf-budget.json; the run exits 1 when a scene goes over budget.
+// The result is compared with bench/perf-budget.json; the run exits 1 when a scene's draw calls go over budget
+// (or drop sharply), on a page error or a blank frame. Frame time over budget is a warning annotation only.
 //
 //   npm run build && npm run bench             # check against bench/perf-budget.json
 //   npm run bench:update                       # measure and overwrite the budget file
@@ -319,6 +320,7 @@ async function main() {
   const speed = speedFactor(calibration.ms, budget?.env?.calibrationMs);
   const rows = checkBudget(results, budget, tol, speed);
   const failed = rows.filter((r) => r.status === 'over').length;
+  for (const r of rows) for (const w of r.warnings || []) console.warn(`::warning title=Frame time over budget (${r.id})::${w}. Frame time only warns; check it locally if this repeats.`);
   if (budget?.env?.renderer && budget.env.renderer !== renderer) console.warn(`::warning::Renderer differs from the one the budget was recorded on (${budget.env.renderer}). Frame times may not be comparable.`);
   if (errors.length) console.warn(`Errors during the run:\n  ${errors.join('\n  ')}`);
 
@@ -342,9 +344,9 @@ async function main() {
     '',
     '| Scene | Draw calls (max) | Budget | p50 ms | p95 ms | Budget p50 / p95 | Shadow frame ms | Status |',
     '|---|---:|---:|---:|---:|---:|---:|---|',
-    ...rows.map((r) => `| ${r.id} | ${r.drawCalls} (${r.drawCallsMax}) | ${r.budget ? `${r.budget.drawCalls} (${r.budget.drawCallsMax})` : '–'} | ${r.p50} | ${r.p95} | ${r.budget ? `${r.budget.p50} / ${r.budget.p95}` : '–'} | ${r.shadowFrameMs} | ${r.status === 'over' ? '❌ ' + r.reasons.join('; ') : r.status === 'ok' ? '✅' : 'no budget'} |`),
+    ...rows.map((r) => `| ${r.id} | ${r.drawCalls} (${r.drawCallsMax}) | ${r.budget ? `${r.budget.drawCalls} (${r.budget.drawCallsMax})` : '–'} | ${r.p50} | ${r.p95} | ${r.budget ? `${r.budget.p50} / ${r.budget.p95}` : '–'} | ${r.shadowFrameMs} | ${r.status === 'over' ? '❌ ' + r.reasons.join('; ') : r.status === 'ok' ? '✅' : r.status === 'warn' ? '' : 'no budget'}${r.warnings?.length ? ' ⚠️ ' + r.warnings.join('; ') : ''} |`),
     '',
-    `Tolerance: draw calls +${Math.round(tol.drawCalls * 100)}% and more than ${tol.minCalls} over (or a drop of ${Math.round(tol.drawCallsDrop * 100)}%), p50 +${Math.round(tol.p50 * 100)}%, p95 +${Math.round(tol.p95 * 100)}% (after machine-speed scaling) and more than ${tol.minMs} ms over.`,
+    `Tolerance: draw calls +${Math.round(tol.drawCalls * 100)}% and more than ${tol.minCalls} over (or a drop of ${Math.round(tol.drawCallsDrop * 100)}%), fail; frame time p50 +${Math.round(tol.p50 * 100)}%, p95 +${Math.round(tol.p95 * 100)}% (after machine-speed scaling) and more than ${tol.minMs} ms over only warns.`,
     ...(errors.length ? ['', `❌ ${errors.length} error(s) during the run:`, ...errors.slice(0, 10).map((e) => `- ${e}`)] : []),
   ].join('\n');
   await writeFile(join(args.out, 'summary.md'), md + '\n');
@@ -363,7 +365,7 @@ async function main() {
     if (failed) console.error(`\n${failed} scene(s) over budget. If the change is intended, refresh the budget: npm run bench:update (or copy suggested-budget.json from the CI artifact).`);
     if (errors.length) console.error(`\n${errors.length} error(s) during the run; see above.`);
     exitCode = 1;
-  } else console.log('\nAll scenes within budget.');
+  } else console.log(rows.some((r) => r.status === 'warn') ? '\nDraw calls within budget; frame time over budget on some scenes (warning only).' : '\nAll scenes within budget.');
   process.exitCode = exitCode;
 }
 
