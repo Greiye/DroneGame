@@ -92,13 +92,16 @@ renderer.debug.checkShaderErrors = !!import.meta.env.DEV;
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.getElementById('loading').hidden = false; document.getElementById('loading-msg').textContent = 'Graphics context lost — restoring… (try a lower Graphics preset)'; });
 canvas.addEventListener('webglcontextrestored', () => { location.reload(); });
 const BASE_PR = Math.min(1.75, devicePixelRatio);
+const COARSE = matchMedia('(pointer: coarse)').matches;
 renderer.setPixelRatio(BASE_PR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = settings.shadows !== false;
 renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft is gone in r187: the renderer swapped it on the first shadow pass and every program recompiled
+renderer.shadowMap.autoUpdate = false; // re-rendered on demand in frame(): the city is static, casters mostly are too
 const scene = new THREE.Scene();
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const envTex = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = envTex;
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.03, 4000);
 setListener(camera);
 scene.add(camera); // the operator's view model and flashlight hang off the camera
@@ -145,7 +148,10 @@ hackCam.mat = new THREE.ShaderMaterial({
 hackCam.quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), hackCam.mat));
 const feed = new Feed(renderer, scene, camera);
 feed.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+const rectCache = new Map();
+const cachedRect = (el) => { let r = rectCache.get(el); if (!r) { r = el.getBoundingClientRect(); rectCache.set(el, r); } return r; };
 function applySize() {
+  rectCache.clear();
   renderer.setSize(innerWidth, innerHeight);
   feed.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
   camera.aspect = innerWidth / innerHeight;
@@ -990,11 +996,19 @@ function frame(now) {
     }
     game.telAt = telNow;
     hideEmptyInstances(game.scene);
+    // Shadow map on demand: when the focus has moved 2 m (sun follows it) or twice a second
+    // for moving machines, instead of a 2048px pass every frame.
+    const focus = game.getFocus?.();
+    if (renderer.shadowMap.enabled && (!game._shadowAt || now - game._shadowAt > 500 || (focus && game._shadowPos?.distanceToSquared(focus) > 4))) {
+      renderer.shadowMap.needsUpdate = true;
+      game._shadowAt = now;
+      game._shadowPos = focus?.clone();
+    }
     if (!game.loom?.render(renderer, now / 1000)) feed.render(now / 1000, camera);
     mapSlate();
     if (!game.paused) animateWorld(dt);
     cullProps(dt);
-    renderPip();
+    renderPip(dt);
     renderDroneCam(dt);
     renderHackCam(dt);
     renderSlateFeed(dt);
@@ -2147,6 +2161,7 @@ function updateFeed(now) {
   game.diegetic = (settings.hudStyle || 'diegetic') === 'diegetic';
   document.body.classList.toggle('diegetic', game.diegetic);
   const bodycam = !!settings.bodycam && game.controlMode !== 'drone';
+  feed.setSamples(COARSE ? 0 : bodycam ? 2 : 4);
   u.bodycam.value = bodycam ? 1 : 0;
   u.night.value = game.missionCfg?.time === 'night' ? 1 : 0; // meter protects the torch spot at night
   u.dof.value = settings.blur === true ? 1 : 0; // distance blur: far machines are hard to read
@@ -2205,7 +2220,7 @@ function renderDroneCam(dt) {
   const show = perf().pip && game.running && game.controlMode !== 'drone' && h?.alive && bot?.alive && !bot.deadBattery && !game.paused;
   if (el.hidden === !!show) el.hidden = !show;
   if (!show) return;
-  const r = el.getBoundingClientRect();
+  const r = cachedRect(el);
   if (r.width < 10) return;
   // Signal: static grows toward the edge of radio range; past it, the picture is gone.
   const lost = bot.lost;
@@ -2244,7 +2259,7 @@ function renderHackCam(dt) {
   const show = turned && game.running && h?.alive && game.controlMode !== 'drone' && !game.paused;
   if (el.hidden === !!show) el.hidden = !show;
   if (!show) return;
-  const r = el.getBoundingClientRect();
+  const r = cachedRect(el);
   if (r.width < 10) return;
   const label = `TURNED · ${e.T.name.toUpperCase()} · ${Math.round(e.position.distanceTo(h.pos))} m · IFF ${Math.max(0, Math.ceil((hc.until - performance.now()) / 1000))}s`;
   if (el.firstChild.textContent !== label) el.firstChild.textContent = label;
@@ -2302,35 +2317,47 @@ function renderSlateFeed(dt) {
   F.lab.textContent = `CAM ${String(e.id).padStart(3, '0')} · ${e.T.name.toUpperCase()} · ${deck.s?.e === e ? 'LOCKED' : 'TAPPED'} · ${d} m · REC ●`;
 }
 
-function renderPip() {
+// PiP scene render throttled to 15 Hz into a small target (like the drone/hack cams),
+// blitted into its frame every frame. It used to re-render the whole scene per frame.
+const pipRt = new THREE.WebGLRenderTarget(384, 288);
+const pipQuadScene = new THREE.Scene();
+pipQuadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: pipRt.texture })));
+let pipT = 0;
+function renderPip(dt) {
   const bot = game.bot;
   const frameEl = $('#pip-frame');
   const toolCam = bot?.mesh.tools.find((t) => t.cam);
   if (!bot || (!bot.mesh.pipMount && !toolCam) || frameEl.hidden) return;
-  const r = frameEl.getBoundingClientRect();
-  if (toolCam) {
-    // Tool-mounted FPV camera.
-    toolCam.cam.getWorldPosition(pipCam.position);
-    toolCam.cam.getWorldQuaternion(pipCam.quaternion);
-    frameEl.firstChild.textContent = `${toolCam.tool.name.toUpperCase()} CAM`;
-  } else {
-    bot.mesh.pipMount.getWorldPosition(pipCam.position);
-    const fwd = bot.forward; fwd.y = 0; fwd.normalize();
-    pipCam.up.copy(fwd);
-    pipCam.lookAt(pipCam.position.x, pipCam.position.y - 1, pipCam.position.z);
-    frameEl.firstChild.textContent = 'UNDERCARRIAGE';
+  const r = cachedRect(frameEl);
+  if ((pipT -= dt) <= 0) {
+    pipT = 1 / 15;
+    if (toolCam) {
+      // Tool-mounted FPV camera.
+      toolCam.cam.getWorldPosition(pipCam.position);
+      toolCam.cam.getWorldQuaternion(pipCam.quaternion);
+      frameEl.firstChild.textContent = `${toolCam.tool.name.toUpperCase()} CAM`;
+    } else {
+      bot.mesh.pipMount.getWorldPosition(pipCam.position);
+      const fwd = bot.forward; fwd.y = 0; fwd.normalize();
+      pipCam.up.copy(fwd);
+      pipCam.lookAt(pipCam.position.x, pipCam.position.y - 1, pipCam.position.z);
+      frameEl.firstChild.textContent = 'UNDERCARRIAGE';
+    }
+    pipCam.aspect = r.width / r.height;
+    pipCam.updateProjectionMatrix();
+    const wasVis = bot.mesh.group.visible;
+    bot.mesh.group.visible = false;
+    renderer.setRenderTarget(pipRt);
+    renderer.render(scene, pipCam);
+    renderer.setRenderTarget(null);
+    bot.mesh.group.visible = wasVis;
   }
-  pipCam.aspect = r.width / r.height;
-  pipCam.updateProjectionMatrix();
-  const wasVis = bot.mesh.group.visible;
-  bot.mesh.group.visible = false;
   renderer.setScissorTest(true);
   renderer.setViewport(r.left, innerHeight - r.bottom, r.width, r.height);
   renderer.setScissor(r.left, innerHeight - r.bottom, r.width, r.height);
-  renderer.render(scene, pipCam);
+  renderer.render(pipQuadScene, droneCam.quadCam);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
-  bot.mesh.group.visible = wasVis;
 }
 
 // ---------- start / stop ----------
@@ -2909,6 +2936,8 @@ function applyPerf() {
   const real = game.world?.kind === 'google';
   camera.far = real ? { 300: 1500, 700: 3000 }[p.dist] || 6000 : p.dist; camera.updateProjectionMatrix();
   game.fxOn = p.fx; game.perfLow = p.preset === 'low';
+  scene.environment = (p.preset === 'low' || p.preset === 'medium') ? null : envTex; // IBL fragment cost; hemi carries Low/Medium
+  renderer.shadowMap.needsUpdate = true;
   game.world?.setPerf?.({ pixel: p.pixel, detail: p.detail, overgrowth: p.grow, grass: p.grass, grassDensity: p.grassD, fireLights: p.fires, shadowSize: p.shadowQ, tileError: { 300: 32, 700: 18 }[p.dist] || 10 });
   $('#fps-chip').hidden = !p.fps;
 }

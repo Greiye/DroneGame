@@ -287,7 +287,8 @@ const FeedShader = {
 export class Feed {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
-    const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
+    this.samples = 4;
+    const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: this.samples });
     rt.depthTexture = new THREE.DepthTexture(innerWidth, innerHeight);
     this.composer = new EffectComposer(renderer, rt);
     this.renderPass = new RenderPass(scene, camera);
@@ -358,9 +359,20 @@ export class Feed {
       .catch(() => { this.meterPending = false; });
   }
   setSize(w, h, dpr) {
+    this.w = w; this.h = h; this.dpr = dpr;
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
     this.u.res.value.set(w * dpr, h * dpr);
+  }
+  // MSAA in the half-float composer target is the biggest GPU bandwidth cost on phones.
+  // The bodycam lens + grain hide aliasing, so samples drop while it is on (see updateFeed).
+  setSamples(n) {
+    if (n === this.samples) return;
+    this.samples = n;
+    const rt = new THREE.WebGLRenderTarget(this.w || innerWidth, this.h || innerHeight, { type: THREE.HalfFloatType, samples: n });
+    rt.depthTexture = new THREE.DepthTexture(this.w || innerWidth, this.h || innerHeight);
+    this.composer.reset(rt);
+    this.setSize(this.w || innerWidth, this.h || innerHeight, this.dpr || 1);
   }
   setScene(scene, camera) { this.renderPass.scene = scene; this.renderPass.camera = camera; }
   render(t, camera) {
