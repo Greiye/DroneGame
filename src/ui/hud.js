@@ -455,6 +455,7 @@ export class Hud {
     for (const g of game.world?.gates || []) {
       if (game.exitOpen && g.side === game.exitSide) marks.push({ p: g.pos.clone().setY(g.pos.y + 12), label: `POSTERN ${Math.round(g.pos.distanceTo(cam.position))}m`, cls: 'mk obj', color: '#7cf3ff', edge: true });
     }
+    for (const m of game.coldOpenMarkers?.(cam.position) || []) marks.push({ p: m.p, label: m.label, cls: 'mk obj', color: m.color, edge: true });
     for (const p of game.world?.payphones || []) if (p.pos.distanceTo(cam.position) < 40) marks.push({ p: p.pos.clone().setY(p.pos.y + 2.8), label: '☎ BELL-POST · 150 silver', cls: 'mk obj', color: '#9fd0ff' });
     for (const m of game.vaults?.markers(drone ? bot.pos : game.human?.pos || cam.position, !!drone) || []) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });
     for (const m of game.drains?.markers(drone ? bot.pos : game.human?.pos || cam.position, !!drone) || []) marks.push({ p: m.pos, label: m.label, cls: 'mk obj', color: m.color });

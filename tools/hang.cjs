@@ -20,7 +20,7 @@ const URL = process.env.URL || 'http://localhost:4173/', LOOPS = +(process.env.L
     WebAssembly.instantiate = function (...a) { return oi.apply(this, a).then(keep); };
     if (os) WebAssembly.instantiateStreaming = function (...a) { return os.apply(this, a).then(keep); };
   });
-  await p.addInitScript(() => { localStorage.setItem('skydrone.prologue', '1'); localStorage.setItem('skydrone.hints', JSON.stringify(['start','drone','signal','seen','slate','trace','junction','loom','loot','hurt','water','forge','vehicle','dronelost','intrusion','counterhex'])); });
+  await p.addInitScript(() => { localStorage.setItem('skydrone.prologue', '1'); localStorage.setItem('skydrone.coldopen', '1'); localStorage.setItem('skydrone.hints', JSON.stringify(['start','drone','signal','seen','slate','trace','junction','loom','loot','hurt','water','forge','vehicle','dronelost','intrusion','counterhex'])); });
   await p.goto(URL);
   await guard('load', () => p.waitForFunction(() => window.__game && document.querySelector('#loading').hidden, null, { timeout: 180000 }), 200000);
   await p.evaluate(() => document.querySelector('#btn-play').click());
