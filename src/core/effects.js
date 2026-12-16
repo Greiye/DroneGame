@@ -28,6 +28,9 @@ const FeedShader = {
     mvDither: { value: 0 },
     pxSize: { value: 3 },
     grade: { value: 0 },
+    exposure: { value: 1 },
+    night: { value: 0 },
+    bcQuality: { value: 1 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -35,7 +38,7 @@ const FeedShader = {
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
     #include <packing>
-    uniform float time, analog, staticAmt, pixelate, thermal, blackHot, underwater, damage, bodycam, dof, camNear, camFar, camDamage, redVision, hurt, mvDither, pxSize, grade;
+    uniform float time, analog, staticAmt, pixelate, thermal, blackHot, underwater, damage, bodycam, dof, camNear, camFar, camDamage, redVision, hurt, mvDither, pxSize, grade, exposure, night, bcQuality;
     uniform sampler2D tDepth;
     uniform vec2 res;
     varying vec2 vUv;
@@ -48,11 +51,19 @@ const FeedShader = {
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec2 uv = vUv;
+      float bcR = 0.0;
       if (bodycam > 0.5) {
-        // Fisheye barrel distortion.
-        vec2 c = uv - 0.5;
-        float r2 = dot(c, c);
-        uv = 0.5 + c * (1.0 + 0.32 * r2) * 0.9;
+        // Equidistant fisheye: angle off-axis grows evenly with distance from centre, so straight
+        // door frames bow at the rim and the middle reads closer than a rectilinear camera.
+        // Displayed half-angle at the side edge is 58 deg; the source camera is widened to match
+        // (see updateCamera: bodycam fov 100, i.e. ~65 deg half-angle horizontally at 16:9).
+        float aspect = res.x / res.y;
+        vec2 p = vec2((uv.x - 0.5) * 2.0 * aspect, (uv.y - 0.5) * 2.0);
+        bcR = length(p) / aspect; // 1.0 at the side edge, ~1.15 in the corners (16:9)
+        float theta = bcR * 1.012; // 58 deg in radians
+        float scale = bcR > 0.001 ? tan(theta) / (2.145 * bcR) : 0.472; // tan(65 deg) = 2.145
+        vec2 sp = p * scale;
+        uv = 0.5 + vec2(sp.x / aspect, sp.y) * 0.5;
       }
       if (pixelate > 0.001) {
         vec2 cells = res / mix(1.0, 48.0, pixelate);
@@ -88,12 +99,53 @@ const FeedShader = {
         }
       }
       if (bodycam > 0.5) {
-        vec2 dir = (uv - 0.5) * 0.006;
-        col.r = texture2D(tDiffuse, uv + dir).r;
-        col.b = texture2D(tDiffuse, uv - dir).b;
-        col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), 0.25);
-        col = (col - 0.5) * 1.12 + 0.5;
-        col += (hash(uv * res + fract(time) * 37.0) - 0.5) * 0.06;
+        // --- bodycam sensor chain (adapted from the Quarantine teardown) ---
+        // Radial edge smear + chromatic fringing, both growing toward the rim. The centre keeps
+        // the (possibly depth-blurred) sample above; the rim blends to the tapped average.
+        if (bcQuality > 0.5 && bcR > 0.25) {
+          vec2 radial = normalize(uv - 0.5 + vec2(1e-5));
+          float spread = 0.016 * pow(bcR, 4.0);
+          vec3 acc = vec3(0.0);
+          for (int i = 0; i < 7; i++) {
+            float k = (float(i) / 6.0 - 0.5) * 2.0;
+            acc += texture2D(tDiffuse, uv + radial * spread * k).rgb;
+          }
+          col = mix(col, acc / 7.0, smoothstep(0.25, 1.0, bcR));
+        }
+        // Red is thrown wider than blue.
+        float ca = 0.012 * bcR * bcR;
+        col.r = texture2D(tDiffuse, 0.5 + (uv - 0.5) * (1.0 + ca)).r;
+        col.b = texture2D(tDiffuse, 0.5 + (uv - 0.5) * (1.0 - ca)).b;
+        // Crude in-camera sharpening: scale by brightness over the mean of 4 neighbours.
+        if (bcQuality > 0.5) {
+          vec2 e = 1.5 / res;
+          float nb = 0.25 * (dot(texture2D(tDiffuse, uv + vec2(e.x, 0.0)).rgb, vec3(0.333))
+                           + dot(texture2D(tDiffuse, uv - vec2(e.x, 0.0)).rgb, vec3(0.333))
+                           + dot(texture2D(tDiffuse, uv + vec2(0.0, e.y)).rgb, vec3(0.333))
+                           + dot(texture2D(tDiffuse, uv - vec2(0.0, e.y)).rgb, vec3(0.333)));
+          float lum0 = dot(col, vec3(0.333));
+          col *= clamp(pow(lum0 / max(nb, 1e-4), 0.9), 0.55, 1.8);
+        }
+        // Auto-exposure (metered on the CPU, see Feed.meter) then a small sensor's soft clip:
+        // straight for most of the range, short knee, highlights roll off instead of blowing flat.
+        col *= exposure;
+        col = col / (1.0 + max(col - 0.55, vec3(0.0)) * 0.55);
+        // Thin colour, cool cast, mild S-curve, crushed blacks.
+        col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), 0.28);
+        col *= vec3(0.965, 1.0, 1.04);
+        col = mix(col, col * col * (3.0 - 2.0 * clamp(col, 0.0, 1.0)), 0.35);
+        col = max(col - mix(0.025, 0.045, night), vec3(0.0));
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
+        // Coarse sensor grain: 1.6 px cells, re-rolled 30x/sec, strongest in the dark.
+        float frame30 = floor(time * 30.0);
+        vec2 cell = floor(gl_FragCoord.xy / 1.6);
+        float grain = (hash(cell + frame30 * 17.0) - 0.5) * mix(0.07, 0.06, night) * mix(1.0, 0.35, clamp(lum, 0.0, 1.0));
+        col += vec3(grain, grain * 0.9, grain * 1.1);
+        // Rolling read-out rows, and 8 px recorder blocks that only show in the darks.
+        col += (hash(vec2(floor(gl_FragCoord.y / 2.0), frame30)) - 0.5) * 0.018;
+        col += (hash(floor(gl_FragCoord.xy / 8.0) + frame30 * 0.13) - 0.5) * 0.03 * (1.0 - clamp(lum, 0.0, 1.0));
+        // The image circle: the lens does not cover the corners.
+        col *= 1.0 - smoothstep(1.02, 1.17, bcR);
       }
       if (analog > 0.5) {
         col.r = texture2D(tDiffuse, uv + vec2(0.0018, 0.0)).r;
@@ -216,7 +268,7 @@ const FeedShader = {
         float crack = (1.0 - smoothstep(0.0, 0.002, l1)) * step(0.55, uv.x) + (1.0 - smoothstep(0.0, 0.002, l2)) * step(uv.y, 0.55);
         col = mix(col, vec3(0.9), crack * camDamage);
       }
-      if (bodycam > 0.5) col *= 1.0 - 0.6 * pow(length(vUv - 0.5) * 1.35, 3.0);
+      if (bodycam > 0.5) col *= 1.0 / pow(1.0 + 0.42 * bcR * bcR, 2.0); // lens falloff toward the rim
       gl_FragColor = vec4(col, 1.0);
     }`,
 };
@@ -234,6 +286,65 @@ export class Feed {
     this.composer.addPass(new OutputPass());
     this.u = this.pass.uniforms;
     this.frozen = false;
+    // Bodycam auto-exposure meter: the feed output is downsampled to 32x18 log-luminance and read
+    // back asynchronously (a frame or two late), so the CPU never waits on the GPU.
+    this.meterRT = new THREE.WebGLRenderTarget(32, 18);
+    this.meterBuf = new Uint8Array(32 * 18 * 4);
+    this.meterPending = false;
+    this.meterFrame = 0;
+    this.exposure = 1;
+    this.exposureWant = 1;
+    this.lastT = null;
+    this.slowT = 0;
+    this.fastT = 0;
+    this.meterMat = new THREE.ShaderMaterial({
+      uniforms: { tSrc: { value: null } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform sampler2D tSrc; varying vec2 vUv;
+        void main(){
+          vec3 c = texture2D(tSrc, vUv).rgb;
+          float l = max(dot(c, vec3(0.299, 0.587, 0.114)), 1e-4);
+          gl_FragColor = vec4(vec3(clamp((log2(l) + 14.0) / 20.0, 0.0, 1.0)), 1.0);
+        }`,
+      depthTest: false, depthWrite: false,
+    });
+    this.meterScene = new THREE.Scene();
+    this.meterScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.meterMat));
+    this.meterCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+  meter() {
+    if (this.meterPending || !this.renderer.readRenderTargetPixelsAsync) return;
+    const prevRT = this.renderer.getRenderTarget();
+    this.meterMat.uniforms.tSrc.value = this.composer.readBuffer.texture;
+    this.renderer.setRenderTarget(this.meterRT);
+    this.renderer.render(this.meterScene, this.meterCam);
+    this.renderer.setRenderTarget(prevRT);
+    this.meterPending = true;
+    this.renderer.readRenderTargetPixelsAsync(this.meterRT, 0, 0, 32, 18, this.meterBuf)
+      .then(() => {
+        this.meterPending = false;
+        let sum = 0, wsum = 0;
+        const lums = [];
+        for (let y = 0; y < 18; y++) for (let x = 0; x < 32; x++) {
+          const logL = (this.meterBuf[(y * 32 + x) * 4] / 255) * 20 - 14;
+          const dx = x / 31 - 0.5, dy = y / 17 - 0.5;
+          const w = Math.exp(-(dx * dx + dy * dy) * 5); // centre-weighted, like a real meter
+          sum += logL * w; wsum += w;
+          lums.push(Math.pow(2, logL));
+        }
+        const avg = Math.pow(2, sum / Math.max(wsum, 1e-6));
+        let want = Math.min(2.2, Math.max(0.65, 0.35 / Math.max(avg, 1e-4)));
+        if (this.u.night.value > 0.5) {
+          // Protect the torch spot at night: hold the brightest samples just past white instead
+          // of opening up until the lit pool burns out.
+          lums.sort((a, b) => b - a);
+          const hi = lums.slice(0, 10).reduce((a, b) => a + b, 0) / 10;
+          want = Math.min(want, 1.5 / Math.max(hi, 1e-4));
+          want = Math.min(2.2, Math.max(0.9, want)); // floor: never crush the whole night for one lamp
+        }
+        this.exposureWant = want;
+      })
+      .catch(() => { this.meterPending = false; });
   }
   setSize(w, h, dpr) {
     this.composer.setPixelRatio(dpr);
@@ -243,6 +354,23 @@ export class Feed {
   setScene(scene, camera) { this.renderPass.scene = scene; this.renderPass.camera = camera; }
   render(t, camera) {
     if (this.frozen) return;
+    const dt = this.lastT === null ? 1 / 60 : Math.min(0.1, Math.max(0, t - this.lastT));
+    this.lastT = t;
+    // Auto quality for the sensor chain: sustained slow frames drop the radial taps and the
+    // sharpening neighbours (the expensive part); headroom brings them back. Hysteresis both ways
+    // so it does not flap.
+    if (dt > 0.02) { this.slowT += dt; this.fastT = 0; } else if (dt < 0.014) { this.fastT += dt; this.slowT = 0; }
+    if (this.slowT > 2 && this.u.bcQuality.value > 0.5) { this.u.bcQuality.value = 0; this.slowT = 0; }
+    else if (this.fastT > 5 && this.u.bcQuality.value < 0.5) { this.u.bcQuality.value = 1; this.fastT = 0; }
+    // Exposure hunt: a camera stops down fast when light floods in, opens slowly in the dark.
+    if (this.u.bodycam.value > 0.5) {
+      const rate = this.exposureWant < this.exposure ? 5.5 : 1.6;
+      this.exposure *= Math.pow(this.exposureWant / this.exposure, 1 - Math.exp(-dt * rate));
+    } else {
+      this.exposure += (1 - this.exposure) * Math.min(1, dt * 4);
+      this.exposureWant = 1;
+    }
+    this.u.exposure.value = this.exposure;
     this.u.time.value = t;
     this.u.tDepth.value = this.composer.readBuffer.depthTexture;
     if (camera) { this.u.camNear.value = camera.near; this.u.camFar.value = camera.far; }
@@ -251,6 +379,7 @@ export class Feed {
     this.pass.enabled = u.analog.value > 0.5 || u.pixelate.value > 0.001 || u.thermal.value > 0.5 || u.underwater.value > 0.5 || u.damage.value > 0.01
       || u.bodycam.value > 0.5 || u.dof.value > 0.5 || u.camDamage.value > 0.01 || u.redVision.value > 0.5 || u.mvDither.value > 0.5 || u.hurt.value > 0.01 || u.grade.value > 0.5 || this.vignette;
     this.composer.render();
+    if (u.bodycam.value > 0.5 && (this.meterFrame++ % 4 === 0)) this.meter();
   }
 }
 

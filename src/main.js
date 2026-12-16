@@ -2076,7 +2076,10 @@ function updateCamera(dt) {
     camera.lookAt(target.clone().addScaledVector(look, 4));
     return;
   }
-  const fov = h.weapon === 'hack' ? 75 : 75 - 30 * h.ads; // raising the slate is not a scope
+  // Bodycam: render wider than the lens shows (100 deg vertical) so the equidistant fisheye in
+  // the feed shader has real peripheral image to bend, instead of stretching the edges.
+  const baseFov = settings.bodycam && !game.thirdPerson ? 100 : 75;
+  const fov = h.weapon === 'hack' ? 75 : baseFov - (baseFov - 45) * h.ads; // raising the slate is not a scope
   if (Math.abs(camera.fov - fov) > 0.1) { camera.fov = fov; camera.updateProjectionMatrix(); }
   h.applyCamera(camera);
   if (game.thirdPerson) {
@@ -2112,6 +2115,7 @@ function updateFeed(now) {
   document.body.classList.toggle('diegetic', game.diegetic);
   const bodycam = !!settings.bodycam && game.controlMode !== 'drone';
   u.bodycam.value = bodycam ? 1 : 0;
+  u.night.value = game.missionCfg?.time === 'night' ? 1 : 0; // meter protects the torch spot at night
   u.dof.value = settings.blur !== false ? 1 : 0; // distance blur: far machines are hard to read
   u.camDamage.value = game.controlMode === 'drone' && bot ? 1 - bot.parts.camera / 100 : 0;
   document.body.classList.toggle('bodycam', bodycam);
@@ -2120,7 +2124,7 @@ function updateFeed(now) {
   if (bodycam && Math.floor(now / 1000) !== game._tsSec) {
     game._tsSec = Math.floor(now / 1000);
     const d = new Date();
-    ts.textContent = `BODYCAM 0${(game.pilotName.length % 7) + 1} · ${game.pilotName.toUpperCase()}\n${d.toISOString().slice(0, 10)} ${d.toTimeString().slice(0, 8)}`;
+    ts.textContent = `● REC  CAM 0${(game.pilotName.length % 7) + 1} · ${game.pilotName.toUpperCase()}\n${d.toISOString().slice(0, 10)} ${d.toTimeString().slice(0, 8)}`;
   }
   const drone = game.controlMode === 'drone' && bot;
   const fpv = drone && game.camMode === 'fpv';
