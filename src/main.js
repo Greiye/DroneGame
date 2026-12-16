@@ -77,6 +77,8 @@ try { settings = JSON.parse(store.get('skydrone.settings')) || {}; } catch (e) {
 if (!settings.gradeOff) { settings.grade = 0; settings.gradeOff = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 // Missions default to day (was random). One-off move for players who never picked a time.
 if (!settings.dayDefault) { if (!settings.timeOfDay || settings.timeOfDay === 'random') { settings.timeOfDay = settings.nightRun ? 'night' : 'day'; delete settings.nightRun; } settings.dayDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
+// Bodycam sensor chain is the Falconer view now: on by default, once (Settings can turn it off).
+if (!settings.bodycamDefault) { settings.bodycam = true; settings.bodycamDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 const saveSettings = () => store.set('skydrone.settings', JSON.stringify(settings));
 
 // ---------- renderer ----------
@@ -2078,10 +2080,38 @@ function updateCamera(dt) {
   }
   // Bodycam: render wider than the lens shows (100 deg vertical) so the equidistant fisheye in
   // the feed shader has real peripheral image to bend, instead of stretching the edges.
-  const baseFov = settings.bodycam && !game.thirdPerson ? 100 : 75;
+  const baseFov = settings.bodycam && !game.thirdPerson ? 108 : 75;
   const fov = h.weapon === 'hack' ? 75 : baseFov - (baseFov - 45) * h.ads; // raising the slate is not a scope
   if (Math.abs(camera.fov - fov) > 0.1) { camera.fov = fov; camera.updateProjectionMatrix(); }
   h.applyCamera(camera);
+  if (settings.bodycam && !game.thirdPerson) {
+    // Chest rig: the camera is strapped to a torso, not bolted to the eyes. It lags the look,
+    // overshoots on stops, dips at every footfall and rolls foot to foot. This motion, more
+    // than the grade, is what reads as "bodycam". ADS steadies it toward the eye.
+    const rig = game._rig ||= { yaw: h.yaw, pitch: h.pitch, vy: 0, vp: 0 };
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    const stiff = 55, damp = 9; // underdamped: overshoot is the point
+    rig.vy += (wrap(h.yaw - rig.yaw) * stiff - rig.vy * damp) * dt;
+    rig.vp += ((h.pitch - rig.pitch) * stiff - rig.vp * damp) * dt;
+    rig.yaw += rig.vy * dt;
+    rig.pitch += rig.vp * dt;
+    const k = (1 - h.ads * 0.85) * (h.weapon === 'hack' ? 0.3 : 1);
+    const sp = Math.hypot(h.vel.x, h.vel.z);
+    const moving = h.grounded ? Math.min(1, sp / 4.6) : 0;
+    const step = h.headBob || 0;
+    const dip = -Math.abs(Math.sin(step)) * 0.045 * moving * (h.sprinting ? 1.5 : 1);
+    const roll = Math.sin(step) * 0.038 * moving * (h.sprinting ? 1.4 : 1);
+    const sway = Math.sin(step) * 0.03 * moving;
+    const breathe = Math.sin(performance.now() / 1000 * 1.4) * 0.004 * (1 - moving);
+    camera.position.y += (dip + breathe) * k;
+    camera.position.x += Math.cos(h.yaw) * sway * k;
+    camera.position.z += -Math.sin(h.yaw) * sway * k;
+    const off = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+      wrap(rig.pitch - h.pitch) * 0.55 * k,
+      wrap(rig.yaw - h.yaw) * 0.55 * k,
+      roll * k, 'YXZ'));
+    camera.quaternion.multiply(off);
+  }
   if (game.thirdPerson) {
     const back = h.forward.multiplyScalar(-3.2);
     const right = new THREE.Vector3(Math.cos(h.yaw), 0, -Math.sin(h.yaw)).multiplyScalar(0.7);
