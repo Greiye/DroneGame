@@ -310,12 +310,11 @@ function buildTree() {
   const hasTarget = (x) => !!x.target?.alive;
   return sel('root', [
     seq('Rearm', [cond((x) => x.needAmmo), act('Rearming', (x) => x.rearm())]),
-    seq('Regroup', [cond((x) => x.moraleT > 0), act('Regrouping', (x) => x.regroup())]),
     seq('Combat', [cond(hasTarget), sel('fight', [
       // Utility scores (ai/utility.js) pick between the branches that could run: a badly hurt machine
       // always falls back; a wounded one under fire does when retreat outscores the rest.
       seq('Fall back', [cond((x) => x.usesCover && (x.retreat || (!x.repaired && (x.hp < x.maxHp * 0.2 || (x.hp < x.maxHp * 0.6 && x.prefers('retreat')))))), act('Falling back', (x) => x.fallBack())]),
-      seq('Call for help', [cond((x) => x.calling || (x.canCallHelp() && x.prefers('callHelp'))), act('Calling for help', (x) => x.callHelp())]),
+      seq('Call for help', [cond((x) => x.calling || (x.canCallHelp() && ((x.closeRanks > 0 && x.squad?.leader === x) || x.prefers('callHelp')))), act('Calling for help', (x) => x.callHelp())]),
       seq('Flank', [cond((x) => x.flankTo || (x.usesCover && x.flankCd <= 0 && x.cover?.reached && x.seenT > 2
         && (x.mgr.bb.get('flank:' + x.targetKey) ?? x.id) === x.id && x.mgr.engagedOn(x.targetKey) >= 2 && x.prefers('flank'))), act('Flanking', (x) => x.flank())]),
       seq('Flush', [cond((x) => x.canFlush()), act('Throwing grenade', (x) => x.flush())]),
@@ -498,7 +497,11 @@ class Enemy {
     this.anim.aim = Math.max(0, this.anim.aim - dt * 2);
     this.dt = dt;
     const o = this.out = { goal: null, run: false, face: null, crouch: false, shoot: false };
-    if (this.target && (this.utilT -= dt) <= 0) { this.utilT = 0.5; this.utility = rate(inputsOf(this), this); }
+    if (this.closeRanks > 0) this.closeRanks -= dt;
+    if (this.target && (this.utilT -= dt) <= 0) {
+      this.utilT = 0.5; this.utility = rate(inputsOf(this), this);
+      if (this.closeRanks > 0) { const u = this.utility; u.push = Math.min(1, u.push * 1.4 + 0.2); u.flank = Math.min(1, u.flank * 1.3); u.retreat *= 0.3; } // closing ranks: press, don't hide
+    }
     else if (!this.target) this.utility = null;
     if (this.bt) this.bt.tick(this);
     else if (this.needAmmo) { this.action = 'Rearming'; this.rearm(); }
@@ -589,7 +592,7 @@ class Enemy {
 
   // Suppressing fire: rake the last sighting while the target is out of view, so it keeps its head down.
   canSuppress(slack = 0) {
-    return !this.visible && !!this.lastSeen && this.seenT < 3 + slack && !this.needAmmo && !(this.moraleT > 0) && this.T.kind === 'humanoid'
+    return !this.visible && !!this.lastSeen && this.seenT < 3 + slack && !this.needAmmo && this.T.kind === 'humanoid'
       && this.weapons.some((w) => w.ammo > 0 && ['bolt', 'hitscan', 'rocket'].includes(w.W.proj));
   }
   suppressFire() {
@@ -605,7 +608,7 @@ class Enemy {
   // Call for help: stand and radio for ~1.5 s, then the ward's machines within earshot come, and the
   // sector's alert rises (which can bring a hunt wave).
   canCallHelp() {
-    return this.callCd <= 0 && !!this.target && this.T.kind !== 'flyer' && !(this.moraleT > 0) && !this.mgr.game.song?.jammed(this.position);
+    return this.callCd <= 0 && !!this.target && this.T.kind !== 'flyer' && !this.mgr.game.song?.jammed(this.position);
   }
   callHelp() {
     const o = this.out, mgr = this.mgr;
@@ -618,16 +621,6 @@ class Enemy {
     mgr.game.alert?.raise(this.position, 0.6);
     for (const e of mgr.list) if (e !== this && e.alive && !e.proxy && !e.target && e.position.distanceTo(this.position) < 120) { e.heard = at.clone(); e.heardT = 0; e.behavior ||= null; }
     return SUCCESS;
-  }
-
-  // Morale broke (squad took heavy losses): pull back toward the factory, then come back.
-  regroup() {
-    const o = this.out, f = this.mgr.game.warfront?.factoryDoor;
-    this.moraleT -= this.dt;
-    if (this.cover || this.retreat) this.releaseCover();
-    if (f && this.flat(this.position, f) > 15) { o.goal = f; o.run = true; }
-    if (this.target && this.visible && this.target.pos.distanceTo(this.position) < 12) { o.face = this.target.pos; o.shoot = true; } // still shoots if cornered
-    return RUNNING;
   }
 
   // A target hiding behind cover near us gets a grenade lobbed at its last position.
@@ -1559,12 +1552,20 @@ export class Enemies {
     e.alive = false;
     e.releaseCover?.();
     if (!silent || explode) { this.game.loot?.machineDown(e); this.game.alert?.raise(e.position, e.target?.kind === 'merc' ? 0.12 : 0.35); }
-    // Morale: a squad that loses half its members inside 30 s breaks and pulls back.
+    // Machines don't break. A squad that loses half its members inside 30 s closes ranks: a surviving
+    // leader takes over, radios for help at once, and the rest stop hiding and press the attack.
     const sq = e.squad;
     if (sq && this.isHost && !silent) {
       sq.losses.push(this.time || 0);
       sq.losses = sq.losses.filter((t) => (this.time || 0) - t < 30);
-      if (sq.losses.length >= Math.ceil(sq.start / 2)) for (const m of sq.members) if (m.alive && m !== e) { m.moraleT = 12; m.target = null; }
+      const left = sq.members.filter((m) => m.alive && m !== e);
+      if (sq.leader === e && left.length) sq.leader = left[0];
+      if (sq.losses.length >= Math.ceil(sq.start / 2) && left.length && !(sq.closedT > (this.time || 0))) {
+        sq.closedT = (this.time || 0) + 30;
+        for (const m of left) { m.closeRanks = 20; m.aggro = true; m.aggroT = Math.max(m.aggroT || 0, 20); m.flankCd = 0; }
+        const L = sq.leader?.alive ? sq.leader : left[0];
+        if (L.target && L.T.kind !== 'flyer') L.callCd = 0;
+      }
     }
     const idx = this.list.indexOf(e);
     if (idx >= 0) this.list.splice(idx, 1);

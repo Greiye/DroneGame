@@ -236,5 +236,11 @@
         -30
       ]
     }
+  },
+  "rebelMorale": {
+    "value": 0.98,
+    "broken": false,
+    "breaks": 0,
+    "rallies": []
   }
 }

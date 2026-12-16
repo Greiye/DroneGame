@@ -24,6 +24,7 @@ import { ENEMY_TYPES, ENEMY_WEAPONS, DIFFICULTY, AMMO } from '../enemies/enemies
 import { MERC_KITS, MERC_AMMO, mercHitChance, mercBoltDamage } from '../game/mercs.js';
 import { part, computeStats } from '../bots/parts.js';
 import { stream } from './rng.js';
+import { Morale } from '../ai/morale.js';
 
 export const HZ = 60;
 export const DT = 1 / HZ;
@@ -129,12 +130,18 @@ export function runSkirmish(script) {
   if (S) actors.push(S);
   (script.rebels || []).forEach((r, i) => actors.push(makeRebel(r, i, seed)));
   (script.machines || []).forEach((m, i) => actors.push(makeMachine(m, i, seed)));
+  // The rebels fight as one squad with shared morale (ai/morale.js): its leader is the one marked
+  // `leader` in the script, else the first. A broken squad runs from the machines until it rallies.
+  const rebels = actors.filter((a) => a.kind === 'rebel');
+  const morale = rebels.length ? new Morale(rebels.length) : null;
+  let rebelLeader = (rebels.find((r) => (script.rebels || []).find((x) => (x.id || '') === r.id)?.leader) || rebels[0])?.id;
   const byId = new Map(actors.map((a) => [a.id, a]));
   if (byId.size !== actors.length) throw new Error('replay: two actors share an id');
   const events = expandInputs(script.inputs || []);
   const pending = []; // projectiles in flight: { at (tick), fn }
   const kills = [], firstHit = new Map();
   let tick = 0, outcome = 'timeout';
+  const rallies = [];
 
   const alive = (a) => a && a.hp > 0;
   const foes = (a) => actors.filter((o) => alive(o) && o.side !== a.side);
@@ -162,6 +169,10 @@ export function runSkirmish(script) {
       victim.hp = 0;
       if (by && by !== victim) by.stats.kills++;
       kills.push({ t: r2(tick * DT), victim: victim.id, by: by && by !== victim ? by.id : opts.selfKill ? 'self' : null, ttk: r2((tick - firstHit.get(victim.id)) * DT) });
+      if (victim.kind === 'rebel' && morale) {
+        if (morale.loss(tick * DT, { leader: victim.id === rebelLeader })) kills.at(-1).broke = true;
+        if (victim.id === rebelLeader) rebelLeader = rebels.find((r) => alive(r))?.id;
+      }
     }
     return taken;
   }
@@ -253,6 +264,15 @@ export function runSkirmish(script) {
   /* ---------- rebels (mercs.js shoot) ---------- */
   function rebelStep(a) {
     const K = a.K;
+    if (morale?.broken) {
+      // Broken: run straight away from the nearest machine; shoot only one that is right on top of them.
+      const n = nearest(a, foes(a));
+      if (!n) return;
+      const d = dist(a, n);
+      if (d > 0.01) { a.x += ((a.x - n.x) / d) * 5 * DT; a.z += ((a.z - n.z) / d) * 5 * DT; }
+      a.fledS = (a.fledS || 0) + DT;
+      if (d > 8) { a.target = null; return; }
+    }
     const t = nearest(a, foes(a), K.range);
     a.target = t?.id ?? null;
     if (!t) return;
@@ -363,6 +383,7 @@ export function runSkirmish(script) {
     while (ei < events.length && events[ei].tick <= tick) apply(events[ei++]);
     if (alive(F)) falconerStep(F);
     if (alive(S)) sparrowStep(S);
+    if (morale && morale.tick(tick * DT, DT)) rallies.push(r2(tick * DT));
     for (const a of actors) if (a.kind === 'rebel' && alive(a)) rebelStep(a);
     for (const a of actors) if (a.kind === 'machine' && alive(a)) machineStep(a);
     for (let i = 0; i < pending.length;) { if (pending[i].at <= tick) { pending[i].fn(); pending.splice(i, 1); } else i++; }
@@ -370,7 +391,9 @@ export function runSkirmish(script) {
     if (!host || !folk) { outcome = !host ? 'folk-won' : 'host-won'; tick++; break; }
   }
 
-  return summarize(script, actors, kills, tick, outcome);
+  const out = summarize(script, actors, kills, tick, outcome);
+  if (morale) out.rebelMorale = { value: r2(morale.value), broken: morale.broken, breaks: morale.breaks, rallies };
+  return out;
 }
 
 // Script inputs at seconds -> ticks. { do: 'fire', hold } is shorthand for trigger down, then up.
@@ -399,7 +422,7 @@ function summarize(script, actors, kills, tick, outcome) {
       o.tipsLeft = Object.fromEntries(Object.entries(a.tips).filter(([, n]) => Number.isFinite(n)).map(([k, n]) => [k, n]));
     }
     if (a.kind === 'sparrow' && a.gun) { o.gun = a.gun.p.id; o.ammo = `${a.gun.ammo}/${a.gun.p.ammo}`; }
-    if (a.kind === 'rebel') { o.kit = a.kit; o.ammo = a.ammo; o.ammoUsed = MERC_AMMO - a.ammo; }
+    if (a.kind === 'rebel') { o.kit = a.kit; o.ammo = a.ammo; o.ammoUsed = MERC_AMMO - a.ammo; if (a.fledS) o.fledS = r2(a.fledS); }
     if (a.kind === 'machine') {
       o.type = a.type;
       o.ammo = Object.fromEntries(a.weapons.map((w) => [w.id, r2(w.ammo)]));

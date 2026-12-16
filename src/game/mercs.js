@@ -11,6 +11,7 @@ import { ARMOUR } from './crossbow.js';
 import { freeTree } from '../core/dispose.js';
 import { npcHackPlan } from './hacking.js';
 import { navSteer } from '../ai/nav.js';
+import { Morale } from '../ai/morale.js';
 
 const DEG = Math.PI / 180;
 const LOS = groups(0xffff, GROUP.STATIC);
@@ -124,7 +125,11 @@ class Merc {
     const spot = this.spotter;
     this.swims = sq.alarmT > 0; // they take to the water only to get away
     if (spot?.alive) { sq.alarmT = 10; sq.fleeFrom = spot.position.clone(); }
-    if (sq.alarmT > 0) {
+    if (sq.routed && !(sq.alarmT > 0)) {
+      // Routed: run for the exit, firing back only at a machine right on top of them.
+      run = true;
+      if (spot?.alive && this.spotD < 8 && this.role !== 'hacker') { face = spot.center; this.anim.aim = 1; this.shoot(spot, dt); }
+    } else if (sq.alarmT > 0) {
       // Spotted: run away from the machine, then hide until it gives up.
       if (!this.fleeTo || (this.fleeReT -= dt) <= 0) {
         this.fleeReT = 3;
@@ -393,8 +398,9 @@ export class Mercs {
     const E = this.exits(); if (!E.length) return;
     const gate = E[Math.floor(Math.random() * E.length)];
     const base = gate.pos.clone().addScaledVector(gate.inward, 14); base.y = this.game.world.groundAt(base.x, base.z);
-    Object.assign(sq, { state: 'scavenge', goal: base.clone(), target: null, haul: 0, alarmT: 0, t: 0, gatherT: 0, camp: base.clone() });
+    Object.assign(sq, { state: 'scavenge', goal: base.clone(), target: null, haul: 0, alarmT: 0, t: 0, gatherT: 0, camp: base.clone(), morale: new Morale(3), routed: false });
     for (let i = 0; i < 3; i++) this.list.push(new Merc(this, base.clone().add(new THREE.Vector3((i - 1) * 1.4, 0.3, (Math.random() - 0.5) * 2)), sq, undefined, false, rollRole()));
+    sq.leaderId = this.list.at(-3).id;
   }
 
   // Next job: the nearest salvage worth stripping, or a Smallfolk door to slip into.
@@ -427,7 +433,16 @@ export class Mercs {
     }
     if (!members.length) { sq.state = 'away'; sq.awayT = 35 + Math.random() * 40; return; }
     sq.t = (sq.t || 0) + dt;
-    const lead = outside[0] || members[0];
+    sq.morale?.tick(sq.t, dt);
+    const lead = outside.find((m) => m.id === sq.leaderId) || outside[0] || members[0];
+    // Broken (leader down, or two of three lost): drop the job and run for the nearest exit.
+    if (sq.morale?.broken && sq.state === 'scavenge') {
+      sq.state = 'leave'; sq.routed = true; sq.target = null;
+      const E = this.exits(); let best = null, bd = Infinity;
+      for (const e of E) { const d = e.pos.distanceTo(lead.pos); if (d < bd) { bd = d; best = e; } }
+      sq.goal = best ? best.pos.clone() : lead.pos.clone();
+      for (const m of outside) m.fleeTo = null;
+    }
     if (sq.state === 'scavenge' && ((sq.haul || 0) >= 4 || sq.t > 240)) {
       sq.state = 'leave'; sq.target = null;
       const E = this.exits(); let best = null, bd = Infinity;
@@ -498,6 +513,11 @@ export class Mercs {
     m.remove();
     this.list = this.list.filter((x) => x !== m);
     if (this.isHost && m.squad?.respawn) m.squad.respawn.push({ role: m.role, t: RESPAWN_S });
+    const sq = m.squad;
+    if (this.isHost && sq?.morale) {
+      sq.morale.loss(sq.t || 0, { leader: m.id === sq.leaderId });
+      if (m.id === sq.leaderId) sq.leaderId = this.list.find((o) => o.squad === sq && o.alive)?.id ?? null; // the next one takes charge
+    }
     if (this.isHost) {
       this.game.net?.send({ t: 'mkill', id: m.id, by: byId });
       if (byId && byId !== 'merc' && byId !== 'machine') this.game.payBounty(byId, MERC_BOUNTY);

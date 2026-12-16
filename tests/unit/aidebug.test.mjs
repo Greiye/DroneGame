@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { describe } from '../../src/ui/aiDebug.js';
+import { describe, pacing } from '../../src/ui/aiDebug.js';
 
 const machine = (o = {}) => ({
   id: 7, type: 'walker', T: { name: 'Ironclad', kind: 'humanoid', detect: 120, scale: 1 }, hp: 60, maxHp: 100,
@@ -43,4 +43,11 @@ test('optional fields show when later AI fills them', () => {
   assert.ok(label.lines.includes('cover 0.80 flank 0.40 push 0.10'));
   assert.ok(label.lines.includes('morale 50%'));
   assert.ok(label.lines.at(-1).endsWith('broken legs'));
+});
+
+test('label shows a machine closing ranks, and the footer shows the pacing phase', () => {
+  const label = describe(machine({ closeRanks: 12.2 })).find((s) => s.kind === 'label');
+  assert.ok(label.lines.includes('closing ranks 13s'));
+  assert.equal(pacing({ phase: 'relax', level: 0.42 }), ' · pacing relax · stress 42%');
+  assert.equal(pacing(null), '');
 });
