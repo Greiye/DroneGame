@@ -23,6 +23,7 @@ The tests need Playwright with Chromium installed. To install it: `npm i -D play
 | `06-gpu-leaks` | Laser sights drawn every frame for 15 s add fewer than 25 geometries |
 | `07-shaders` | Fewer than 30 shader programs compile after the loading screen, including drone launch and the PiP |
 | `08-roads` | The picker offers three roads including the Eyrie; the pick sets the trials and the bounty; entering a ward saves the run |
+| `09-physics-fault` | A poisoned physics world (the state left by a Rapier panic) saves the run, reloads and continues the same ward with the same silver |
 
 Each test starts from a clean `localStorage`. The first-time hints are marked as seen, so the hint cards stay out of the way.
 
@@ -71,3 +72,15 @@ Every run is recorded on the device in `localStorage` (`skydrone.runlog`, last 6
 Each run also stores its side, mode, co-op role, players, lance role, Counter-Hexes, weapons and graphics preset.
 
 To export: Settings → General → Run log → **Export CSV** (one row per ward, ready for a spreadsheet) or **Export JSON**. Nothing leaves the device unless the player sends the file.
+
+## Hang hunter
+
+A soak that crosses a ward every loop. It attaches the Chrome debugger, and if the page stops answering for 2 minutes it pauses the page and prints the JS stack.
+
+It ran 60 wards across two runs:
+- Once, after 19 wards, Rapier panicked in the middle of play (`RuntimeError: unreachable` in the physics wasm). After that, every physics call failed ("recursive use of an object … unsafe aliasing"): a frozen game.
+- Rapier's wasm memory stayed at 14–20 MB, so it was not memory exhaustion. The panic did not repeat in the second 40-ward run.
+
+Because the cause can't be reproduced on demand, `loopError` and `travel` recognise the poisoned-world errors. They save the run, reload, and continue the same ward.
+
+Still open: GPU textures grow by about 4 per ward crossing. That is small for a 5-ward run, but it adds up when runs are played back to back without reloading the page.

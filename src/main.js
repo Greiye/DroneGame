@@ -1101,8 +1101,22 @@ function mapSlate() {
 
 // Errors inside the loop are caught, logged (window.__errLog) and shown in the pause menu, once per message.
 const errLog = window.__errLog = [];
+// A Rapier panic ("unreachable" in the wasm) poisons the physics world: every later call throws
+// "recursive use of an object …" and the game is frozen in place. It is rare and not reproducible
+// on demand, so recover instead: save the run where it stands and reload straight back into it.
+const PHYS_FAULT = /unreachable|unsafe aliasing|while it was borrowed|null pointer passed to rust/i;
+let physFaulted = false;
+function physicsFault(e) {
+  if (physFaulted) return; physFaulted = true;
+  console.error('[physics] world poisoned, reloading', e);
+  try { if (game.running && !game.net) saveRun(); } catch { /* best effort */ }
+  try { sessionStorage.setItem('skydrone.autoresume', game.running && !game.net && loadRun(true) ? '1' : '0'); } catch { /* ignore */ }
+  try { loading('The physics engine faulted — rebuilding the ward…'); } catch { /* ignore */ }
+  setTimeout(() => location.reload(), 600);
+}
 function loopError(where, e) {
   const msgText = `${where}: ${e?.message || e}`;
+  if (PHYS_FAULT.test(`${e?.message || e}`)) physicsFault(e);
   const top = (e?.stack || '').split('\n').slice(1, 3).map((x) => x.trim()).join(' | ');
   const last = errLog[errLog.length - 1];
   if (last && last.msg === msgText) { last.n++; return; }
@@ -1629,7 +1643,7 @@ function saveRun() {
   try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, runId: game.runlog.run?.id || null, mode: game.mode, size: settings.citySize || 'medium', at: Date.now() })); } catch { /* storage full / private mode: no save */ }
   syncContinue();
 }
-function loadRun() { try { const r = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return r?.v === 1 && r.ward > 0 ? r : null; } catch { return null; } }
+function loadRun(anyWard = false) { try { const r = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return r?.v === 1 && (r.ward > 0 || anyWard) ? r : null; } catch { return null; } }
 function clearRun() { try { localStorage.removeItem(RUN_KEY); } catch { /* ignore */ } syncContinue(); }
 function syncContinue() {
   runLogCount();
@@ -1808,6 +1822,7 @@ async function travel(seed, entry, remoteCfg) {
     await buildZone(cfg);
   } catch (err) {
     console.error('travel failed', err);
+    if (PHYS_FAULT.test(`${err?.message || err}`)) { game.traveling = false; physicsFault(err); return; }
     loading(null); game.traveling = false;
     hud.toast('The road to the next ward collapsed — try the gate again, or lower Graphics', 4000);
     return;
@@ -2623,6 +2638,12 @@ $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = t
 $('#btn-play').addEventListener('click', startGame);
 $('#btn-continue').addEventListener('click', () => { const r = loadRun(); if (!r) { syncContinue(); return; } game._resume = r; startGame(); });
 syncContinue();
+// Back from a physics-fault reload: continue the saved run as soon as the menu is ready.
+try {
+  const ar = sessionStorage.getItem('skydrone.autoresume'); sessionStorage.removeItem('skydrone.autoresume');
+  if (ar === '1') { const go = () => { if (document.getElementById('loading').hidden && window.__game) { const r = loadRun(true); if (r) { game._resume = r; startGame(); } } else setTimeout(go, 300); }; setTimeout(go, 300); }
+  else if (ar === '0') msg('The physics engine faulted and the game was reloaded.', true);
+} catch { /* storage blocked */ }
 $('#btn-prologue')?.addEventListener('click', () => showPrologue());
 // The prologue plays once, the first time the menu comes up.
 {
