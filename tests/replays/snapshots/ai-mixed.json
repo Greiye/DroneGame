@@ -1,0 +1,122 @@
+{
+  "name": "ai-mixed",
+  "seed": 5150,
+  "seconds": 30,
+  "ticks": 900,
+  "outcome": "standoff",
+  "player": {
+    "hp": 1045.59,
+    "shots": 7,
+    "hits": 7,
+    "hitsTaken": 13,
+    "damageTaken": 454.41
+  },
+  "kills": [
+    {
+      "t": 8,
+      "victim": "runner#103",
+      "by": "player"
+    }
+  ],
+  "machines": {
+    "hk#101": {
+      "alive": true,
+      "hp": 80,
+      "role": null,
+      "broken": 0,
+      "action": "Engaging",
+      "sawPlayerAt": 0.47,
+      "shots": 24,
+      "coverSpots": 0,
+      "lastSeen": [
+        -10,
+        15
+      ],
+      "at": [
+        1.53,
+        53.3
+      ],
+      "actions": [
+        "0 Patrolling",
+        "0.47 Engaging",
+        "27.93 Rearming",
+        "28 Engaging"
+      ]
+    },
+    "crawler#102": {
+      "alive": true,
+      "hp": 80,
+      "role": "leader",
+      "broken": 0,
+      "action": "In cover",
+      "sawPlayerAt": 1.5,
+      "shots": 12,
+      "coverSpots": 1,
+      "lastSeen": [
+        -10,
+        15
+      ],
+      "at": [
+        -10.73,
+        32.9
+      ],
+      "actions": [
+        "0 Idle",
+        "0.03 Patrolling",
+        "0.5 Investigating",
+        "1.5 Moving to cover",
+        "8.03 Calling for help",
+        "9.57 Moving to cover",
+        "9.7 In cover"
+      ]
+    },
+    "runner#103": {
+      "alive": false,
+      "hp": 0,
+      "role": "flanker",
+      "broken": 0,
+      "action": "Destroyed",
+      "sawPlayerAt": 0.93,
+      "shots": 1,
+      "coverSpots": 0,
+      "lastSeen": [
+        -5.29,
+        7.93
+      ],
+      "at": [
+        -4.74,
+        23.78
+      ],
+      "actions": [
+        "0 Patrolling",
+        "0.47 Investigating",
+        "0.93 Engaging"
+      ]
+    },
+    "sniper#104": {
+      "alive": true,
+      "hp": 80,
+      "role": "overwatch",
+      "broken": 0,
+      "action": "Engaging",
+      "sawPlayerAt": 0.83,
+      "shots": 3,
+      "coverSpots": 1,
+      "lastSeen": [
+        -10,
+        15
+      ],
+      "at": [
+        33.6,
+        69.78
+      ],
+      "actions": [
+        "0 Idle",
+        "0.03 Patrolling",
+        "0.5 Investigating",
+        "0.83 Moving to cover",
+        "10.83 Engaging"
+      ]
+    }
+  }
+}

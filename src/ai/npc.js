@@ -7,6 +7,7 @@ import { poseHumanoid } from '../game/humanoid.js';
 import { sel, seq, cond, act, RUNNING, SUCCESS } from './bt.js';
 import { COVER_GROUPS } from './cover.js';
 import { navSteer } from './nav.js';
+import { rand } from './rng.js';
 
 const DEG = Math.PI / 180;
 const TREE = sel('root', [
@@ -115,7 +116,7 @@ export class Survivor {
     if (want > 0.001 && got < want * 0.3) {
       if ((this.stuck += dt) > 1) {
         this.stuck = 0;
-        const side = new THREE.Vector3(-vel.z, 0, vel.x).setLength(10 * (Math.random() < 0.5 ? -1 : 1));
+        const side = new THREE.Vector3(-vel.z, 0, vel.x).setLength(10 * (rand() < 0.5 ? -1 : 1));
         this.detour = this.pos.clone().add(side).addScaledVector(vel.clone().normalize(), -3);
         this.cover = this.cover?.open ? null : this.cover;
       }

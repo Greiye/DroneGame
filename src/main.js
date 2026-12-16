@@ -29,6 +29,8 @@ import { Ambient } from './world/ambient.js';
 import { CoverMap } from './ai/cover.js';
 import { NavGrid } from './ai/nav.js';
 import { AlertMap, ALERT_NAMES } from './ai/alert.js';
+import { Director, playerStress } from './ai/director.js';
+import { NoiseBoard } from './ai/noise.js';
 import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
 import { MOD_SLOTS, MODDABLE, loadMods, saveMods } from './game/gunsmith.js';
@@ -62,6 +64,7 @@ import { Warfront } from './game/warfront.js';
 import { HackDeck } from './game/hacking.js';
 import { Vehicles } from './game/vehicles.js';
 import { Hud } from './ui/hud.js';
+import { AiDebug } from './ui/aiDebug.js';
 import { ISSUE, surplus, apply as applyPack, fit as fitPack, deposit, loadStash, saveStash, takeOutbound, clean as cleanPack, add as addPack, isEmpty, describe as describePack, total as packTotal } from './game/stash.js';
 import { openStash } from './ui/stashScreen.js';
 import { modStats } from './game/gunsmith.js';
@@ -222,6 +225,9 @@ const INTERIORS = matchMedia('(pointer: coarse)').matches ? 0.25 : 0.5;
 addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 
 const hud = new Hud();
+// F8 (or ?aidebug): what every nearby machine is thinking, drawn over the game.
+const aiDebug = new AiDebug();
+aiDebug.onToggle = (on) => hud.toast(on ? 'AI debug overlay on (F8)' : 'AI debug overlay off', 1400);
 let builder = null;
 const ensureBuilder = async () => builder ||= new (await import('./ui/builder.js')).Builder();
 input.onDevice = () => { if (game.bot) hud.setupDrone(game.bot); };
@@ -584,12 +590,13 @@ const game = {
     const f = game.enemies?.fire;
     if (!f) return;
     if (m.k === 'line' || m.k === 'rail') f.beam(new THREE.Vector3(...m.a), new THREE.Vector3(...m.b), m.k);
-    else f.spawn(m.k, new THREE.Vector3(...m.p), new THREE.Vector3(...m.v), { visual: true });
+    else f.spawn(m.k, new THREE.Vector3(...m.p), new THREE.Vector3(...m.v), { visual: true, ballistic: !!m.b, life: m.l });
   },
   announce(text) { hud.toast(text, 1800); game.net?.send({ t: 'ann', text }); },
 
   onEnemyKilled(e, by) {
     game.mission?.onEnemyKilled(e, by);
+    if (by === game.selfId) game.dirKills = (game.dirKills || 0) + 1;
     if (by === game.selfId) game.killLog?.push({ drone: game.controlMode === 'drone', far: game.human ? game.human.pos.distanceTo(e.position) > 80 : false });
     if (!by || by === 'merc' || by === 'hack') return;
     const name = by === game.selfId ? game.pilotName : game.net?.remotes.get(by)?.name || 'Pilot';
@@ -1009,6 +1016,7 @@ function frame(now) {
     updateCamera(dt);
     if (!game.paused) updateDynamicResolution(dt);
     game.enemies.render(camera.position);
+    aiDebug.draw(game, camera);
     updateFeed(now);
     goggleFx(dt);
     hud.update(game);
@@ -1244,6 +1252,12 @@ function simStep(dt) {
     game.combat.update(dt);
     game.world.update(dt, game.getFocus());
     game.gates?.update(dt);
+    if (game.director) {
+      // Pacing: how hard the Falconer is being pushed decides when the next hunt wave may come.
+      const hh = game.human;
+      game.director.update(dt, playerStress(hh, game.dirHp ?? hh?.hp, game.hunted || 0, game.dirKills || 0, HUMAN_WEAPONS));
+      game.dirHp = hh?.hp; game.dirKills = 0;
+    }
     game.alert?.update(dt);
     // Tell the player when the machines have lost their trail.
     if ((game.huntT = (game.huntT || 0) - dt) <= 0 && game.enemies) {
@@ -1820,6 +1834,8 @@ async function buildZone(cfg) {
   game.nav = new NavGrid(game.world, game.gates);
   game.warfront = new Warfront(game, game.world);
   game.alert = new AlertMap(game);
+  game.director = new Director();
+  game.noise = new NoiseBoard(); // shared fight noise every faction hears (ai/noise.js)
   game.killLog = [];
   await step('Laying salvage, books and the Crown-Web');
   game.loot = new Loot(game, game.world);

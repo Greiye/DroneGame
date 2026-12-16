@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GROUP, groups, raycast } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
+import { rand } from '../ai/rng.js';
 
 // Rays from enemy weapons ignore other enemies.
 const RAY_GROUPS = groups(0xffff, 0xffff & ~GROUP.ENEMY & ~GROUP.PROJ & ~GROUP.FENCE);
@@ -24,8 +25,8 @@ export class EnemyFire {
     if (kind === 'rocket' || kind === 'bolt') this.game.thermal.add(mesh, 1);
     const flame = kind === 'rocket' ? new THREE.Mesh(FLAME_GEO, MATS.flame) : null;
     if (flame) this.game.scene.add(flame);
-    this.shots.push({ kind, pos: pos.clone(), vel: vel.clone(), mesh, flame, life: kind === 'frag' ? (opts.fuse || 2.5) : kind === 'emp' ? 4 : 5, beepT: 0, visual: !!opts.visual, dmg: opts.dmg || 0, splash: opts.splash || 0, target: opts.target, homing: opts.homing || 0, smokeT: 0 });
-    if (!opts.visual) this.game.net?.send({ t: 'ef', k: kind, p: pos.toArray().map((v) => +v.toFixed(2)), v: vel.toArray().map((v) => +v.toFixed(2)) });
+    this.shots.push({ kind, pos: pos.clone(), vel: vel.clone(), mesh, flame, life: opts.life || (kind === 'frag' ? (opts.fuse || 2.5) : kind === 'emp' ? 4 : 5), ballistic: !!opts.ballistic, beepT: 0, visual: !!opts.visual, dmg: opts.dmg || 0, splash: opts.splash || 0, target: opts.target, homing: opts.homing || 0, smokeT: 0 });
+    if (!opts.visual) this.game.net?.send({ t: 'ef', k: kind, p: pos.toArray().map((v) => +v.toFixed(2)), v: vel.toArray().map((v) => +v.toFixed(2)), ...(opts.ballistic ? { b: 1, l: +opts.life.toFixed(2) } : {}) });
     if (kind !== 'emp' && kind !== 'frag') sfx.shot(kind === 'rocket', pos);
   }
 
@@ -49,7 +50,7 @@ export class EnemyFire {
       sfx.shot(true, a);
     } else {
       c.tracer(a, b, 0xff9a5a, 0.07);
-      if (Math.random() < 0.5) sfx.shot(false, a);
+      if (rand() < 0.5) sfx.shot(false, a);
     }
     c.sparks(b, new THREE.Vector3(0, 1, 0), 3);
   }
@@ -69,7 +70,7 @@ export class EnemyFire {
         const want = s.target.pos.clone().sub(s.pos).normalize().multiplyScalar(s.vel.length());
         s.vel.lerp(want, Math.min(1, s.homing * dt));
       }
-      if (s.kind === 'emp' || s.kind === 'frag') s.vel.y -= 9.81 * dt;
+      if (s.kind === 'emp' || s.kind === 'frag' || s.ballistic) s.vel.y -= 9.81 * dt; // lobbed: Mangonel stones arc
       // Frag grenades bounce once and beep before they go off.
       if (s.kind === 'frag') {
         if ((s.beepT -= dt) <= 0) { s.beepT = Math.max(0.12, s.life * 0.25); if (this.game.camera.position.distanceTo(s.pos) < 30) sfx.beep(); s.mesh.material.emissiveIntensity = 3; } else s.mesh.material.emissiveIntensity = 0.6;

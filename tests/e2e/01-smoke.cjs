@@ -14,6 +14,13 @@ module.exports = async (t) => {
     }));
     t.log(mobile ? 'mobile' : 'desktop', JSON.stringify(w));
     t.check(w.enemies > 10 && w.loot > 10 && w.vehicles > 0 && w.drones > 0 && w.human && w.mission, 'ward populated', w);
+    if (!mobile) {
+      // AI debug overlay: F8 shows it, F8 again hides it, and it draws without throwing.
+      await page.keyboard.press('F8'); await page.waitForTimeout(600);
+      const shown = await page.evaluate(() => [...document.querySelectorAll('canvas')].some((c) => c.style.pointerEvents === 'none' && c.style.display !== 'none' && c.style.position === 'fixed'));
+      await page.keyboard.press('F8'); await page.waitForTimeout(200);
+      t.check(shown, 'AI debug overlay toggles with F8');
+    }
     t.noErrors(errors, mobile ? 'mobile' : 'desktop');
   }
 };
