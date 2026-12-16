@@ -4,6 +4,9 @@ import { R, phys, GROUPS, own, removeBody, raycast, v3 } from '../core/physics.j
 import { sfx } from '../core/audio.js';
 import { freeTree } from '../core/dispose.js';
 
+// A bolt or round in a humanoid machine's head (above its headY) does this much more.
+export const HEADSHOT_MULT = 2.5;
+
 function radialTexture(inner, outer) {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -171,7 +174,7 @@ export class Combat {
         const e = o.ref;
         headshot = e.T.kind === 'humanoid' && hit.point.y > e.headY;
         const k = onEnemy ? onEnemy(e, hit, headshot) : 1;
-        this.game.hitEnemy(e, damage * k * (headshot ? 2.5 : 1), dir.clone().multiplyScalar(damage * 0.05), hit.point);
+        this.game.hitEnemy(e, damage * k * (headshot ? HEADSHOT_MULT : 1), dir.clone().multiplyScalar(damage * 0.05), hit.point);
       } else if (o.type === 'remote') this.game.damagePlayer(o.ref.id, damage, 'b');
       else if (o.type === 'rhuman') this.game.damagePlayer(o.ref.id, damage, 'h');
       else if (o.type === 'core') this.game.hitCore(o.ref, damage);

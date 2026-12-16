@@ -94,7 +94,27 @@ Pushes to `main` are built and published to the `gh-pages` branch by `.github/wo
 npm run test:unit   # fast unit tests for the game logic (tests/unit/, node:test, no extra packages)
 npm test            # browser tests (tests/e2e/), needs: npm i -D playwright && npx playwright install chromium
 npm run test:quick  # browser smoke test only
+npm run test:replay # deterministic replays against stored snapshots (also runs in CI)
 ```
+
+### Replays
+Balance changes are checked by deterministic replays. Each script in `tests/replays/scripts/` is a recorded fight or dive:
+
+- `falconer-skirmish`: a Falconer with the Rattler repeater and crossbow against Hornets, a Reaver, an Ironclad, a Testudo and a Siegebreaker.
+- `rebel-fight`: a full rebel squad and a Bolt-ship Sparrow against a machine squad.
+- `sub-dive`: a heavy Sparrow on Sub Thrusters, driven by recorded gamepad and keyboard input through the real `Input` class.
+
+`src/sim/` replays them headlessly at a fixed 60 Hz step with seeded random streams (one per actor) and no wall clock: `Math.random`, `Date.now` and `performance.now` throw during a replay. The sims use the game's own stat tables and rules (weapons, machine types and difficulty, rebel kits, Sparrow parts, armour, bolt tips, ballast), several of which live in pure modules (`src/game/wounds.js`, `src/game/weapons.js`, `src/bots/ballast.js`) that the game itself runs. They measure balance numbers, not AI pathing, line of sight or physics.
+
+Each replay's outcome summary (damage dealt and taken, time to kill, shots and hits, ammo used, final state; depth, sink rate and battery for the dive) is compared with `tests/replays/snapshots/<name>.json`. An unexpected change fails CI with a diff such as `actors.falconer.ammoUsed.rifle: 50 -> 46`.
+
+After an intended balance change:
+```bash
+npm run replay                 # show which replays changed and how
+npm run replay:update          # rewrite the snapshots
+npm run replay -- --only sub-dive --print   # print one summary in full
+```
+Review the snapshot diff and commit it with the change. To add a replay, drop a new script in `tests/replays/scripts/` (see the existing ones for the format) and run `npm run replay:update`.
 
 ## Multiplayer backends
 The game talks to `src/net/transport.js`. Implementations live in `src/net/transports/`:

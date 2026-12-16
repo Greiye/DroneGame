@@ -54,7 +54,7 @@ export const ENEMY_WEAPONS = {
 
 // Rounds per weapon before a machine has to go back to the factory to rearm.
 // Small magazines: machines fire sparingly and must walk back to a factory to rearm.
-const AMMO = { bolt: 20, hitscan: 36, rocket: 3, rail: 5, emp: 2 };
+export const AMMO = { bolt: 20, hitscan: 36, rocket: 3, rail: 5, emp: 2 };
 
 export const DIFFICULTY = {
   recruit: { name: 'Squire', spread: 6, dmg: 0.6, react: 0.9, lead: 0.3 },

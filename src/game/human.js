@@ -11,57 +11,26 @@ import { loadoutStats } from './loadout.js';
 import { modStats, applyModVisuals } from './gunsmith.js';
 import { sfx } from '../core/audio.js';
 import { BOLT_TRACER, loadMagazine } from './magazine.js';
+import { HUMAN_WEAPONS } from './weapons.js';
+import { BODY_PARTS, randomPart, partAtHeight, woundHit } from './wounds.js';
+
+export { HUMAN_WEAPONS, BODY_PARTS }; // moved to pure modules (Node can load them: tests, replays)
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
 export const AURA_RADIUS = 5;
 
-export const HUMAN_WEAPONS = {
-  // Ids rifle/pistol/shotgun are kept (saves, net, gunsmith); all three are magazine-fed crossbows (xbow).
-  rifle: { name: 'Rattler', xbow: true, feed: 'box', mag: 30, reserve: 210, rate: 10, auto: true, dmg: 22, spread: 1.6, adsSpread: 0.35, recoil: 1.1, reload: 2.2, range: 400 },
-  pistol: { name: 'Hand-bow', xbow: true, feed: 'clip', mag: 12, reserve: 72, rate: 5, auto: false, dmg: 30, spread: 1.2, adsSpread: 0.5, recoil: 1.6, reload: 1.4, range: 200 },
-  // 9 pellets per shell; devastating up close, falls off with range.
-  // Silent tool: one bolt at a time, recoverable, armour-limited (see crossbow.js).
-  crossbow: { name: 'Crossbow', mag: 1, reserve: 14, rate: 0.9, auto: false, dmg: 60, spread: 0.5, adsSpread: 0.08, recoil: 1.4, reload: 1.5, range: 140, noise: 0.05, bolt: true },
-  hack: { name: 'Hack deck', gadget: true, mag: 0, reserve: 0, rate: 1, auto: false, dmg: 0, spread: 0, adsSpread: 0, recoil: 0, reload: 0, range: 55 },
-  // Building tool (key 4): build prompts only appear with the hammer in hand.
-  hammer: { name: 'Hammer', gadget: true, tool: true, mag: 0, reserve: 0, rate: 1.6, auto: false, dmg: 0, spread: 0, adsSpread: 0, recoil: 0, reload: 0, range: 2.2, swap: 0.7 },
-  // Machine side only.
-  plasma: { name: 'Plasma rifle', mag: 40, reserve: 320, rate: 7, auto: true, dmg: 30, spread: 1.4, adsSpread: 0.3, recoil: 0.8, reload: 2.0, range: 400, tracer: 0xff3355 },
-  // Captured Host weapons (torn from a machine's gun arm): no reloads, they fire until they burn out.
-  wyrmfire: { name: 'Wyrmfire', mag: 36, reserve: 0, rate: 6, auto: true, dmg: 34, spread: 1.6, adsSpread: 0.4, recoil: 0.9, reload: 0, range: 300, tracer: 0xff3355, captured: true, vm: 'plasma', noise: 1.4, swap: 1.4 },
-  hailgun: { name: 'Hailgun', mag: 90, reserve: 0, rate: 13, auto: true, dmg: 12, spread: 3, adsSpread: 1.6, recoil: 0.7, reload: 0, range: 160, tracer: 0xffb347, captured: true, vm: 'plasma', noise: 1.7, swap: 1.8 },
-  shotgun: { name: 'Fanbow', xbow: true, feed: 'clip', mag: 6, reserve: 36, rate: 1.3, auto: false, dmg: 13, pellets: 9, cone: 4.5, spread: 1.0, adsSpread: 0.6, recoil: 5, reload: 2.8, range: 70 },
-};
 const GRENADES = 4;
 // Sprint is 1.6x the old 7.2 m/s.
 export const SPRINT_SPEED = 11.5;
-
-// Body parts. Damage lowers overall HP (scaled by the part) and that part's own health; a part at 0
-// is crippled until healed at the ammo crate. Overall HP reaching 0 is death.
-export const BODY_PARTS = {
-  head: { name: 'Head', max: 40, mult: 2 },
-  torso: { name: 'Torso', max: 100, mult: 1 },
-  armL: { name: 'Left arm', max: 50, mult: 0.6 },
-  armR: { name: 'Right arm', max: 50, mult: 0.6 },
-  legL: { name: 'Left leg', max: 60, mult: 0.6 },
-  legR: { name: 'Right leg', max: 60, mult: 0.6 },
-};
-const PART_WEIGHTS = [['torso', 0.45], ['head', 0.09], ['armL', 0.1], ['armR', 0.1], ['legL', 0.13], ['legR', 0.13]];
-const randomPart = () => { let r = Math.random(); for (const [k, w] of PART_WEIGHTS) if ((r -= w) <= 0) return k; return 'torso'; };
 
 // Which part a point hits on a standing / crouching body at `feet` facing `yaw`.
 
 export function partAt(feet, yaw, crouch, point) {
   if (!point) return randomPart();
-  const h = point.y - feet.y, k = crouch ? 0.68 : 1;
   const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-  const side = point.clone().sub(feet).setY(0).dot(right);
-  if (h > 1.47 * k) return 'head';
-  if (h < 0.85 * k) return side >= 0 ? 'legR' : 'legL';
-  if (Math.abs(side) > 0.19) return side >= 0 ? 'armR' : 'armL';
-  return 'torso';
+  return partAtHeight(point.y - feet.y, point.clone().sub(feet).setY(0).dot(right), crouch);
 }
 
 const STANCE = {
@@ -802,22 +771,11 @@ export class Human {
     if (this.machine) d *= 0.6; // armored chassis
     let part = opts.part;
     if (!part || !(part in BODY_PARTS || part === 'blast' || part === 'legs')) part = partAt(this.pos, this.yaw, this.crouch, opts.point);
-    // Spread over parts; armor on each part soaks its share first.
-    const shares = part === 'blast' ? [['torso', 0.4, 1], ['legL', 0.2, 1], ['legR', 0.2, 1], ['armL', 0.1, 1], ['armR', 0.1, 1], ['head', 0.05, 1]]
-      : part === 'legs' ? [['legL', 0.5, 0.5], ['legR', 0.5, 0.5]]
-      : [[part, 1, BODY_PARTS[part].mult * (part === 'head' && this.crippled('head') ? 1.5 : 1)]];
-    let total = 0;
-    for (const [k, f, mult] of shares) {
-      let dd = d * f;
-      const a = this.armor?.[k];
-      if (a && a.dur > 0 && cause !== 'Fell') {
-        const soak = Math.min(a.dur, dd * a.protect);
-        a.dur -= soak; dd -= soak;
-        if (a.dur <= 0) this.game.hud.toast(`${BODY_PARTS[k].name.toUpperCase()} ARMOR BROKEN`, 1400);
-      }
-      if (a?.lattice && cause !== 'Fell') dd *= 1 - a.lattice; // Bone-lattice never wears out
+    // Spread over parts; armor on each part soaks its share first (wounds.js).
+    const { total, hits } = woundHit(d, part, this.armor, { cause, headCrippled: this.crippled('head') });
+    for (const { k, dd, broke } of hits) {
+      if (broke) this.game.hud.toast(`${BODY_PARTS[k].name.toUpperCase()} ARMOR BROKEN`, 1400);
       this.hitPart(k, dd);
-      total += dd * mult;
     }
     this.hp -= total;
     this.hurtT = 0;

@@ -10,6 +10,9 @@
     "test": "node tests/run.cjs",
     "test:quick": "node tests/run.cjs smoke",
     "test:unit": "node --test --import ./tests/unit/setup.mjs \"tests/unit/*.test.mjs\"",
+    "test:replay": "node --test --import ./tests/unit/setup.mjs tests/replays/replay.test.mjs",
+    "replay": "node --import ./tests/unit/setup.mjs tools/replay.mjs",
+    "replay:update": "node --import ./tests/unit/setup.mjs tools/replay.mjs --update",
     "soak": "node tools/soak.cjs",
     "hang": "node tools/hang.cjs"
   },

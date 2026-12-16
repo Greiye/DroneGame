@@ -8,6 +8,7 @@ import { buildBotMesh } from './meshes.js';
 import { createTool } from './tools.js';
 import { sfx } from '../core/audio.js';
 import { tetherPath } from './tether.js';
+import { subDepthStep, subBallastForce, subThrust, subPower } from './ballast.js';
 
 export const UP = new THREE.Vector3(0, 1, 0);
 export const FWD = new THREE.Vector3(0, 0, -1);
@@ -254,20 +255,20 @@ class Sub {
     const floatF = (bot.P.frame.float + (L.float || 0)) * G * bot.submerged;
     this.depth ??= bot.pos.y;
     const floor = bot.game.world.groundAt(bot.pos.x, bot.pos.z) + 0.35;
-    this.depth = clamp(this.depth + (inp.dive || 0) * 3 * dt, Math.max(floor, bot.pos.y - 1), Math.min(wl - 0.15, bot.pos.y + 1));
+    this.depth = subDepthStep(this.depth, inp.dive, dt, { floor, y: bot.pos.y, wl });
     const vy = bot.preVel.y;
-    const fy = m * G - floatF + m * (12 * (this.depth - bot.pos.y) - 3 * vy) + vy * m * 2.2 * bot.submerged;
+    const fy = subBallastForce({ m, G, floatF, depth: this.depth, y: bot.pos.y, vy, submerged: bot.submerged });
     b.applyImpulse({ x: 0, y: fy * dt * bot.submerged, z: 0 }, true);
     // Thrust along the flattened heading; tilt the nose with dive for looks.
     const flat = fwd.clone().setY(0).normalize();
-    const T = (inp.throttle || 0) * (inp.throttle > 0 ? 1 : 0.6) * L.thrust * (inp.boost ? 1.35 : 1) * eff;
+    const T = subThrust(inp.throttle, L.thrust, inp.boost, eff);
     b.applyImpulse(flat.multiplyScalar(T * dt), true);
     const yawW = -(inp.steer || 0) * 1.8 * bot.stats.handling;
     const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(clamp(vy * 0.12, -0.4, 0.4), Math.atan2(-fwd.x, -fwd.z), 0, 'YXZ'));
     servo(b, q, target, 4, 6, dt);
     const w = v3(b.angvel()); w.y += (yawW - w.y) * Math.min(1, 5 * dt); b.setAngvel(w, true);
     this.level = Math.max(Math.abs(inp.throttle || 0), Math.abs(inp.dive || 0) * 0.5);
-    return Math.abs(T) * 2.2 + Math.abs(inp.dive || 0) * 4 + 3;
+    return subPower(T, inp.dive);
   }
 }
 
