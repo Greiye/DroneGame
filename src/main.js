@@ -15,6 +15,7 @@ import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
 import { resolve, computeStats, loadDesigns } from './bots/parts.js';
 import { Combat } from './game/combat.js';
 import { Human, AURA_RADIUS, partAt, HUMAN_WEAPONS } from './game/human.js';
+import { halveAmmo } from './game/magazine.js';
 import { LOADOUT_WEAPONS, ARMOR, CYBER, CUNNING, POWER_OK, RUST_HEAL, TIER_NAMES, tierOpen, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
 import { Mission, generateMission } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS, SENSE_TABLES } from './enemies/enemies.js';
@@ -711,7 +712,7 @@ const game = {
     game.stats.start = performance.now();
     if (game.human) {
       game.human.flashlight = cfg.time === 'night' && !game.human.machine;
-      if (mods.includes('lowammo')) { for (const a of Object.values(game.human.ammo)) a.reserve = Math.floor(a.reserve / 2); game.human.grenades = 2; }
+      if (mods.includes('lowammo')) { for (const a of Object.values(game.human.ammo)) halveAmmo(a); game.human.grenades = 2; }
     }
     const todName = { day: 'Lauds', dusk: 'Vespers', night: 'Compline', fog: 'The Murk' }[cfg.time] || '';
     clearInterval(game._posterWait);

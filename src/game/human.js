@@ -10,7 +10,7 @@ import { buildViewModel, buildWristArm, ViewModelAnimator } from './viewmodel.js
 import { loadoutStats } from './loadout.js';
 import { modStats, applyModVisuals } from './gunsmith.js';
 import { sfx } from '../core/audio.js';
-import { BOLT_TRACER, loadMagazine } from './magazine.js';
+import { BOLT_TRACER, newAmmo, spareBolts, reloadPlan, swapMagazine, finishLegacy, thumbBolt, thumbTime, packBolt, canPack, pickUpMagazine, fitCapacity, COUNT_TIME } from './magazine.js';
 import { HUMAN_WEAPONS } from './weapons.js';
 import { BODY_PARTS, randomPart, partAtHeight, woundHit } from './wounds.js';
 
@@ -24,6 +24,11 @@ export const AURA_RADIUS = 5;
 const GRENADES = 4;
 // Sprint is 1.6x the old 7.2 m/s.
 export const SPRINT_SPEED = 11.5;
+// Reload key on a magazine-fed crossbow: a tap reloads, a second tap soon after drops the magazine
+// (fast reload), holding checks the magazine and, held on, packs loose bolts into the spares.
+const TAP = 0.3, DOUBLE_TAP = 0.45, PACK_AFTER = 1.5;
+const MAG_GEO = new THREE.BoxGeometry(0.05, 0.16, 0.09);
+const MAG_MAT = new THREE.MeshStandardMaterial({ color: 0x3a2f24, roughness: 0.85 });
 
 // Which part a point hits on a standing / crouching body at `feet` facing `yaw`.
 
@@ -65,7 +70,8 @@ export class Human {
     this.lean = 0;
     this.slideT = 0; this.mantle = null; this.climbing = null;
     this.hurtT = 99; this.flash = 0; this.noiseT = 0;
-    this.ammo = Object.fromEntries(Object.entries(HUMAN_WEAPONS).map(([k, w]) => [k, { mag: this.W(k).mag, reserve: w.reserve }]));
+    this.ammo = Object.fromEntries(Object.entries(HUMAN_WEAPONS).map(([k, w]) => [k, newAmmo(w, this.W(k).mag)]));
+    this.droppedMags = []; this.plan = null; this.rHold = -1; this.packT = 0; this.checkHold = 0; this.magKnown = false;
     this.grenades = this.maxGrenades = GRENADES + (!this.machine && game.role === 'sapper' ? ROLE_K.sapper.grenades : 0); // the Sapper's satchel
     this.spareParts = 4;
     game.gadgets?.issue(this);
@@ -477,13 +483,9 @@ export class Human {
     if (this.reloading > 0) {
       this.reloading -= dt;
       if (this.reloading > 0 && this.reloadMax) this.reloadP = 1 - this.reloading / this.reloadMax; else this.reloadP = -1;
-      if (this.reloading <= 0) {
-        const a = this.ammo[this.weapon], W = this.W(this.weapon);
-        const r = loadMagazine(a.mag, W.mag, a.reserve);
-        if (this.weapon === 'shotgun') sfx.rack(); else sfx.magIn();
-        a.mag = r.mag; a.reserve = r.reserve;
-      }
+      if (this.reloading <= 0) this.finishReload();
     }
+    this.tickDroppedMags(dt);
     if (this.meleeT > 0) {
       const before = this.meleeT;
       this.meleeT -= dt;
@@ -492,7 +494,8 @@ export class Human {
     }
     this.tickHeal(dt);
     this.cyberTick(dt);
-    if (active && !this.climbing && !this.mantle && this.healT <= 0) this.handleWeapons(inp);
+    if (active && !this.climbing && !this.mantle && this.healT <= 0) this.handleWeapons(inp, dt);
+    else { this.rHold = -1; this.packT = 0; this.checkHold = 0; }
 
     // Body model.
     const sp = this.moved || 0;
@@ -518,7 +521,7 @@ export class Human {
     this.vma.update(vm, {
       kind: this.weapon, dt, ads: this.ads, lookX: active ? inp.lookX : 0, lookY: active ? inp.lookY : 0,
       speed: sp, grounded: this.grounded, sprinting: this.sprinting, crouch: this.crouch,
-      reload: this.reloading > 0 ? this.reloadP ?? 0 : -1, swap: Math.max(0, this.swapT / 0.35),
+      reload: this.reloading > 0 ? this.reloadP ?? 0 : -1, thumb: this.reloading > 0 && this.plan?.kind === 'thumb', magCheck: this.checkHold > 0, swap: Math.max(0, this.swapT / 0.35),
       check: performance.now() - (g.checkT || -1e9) < 1600, heal: this.healT > 0,
       steady: 1 + (this.cyber.has('steady-servos') ? 0 : this.armsHurt * 0.8) + (this.crippled('head') ? 0.6 : 0) + (this.hp < 30 ? 0.5 : 0),
     });
@@ -554,7 +557,7 @@ export class Human {
     this.light.intensity = this.flashlight && this.game.controlMode !== 'drone' ? 40 : 0;
   }
 
-  handleWeapons(inp) {
+  handleWeapons(inp, dt = 1 / 60) {
     const g = this.game;
     // While a hack session is open, 1-3 answer the terminal instead of switching weapons.
     const deck = g.deck;
@@ -565,7 +568,7 @@ export class Human {
     if (inp.swap || inp.weapon1 || inp.weapon2 || inp.weapon3 || inp.weapon4) {
       const W = this.weapons;
       const next = inp.weapon4 && W.includes('hammer') ? 'hammer' : inp.weapon1 ? W[0] : inp.weapon2 ? W[1] : inp.weapon3 ? W[2] : W[(W.indexOf(this.weapon) + 1) % W.length];
-      if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35 * (this.W(next).swap || 1); this.showWeapon(); sfx.swap(); }
+      if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.plan = null; this.rHold = -1; this.magKnown = false; this.swapT = 0.35 * (this.W(next).swap || 1); this.showWeapon(); sfx.swap(); }
     }
     if (inp.check) g.checkT = performance.now(); // diegetic HUD: look over your mag and yourself
     if (inp.flashlight) { if (this.machine) { g.redVision = !g.redVision; sfx.beep(); } else this.flashlight = !this.flashlight; }
@@ -579,7 +582,8 @@ export class Human {
     const W = this.W(this.weapon), a = this.ammo[this.weapon];
     if (inp.reload && this.weapon === 'hack' && g.deck) g.deck.togglePause();
     if (inp.reload && W.bolt && a.mag >= W.mag && g.crossbow) g.crossbow.cycle();
-    if (inp.reload && this.reloading <= 0 && a.mag < W.mag && a.reserve > 0) this.startReload(W);
+    if (a.mags) this.magControls(inp, W, a, dt);
+    else if (inp.reload && this.reloading <= 0 && a.mag < W.mag && a.reserve > 0) this.startReload(W);
     if (inp.grenade && this.weapon === 'hack' && g.song) { if (this.cunning?.has('harp')) g.song.harp(this); else g.hud?.toast('Witch-Static needs the Song-Harp (loadout)', 1400); inp = { ...inp, grenade: false }; }
     if (inp.grenade && this.grenades > 0 && this.cool <= 0) {
       this.grenades--; sfx.pin(); sfx.whoosh(0.6);
@@ -602,9 +606,11 @@ export class Human {
     }
     if (this.swimNow && this.weapon !== 'pistol') { if (inp.firePressed) g.hud?.toast('Treading water: only the hand-bow fires', 1000); return; }
     const want = W.auto ? inp.fire : inp.firePressed;
+    // Thumbing bolts in one at a time: pulling the trigger stops and fires what is already in.
+    if (want && this.reloading > 0 && this.plan?.kind === 'thumb' && a.mag > 0) { this.reloading = 0; this.plan = null; this.reloadP = -1; }
     if (want && this.cool <= 0 && this.reloading <= 0 && this.swapT <= 0 && !this.sprinting) {
-      if (a.mag <= 0) { if (a.reserve > 0) this.startReload(W); else sfx.dry(); return; }
-      a.mag--;
+      if (a.mag <= 0) { if (spareBolts(a) > 0) this.startReload(W); else sfx.dry(); return; }
+      a.mag--; this.magKnown = false;
       this.cool = 1 / W.rate;
       this.noiseT = 2 * (W.noise ?? 1);
       const stanceK = { stand: 1, crouch: 0.75, prone: 0.5 }[this.stance];
@@ -644,7 +650,7 @@ export class Human {
       this.bloom = Math.min(4, this.bloom + 0.35);
       this.recoilKick = 1;
       g.input.rumble(0.25, 60);
-      if (a.mag === 0 && a.reserve > 0) this.startReload(W);
+      if (a.mag === 0 && spareBolts(a) > 0) this.startReload(W);
       if (a.mag === 0 && W.captured) this.burnOut(this.weapon);
     }
   }
@@ -734,10 +740,99 @@ export class Human {
   W(k) { return modStats(k, this.game.mods?.[k]); }
   refitMods() {
     for (const [k, vm] of Object.entries(this.vms || {})) applyModVisuals(vm, this.game.mods?.[k]);
-    for (const [k, a] of Object.entries(this.ammo || {})) { const m = this.W(k).mag; if (a.mag > m) { a.reserve += a.mag - m; a.mag = m; } }
+    for (const [k, a] of Object.entries(this.ammo || {})) fitCapacity(a, this.W(k).mag);
   }
 
-  startReload(W) { this.reloadMax = W.reload * (1 + 0.3 * this.armsHurt) * (this.cyber.has('grip-hands') ? 0.65 : 1); this.reloading = this.reloadMax; this.reloadP = 0; sfx.magOut(); }
+  // Hurt arms slow every reload; the Grip-hands implant speeds it up.
+  reloadK() { return (1 + 0.3 * this.armsHurt) * (this.cyber.has('grip-hands') ? 0.65 : 1); }
+  startReload(W, fast = false) {
+    const plan = reloadPlan(this.ammo[this.weapon], W, W.mag, { fast });
+    if (!plan) return false;
+    this.plan = plan; this.reloadMax = plan.time * this.reloadK(); this.reloading = this.reloadMax; this.reloadP = 0;
+    sfx.magOut();
+    return true;
+  }
+  finishReload() {
+    const k = this.weapon, a = this.ammo[k], W = this.W(k), plan = this.plan;
+    this.plan = null;
+    if (!plan || plan.kind === 'legacy') { finishLegacy(a, W.mag); if (k === 'shotgun') sfx.rack(); else sfx.magIn(); return; }
+    if (plan.kind === 'thumb') { // one bolt at a time; keep going while there is room and bolts in the bag
+      if (thumbBolt(a, W.mag)) sfx.boltLoad();
+      if (a.mag < W.mag && a.reserve > 0) { this.plan = plan; this.reloadMax = this.reloading = thumbTime(W) * this.reloadK(); this.reloadP = 0; }
+      else { this.magKnown = true; if (k === 'shotgun') sfx.rack(); }
+      return;
+    }
+    const { dropped } = swapMagazine(a, plan.pick, plan.kind);
+    if (dropped !== null) this.dropMag(k, dropped);
+    this.magKnown = false;
+    if (k === 'shotgun') sfx.rack(); else sfx.magIn();
+  }
+
+  /* Reload key on a magazine-fed crossbow (keyboard R, pad X):
+     tap: reload (empty, or tactical: the part-used magazine goes back in its pouch);
+     tap again within DOUBLE_TAP of starting: fast reload, the old magazine drops to the ground;
+     hold: check the magazine (a rough feel at once, the exact count after COUNT_TIME);
+     keep holding past PACK_AFTER: pack loose bolts into the spare magazines.
+     Sprinting, aiming or swapping stops a check. */
+  magControls(inp, W, a, dt) {
+    if (inp.reload) {
+      const p = this.plan;
+      if (this.reloading > 0 && (p?.kind === 'empty' || p?.kind === 'tactical') && this.reloadMax - this.reloading < DOUBLE_TAP) {
+        const fast = reloadPlan(a, W, W.mag, { fast: true });
+        if (fast) {
+          const done = this.reloadMax - this.reloading;
+          this.plan = fast; this.reloadMax = fast.time * this.reloadK(); this.reloading = Math.max(0.05, this.reloadMax - done);
+          sfx.magDrop();
+        }
+        this.rHold = -1;
+        return;
+      }
+      this.rHold = 0; this.packT = 0; this.checkHold = 0;
+    }
+    if (this.rHold < 0) return;
+    if (inp.reloadHeld) {
+      const was = this.rHold;
+      this.rHold += dt;
+      if (this.rHold <= TAP) return;
+      if (this.sprinting || this.ads > 0.5 || this.reloading > 0 || this.swapT > 0) { this.rHold = -1; this.checkHold = 0; this.packT = 0; return; }
+      if (was <= TAP) sfx.magCheck(); // magazine half out, a look and a feel
+      this.checkHold = this.rHold - TAP;
+      if (this.checkHold >= COUNT_TIME && !this.magKnown) this.magKnown = true;
+      if (this.rHold > PACK_AFTER && canPack(a, W.mag)) {
+        this.packT += dt;
+        if (this.packT >= thumbTime(W)) { this.packT -= thumbTime(W); if (packBolt(a, W.mag) >= 0) sfx.boltLoad(); }
+      } else this.packT = 0;
+      return;
+    }
+    // Released.
+    if (this.rHold <= TAP && this.reloading <= 0) this.startReload(W);
+    this.rHold = -1; this.packT = 0; this.checkHold = 0;
+  }
+  get packing() { return this.rHold > PACK_AFTER && this.packT > 0; }
+
+  // A fast reload drops the old magazine at your feet; walk over it to pick it back up.
+  dropMag(k, n) {
+    const g = this.game, m = new THREE.Mesh(MAG_GEO, MAG_MAT);
+    m.position.copy(this.pos).addScaledVector(this.flatForward, 0.35); m.position.y += 0.045;
+    m.rotation.set(0, Math.random() * Math.PI * 2, Math.PI / 2);
+    g.scene.add(m);
+    this.droppedMags.push({ k, n, mesh: m, t: 1.2 });
+    if (this.droppedMags.length > 6) g.scene.remove(this.droppedMags.shift().mesh);
+    sfx.magDrop();
+  }
+  tickDroppedMags(dt) {
+    const g = this.game;
+    for (let i = this.droppedMags.length - 1; i >= 0; i--) {
+      const d = this.droppedMags[i];
+      if ((d.t -= dt) > 0 || d.mesh.position.distanceToSquared(this.pos) > 1) continue;
+      const a = this.ammo[d.k], W = this.W(d.k);
+      if (!a) continue;
+      const where = pickUpMagazine(a, d.n, W.mag, W.spares || 0);
+      g.scene.remove(d.mesh); this.droppedMags.splice(i, 1);
+      g.hud?.toast(where === 'pouch' ? 'Magazine back in its pouch' : d.n > 0 ? `Pouches full: ${d.n} bolts into the bag` : 'Pouches full: left the empty magazine', 1200);
+      sfx.magIn();
+    }
+  }
 
   // Machete: hits machines/mercenaries in front and clears foliage.
   meleeHit() {
@@ -756,7 +851,7 @@ export class Human {
   resupply(dt) {
     for (const a of Object.values(this.armor || {})) a.dur = Math.min(a.max, a.dur + a.max * 0.2 * dt); // spare plates at the crate
     for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 30 * dt);
-    for (const [k, W] of Object.entries(HUMAN_WEAPONS)) this.ammo[k].reserve = W.reserve;
+    for (const [k, W] of Object.entries(HUMAN_WEAPONS)) { const a = this.ammo[k]; if (!a) continue; const f = newAmmo(W, this.W(k).mag); a.reserve = f.reserve; if (f.mags) a.mags = f.mags; }
     this.grenades = Math.max(this.grenades, this.maxGrenades || GRENADES);
     this.spareParts = Math.max(this.spareParts, 4);
     if (this.kit) for (const k of ['smoke', 'rattler']) this.kit[k] = Math.max(this.kit[k], 1);
@@ -815,6 +910,8 @@ export class Human {
   }
 
   dispose() {
+    for (const d of this.droppedMags) this.game.scene.remove(d.mesh);
+    this.droppedMags.length = 0;
     this.game.thermal.remove(this.model.root);
     this.game.scene.remove(this.model.root, this.aura);
     this.game.camera.remove(this.vmGroup, this.light, this.light.target, this.vmFill, this.wristArm);

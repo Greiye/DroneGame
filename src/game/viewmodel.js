@@ -401,7 +401,7 @@ export class ViewModelAnimator {
     this.camX = new Spring(90, 14); this.camY = new Spring(90, 14);
     this.dip = new Spring(110, 12);
     this.swayX = 0; this.swayY = 0;
-    this.bob = 0; this.breath = 0; this.sprint = 0; this.crouch = 0; this.checkK = 0; this.healK = 0;
+    this.bob = 0; this.breath = 0; this.sprint = 0; this.crouch = 0; this.checkK = 0; this.healK = 0; this.tipK = 0;
   }
 
   fire(kind, scale = 1) {
@@ -453,7 +453,10 @@ export class ViewModelAnimator {
     let rotY = ry * DEG + this.swayX * 2 * free + this.sprint * 0.55;
     let rotZ = rz * DEG + br + this.sprint * 0.25 + this.crouch * 0.12 * free;
     // Reload: tip the gun down and roll it over.
-    if (s.reload >= 0) {
+    // Thumbing bolts in, or checking the magazine: the gun stays tipped while the hands work.
+    this.tipK += ((s.thumb || s.magCheck ? 1 : 0) - this.tipK) * Math.min(1, 9 * dt);
+    if (this.tipK > 0.001) { const t = this.tipK; vm.position.y -= 0.06 * t; rotX -= 0.3 * t; rotZ += 0.6 * t; }
+    if (s.reload >= 0 && !s.thumb) {
       const p = Math.sin(Math.PI * s.reload);
       vm.position.y -= 0.07 * p; vm.position.x -= 0.02 * p;
       rotX -= 0.45 * p; rotZ += 0.8 * p;
@@ -477,8 +480,8 @@ export class ViewModelAnimator {
     this.triggerT = Math.max(0, (this.triggerT || 0) - dt);
     if (U.trigger) U.trigger.rotation.x = this.triggerT > 0 ? -0.35 : 0;
     if (U.mag) {
-      const r = s.reload;
-      let drop = 0;
+      const r = s.thumb ? -1 : s.reload;
+      let drop = s.magCheck ? 0.35 : 0;
       if (r >= 0.12 && r < 0.42) drop = ((r - 0.12) / 0.3) ** 2;      // falls away, accelerating
       else if (r >= 0.42 && r < 0.62) drop = 1;                         // out of view
       else if (r >= 0.62 && r < 0.85) drop = 1 - (r - 0.62) / 0.23;     // pushed back up into the well

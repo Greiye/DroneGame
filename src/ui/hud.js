@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { sfx } from '../core/audio.js';
 import { HUMAN_WEAPONS, BODY_PARTS } from '../game/human.js';
 import { glyph } from '../core/input.js';
+import { magFeel, spareBolts, spareSummary } from '../game/magazine.js';
+
+const RELOAD_WORD = { empty: 'RELOADING', tactical: 'SWAPPING MAGAZINE', fast: 'DROPPING MAGAZINE', thumb: 'THUMBING BOLTS IN', legacy: 'RELOADING' };
 import { ALERT_NAMES } from '../ai/alert.js';
 
 const $ = (s) => document.querySelector(s);
@@ -268,17 +271,21 @@ export class Hud {
     if (game.money !== this._money) { if (this._money !== undefined) this.moneyT = now + 2500; this._money = game.money; }
     let ammo;
     if (W.gadget) ammo = `BATT ${Math.round(game.deck?.battery ?? 100)}%`;
-    else if (h.reloading > 0) ammo = 'RELOADING';
-    else if (!dg) ammo = `${a.mag} | ${a.reserve}`;
-    else {
-      const f = a.mag / W.mag;
-      const est = a.mag === 0 ? 'Empty' : f >= 1 ? 'Full' : f > 0.75 ? 'Nearly full' : f > 0.45 ? 'About half' : f > 0.15 ? 'Less than half' : 'Almost empty';
+    else if (h.reloading > 0) ammo = RELOAD_WORD[h.plan?.kind] || 'RELOADING';
+    else if (!dg) ammo = a.mags ? `${a.mag} | ${spareBolts(a)}<small>${spareSummary(a, W.mag)}</small>` : `${a.mag} | ${a.reserve}`;
+    else if (a.mags) {
+      // Holding reload checks the magazine: a feel at once, the exact count once you have counted.
+      const est = h.magKnown ? `${a.mag} in the magazine` : magFeel(a.mag, W.mag);
+      const sub = h.packing ? `packing spares · ${spareSummary(a, W.mag)}` : h.checkHold > 0 && !h.magKnown ? 'counting…' : spareSummary(a, W.mag);
+      ammo = `${est}<small>${sub}</small>`;
+    } else {
       const mags = Math.round(a.reserve / W.mag);
-      ammo = `${est}<small>${mags > 0 ? `~${mags} mag${mags > 1 ? 's' : ''} left` : a.reserve > 0 ? 'a few bolts left' : 'no spare ammo'}</small>`;
+      ammo = `${magFeel(a.mag, W.mag)}<small>${mags > 0 ? `~${mags} mag${mags > 1 ? 's' : ''} left` : a.reserve > 0 ? 'a few bolts left' : 'no spare ammo'}</small>`;
     }
     const ae = $('#hh-ammo');
     if (ae.innerHTML !== ammo) ae.innerHTML = ammo;
     const show = (sel, on) => { const el = $(sel); if (el.classList.contains('show') !== on) el.classList.toggle('show', on); };
+    if (h.checkHold > 0) this.ammoT = now + 2500; // the readout stays a moment after a magazine check
     show('#human-hud', now < (this.ammoT || 0));
     show('#body-hud', now < (this.bodyT || 0));
     show('#objectives', now < (this.objT || 0));
