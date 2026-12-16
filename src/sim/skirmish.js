@@ -2,7 +2,7 @@
 
    It plays a recorded input script against the game's own rules and numbers: HUMAN_WEAPONS, the
    loadout's armour (loadoutStats), wounds.js (which part a hit lands on, how armour soaks it),
-   the magazine helpers, the crossbow's boltEffect, the headshot multiplier, ENEMY_TYPES / ENEMY_WEAPONS
+   the magazine helpers, the crossbow's boltEffect, the machines' weak points and plates (weakpoints.js), the headshot multiplier, ENEMY_TYPES / ENEMY_WEAPONS
    / DIFFICULTY / AMMO and the machines' burst-and-pause firing loop, MERC_KITS with the rebels'
    hit chance and bolt damage, and the Sparrow's crossbow tools from parts.js.
 
@@ -24,6 +24,7 @@ import { ENEMY_TYPES, ENEMY_WEAPONS, DIFFICULTY, AMMO } from '../enemies/enemies
 import { MERC_KITS, MERC_AMMO, mercHitChance, mercBoltDamage } from '../game/mercs.js';
 import { part, computeStats } from '../bots/parts.js';
 import { stream } from './rng.js';
+import { zoneAt, freshPlates, strike, exposed, PRY } from '../enemies/weakpoints.js';
 
 export const HZ = 60;
 export const DT = 1 / HZ;
@@ -112,7 +113,7 @@ function makeMachine(spec, i, seed) {
   const weapons = ids.map((w) => ({ id: w, W: ENEMY_WEAPONS[w], left: ENEMY_WEAPONS[w].burst, cd: rand() * 2, charge: 0, ammo: AMMO[ENEMY_WEAPONS[w].proj] ?? Infinity }));
   return {
     id, kind: 'machine', side: 'host', type: spec.type, T, x: spec.at[0], z: spec.at[1], rand,
-    hp: T.hp, maxHp: T.hp, weapons, reactT: 0, targetId: null, blindT: 0, lameT: 0, crouch: !!spec.crouch, speed: 0,
+    hp: T.hp, maxHp: T.hp, weapons, plates: freshPlates(), knocked: [], reactT: 0, targetId: null, blindT: 0, lameT: 0, crouch: !!spec.crouch, speed: 0,
     stats: newStats(),
   };
 }
@@ -158,6 +159,23 @@ export function runSkirmish(script) {
       taken = total;
     } else if (victim.kind === 'sparrow') taken = amount * (1 - victim.armorK);
     return hurtRaw(victim, taken, by, opts);
+  }
+  /* An aimed hit on a machine: which weak-point zone it lands on (weakpoints.js). A machine faces its
+     own target; a shot from someone it isn't facing lands on its back. */
+  function machineZone(t, l, body, shooter) {
+    if (t.kind !== 'machine') return null;
+    if (t.T.kind === 'flyer') return zoneAt('flyer', { r: Math.hypot(l.side, l.y - body.aim) / body.r });
+    const sc = t.T.kind === 'humanoid' ? t.T.scale || 1 : 1;
+    let front = 1;
+    const aim = t.targetId != null && t.targetId !== shooter.id ? byId.get(t.targetId) : null;
+    if (aim) front = (aim.x - t.x) * (shooter.x - t.x) + (aim.z - t.z) * (shooter.z - t.z) < 0 ? -1 : 1;
+    return zoneAt(t.T.kind, { h: l.y / sc, side: l.side / sc, front }, t.crouch);
+  }
+  function weakHit(t, zone, amount, pry = 0) {
+    if (!zone) return amount;
+    const res = strike(t.type, zone, amount, t.plates, { pry });
+    if (res.knocked) t.knocked.push({ t: r2(tick * DT), plate: res.knocked });
+    return res.dmg;
   }
   // HP loss after body parts and armour (also bleeding): stats, first hit, death.
   function hurtRaw(victim, taken, by, opts = {}) {
@@ -217,14 +235,16 @@ export function runSkirmish(script) {
       const l = land(body, aimY, ox, oy, d);
       if (!l.hit) continue;
       const headshot = t.T?.kind === 'humanoid' && l.y > (t.crouch ? 1.0 * (t.T.scale || 1) : body.head);
+      const zone = machineZone(t, l, body, a);
       let kk = 1;
       if (W.bolt) {
-        const fx = boltEffect(t.type, { hpFrac: t.hp / t.maxHp, speed: t.speed, headshot, dist: d, flyer: t.T.kind === 'flyer' });
+        const bare = !!zone && exposed(t.type, zone, t.plates);
+        const fx = boltEffect(t.type, { hpFrac: t.hp / t.maxHp, speed: t.speed, headshot, dist: d, flyer: t.T.kind === 'flyer', bare });
         kk = fx.k;
         if (fx.blind) t.blindT = 8; else if (fx.lame) t.lameT = 8;
       }
       anyHit = true; head ||= headshot;
-      hurt(t, W.dmg * kk * (headshot ? HEADSHOT_MULT : 1), a);
+      hurt(t, weakHit(t, zone, W.dmg * kk * (headshot ? HEADSHOT_MULT : 1), W.bolt ? W.dmg * PRY : 0), a);
     }
     if (anyHit) a.stats.hits++;
     if (head) a.stats.headshots++;
@@ -280,7 +300,7 @@ export function runSkirmish(script) {
     if (!l.hit) return;
     const headshot = t.T?.kind === 'humanoid' && l.y > body.head;
     a.stats.hits++; if (headshot) a.stats.headshots++;
-    hurt(t, g.p.damage * (headshot ? HEADSHOT_MULT : 1), a);
+    hurt(t, weakHit(t, machineZone(t, l, body, a), g.p.damage * (headshot ? HEADSHOT_MULT : 1)), a);
   }
 
   /* ---------- rebels (mercs.js shoot) ---------- */
@@ -302,7 +322,7 @@ export function runSkirmish(script) {
     const headshot = t.T?.kind === 'humanoid' && l.y > body.head;
     if (K.silent) { if (headshot) t.blindT = Math.max(t.blindT, 8); else if (t.T.kind !== 'flyer' && d < 25) t.lameT = Math.max(t.lameT, 8); }
     a.stats.hits++; if (headshot) a.stats.headshots++;
-    hurt(t, mercBoltDamage(K, t.type, t.hp / t.maxHp), a);
+    hurt(t, weakHit(t, machineZone(t, l, body, a), mercBoltDamage(K, t.type, t.hp / t.maxHp)), a);
   }
 
   /* ---------- machines (enemies.js engage / fire) ---------- */
@@ -439,6 +459,7 @@ function summarize(script, actors, kills, tick, outcome) {
       o.type = a.type;
       o.ammo = Object.fromEntries(a.weapons.map((w) => [w.id, r2(w.ammo)]));
       o.at = [r2(a.x), r2(a.z)];
+      if (a.knocked.length) o.knocked = a.knocked.map((k) => `${k.plate} @ ${k.t} s`);
     }
     out.actors[a.id] = o;
   }

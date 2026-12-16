@@ -2,20 +2,20 @@
   "name": "rebel-fight",
   "seed": 4242,
   "outcome": "folk-won",
-  "seconds": 23.15,
-  "ticks": 1389,
+  "seconds": 20.02,
+  "ticks": 1201,
   "kills": [
     {
-      "t": 2.83,
-      "victim": "ironclad-1",
-      "by": "sapper",
-      "ttk": 2.07
+      "t": 2.87,
+      "victim": "testudo",
+      "by": "sparrow",
+      "ttk": 1.87
     },
     {
       "t": 3.13,
-      "victim": "testudo",
+      "victim": "ironclad-1",
       "by": "sparrow",
-      "ttk": 2.13
+      "ttk": 2.37
     },
     {
       "t": 4.47,
@@ -30,16 +30,16 @@
       "ttk": 0
     },
     {
-      "t": 8,
+      "t": 7.33,
       "victim": "wyvern",
-      "by": "yeoman",
-      "ttk": 3.53
+      "by": "sparrow",
+      "ttk": 2.87
     },
     {
-      "t": 23.13,
+      "t": 20,
       "victim": "longeye",
       "by": "sparrow",
-      "ttk": 10.53
+      "ttk": 7.4
     }
   ],
   "actors": {
@@ -47,30 +47,30 @@
       "kind": "sparrow",
       "alive": true,
       "hp": 60,
-      "shots": 61,
-      "hits": 21,
+      "shots": 54,
+      "hits": 18,
       "headshots": 1,
-      "damageDealt": 492,
+      "damageDealt": 464.4,
       "damageTaken": 0,
-      "kills": 3,
-      "reloads": 4,
+      "kills": 5,
+      "reloads": 3,
       "gun": "tool-pistol",
-      "ammo": "14/15"
+      "ammo": "6/15"
     },
     "yeoman": {
       "kind": "rebel",
       "alive": true,
       "hp": 80,
-      "shots": 17,
-      "hits": 6,
+      "shots": 16,
+      "hits": 5,
       "headshots": 1,
-      "damageDealt": 73,
+      "damageDealt": 78.4,
       "damageTaken": 0,
-      "kills": 1,
+      "kills": 0,
       "reloads": 0,
       "kit": "rifle",
-      "ammo": 73,
-      "ammoUsed": 17
+      "ammo": 74,
+      "ammoUsed": 16
     },
     "volleyer": {
       "kind": "rebel",
@@ -79,7 +79,7 @@
       "shots": 16,
       "hits": 3,
       "headshots": 1,
-      "damageDealt": 27,
+      "damageDealt": 21.6,
       "damageTaken": 0,
       "kills": 0,
       "reloads": 0,
@@ -109,9 +109,9 @@
       "shots": 4,
       "hits": 3,
       "headshots": 0,
-      "damageDealt": 88,
+      "damageDealt": 115.6,
       "damageTaken": 80,
-      "kills": 1,
+      "kills": 0,
       "reloads": 0,
       "kit": "breacher",
       "ammo": 86,
@@ -151,6 +151,9 @@
       "at": [
         55,
         8
+      ],
+      "knocked": [
+        "chest @ 1.55 s"
       ]
     },
     "ironclad-2": {
@@ -198,7 +201,7 @@
       "kind": "machine",
       "alive": false,
       "hp": 0,
-      "shots": 4,
+      "shots": 3,
       "hits": 0,
       "headshots": 0,
       "damageDealt": 0,
@@ -207,7 +210,7 @@
       "reloads": 0,
       "type": "sniper",
       "ammo": {
-        "railgun": 1,
+        "railgun": 2,
         "melee": "inf"
       },
       "at": [
@@ -234,6 +237,9 @@
       "at": [
         95,
         -30
+      ],
+      "knocked": [
+        "rotor @ 6.53 s"
       ]
     }
   }

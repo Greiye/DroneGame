@@ -156,7 +156,7 @@ export class Session {
       case 'hit':
         if (this.isHost) {
           const e = g.enemies.byId(m.id);
-          if (e && this.humans.get(from)?.side !== 'machine') g.enemies.damage(e, m.d, new THREE.Vector3(...m.i), new THREE.Vector3(...m.p), from);
+          if (e && this.humans.get(from)?.side !== 'machine') g.enemies.damage(e, m.d, new THREE.Vector3(...m.i), new THREE.Vector3(...m.p), from, { aimed: !!m.a, pry: +m.y || 0 });
         }
         break;
       case 'hitc': if (this.isHost && g.mission?.cores?.[m.i]) g.mission.hitCore(g.mission.cores[m.i], m.d); break;
