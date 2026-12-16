@@ -10,6 +10,7 @@ import { initAudio, sfx, motorSound, silenceMotor, setListener, setUnderwater, s
 import { wallsBetween } from './core/audiomath.js';
 import { stepNoiseR } from './game/stamina.js';
 import { createArena, rng } from './world/arena.js';
+import { prebake, takeBake, hasBake } from './world/bake/prebake.js';
 import { PLACES } from './world/places.js'; // google.js (3d-tiles) loads on demand, only for Real world
 import { Mercs } from './game/mercs.js';
 import { glyph } from './core/input.js';
@@ -38,6 +39,7 @@ import { Lampreys } from './game/lampreys.js';
 import { Blinds } from './game/blinds.js';
 import { Shepherd } from './game/shepherd.js';
 import { Rites } from './game/rites.js';
+import { mountHubReturn } from './ui/hubReturn.js';
 import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
 import { Hints } from './ui/hints.js';
@@ -1789,14 +1791,19 @@ async function roadTravel(side) {
   if (game.side === 'machine') { travel(Math.floor(Math.random() * 1e9), OPPOSITE[side]); return; }
   game.roadOpen = true; input.enabled = false; document.exitPointerLock?.();
   const r = await pickRoad((game.mapIndex || 0) + 2);
+  // Bake the next ward in a worker while the stash is open (src/world/bake).
+  const nextSeed = Math.floor(Math.random() * 1e9);
+  prebake(arenaBakeCfg({ seed: nextSeed, size: settings.citySize || 'medium', layout: settings.cityLayout || 'grid' }));
   await stashBetweenWards((game.mapIndex || 0) + 2);
   game.roadOpen = false; input.enabled = true;
   game.road = r;
   if (r.st) addStanding(r.st);
   game.net?.send({ t: 'ann', text: `The party takes ${r.name}` });
-  travel(Math.floor(Math.random() * 1e9), OPPOSITE[side]);
+  travel(nextSeed, OPPOSITE[side]);
 }
 game.roadTravel = roadTravel;
+// What the ward bake depends on: the ward (seed, size, layout) and the Low graphics preset (lite boxes).
+function arenaBakeCfg(cfg) { return { seed: cfg.seed, size: cfg.size || 'medium', layout: cfg.layout || 'organic', lite: perf().preset === 'low' }; }
 
 function campaignTypes(i) {
   const types = {};
@@ -1820,7 +1827,10 @@ async function buildZone(cfg) {
     loading('Building world…');
   } else {
     await step('Raising the ward · streets, halls, water');
-    game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry, interiors: cfg.interiors ?? INTERIORS });
+    const bc = arenaBakeCfg(cfg);
+    const pb = hasBake(bc) ? await takeBake(bc) : null; // baked ahead in a worker, else the arena bakes it here
+    game.world = createArena(game, { seed: cfg.seed, size: cfg.size, layout: cfg.layout || 'organic', vegetation: cfg.vegetation, entry: cfg.entry, interiors: cfg.interiors ?? INTERIORS, lite: bc.lite, bake: pb?.bake, bakeSource: pb && `${pb.source}, ${Math.round(pb.ms)} ms` });
+    if (game.world.stats) console.info('[ward]', JSON.stringify(game.world.stats));
   }
   applyPerf();
   await step(`Charting cover and paths · ${game.world.buildings?.length || 0} buildings`);
@@ -1931,7 +1941,7 @@ async function travel(seed, entry, remoteCfg) {
   game.traveling = true;
   loading('Crossing into the next zone…');
   await new Promise((r) => setTimeout(r, 50));
-  const cfg = remoteCfg || { kind: 'arena', seed, size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
+  const cfg = remoteCfg || { kind: 'arena', seed, size: settings.citySize || 'medium', layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
   if (!remoteCfg) game.net?.send({ t: 'mapnext', cfg });
   game.exitOpen = false; game.huntOn = false; // the hunt must not tick against a torn-down zone
   if (game.side !== 'machine' && !game.packReady && game.human?.alive && !game.human.machine) { game.pack = surplus(game.human, packCtx(game.human)); game.packReady = true; } // what you carry comes with you
@@ -2506,7 +2516,7 @@ async function startGame() {
       game.mode = settings.mode || 'skirmish';
       worldConfig = settings.world === 'google'
         ? { kind: 'google', seed: Math.floor(Math.random() * 1e9), lat: settings.glat ?? PLACES[0].lat, lng: settings.glng ?? PLACES[0].lng, place: settings.gplace || '', mapIndex: 0, mode: game.mode }
-        : { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
+        : { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: settings.citySize || 'medium', layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
     } else game.mode = worldConfig.mode || 'skirmish';
     const resume = mode === 'solo' && game.side !== 'machine' ? game._resume : null; game._resume = null;
     game.money = 0;
@@ -2515,7 +2525,7 @@ async function startGame() {
     game.road = null;
     if (resume) {
       game.mode = resume.mode || game.mode;
-      worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: resume.size || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: resume.ward, mode: game.mode };
+      worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: resume.size || 'medium', layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: resume.ward, mode: game.mode };
       game.money = resume.money || 0;
       Object.assign(game.stats, resume.stats || {}, { start: performance.now() - (resume.stats?.start || 0) });
       Object.assign(game.bb, resume.bb || {});
@@ -2694,6 +2704,7 @@ function syncMenu() {
     ? `Campaign: a run of ${RUN_WARDS} wards. Fulfil each writ, then reach the postern before the hunt. New machine types join each ward; the Iron Margrave waits in the last.`
     : `Skirmish: a run of ${RUN_WARDS} wards with every machine type. Fulfil each writ, then reach the postern before the hunt. The Iron Margrave waits in the last.`;
   $('#city-size').value = settings.citySize || 'medium';
+  $('#city-layout').value = settings.cityLayout || 'grid';
   $('#side').value = settings.side || 'human';
   applySide($('#side').value);
   $('#veg').value = settings.veg ?? 60; $('#veg-label').textContent = `${$('#veg').value}%`;
@@ -2733,6 +2744,7 @@ function readMenu() {
   settings.mission = $('#mission-select').value;
   game.side = $('#side').value; settings.side = game.side;
   settings.citySize = $('#city-size').value;
+  settings.cityLayout = $('#city-layout').value;
   settings.veg = +$('#veg').value;
   settings.timeOfDay = $('#opt-time').value; delete settings.nightRun;
   settings.nightDark = $('#opt-dark').value;
@@ -2799,7 +2811,7 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 $('#btn-play').addEventListener('click', startGame);
@@ -2812,6 +2824,7 @@ try {
   else if (ar === '0') msg('The physics engine faulted and the game was reloaded.', true);
 } catch { /* storage blocked */ }
 $('#btn-prologue')?.addEventListener('click', () => showPrologue());
+mountHubReturn();   // Mike 2026-12-16: "Back to Artheria" when the hub's game portal sent us here
 // The prologue plays once, the first time the menu comes up.
 {
   const w = setInterval(() => {
@@ -3173,7 +3186,7 @@ const menuMD = (() => {
     set('operator', `${$('#pilot').value || 'Pilot'} · ${$('#side').value === 'machine' ? 'Iron Host' : 'Free Folk'}`);
     set('drone', opt('#design-select') || 'Mews');
     set('mission', `${pressed('#mode-seg')} · ${opt('#mission-select').replace('Random every game', 'Random')} · ${opt('#opt-time').replace(' missions', '').replace('Mission decides (random)', 'Any time')}`);
-    set('world', settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')} · overgrowth ${$('#veg').value}%`);
+    set('world', settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')} · ${opt('#city-layout')} · overgrowth ${$('#veg').value}%`);
     set('machines', `${$('#enemy-count').value} · ${opt('#enemy-difficulty')} · ${opt('#enemy-behavior')}`);
     set('mp', pressed('#mp-seg'));
     set('settings', `${opt('#opt-hud')} HUD · ${opt('#flight-mode')}`);

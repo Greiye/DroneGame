@@ -13,6 +13,9 @@
     "test:replay": "node --test --import ./tests/unit/setup.mjs tests/replays/replay.test.mjs",
     "replay": "node --import ./tests/unit/setup.mjs tools/replay.mjs",
     "replay:update": "node --import ./tests/unit/setup.mjs tools/replay.mjs --update",
+    "test:ward": "node --test tests/wards/ward.test.mjs",
+    "ward": "node tools/ward.mjs",
+    "ward:update": "node tools/ward.mjs --update",
     "soak": "node tools/soak.cjs",
     "hang": "node tools/hang.cjs"
   },
