@@ -1,0 +1,18 @@
+{
+  "name": "stash-sortie",
+  "about": "A five-ward run through the stash rules: what was packed in the menu goes on the first operator (what will not fit goes back to the stash), loot above the issue is carried through each postern, a fall keeps the pack, some is stashed and later taken back out, and the run's pack goes into the stash at the end. The balance must stay empty: the pack and stash never make or lose an item.",
+  "kind": "sortie",
+  "seed": 20261216,
+  "stash": { "med:bandage": 1, "scrap": 3 },
+  "outbound": { "bolts:rifle": 40, "med:splint": 1, "grenade": 5 },
+  "wards": [
+    { "events": [{ "loot": 3 }, { "shoot": { "weapon": "rifle", "n": 120 } }, { "dress": { "item": "bandage", "n": 2 } }] },
+    { "events": [{ "loot": 4 }, { "shoot": { "weapon": "pistol", "n": 30 } }, { "fall": true }, { "loot": 2 }, { "scrap": 3 }],
+      "postern": { "stash": ["med:physick", "grenade", "scrap"] } },
+    { "events": [{ "shoot": { "weapon": "rifle", "n": 200 } }, { "dress": { "item": "tourniquet", "n": 1 } }, { "loot": 1 }],
+      "postern": { "take": { "med:physick": 1, "grenade": 2, "scrap": 2 } } },
+    { "events": [{ "loot": 5 }, { "shoot": { "weapon": "shotgun", "n": 40 } }, { "fall": true }, { "dress": { "item": "physick", "n": 1 } }],
+      "postern": { "stash": "all" } },
+    { "events": [{ "loot": 2 }, { "shoot": { "weapon": "crossbow", "n": 10 } }, { "scrap": 1 }] }
+  ]
+}

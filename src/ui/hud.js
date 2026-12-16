@@ -4,6 +4,10 @@ import * as THREE from 'three';
 import { sfx } from '../core/audio.js';
 import { HUMAN_WEAPONS, BODY_PARTS } from '../game/human.js';
 import { glyph } from '../core/input.js';
+import { magFeel, spareBolts, spareSummary } from '../game/magazine.js';
+import { woundSummary } from '../game/wounds.js';
+
+const RELOAD_WORD = { empty: 'RELOADING', tactical: 'SWAPPING MAGAZINE', fast: 'DROPPING MAGAZINE', thumb: 'THUMBING BOLTS IN', legacy: 'RELOADING' };
 import { ALERT_NAMES } from '../ai/alert.js';
 
 const $ = (s) => document.querySelector(s);
@@ -139,7 +143,7 @@ export class Hud {
     const bot = game.bot, h = game.human;
     const drone = game.controlMode === 'drone' && bot;
     if (this.frame % 3 === 0) {
-      if (drone) { this.droneReadouts(game, bot); if (this._breath) this._breath.hidden = true; }
+      if (drone) { this.droneReadouts(game, bot); if (this._breath) this._breath.hidden = true; if (this._stam) this._stam.hidden = true; }
       else if (h) this.humanReadouts(game, h);
       this.droneChip(game);
       this.objectives(game);
@@ -257,6 +261,13 @@ export class Hud {
     br.hidden = bv >= 0.999 || !h.alive;
     if (!br.hidden) { br.firstChild.style.width = `${Math.round(bv * 100)}%`; br.classList.toggle('low', bv < 0.3); }
     const now = performance.now(), dg = game.diegetic;
+    // Stamina: a bar on the classic HUD while it is not full. Diegetic shows none: you hear yourself
+    // breathe and see the sights sway.
+    let sb = this._stam;
+    if (!sb) { sb = this._stam = document.createElement('div'); sb.id = 'stamina'; sb.innerHTML = '<i></i><span>STAMINA</span>'; document.body.appendChild(sb); }
+    const st = h.st, sv = st ? st.v / Math.max(1, st.max) : 1;
+    sb.hidden = dg || !st || sv >= 0.999 || !h.alive;
+    if (!sb.hidden) { sb.firstChild.style.width = `${Math.round(sv * 100)}%`; sb.classList.toggle('low', !!st.winded || sv < 0.3); }
     // Diegetic: the ammo readout is a mag check (estimate, like feeling the magazine), shown when you
     // check (I), reload or switch weapons; the body diagram when you check, get hit or patch up.
     const wk = h.weapon + (h.reloading > 0 ? 'r' : '');
@@ -268,17 +279,21 @@ export class Hud {
     if (game.money !== this._money) { if (this._money !== undefined) this.moneyT = now + 2500; this._money = game.money; }
     let ammo;
     if (W.gadget) ammo = `BATT ${Math.round(game.deck?.battery ?? 100)}%`;
-    else if (h.reloading > 0) ammo = 'RELOADING';
-    else if (!dg) ammo = `${a.mag} | ${a.reserve}`;
-    else {
-      const f = a.mag / W.mag;
-      const est = a.mag === 0 ? 'Empty' : f >= 1 ? 'Full' : f > 0.75 ? 'Nearly full' : f > 0.45 ? 'About half' : f > 0.15 ? 'Less than half' : 'Almost empty';
+    else if (h.reloading > 0) ammo = RELOAD_WORD[h.plan?.kind] || 'RELOADING';
+    else if (!dg) ammo = a.mags ? `${a.mag} | ${spareBolts(a)}<small>${spareSummary(a, W.mag)}</small>` : `${a.mag} | ${a.reserve}`;
+    else if (a.mags) {
+      // Holding reload checks the magazine: a feel at once, the exact count once you have counted.
+      const est = h.magKnown ? `${a.mag} in the magazine` : magFeel(a.mag, W.mag);
+      const sub = h.packing ? `packing spares · ${spareSummary(a, W.mag)}` : h.checkHold > 0 && !h.magKnown ? 'counting…' : spareSummary(a, W.mag);
+      ammo = `${est}<small>${sub}</small>`;
+    } else {
       const mags = Math.round(a.reserve / W.mag);
-      ammo = `${est}<small>${mags > 0 ? `~${mags} mag${mags > 1 ? 's' : ''} left` : a.reserve > 0 ? 'a few bolts left' : 'no spare ammo'}</small>`;
+      ammo = `${magFeel(a.mag, W.mag)}<small>${mags > 0 ? `~${mags} mag${mags > 1 ? 's' : ''} left` : a.reserve > 0 ? 'a few bolts left' : 'no spare ammo'}</small>`;
     }
     const ae = $('#hh-ammo');
     if (ae.innerHTML !== ammo) ae.innerHTML = ammo;
     const show = (sel, on) => { const el = $(sel); if (el.classList.contains('show') !== on) el.classList.toggle('show', on); };
+    if (h.checkHold > 0) this.ammoT = now + 2500; // the readout stays a moment after a magazine check
     show('#human-hud', now < (this.ammoT || 0));
     show('#body-hud', now < (this.bodyT || 0));
     show('#objectives', now < (this.objT || 0));
@@ -308,15 +323,25 @@ export class Hud {
     $('#warn').hidden = true;
   }
 
-  // Body diagram: green → yellow → orange by part health, blinking red when crippled.
+  // Body diagram: green → yellow → orange by part health, blinking red when crippled; a red rim for a
+  // bleed (pulsing when heavy), a dashed rim for a broken limb. Under it: the wounds and your dressings.
   bodyParts(h) {
     this.partEls ||= Object.fromEntries(Object.keys(BODY_PARTS).map((k) => [k, document.getElementById(`bp-${k}`)]));
+    const w = h.wounds;
+    if (w) {
+      const sum = woundSummary(w), m = h.meds || {};
+      const txt = `${sum ? `${sum}\n` : ''}Bandages ${m.bandage ?? 0} · Tourniquets ${m.tourniquet ?? 0} · Splints ${m.splint ?? 0} · Physick ${h.medkits || 0}`;
+      const ce = document.getElementById('body-cond');
+      if (ce && ce.textContent !== txt) ce.textContent = txt;
+      if (sum !== this._wsum) { if (sum && sum.length > (this._wsum || '').length) this.bodyT = performance.now() + 3500; this._wsum = sum; }
+    }
     if (h.lastHit) { this.hitPart = h.lastHit; this.hitT = performance.now(); this.bodyT = this.hitT + 2500; h.lastHit = null; }
     const recent = performance.now() - (this.hitT || 0) < 400;
     for (const [k, el] of Object.entries(this.partEls)) {
       const f = h.parts[k] / BODY_PARTS[k].max;
       const ar = h.armor?.[k];
-      const cls = (f <= 0 ? 'out' : f < 0.35 ? 'bad' : f < 0.7 ? 'hurt' : '') + (ar?.max ? (ar.dur > 0 ? ' armored' : ' armored worn') : '') + (recent && (this.hitPart === k || this.hitPart === 'blast' || (this.hitPart === 'legs' && k.startsWith('leg'))) ? ' hit' : '');
+      const s = w?.[k];
+      const cls = (f <= 0 ? 'out' : f < 0.35 ? 'bad' : f < 0.7 ? 'hurt' : '') + (s?.bleed ? ` bleed${s.bleed}` : '') + (s?.fracture ? ' broken' : '') + (ar?.max ? (ar.dur > 0 ? ' armored' : ' armored worn') : '') + (recent && (this.hitPart === k || this.hitPart === 'blast' || (this.hitPart === 'legs' && k.startsWith('leg'))) ? ' hit' : '');
       if (el.getAttribute('class') !== cls) el.setAttribute('class', cls);
     }
   }

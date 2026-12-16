@@ -2,7 +2,7 @@
 
    It plays a recorded input script against the game's own rules and numbers: HUMAN_WEAPONS, the
    loadout's armour (loadoutStats), wounds.js (which part a hit lands on, how armour soaks it),
-   the magazine helpers, the crossbow's boltEffect, the headshot multiplier, ENEMY_TYPES / ENEMY_WEAPONS
+   the magazine helpers, the crossbow's boltEffect, the machines' weak points and plates (weakpoints.js), the headshot multiplier, ENEMY_TYPES / ENEMY_WEAPONS
    / DIFFICULTY / AMMO and the machines' burst-and-pause firing loop, MERC_KITS with the rebels'
    hit chance and bolt damage, and the Sparrow's crossbow tools from parts.js.
 
@@ -15,9 +15,9 @@
 
    No Math.random, no clock: the same script and seed give the same summary on every machine. */
 import { HUMAN_WEAPONS } from '../game/weapons.js';
-import { BODY_PARTS, partAtHeight, woundHit } from '../game/wounds.js';
+import { BODY_PARTS, partAtHeight, woundHit, freshWounds, woundRoll, bleedTick, limbsHurt, woundSummary } from '../game/wounds.js';
 import { loadoutStats, normalize } from '../game/loadout.js';
-import { loadMagazine, looseBolt } from '../game/magazine.js';
+import { loadMagazine, looseBolt, newAmmo, spareBolts, reloadPlan, swapMagazine, finishLegacy, thumbBolt, thumbTime } from '../game/magazine.js';
 import { boltEffect, TIPS } from '../game/crossbow.js';
 import { HEADSHOT_MULT } from '../game/combat.js';
 import { ENEMY_TYPES, ENEMY_WEAPONS, DIFFICULTY, AMMO } from '../enemies/enemies.js';
@@ -25,6 +25,7 @@ import { MERC_KITS, MERC_AMMO, mercHitChance, mercBoltDamage } from '../game/mer
 import { part, computeStats } from '../bots/parts.js';
 import { stream } from './rng.js';
 import { Morale } from '../ai/morale.js';
+import { zoneAt, freshPlates, strike, exposed, PRY } from '../enemies/weakpoints.js';
 
 export const HZ = 60;
 export const DT = 1 / HZ;
@@ -66,12 +67,13 @@ function makeFalconer(spec, seed) {
   const L = loadoutStats(l);
   const armor = JSON.parse(JSON.stringify(L.parts)); // per-part { protect, dur, max, lattice? }
   const ammo = {};
-  for (const w of L.weapons) { const W = HUMAN_WEAPONS[w]; if (W && !W.gadget) ammo[w] = { mag: W.mag, reserve: W.reserve }; }
+  for (const w of L.weapons) { const W = HUMAN_WEAPONS[w]; if (W && !W.gadget) ammo[w] = newAmmo(W); }
   const slots = { primary: l.primary, secondary: l.secondary, gadget: l.gadget };
   const first = [l.primary, l.secondary, l.gadget].find((w) => ammo[w]) || l.primary;
   return {
     id: 'falconer', kind: 'falconer', side: 'folk', x: spec.at[0], z: spec.at[1], rand: stream(seed, 'falconer'),
     hp: 100, maxHp: 100, parts: Object.fromEntries(Object.entries(BODY_PARTS).map(([k, p]) => [k, p.max])), armor,
+    wounds: freshWounds(), woundRand: stream(seed, 'falconer-wounds'), // own stream: wound rolls don't move the aim rolls
     slots, ammo, weapon: first, cool: 0, reloading: 0, swapT: 0, bloom: 0, ads: 0, adsWant: false,
     stance: spec.stance || 'stand', trigger: false, triggerPrev: false, target: spec.target ?? null, aim: spec.aim || 'body',
     tips: Object.fromEntries(Object.entries(TIPS).map(([k, v]) => [k, v.n])), tip: 'broad',
@@ -112,7 +114,7 @@ function makeMachine(spec, i, seed) {
   const weapons = ids.map((w) => ({ id: w, W: ENEMY_WEAPONS[w], left: ENEMY_WEAPONS[w].burst, cd: rand() * 2, charge: 0, ammo: AMMO[ENEMY_WEAPONS[w].proj] ?? Infinity }));
   return {
     id, kind: 'machine', side: 'host', type: spec.type, T, x: spec.at[0], z: spec.at[1], rand,
-    hp: T.hp, maxHp: T.hp, weapons, reactT: 0, targetId: null, blindT: 0, lameT: 0, crouch: !!spec.crouch, speed: 0,
+    hp: T.hp, maxHp: T.hp, weapons, plates: freshPlates(), knocked: [], reactT: 0, targetId: null, blindT: 0, lameT: 0, crouch: !!spec.crouch, speed: 0,
     stats: newStats(),
   };
 }
@@ -157,9 +159,34 @@ export function runSkirmish(script) {
     if (victim.kind === 'falconer') {
       const part = opts.part || 'torso';
       const { total, hits } = woundHit(amount, part, victim.armor, { cause: opts.cause, headCrippled: victim.parts.head <= 0 });
-      for (const { k, dd } of hits) victim.parts[k] = Math.max(0, victim.parts[k] - dd);
+      for (const { k, dd } of hits) {
+        victim.parts[k] = Math.max(0, victim.parts[k] - dd);
+        woundRoll(victim.wounds, k, dd, victim.woundRand, { cause: opts.cause, crippled: victim.parts[k] <= 0 });
+      }
       taken = total;
     } else if (victim.kind === 'sparrow') taken = amount * (1 - victim.armorK);
+    return hurtRaw(victim, taken, by, opts);
+  }
+  /* An aimed hit on a machine: which weak-point zone it lands on (weakpoints.js). A machine faces its
+     own target; a shot from someone it isn't facing lands on its back. */
+  function machineZone(t, l, body, shooter) {
+    if (t.kind !== 'machine') return null;
+    if (t.T.kind === 'flyer') return zoneAt('flyer', { r: Math.hypot(l.side, l.y - body.aim) / body.r });
+    const sc = t.T.kind === 'humanoid' ? t.T.scale || 1 : 1;
+    let front = 1;
+    const aim = t.targetId != null && t.targetId !== shooter.id ? byId.get(t.targetId) : null;
+    if (aim) front = (aim.x - t.x) * (shooter.x - t.x) + (aim.z - t.z) * (shooter.z - t.z) < 0 ? -1 : 1;
+    return zoneAt(t.T.kind, { h: l.y / sc, side: l.side / sc, front }, t.crouch);
+  }
+  function weakHit(t, zone, amount, pry = 0) {
+    if (!zone) return amount;
+    const res = strike(t.type, zone, amount, t.plates, { pry });
+    if (res.knocked) t.knocked.push({ t: r2(tick * DT), plate: res.knocked });
+    return res.dmg;
+  }
+  // HP loss after body parts and armour (also bleeding): stats, first hit, death.
+  function hurtRaw(victim, taken, by, opts = {}) {
+    if (!alive(victim) || taken <= 0) return 0;
     taken = Math.min(taken, victim.hp);
     victim.hp -= taken;
     victim.stats.damageTaken += taken;
@@ -185,21 +212,23 @@ export function runSkirmish(script) {
     a.cool -= DT;
     if (a.reloading > 0) {
       a.reloading -= DT;
-      if (a.reloading <= 0) { const m = a.ammo[a.weapon], W = HUMAN_WEAPONS[a.weapon]; const r = loadMagazine(m.mag, W.mag, m.reserve); m.mag = r.mag; m.reserve = r.reserve; }
+      if (a.reloading <= 0) finishReload(a);
     }
     const pressed = a.trigger && !a.triggerPrev;
     a.triggerPrev = a.trigger;
     const W = HUMAN_WEAPONS[a.weapon], m = a.ammo[a.weapon];
     if (!W || W.gadget || !m) return;
     const want = W.auto ? a.trigger : pressed;
+    // Thumbing loose bolts in: pulling the trigger stops it once there is a bolt to loose.
+    if (want && a.plan?.kind === 'thumb' && m.mag > 0) { a.reloading = 0; a.plan = null; }
     if (!(want && a.cool <= 0 && a.reloading <= 0 && a.swapT <= 0)) return;
-    if (m.mag <= 0) { if (m.reserve > 0) startReload(a, W); return; }
+    if (m.mag <= 0) { startReload(a, W); return; }
     let t = byId.get(a.target);
     if (!alive(t)) { a.target = nearest(a, foes(a))?.id ?? null; t = byId.get(a.target); }
     m.mag--;
     a.cool = 1 / W.rate;
     a.stats.shots++;
-    const armsHurt = (a.parts.armL <= 0 ? 1 : 0) + (a.parts.armR <= 0 ? 1 : 0);
+    const armsHurt = limbsHurt(a.parts, a.wounds, 'arm');
     const spread = ((a.ads > 0.5 ? W.adsSpread : W.spread) + a.bloom) * STANCE_K[a.stance] * [1, 1.8, 2.5][armsHurt] + (a.parts.head <= 0 ? 0.6 : 0);
     const k = Math.tan(spread * DEG), R = a.rand;
     const ax = (R() - 0.5) * k * 2, ay = (R() - 0.5) * k * 2; R();
@@ -217,24 +246,48 @@ export function runSkirmish(script) {
       const l = land(body, aimY, ox, oy, d);
       if (!l.hit) continue;
       const headshot = t.T?.kind === 'humanoid' && l.y > (t.crouch ? 1.0 * (t.T.scale || 1) : body.head);
+      const zone = machineZone(t, l, body, a);
       let kk = 1;
       if (W.bolt) {
-        const fx = boltEffect(t.type, { hpFrac: t.hp / t.maxHp, speed: t.speed, headshot, dist: d, flyer: t.T.kind === 'flyer' });
+        const bare = !!zone && exposed(t.type, zone, t.plates);
+        const fx = boltEffect(t.type, { hpFrac: t.hp / t.maxHp, speed: t.speed, headshot, dist: d, flyer: t.T.kind === 'flyer', bare });
         kk = fx.k;
         if (fx.blind) t.blindT = 8; else if (fx.lame) t.lameT = 8;
       }
       anyHit = true; head ||= headshot;
-      hurt(t, W.dmg * kk * (headshot ? HEADSHOT_MULT : 1), a);
+      hurt(t, weakHit(t, zone, W.dmg * kk * (headshot ? HEADSHOT_MULT : 1), W.bolt ? W.dmg * PRY : 0), a);
     }
     if (anyHit) a.stats.hits++;
     if (head) a.stats.headshots++;
     a.bloom = Math.min(4, a.bloom + 0.35);
-    if (m.mag === 0 && m.reserve > 0) startReload(a, W);
+    if (m.mag === 0) startReload(a, W);
   }
-  function startReload(a, W) {
-    const armsHurt = (a.parts.armL <= 0 ? 1 : 0) + (a.parts.armR <= 0 ? 1 : 0);
-    a.reloading = W.reload * (1 + 0.3 * armsHurt);
+  // The game's reload rules (magazine.js): magazine changes, thumbing loose bolts, the old reserve reload.
+  const armsK = (a) => 1 + 0.3 * limbsHurt(a.parts, a.wounds, 'arm');
+  // Open bleeds drain HP each tick (as in human.js); a death to bleeding has no killer.
+  function bleedStep(a) {
+    const rate = bleedTick(a.wounds, DT);
+    if (rate > 0) hurtRaw(a, rate * DT, null, { cause: 'Bled out' });
+  }
+  function startReload(a, W, fast = false) {
+    const plan = reloadPlan(a.ammo[a.weapon], W, W.mag, { fast });
+    if (!plan) return;
+    a.plan = plan;
+    a.reloading = plan.time * armsK(a);
     a.stats.reloads++;
+  }
+  function finishReload(a) {
+    const m = a.ammo[a.weapon], W = HUMAN_WEAPONS[a.weapon], plan = a.plan;
+    a.plan = null;
+    if (!plan || !m) return;
+    if (plan.kind === 'legacy') finishLegacy(m, W.mag);
+    else if (plan.kind === 'thumb') {
+      thumbBolt(m, W.mag); // one bolt per step, after the handling time
+      if (m.mag < W.mag && m.reserve > 0) { a.plan = plan; a.reloading = thumbTime(W) * armsK(a); }
+    } else {
+      const { dropped } = swapMagazine(m, plan.pick, plan.kind);
+      if (dropped !== null) a.stats.dropped = (a.stats.dropped || 0) + dropped;
+    }
   }
 
   /* ---------- Sparrow crossbow tool (bots/tools.js Gun) ---------- */
@@ -258,7 +311,7 @@ export function runSkirmish(script) {
     if (!l.hit) return;
     const headshot = t.T?.kind === 'humanoid' && l.y > body.head;
     a.stats.hits++; if (headshot) a.stats.headshots++;
-    hurt(t, g.p.damage * (headshot ? HEADSHOT_MULT : 1), a);
+    hurt(t, weakHit(t, machineZone(t, l, body, a), g.p.damage * (headshot ? HEADSHOT_MULT : 1)), a);
   }
 
   /* ---------- rebels (mercs.js shoot) ---------- */
@@ -289,7 +342,7 @@ export function runSkirmish(script) {
     const headshot = t.T?.kind === 'humanoid' && l.y > body.head;
     if (K.silent) { if (headshot) t.blindT = Math.max(t.blindT, 8); else if (t.T.kind !== 'flyer' && d < 25) t.lameT = Math.max(t.lameT, 8); }
     a.stats.hits++; if (headshot) a.stats.headshots++;
-    hurt(t, mercBoltDamage(K, t.type, t.hp / t.maxHp), a);
+    hurt(t, weakHit(t, machineZone(t, l, body, a), mercBoltDamage(K, t.type, t.hp / t.maxHp)), a);
   }
 
   /* ---------- machines (enemies.js engage / fire) ---------- */
@@ -365,12 +418,12 @@ export function runSkirmish(script) {
       case 'tip': if (a.tips?.[ev.tip] > 0) a.tip = ev.tip; break;
       case 'weapon': {
         const w = a.slots?.[ev.slot] ?? ev.slot;
-        if (a.ammo?.[w] && w !== a.weapon) { a.weapon = w; a.reloading = 0; a.swapT = 0.35 * (HUMAN_WEAPONS[w].swap || 1); }
+        if (a.ammo?.[w] && w !== a.weapon) { a.weapon = w; a.reloading = 0; a.plan = null; a.swapT = 0.35 * (HUMAN_WEAPONS[w].swap || 1); }
         break;
       }
       case 'reload': {
         const W = HUMAN_WEAPONS[a.weapon], m = a.ammo?.[a.weapon];
-        if (m && a.reloading <= 0 && m.mag < W.mag && m.reserve > 0) startReload(a, W);
+        if (m && a.reloading <= 0) startReload(a, W, !!ev.fast); // { do: 'reload', fast: true } drops the magazine
         break;
       }
       default: throw new Error(`replay: unknown input "${ev.do}"`);
@@ -381,6 +434,7 @@ export function runSkirmish(script) {
   let ei = 0;
   for (tick = 0; tick < ticks; tick++) {
     while (ei < events.length && events[ei].tick <= tick) apply(events[ei++]);
+    if (alive(F)) bleedStep(F);
     if (alive(F)) falconerStep(F);
     if (alive(S)) sparrowStep(S);
     if (morale && morale.tick(tick * DT, DT)) rallies.push(r2(tick * DT));
@@ -416,9 +470,10 @@ function summarize(script, actors, kills, tick, outcome) {
     const o = { kind: a.kind, alive: a.hp > 0, hp: r2(a.hp), ...s };
     if (a.kind === 'falconer') {
       o.parts = Object.fromEntries(Object.entries(a.parts).map(([k, v]) => [k, r2(v)]));
+      o.wounds = woundSummary(a.wounds) || 'none';
       o.armour = Object.fromEntries(Object.entries(a.armor).filter(([, v]) => v.max > 0).map(([k, v]) => [k, r2(v.dur)]));
-      o.ammo = Object.fromEntries(Object.entries(a.ammo).map(([k, v]) => [k, `${v.mag}/${v.reserve}`]));
-      o.ammoUsed = Object.fromEntries(Object.entries(a.ammo).map(([k, v]) => [k, HUMAN_WEAPONS[k].mag + HUMAN_WEAPONS[k].reserve - v.mag - v.reserve]));
+      o.ammo = Object.fromEntries(Object.entries(a.ammo).map(([k, v]) => [k, `${v.mag}/${spareBolts(v)}`]));
+      o.ammoUsed = Object.fromEntries(Object.entries(a.ammo).map(([k, v]) => [k, HUMAN_WEAPONS[k].mag + HUMAN_WEAPONS[k].reserve - v.mag - spareBolts(v) - (a.stats.dropped || 0)]));
       o.tipsLeft = Object.fromEntries(Object.entries(a.tips).filter(([, n]) => Number.isFinite(n)).map(([k, n]) => [k, n]));
     }
     if (a.kind === 'sparrow' && a.gun) { o.gun = a.gun.p.id; o.ammo = `${a.gun.ammo}/${a.gun.p.ammo}`; }
@@ -427,6 +482,7 @@ function summarize(script, actors, kills, tick, outcome) {
       o.type = a.type;
       o.ammo = Object.fromEntries(a.weapons.map((w) => [w.id, r2(w.ammo)]));
       o.at = [r2(a.x), r2(a.z)];
+      if (a.knocked.length) o.knocked = a.knocked.map((k) => `${k.plate} @ ${k.t} s`);
     }
     out.actors[a.id] = o;
   }
