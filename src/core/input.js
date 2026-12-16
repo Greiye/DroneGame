@@ -206,6 +206,15 @@ export class Input {
     return false;
   }
 
+  // Gamepad Y: a short press swaps weapons (on release), holding it half a second treats wounds.
+  padHoldY(dt) {
+    const down = !!this.pad.buttons[3] && !this.hackMode;
+    let tap = false, hold = false;
+    if (down) { this.yHold = (this.yHold || 0) + dt; if (this.yHold > 0.5 && !this.yFired) { this.yFired = true; hold = true; } }
+    else { tap = this.yHold > 0 && !this.yFired; this.yHold = 0; this.yFired = false; }
+    return { tap, hold };
+  }
+
   held(action) { return this.enabled && this.now.has(action); }
   pressed(action) { return this.now.has(action) && !this.prev.has(action) && (this.enabled || action === 'menu'); }
   padPressed(i) { return !!this.pad.buttons[i]; }
@@ -228,13 +237,14 @@ export class Input {
     let lookY = (this.lookY * mouseK + p.ry * padK + t.r.y * padK) * inv;
     this.lookX = 0; this.lookY = 0;
     if (!this.enabled) return { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
+    const y = this.padHoldY(dt), padY = !!p.buttons?.[3] && !this.hackMode;
     return {
       moveX: clamp(pick(k('KeyD') - k('KeyA'), p.lx, t.l.x), -1, 1),
       moveY: clamp(pick(k('KeyW') - k('KeyS'), -p.ly, -t.l.y), -1, 1),
       lookX, lookY,
       fire: this.held('fire'), firePressed: this.pressed('fire'), aim: this.held('aim') || this.aimToggle,
-      grenade: this.pressed('grenade'), reload: this.pressed('reload'), swap: this.pressed('swap'),
-      weapon1: this.pressed('weapon1'), weapon2: this.pressed('weapon2'), weapon3: this.pressed('weapon3'), weapon4: this.pressed('weapon4'), heal: this.pressed('heal'),
+      grenade: this.pressed('grenade'), reload: this.pressed('reload'), reloadHeld: this.held('reload'), swap: (this.pressed('swap') && !padY) || y.tap,
+      weapon1: this.pressed('weapon1'), weapon2: this.pressed('weapon2'), weapon3: this.pressed('weapon3'), weapon4: this.pressed('weapon4'), heal: this.pressed('heal') || y.hold,
       jump: this.pressed('jump'), jumpHeld: this.held('jump'), crouch: this.held('crouch') || this.crouchToggle, crouchPressed: this.pressed('crouch'), sprint: this.held('sprint'), flashlight: this.pressed('flashlight'), check: this.pressed('check'),
       prone: this.pressed('prone') || this.padHoldB(dt), melee: this.pressed('melee'), interact: this.held('interact'), interactPressed: this.pressed('interact'),
       lean: (this.held('leanR') ? 1 : 0) - (this.held('leanL') ? 1 : 0),
