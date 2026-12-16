@@ -3,7 +3,7 @@
    Machines dying, machines spotting someone, gunfire and explosions raise the sector (and a little of
    its neighbours); it cools down over time once things go quiet.
    Higher levels make machines in the sector notice things faster, and from ALERT up the host sends
-   hunting reinforcements from the factory. */
+   hunting reinforcements from the factory, when the pacing director (director.js) allows a wave. */
 import { rand } from './rng.js';
 const SECTOR = 120;
 export const ALERT_NAMES = ['CALM', 'SUSPICIOUS', 'ALERT', 'LOCKDOWN'];
@@ -28,9 +28,12 @@ export class AlertMap {
       c.lvl = Math.max(0, c.lvl - dt * (c.lvl > 2 ? 0.008 : 0.015)); // lockdowns linger
       if (!host || c.lvl < 2 || !g.enemies) { c.sent = Math.max(0, c.sent - dt * 0.02); continue; }
       const crowd = g.enemies.list.length >= (g.enemies.targetCount || 40) * 1.25 + 4; // don't flood the map
-      if ((c.reinforceT -= dt) <= 0 && c.sent < 6 && !crowd) {
-        c.reinforceT = c.lvl >= 3 ? 35 : 55;
-        const n = c.lvl >= 3 ? 3 : 2;
+      const dir = g.director; // pacing (ai/director.js): no new waves while the player recovers
+      if ((c.reinforceT -= dt) <= 0 && c.sent < 6 && !crowd && (!dir || dir.allowWave())) {
+        const base = c.lvl >= 3 ? 35 : 55;
+        c.reinforceT = dir ? dir.delay(base) : base;
+        const n = dir ? dir.size(c.lvl >= 3 ? 3 : 2) : c.lvl >= 3 ? 3 : 2;
+        dir?.sent();
         const at = { x: c.x, y: 0, z: c.z };
         const f = g.warfront?.factoryDoor;
         for (let i = 0; i < n; i++) {

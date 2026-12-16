@@ -5,62 +5,59 @@
   "ticks": 900,
   "outcome": "standoff",
   "player": {
-    "hp": 1427.91,
+    "hp": 1196.39,
     "shots": 7,
     "hits": 7,
-    "hitsTaken": 5,
-    "damageTaken": 72.09
+    "hitsTaken": 10,
+    "damageTaken": 303.61
   },
   "kills": [
     {
       "t": 8,
       "victim": "runner#103",
       "by": "player"
-    },
-    {
-      "t": 20,
-      "victim": "hk#101",
-      "by": "player"
     }
   ],
   "machines": {
     "hk#101": {
-      "alive": false,
-      "hp": 0,
+      "alive": true,
+      "hp": 80,
       "role": null,
       "broken": 0,
-      "action": "Destroyed",
+      "action": "Engaging",
       "sawPlayerAt": 0.47,
-      "shots": 17,
+      "shots": 24,
       "coverSpots": 0,
       "lastSeen": [
         -10,
         15
       ],
       "at": [
-        1.47,
-        53.1
+        1.53,
+        53.3
       ],
       "actions": [
         "0 Patrolling",
-        "0.47 Engaging"
+        "0.47 Engaging",
+        "28.2 Rearming",
+        "28.27 Engaging"
       ]
     },
     "crawler#102": {
       "alive": true,
-      "hp": 180,
+      "hp": 80,
       "role": "leader",
       "broken": 0,
       "action": "In cover",
       "sawPlayerAt": 0.83,
-      "shots": 6,
+      "shots": 12,
       "coverSpots": 1,
       "lastSeen": [
         -10,
         15
       ],
       "at": [
-        -11.76,
+        -10.36,
         32.9
       ],
       "actions": [
@@ -69,10 +66,8 @@
         "0.5 Investigating",
         "0.83 Moving to cover",
         "7.83 In cover",
-        "8.03 Regrouping",
-        "20.1 Calling for help",
-        "21.63 Moving to cover",
-        "21.7 In cover"
+        "8.03 Calling for help",
+        "9.57 In cover"
       ]
     },
     "runner#103": {
@@ -112,8 +107,8 @@
         15
       ],
       "at": [
-        34.79,
-        68.83
+        22.26,
+        77.16
       ],
       "actions": [
         "0 Idle",

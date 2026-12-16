@@ -28,6 +28,7 @@ import { Ambient } from './world/ambient.js';
 import { CoverMap } from './ai/cover.js';
 import { NavGrid } from './ai/nav.js';
 import { AlertMap, ALERT_NAMES } from './ai/alert.js';
+import { Director, playerStress } from './ai/director.js';
 import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
 import { MOD_SLOTS, MODDABLE, loadMods, saveMods } from './game/gunsmith.js';
@@ -593,6 +594,7 @@ const game = {
 
   onEnemyKilled(e, by) {
     game.mission?.onEnemyKilled(e, by);
+    if (by === game.selfId) game.dirKills = (game.dirKills || 0) + 1;
     if (by === game.selfId) game.killLog?.push({ drone: game.controlMode === 'drone', far: game.human ? game.human.pos.distanceTo(e.position) > 80 : false });
     if (!by || by === 'merc' || by === 'hack') return;
     const name = by === game.selfId ? game.pilotName : game.net?.remotes.get(by)?.name || 'Pilot';
@@ -1248,6 +1250,12 @@ function simStep(dt) {
     game.combat.update(dt);
     game.world.update(dt, game.getFocus());
     game.gates?.update(dt);
+    if (game.director) {
+      // Pacing: how hard the Falconer is being pushed decides when the next hunt wave may come.
+      const hh = game.human;
+      game.director.update(dt, playerStress(hh, game.dirHp ?? hh?.hp, game.hunted || 0, game.dirKills || 0, HUMAN_WEAPONS));
+      game.dirHp = hh?.hp; game.dirKills = 0;
+    }
     game.alert?.update(dt);
     // Tell the player when the machines have lost their trail.
     if ((game.huntT = (game.huntT || 0) - dt) <= 0 && game.enemies) {
@@ -1816,6 +1824,7 @@ async function buildZone(cfg) {
   game.nav = new NavGrid(game.world, game.gates);
   game.warfront = new Warfront(game, game.world);
   game.alert = new AlertMap(game);
+  game.director = new Director();
   game.killLog = [];
   await step('Laying salvage, books and the Crown-Web');
   game.loot = new Loot(game, game.world);

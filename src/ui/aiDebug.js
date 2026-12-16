@@ -60,7 +60,7 @@ export class AiDebug {
       for (const s of describe(e)) this.shape(s, camera, w, h);
     }
     g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(8, h - 26, 290, 18);
-    g.fillStyle = COLORS.label; g.fillText(`AI debug (F8) · ${shown} machine${shown === 1 ? '' : 's'} within ${RANGE} m`, 14, h - 13);
+    g.fillStyle = COLORS.label; g.fillText(`AI debug (F8) · ${shown} machine${shown === 1 ? '' : 's'} within ${RANGE} m${pacing(game.director)}`, 14, h - 13);
   }
 
   shape(s, camera, w, h) {
@@ -95,6 +95,9 @@ const fmt = (v) => (Number.isFinite(v) ? v.toFixed(v < 10 ? 1 : 0) : '∞');
 
 /* What the overlay draws for one machine, as plain shapes in world space. Kept free of the canvas so it
    can be unit tested. */
+// Footer note on the pacing director (ai/director.js).
+export const pacing = (d) => (d ? ` · pacing ${d.phase} · stress ${Math.round(d.level * 100)}%` : '');
+
 export function describe(e) {
   const out = [];
   const foot = e.position.clone().setY(e.position.y + 0.15);
@@ -125,6 +128,7 @@ export function describe(e) {
   if (e.target) lines.push(`${e.visible ? 'sees' : 'lost'} ${e.target.kind} · ${fmt(e.visible ? 0 : seenT)}/${fmt(mem)} s`);
   if (e.utility) lines.push(Object.entries(e.utility).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' '));
   if (e.morale !== undefined) lines.push(`morale ${Math.round(e.morale * 100)}%`);
+  if (e.closeRanks > 0) lines.push(`closing ranks ${Math.ceil(e.closeRanks)}s`);
   if (e.sense) lines.push(`senses ${e.sense}`);
   lines.push(`hp ${Math.round(e.hp)}/${Math.round(e.maxHp)}${e.broken ? ' · broken ' + ['head', 'gun arm', 'off arm', 'legs'].filter((_, i) => e.broken & (1 << i)).join(', ') : ''}`);
   out.push({ kind: 'label', at: head, lines });
