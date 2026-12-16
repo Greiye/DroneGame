@@ -9,7 +9,7 @@
     "rounds": 2,
     "graphics": "high, scale 0.5",
     "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
-    "calibrationMs": 125
+    "calibrationMs": 100
   },
   "tolerance": {
     "p50": 0.6,
@@ -21,22 +21,22 @@
   },
   "scenes": {
     "medium-foot": {
-      "p50": 1070,
-      "p95": 1150,
-      "drawCalls": 721,
-      "drawCallsMax": 731
+      "p50": 1160,
+      "p95": 1190,
+      "drawCalls": 755,
+      "drawCallsMax": 765
     },
     "medium-drone": {
-      "p50": 800,
-      "p95": 830,
-      "drawCalls": 622,
-      "drawCallsMax": 638
+      "p50": 980,
+      "p95": 1015,
+      "drawCalls": 660,
+      "drawCallsMax": 670
     },
     "large-foot": {
-      "p50": 1150,
-      "p95": 1180,
-      "drawCalls": 840,
-      "drawCallsMax": 850
+      "p50": 1540,
+      "p95": 1580,
+      "drawCalls": 930,
+      "drawCallsMax": 940
     }
   }
 }

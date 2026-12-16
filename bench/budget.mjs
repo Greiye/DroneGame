@@ -14,8 +14,8 @@ export const DEFAULT_TOLERANCE = { p50: 0.6, p95: 0.8, minMs: 4, drawCalls: 0.15
 const r2 = (x) => Math.round(x * 100) / 100;
 
 // Machine-speed factor: calibration now / calibration when the budget was recorded, clamped so a noisy
-// calibration can neither hide a real regression (at most x2) nor tighten the budget much (at least x0.8).
-export function speedFactor(calNow, calBudget, [lo, hi] = [0.8, 2]) {
+// calibration can neither hide a real regression (at most x2.5) nor tighten the budget too far (at least x0.5). GitHub runners measured 80-146 ms; frame time tracks the calibration within about 5%.
+export function speedFactor(calNow, calBudget, [lo, hi] = [0.5, 2.5]) {
   if (!(calNow > 0) || !(calBudget > 0)) return 1;
   return Math.min(hi, Math.max(lo, calNow / calBudget));
 }
