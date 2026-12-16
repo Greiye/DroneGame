@@ -5,6 +5,7 @@ import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../cor
 import { buildHumanoid, buildWeapon, poseHumanoid, HEAT } from '../game/humanoid.js';
 import { EnemyFire } from './fire.js';
 import { sfx } from '../core/audio.js';
+import { stepIndex } from '../core/audiomath.js';
 import { zoneAt, localHit, freshPlates, strike, PLATE_BIT, PLATE_TOAST } from './weakpoints.js';
 import { freeTree } from '../core/dispose.js';
 import { sel, seq, cond, act, SUCCESS, FAILURE, RUNNING } from '../ai/bt.js';
@@ -1077,6 +1078,12 @@ class Enemy {
     a.run = false; // machines don't run: a faster stride, same gait
     a.phase += dt * Math.min(speed, 8) * (a.run ? 2.2 : 3.4);
     a.swing = Math.max(0, a.swing - dt * 4);
+    // Footfalls you can place: a Siegebreaker's thud carries, a Fetch's step barely does.
+    const n = stepIndex(a.phase);
+    if (n !== this.stepN) {
+      this.stepN = n;
+      if (this.T.kind !== 'flyer' && speed > 0.6 && !this.submerged) sfx.footfall(this.T.kind === 'crawler' ? 'crawler' : this.type, this.position, Math.min(1.3, 0.6 + speed / 5));
+    }
     this.sync(dt);
   }
 

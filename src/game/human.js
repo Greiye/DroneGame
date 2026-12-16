@@ -10,6 +10,7 @@ import { buildViewModel, buildWristArm, ViewModelAnimator } from './viewmodel.js
 import { loadoutStats } from './loadout.js';
 import { modStats, applyModVisuals } from './gunsmith.js';
 import { sfx } from '../core/audio.js';
+import { stepIndex, stepLoudness } from '../core/audiomath.js';
 import { BOLT_TRACER, newAmmo, spareBolts, reloadPlan, swapMagazine, finishLegacy, thumbBolt, thumbTime, packBolt, canPack, pickUpMagazine, fitCapacity, COUNT_TIME } from './magazine.js';
 import { HUMAN_WEAPONS } from './weapons.js';
 import { BODY_PARTS, randomPart, partAtHeight, woundHit, freshWounds, woundRoll, bleedTick, limbsHurt, triage, applyTreatment, freshMeds, MEDS, BLEED_NAME } from './wounds.js';
@@ -720,7 +721,7 @@ export class Human {
     this.healT = MEDS[plan.item].time * (1 + 0.25 * this.armsHurt);
     this.reloading = 0;
     hud.toast(`${MEDS[plan.item].name}${plan.part ? ` on the ${BODY_PARTS[plan.part].name.toLowerCase()}` : ''}…`, 1200);
-    sfx.bandage();
+    this.cue('bandage');
   }
   tickHeal(dt) {
     if (this.healT <= 0) return;
@@ -778,23 +779,23 @@ export class Human {
     const plan = reloadPlan(this.ammo[this.weapon], W, W.mag, { fast });
     if (!plan) return false;
     this.plan = plan; this.reloadMax = plan.time * this.reloadK(); this.reloading = this.reloadMax; this.reloadP = 0;
-    sfx.magOut();
+    this.cue('magOut');
     return true;
   }
   finishReload() {
     const k = this.weapon, a = this.ammo[k], W = this.W(k), plan = this.plan;
     this.plan = null;
-    if (!plan || plan.kind === 'legacy') { finishLegacy(a, W.mag); if (k === 'shotgun') sfx.rack(); else sfx.magIn(); return; }
+    if (!plan || plan.kind === 'legacy') { finishLegacy(a, W.mag); if (k === 'shotgun') this.cue('rack'); else this.cue('magIn'); return; }
     if (plan.kind === 'thumb') { // one bolt at a time; keep going while there is room and bolts in the bag
-      if (thumbBolt(a, W.mag)) sfx.boltLoad();
+      if (thumbBolt(a, W.mag)) this.cue('boltLoad');
       if (a.mag < W.mag && a.reserve > 0) { this.plan = plan; this.reloadMax = this.reloading = thumbTime(W) * this.reloadK(); this.reloadP = 0; }
-      else { this.magKnown = true; if (k === 'shotgun') sfx.rack(); }
+      else { this.magKnown = true; if (k === 'shotgun') this.cue('rack'); }
       return;
     }
     const { dropped } = swapMagazine(a, plan.pick, plan.kind);
     if (dropped !== null) this.dropMag(k, dropped);
     this.magKnown = false;
-    if (k === 'shotgun') sfx.rack(); else sfx.magIn();
+    if (k === 'shotgun') this.cue('rack'); else this.cue('magIn');
   }
 
   /* Reload key on a magazine-fed crossbow (keyboard R, pad X):
@@ -811,7 +812,7 @@ export class Human {
         if (fast) {
           const done = this.reloadMax - this.reloading;
           this.plan = fast; this.reloadMax = fast.time * this.reloadK(); this.reloading = Math.max(0.05, this.reloadMax - done);
-          sfx.magDrop();
+          this.cue('magDrop');
         }
         this.rHold = -1;
         return;
@@ -824,18 +825,23 @@ export class Human {
       this.rHold += dt;
       if (this.rHold <= TAP) return;
       if (this.sprinting || this.ads > 0.5 || this.reloading > 0 || this.swapT > 0) { this.rHold = -1; this.checkHold = 0; this.packT = 0; return; }
-      if (was <= TAP) sfx.magCheck(); // magazine half out, a look and a feel
+      if (was <= TAP) this.cue('magCheck'); // magazine half out, a look and a feel
       this.checkHold = this.rHold - TAP;
       if (this.checkHold >= COUNT_TIME && !this.magKnown) this.magKnown = true;
       if (this.rHold > PACK_AFTER && canPack(a, W.mag)) {
         this.packT += dt;
-        if (this.packT >= thumbTime(W)) { this.packT -= thumbTime(W); if (packBolt(a, W.mag) >= 0) sfx.boltLoad(); }
+        if (this.packT >= thumbTime(W)) { this.packT -= thumbTime(W); if (packBolt(a, W.mag) >= 0) this.cue('boltLoad'); }
       } else this.packT = 0;
       return;
     }
     // Released.
     if (this.rHold <= TAP && this.reloading <= 0) this.startReload(W);
     this.rHold = -1; this.packT = 0; this.checkHold = 0;
+  }
+  // A reload or dressing sound: played here, and sent so other players hear it from where you stand.
+  cue(k) {
+    sfx[k]();
+    this.game.net?.fx({ t: 'snd', k, p: this.pos.toArray().map((v) => +v.toFixed(1)) });
   }
   get packing() { return this.rHold > PACK_AFTER && this.packT > 0; }
 
@@ -847,7 +853,7 @@ export class Human {
     g.scene.add(m);
     this.droppedMags.push({ k, n, mesh: m, t: 1.2 });
     if (this.droppedMags.length > 6) g.scene.remove(this.droppedMags.shift().mesh);
-    sfx.magDrop();
+    this.cue('magDrop');
   }
   tickDroppedMags(dt) {
     const g = this.game;
@@ -859,7 +865,7 @@ export class Human {
       const where = pickUpMagazine(a, d.n, W.mag, W.spares || 0);
       g.scene.remove(d.mesh); this.droppedMags.splice(i, 1);
       g.hud?.toast(where === 'pouch' ? 'Magazine back in its pouch' : d.n > 0 ? `Pouches full: ${d.n} bolts into the bag` : 'Pouches full: left the empty magazine', 1200);
-      sfx.magIn();
+      this.cue('magIn');
     }
   }
 
@@ -1011,6 +1017,12 @@ export class RemoteHuman {
     Object.assign(this.anim, { move: Math.min(1, sp / 2), run: sp > 6, pilot: last.pilot, crouch: last.stance === 1 });
     this.stance = ['stand', 'crouch', 'prone'][last.stance] || 'stand';
     this.anim.phase += dt * Math.min(sp, 7) * 3;
+    // Their footfalls, placed where they are: a machine-side player clanks like an Ironclad.
+    const n = stepIndex(this.anim.phase);
+    if (n !== this.stepN) {
+      this.stepN = n;
+      if (this.alive && !last.inCar && !last.pilot) sfx.footfall(this.side === 'machine' ? 'walker' : 'soldier', p, stepLoudness({ speed: sp, stance: this.stance, sprint: sp > 6, kg: 12 }));
+    }
     this.yaw = yaw; this.crouch = !!last.crouch;
     const m = this.model;
     m.root.visible = this.alive && !last.inCar;
