@@ -108,6 +108,7 @@ export const MEDS = {
   splint: { name: 'Splint', time: 2.6, max: 2, start: 1 },
   physick: { name: 'Physick kit', time: 1.5 },
 };
+export const MEDKIT_MAX = 3; // physick kits you can carry
 export const freshMeds = () => ({ tourniquet: MEDS.tourniquet.start, bandage: MEDS.bandage.start, splint: MEDS.splint.start });
 const TRIAGE_ORDER = ['head', 'torso', 'legL', 'legR', 'armL', 'armR'];
 

@@ -26,6 +26,7 @@ if (!globalThis.navigator?.getGamepads) Object.defineProperty(globalThis, 'navig
 const { Input } = await import('../../src/core/input.js');
 const { runSkirmish } = await import('../../src/sim/skirmish.js');
 const { runDive, HZ } = await import('../../src/sim/dive.js');
+const { runSortie } = await import('../../src/sim/sortie.js');
 
 /* Recorded device input -> the Sub's axes, through the real Input class (keyboard and gamepad).
    Script entries: { t, keys: { down: ['KeyC'], up: ['Space'] } } and { t, pad: { buttons: [13], axes: [lx, ly, rx, ry], lt, rt } }
@@ -75,6 +76,7 @@ export function runReplay(script) {
     return sealed(() => runDive(script, { controls }));
   }
   if (script.kind === 'skirmish') return sealed(() => runSkirmish(script));
+  if (script.kind === 'sortie') return sealed(() => runSortie(script));
   throw new Error(`replay ${script.name}: unknown kind "${script.kind}"`);
 }
 

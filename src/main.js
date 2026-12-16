@@ -61,6 +61,9 @@ import { Warfront } from './game/warfront.js';
 import { HackDeck } from './game/hacking.js';
 import { Vehicles } from './game/vehicles.js';
 import { Hud } from './ui/hud.js';
+import { ISSUE, surplus, apply as applyPack, fit as fitPack, deposit, loadStash, saveStash, takeOutbound, clean as cleanPack, add as addPack, isEmpty, describe as describePack, total as packTotal } from './game/stash.js';
+import { openStash } from './ui/stashScreen.js';
+import { modStats } from './game/gunsmith.js';
 import { initMenuBg } from './ui/menuBg.js';
 
 const $ = (s) => document.querySelector(s);
@@ -652,6 +655,8 @@ const game = {
 
   onHumanDown(h, cause) {
     if (h.vehicle) game.vehicles?.exit(h);
+    // No gear loss: what you carried above the issue goes onto the operator you respawn as.
+    if (h === game.human && !h.machine) { game.pack = surplus(h, packCtx(h)); game.packReady = true; }
     game.stats.operatorDowns++;
     game.lastPos.copy(h.pos);
     if (game.bot) game.bot.destroy('Falconer down — link lost');
@@ -677,7 +682,9 @@ const game = {
       game.openExit(EXIT_TIME * 1000);
       return;
     }
-    // Ward 5 won: the run is over.
+    // Ward 5 won: the run is over. The pack goes into the stash.
+    bankPack('The run is over: your pack goes into the Eyrie stash');
+    game.runOver = true;
     clearRun(); game.runlog.end(game, 'freed');
     game.exitOpen = false; game.huntOn = false;
     const el = $('#mission-end');
@@ -819,6 +826,7 @@ function spawnHuman(intro = false) {
   if (fd) { const p = fd.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, 2 + Math.random() * 3)); p.y = game.world.groundAt(p.x, p.z) + 0.1; sp = { pos: p, yaw: Math.atan2(game.world.home.x - p.x, game.world.home.z - p.z) + Math.PI }; intro = false; }
   game.human = new Human(game, sp.pos, sp.yaw);
   game.human.money = game.money;
+  putOnPack(game.human, intro);
   if (game.missionCfg?.time === 'night' && !game.human.machine) game.human.flashlight = true;
   if (game.human.machine && game.redVision === undefined) game.redVision = true;
   game.gogglesOn = false;
@@ -1679,13 +1687,59 @@ const EXIT_TIME = 90;  // seconds the postern stays open before the hunt begins
 // entered, cleared when the run ends. Standing, loadout and Counter-Hexes already live in settings.
 const RUN_KEY = 'skydrone.run';
 function saveRun() {
-  if (game.net || game.side === 'machine' || game.world?.kind === 'google') return;
+  if (game.net || game.side === 'machine' || game.world?.kind === 'google' || game.runOver) return;
   const st = { ...game.stats, start: performance.now() - game.stats.start }; // elapsed ms, rebased on resume
-  try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, runId: game.runlog.run?.id || null, mode: game.mode, size: settings.citySize || 'medium', at: Date.now() })); } catch { /* storage full / private mode: no save */ }
+  try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, pack: currentPack(), runId: game.runlog.run?.id || null, mode: game.mode, size: settings.citySize || 'medium', at: Date.now() })); } catch { /* storage full / private mode: no save */ }
   syncContinue();
 }
 function loadRun(anyWard = false) { try { const r = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return r?.v === 1 && (r.ward > 0 || anyWard) ? r : null; } catch { return null; } }
-function clearRun() { try { localStorage.removeItem(RUN_KEY); } catch { /* ignore */ } syncContinue(); }
+function clearRun(bank = false) {
+  // An abandoned run's pack is not lost: it goes into the stash.
+  if (bank) { const r = loadRun(true), p = cleanPack(r?.pack); if (!isEmpty(p)) deposit(p); }
+  try { localStorage.removeItem(RUN_KEY); } catch { /* ignore */ }
+  syncContinue();
+}
+
+/* ---------- the pack and the Eyrie stash (stash.js) ----------
+   game.pack: items above the standard issue waiting to go onto the next operator (set at the postern,
+   on a fall, on resume and at the start of a run from what was packed in the menu). game.packReady
+   says it is already decided; otherwise travel takes it from the operator as it stands. */
+function packCtx(h) {
+  if (h?.W) return { magOf: (k) => h.W(k).mag, maxGrenades: h.maxGrenades };
+  return { magOf: (k) => modStats(k, game.mods?.[k]).mag, maxGrenades: ISSUE.grenades + (normalizeRole(game.loadout?.role) === 'sapper' ? ROLE_K.sapper.grenades : 0) };
+}
+function currentPack() {
+  if (game.side === 'machine') return {};
+  if (game.packReady || !game.human?.alive || game.human.machine) return cleanPack(game.pack);
+  return surplus(game.human, packCtx(game.human));
+}
+function putOnPack(h, entering) {
+  const pack = cleanPack(game.pack);
+  game.pack = {}; game.packReady = false;
+  if (h.machine || isEmpty(pack)) return;
+  const left = applyPack(h, pack, packCtx(h));
+  if (!isEmpty(left)) deposit(left);
+  const carried = describePack(addPack({}, Object.fromEntries(Object.entries(pack).map(([id, n]) => [id, n - (left[id] || 0)]))));
+  if (carried) setTimeout(() => hud.toast(`${entering ? 'Your pack comes with you' : 'Your pack is still on you'}: ${carried}${isEmpty(left) ? '' : ' (the rest went to the stash)'}`, 3000), entering ? 3000 : 400);
+}
+function bankPack(why) {
+  const p = currentPack();
+  game.pack = {}; game.packReady = true;
+  if (isEmpty(p)) return;
+  deposit(p);
+  hud.toast(`${why}: ${describePack(p)}`, 3500);
+}
+// Between wards, after the road: move what you carry into the stash, or take from it.
+async function stashBetweenWards(nextWard) {
+  const h = game.human;
+  if (game.side === 'machine' || !h || h.machine) return;
+  const ctx = packCtx(h), { pack, over } = fitPack(currentPack(), ctx), s = loadStash();
+  const r = await openStash({ title: `Before Ward ${nextWard}`, sub: `The Eyrie stash · ${packTotal(s.items)} kept · carry goes through the postern with you`, pack, items: addPack(s.items, over), ctx, doneLabel: 'Through the postern' });
+  s.items = r.items; saveStash(s);
+  game.pack = r.pack; game.packReady = true;
+  saveRun();
+}
+
 function syncContinue() {
   runLogCount();
   const b = document.getElementById('btn-continue'); if (!b) return;
@@ -1717,6 +1771,7 @@ async function roadTravel(side) {
   if (game.side === 'machine') { travel(Math.floor(Math.random() * 1e9), OPPOSITE[side]); return; }
   game.roadOpen = true; input.enabled = false; document.exitPointerLock?.();
   const r = await pickRoad((game.mapIndex || 0) + 2);
+  await stashBetweenWards((game.mapIndex || 0) + 2);
   game.roadOpen = false; input.enabled = true;
   game.road = r;
   if (r.st) addStanding(r.st);
@@ -1859,6 +1914,7 @@ async function travel(seed, entry, remoteCfg) {
   const cfg = remoteCfg || { kind: 'arena', seed, size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
   if (!remoteCfg) game.net?.send({ t: 'mapnext', cfg });
   game.exitOpen = false; game.huntOn = false; // the hunt must not tick against a torn-down zone
+  if (game.side !== 'machine' && !game.packReady && game.human?.alive && !game.human.machine) { game.pack = surplus(game.human, packCtx(game.human)); game.packReady = true; } // what you carry comes with you
   try {
     teardownZone();
     await buildZone(cfg);
@@ -2444,7 +2500,9 @@ async function startGame() {
       Object.assign(game.stats, resume.stats || {}, { start: performance.now() - (resume.stats?.start || 0) });
       Object.assign(game.bb, resume.bb || {});
       game.road = roadById(resume.road);
-    } else if (mode === 'solo') clearRun(); // a fresh run replaces the old save
+    } else if (mode === 'solo') clearRun(true); // a fresh run replaces the old save (its pack goes to the stash)
+    game.runOver = false;
+    game.pack = game.side === 'machine' ? {} : resume ? cleanPack(resume.pack) : takeOutbound(); game.packReady = true;
     applyCounterHexes(false);
     await buildZone(worldConfig);
     for (const i of game._wrecks || []) game.wreckBuilding(i, true); // late join: buildings already down
@@ -2870,6 +2928,16 @@ function renderLoadout() {
 }
 function saveLoadout() { game.loadout = normalizeLoadout(game.loadout); settings.loadout = game.loadout; saveSettings(); renderLoadout(); loadoutSummary(); }
 let opView = null;
+$('#btn-stash').addEventListener('click', async () => {
+  if (game.running) { hud.toast('The stash opens between wards, at the postern', 2000); return; }
+  const s = loadStash();
+  $('#menu').hidden = true;
+  const r = await openStash({ title: 'The Eyrie stash', sub: 'Pack for your next sortie: what you carry goes into the first ward on top of the issue', pack: s.pack, items: s.items, ctx: packCtx(null), doneLabel: 'Back' });
+  s.pack = r.pack; s.items = r.items; saveStash(s);
+  $('#menu').hidden = false; stashSummary();
+});
+function stashSummary() { const el = $('#stash-summary'); if (!el) return; const s = loadStash(); el.textContent = `${packTotal(s.items)} kept${isEmpty(s.pack) ? '' : ` · packed for the next sortie: ${describePack(s.pack, 3)}`}`; }
+stashSummary();
 $('#btn-loadout').addEventListener('click', async () => { $('#menu').hidden = true; $('#loadout').hidden = false; renderLoadout(); opView ||= new (await import('./ui/operatorView.js')).OperatorView($('#lo-view')); opView.set(game.loadout); opView.open(); });
 $('#lo-close').addEventListener('click', () => { $('#loadout').hidden = true; $('#menu').hidden = false; if (game.running) hud.toast('New loadout applies when you respawn', 2200); });
 loadoutSummary();
@@ -2904,7 +2972,7 @@ $('#btn-fs-menu').addEventListener('click', () => setFullscreen(!isFullscreen())
 // (iPhone Safari has no full-screen API: skip quietly here; the full-screen buttons explain Add to Home Screen.)
 for (const id of ['#btn-play', '#btn-resume']) $(id).addEventListener('click', () => { if ($('#opt-fs').checked && canFullscreen) setFullscreen(true); });
 if (!canFullscreen && navigator.standalone) { $('#btn-fs').hidden = true; $('#btn-fs-menu').hidden = true; } // already full screen from the home screen
-$('#btn-next').addEventListener('click', () => { clearRun(); $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; game.runlog.begin(game); travel(Math.floor(Math.random() * 1e9), null); });
+$('#btn-next').addEventListener('click', () => { clearRun(); game.runOver = false; game.pack = game.side === 'machine' ? {} : takeOutbound(); game.packReady = true; $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; game.runlog.begin(game); travel(Math.floor(Math.random() * 1e9), null); });
 $('#btn-end-menu').addEventListener('click', () => { $('#mission-end').hidden = true; openMenu(); });
 
 buildEnemyChecks();
