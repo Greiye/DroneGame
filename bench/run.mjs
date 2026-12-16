@@ -96,7 +96,7 @@ async function bootWard(browser, url, ward, cfg, errors) {
       localStorage.clear();
       localStorage.setItem('skydrone.prologue', '1');
       localStorage.setItem('skydrone.hints', JSON.stringify(hints));
-      localStorage.setItem('skydrone.settings', JSON.stringify({ citySize: size, timeOfDay: 'day', shadows: true, blur: false, bodycam: true, gradeOff: 1, grade: 0, dayDefault: 1, blurDefault: 1, bodycamDefault: 1, hints: false, perf }));
+      localStorage.setItem('skydrone.settings', JSON.stringify({ citySize: size, cityLayout: 'grid', timeOfDay: 'day', shadows: true, blur: false, bodycam: true, gradeOff: 1, grade: 0, dayDefault: 1, blurDefault: 1, bodycamDefault: 1, hints: false, perf }));
     } catch { /* storage blocked */ }
     // requestAnimationFrame under benchmark control: in manual mode callbacks wait in a queue until
     // __bench.step(t) runs them with a simulated timestamp. Callbacks the real browser already holds

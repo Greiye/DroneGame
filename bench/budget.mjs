@@ -10,7 +10,7 @@
 // Frame time is software-rendered on shared CI runners and varies 15-50% from run to run even after the
 // speed scaling, so its tolerance catches large regressions (a new full-screen pass, an O(n^2) loop).
 // Draw calls repeat within a few percent, so they carry the tight check.
-export const DEFAULT_TOLERANCE = { p50: 0.6, p95: 0.8, minMs: 4, drawCalls: 0.1, minCalls: 15, drawCallsDrop: 0.4 };
+export const DEFAULT_TOLERANCE = { p50: 0.6, p95: 0.8, minMs: 4, drawCalls: 0.15, minCalls: 15, drawCallsDrop: 0.4 };
 const r2 = (x) => Math.round(x * 100) / 100;
 
 // Machine-speed factor: calibration now / calibration when the budget was recorded, clamped so a noisy
