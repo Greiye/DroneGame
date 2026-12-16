@@ -4,6 +4,7 @@
    budgeted per frame, capped in size, and the result is string-pulled into a few waypoints.
    (Same idea as Cult Quarry's level.find_path, on a much bigger map.) */
 import * as THREE from 'three';
+import { rand } from './rng.js';
 
 const CELL = 2;
 const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
@@ -151,7 +152,7 @@ export function navSteer(nav, agent, goal, dt) {
   const moved = !agent._pathGoal || Math.hypot(agent._pathGoal.x - goal.x, agent._pathGoal.z - goal.z) > 5;
   if ((!agent._path || moved || agent._repathT <= 0) && nav.budget > 0) {
     agent._path = nav.path(p, goal, 7000, !!agent.swims);
-    agent._pathGoal = goal.clone(); agent._pathI = 0; agent._repathT = 3 + Math.random();
+    agent._pathGoal = goal.clone(); agent._pathI = 0; agent._repathT = 3 + rand();
   }
   const path = agent._path;
   if (!path) return goal;

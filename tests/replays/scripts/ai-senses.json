@@ -1,0 +1,81 @@
+{
+  "name": "ai-senses",
+  "kind": "ai",
+  "seed": 6620,
+  "seconds": 50,
+  "difficulty": "veteran",
+  "behavior": "patrol",
+  "note": "A long wall hides the player from a Testudo and an Ironclad. The player creeps past the Testudo slowly and crouched (too soft to feel), then walks briskly past the Ironclad (too far for it to hear a walk). The Testudo should feel the brisk footsteps through the ground and come looking; the Ironclad should only come once it hears the Testudo's guns.",
+  "walls": [
+    {
+      "x": 0,
+      "z": 20,
+      "hx": 34,
+      "hz": 1,
+      "h": 3
+    }
+  ],
+  "machines": [
+    {
+      "type": "crawler",
+      "at": [
+        -15,
+        28
+      ],
+      "facing": 0,
+      "post": true
+    },
+    {
+      "type": "walker",
+      "at": [
+        18,
+        30
+      ],
+      "facing": 180,
+      "post": true
+    }
+  ],
+  "player": {
+    "hp": 400,
+    "path": [
+      {
+        "t": 0,
+        "at": [
+          -40,
+          12
+        ],
+        "crouch": true
+      },
+      {
+        "t": 30,
+        "at": [
+          -5,
+          12
+        ],
+        "crouch": true
+      },
+      {
+        "t": 31,
+        "at": [
+          -5,
+          12
+        ]
+      },
+      {
+        "t": 46,
+        "at": [
+          40,
+          12
+        ]
+      },
+      {
+        "t": 50,
+        "at": [
+          40,
+          12
+        ]
+      }
+    ],
+    "shots": []
+  }
+}

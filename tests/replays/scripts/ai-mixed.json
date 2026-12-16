@@ -1,0 +1,37 @@
+{
+  "name": "ai-mixed",
+  "kind": "ai",
+  "seed": 5150,
+  "seconds": 30,
+  "difficulty": "terminator",
+  "behavior": "hunt",
+  "note": "A hunter group of mixed kinds (a Wyvern overhead, a Testudo, a Reaver, a Longeye) finds the player in the open. Flyers, crawlers, melee and overwatch each take their own branch.",
+  "walls": [
+    { "x": 10, "z": 10, "hx": 3, "hz": 3, "h": 3 },
+    { "x": -15, "z": 30, "hx": 4, "hz": 2, "h": 3 },
+    { "x": 25, "z": 40, "hx": 2, "hz": 5, "h": 3 }
+  ],
+  "machines": [
+    { "type": "hk", "at": [0, 60] },
+    { "type": "crawler", "at": [10, 55] },
+    { "type": "runner", "at": [-8, 50] },
+    { "type": "sniper", "at": [20, 80] }
+  ],
+  "player": {
+    "hp": 1500,
+    "path": [
+      { "t": 0, "at": [0, 0] },
+      { "t": 15, "at": [-10, 15] },
+      { "t": 30, "at": [-10, 15] }
+    ],
+    "shots": [
+      { "t": 6, "at": "nearest", "dmg": 40 },
+      { "t": 8, "at": "nearest", "dmg": 40 },
+      { "t": 10, "at": "nearest", "dmg": 40 },
+      { "t": 12, "at": "nearest", "dmg": 40, "part": "legs" },
+      { "t": 14, "at": "nearest", "dmg": 40 },
+      { "t": 18, "at": "nearest", "dmg": 60 },
+      { "t": 20, "at": "nearest", "dmg": 60 }
+    ]
+  }
+}

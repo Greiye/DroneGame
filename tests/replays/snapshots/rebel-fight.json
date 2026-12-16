@@ -242,5 +242,11 @@
         "rotor @ 6.53 s"
       ]
     }
+  },
+  "rebelMorale": {
+    "value": 0.92,
+    "broken": false,
+    "breaks": 0,
+    "rallies": []
   }
 }

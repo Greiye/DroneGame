@@ -4,6 +4,7 @@ import { R, phys, GROUPS, own, removeBody, raycast, v3 } from '../core/physics.j
 import { sfx } from '../core/audio.js';
 import { PRY } from '../enemies/weakpoints.js';
 import { freeTree } from '../core/dispose.js';
+import { BLAST_R } from '../ai/noise.js';
 
 // A bolt or round in a humanoid machine's head (above its headY) does this much more.
 export const HEADSHOT_MULT = 2.5;
@@ -216,6 +217,7 @@ export class Combat {
   // ---------- explosions (player weapons) ----------
   explode(pos, radius, damage, sourceId, remote = false) {
     this.blast(pos, radius, damage);
+    this.game.noise?.emit(pos, BLAST_R, this.game.enemies?.time || 0, null); // every faction hears a blast
     this.game.gadgets?.blast(pos, radius, damage);
     this.game.lampreys?.blast(pos, radius, damage, remote);
     this.game.blinds?.blast(pos, radius, damage);

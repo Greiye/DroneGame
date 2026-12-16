@@ -15,7 +15,7 @@ export const TIPS = {
   mimic: { name: 'Mimic-Beacon', n: 2 },
 };
 // How much a bolt does to each machine, before tip and placement.
-export const ARMOUR = { walker: 0.15, heavy: 0.08, commander: 0.04, sniper: 0.5, infiltrator: 0.5, runner: 0.7, crawler: 0.35, hk: 2.5, swarmer: 3, diver: 2 };
+export const ARMOUR = { walker: 0.15, heavy: 0.08, commander: 0.04, sniper: 0.5, infiltrator: 0.5, runner: 0.7, crawler: 0.35, hk: 2.5, swarmer: 3, diver: 2, scout: 2.5, artillery: 0.1 };
 
 /* What a bolt does to a machine: the damage multiplier, and whether it blinds (sense-table) or lames
    (joint seal). Pure, so the replays use the same rule as Crossbow.onEnemy.

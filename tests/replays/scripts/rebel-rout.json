@@ -1,0 +1,102 @@
+{
+  "name": "rebel-rout",
+  "about": "A rebel crew (Yeoman leading, Volleyer, Arbalester, Sapper) caught by two Ironclads and a heavy at mid range, no Falconer. Shows morale: the squad breaks when its leader falls or it loses too many, runs, and rallies once the shooting stops.",
+  "kind": "skirmish",
+  "seed": 7311,
+  "difficulty": "terminator",
+  "duration": 90,
+  "rebels": [
+    {
+      "id": "yeoman",
+      "kit": "rifle",
+      "at": [
+        0,
+        0
+      ],
+      "leader": true
+    },
+    {
+      "id": "volleyer",
+      "kit": "gunner",
+      "at": [
+        3,
+        4
+      ]
+    },
+    {
+      "id": "arbalester",
+      "kit": "crossbow",
+      "at": [
+        -4,
+        2
+      ]
+    },
+    {
+      "id": "sapper",
+      "kit": "breacher",
+      "at": [
+        2,
+        -5
+      ]
+    }
+  ],
+  "machines": [
+    {
+      "id": "ironclad-1",
+      "type": "walker",
+      "at": [
+        60,
+        6
+      ],
+      "weapons": [
+        "plasma",
+        "melee"
+      ]
+    },
+    {
+      "id": "ironclad-2",
+      "type": "walker",
+      "at": [
+        62,
+        -8
+      ],
+      "weapons": [
+        "plasma",
+        "melee"
+      ]
+    },
+    {
+      "id": "ironclad-3",
+      "type": "walker",
+      "at": [
+        58,
+        14
+      ],
+      "weapons": [
+        "plasma",
+        "melee"
+      ]
+    },
+    {
+      "id": "heavy",
+      "type": "heavy",
+      "at": [
+        70,
+        0
+      ]
+    },
+    {
+      "id": "longeye",
+      "type": "sniper",
+      "at": [
+        110,
+        10
+      ],
+      "weapons": [
+        "railgun",
+        "melee"
+      ]
+    }
+  ],
+  "inputs": []
+}

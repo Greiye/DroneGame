@@ -103,7 +103,7 @@ npm run test:replay # deterministic replays against stored snapshots (also runs 
 ```
 
 ### Replays
-Balance changes are checked by deterministic replays. Each script in `tests/replays/scripts/` is a recorded fight or dive:
+Balance and AI changes are checked by deterministic replays. Each script in `tests/replays/scripts/` is a recorded fight, dive or machine-AI scenario:
 
 - `falconer-skirmish`: a Falconer with the Rattler repeater and crossbow against Hornets, a Reaver, an Ironclad, a Testudo and a Siegebreaker.
 - `falconer-wounded`: an unarmoured Falconer caught in the open by a Siegebreaker, an Ironclad and a Reaver; checks bleeds and broken limbs.
@@ -112,6 +112,32 @@ Balance changes are checked by deterministic replays. Each script in `tests/repl
 - `sub-dive`: a heavy Sparrow on Sub Thrusters, driven by recorded gamepad and keyboard input through the real `Input` class.
 
 `src/sim/` replays them headlessly at a fixed 60 Hz step with seeded random streams (one per actor) and no wall clock: `Math.random`, `Date.now` and `performance.now` throw during a replay. The sims use the game's own stat tables and rules (weapons, machine types and difficulty, rebel kits, Sparrow parts, armour, bolt tips, ballast), several of which live in pure modules (`src/game/wounds.js`, `src/game/weapons.js`, `src/bots/ballast.js`) that the game itself runs. They measure balance numbers, not AI pathing, line of sight or physics.
+
+#### Machine-AI replays
+The `ai-*` scripts check how the machines think. `src/sim/aiworld.js` runs the real machine brains (behaviour trees, cover search, nav grid, squad radio, alert levels) with Rapier physics on a small flat test yard of walls, at a fixed 30 Hz step, with the AI's random rolls drawn from one seeded stream (`src/ai/rng.js`). A scripted player walks a path and lands listed hits. The snapshot is the decision log: each machine's action changes with their times (`12.27 In cover`), its role, when it first saw the player, shots fired, cover spots used, where it last saw the player and how the fight ended. Same seed, same squad decisions.
+
+- `ai-ambush`: a walker squad and a Siegebreaker meet a player who shoots, then breaks line of sight.
+- `ai-search`: a pair sees the player for a moment, searches from the last sighting, then gives up.
+- `ai-mixed`: a Wyvern, a Testudo, a Reaver and a Longeye hunt a player in the open.
+- `ai-senses`: a player creeps past a Testudo behind a wall unnoticed, then walks briskly; the Testudo feels the footsteps through the ground and the Ironclad only hears of it by radio.
+- `ai-spotters`: a Mangonel behind a tall wall and two Magpie scouts. The player downs one scout before its call; the other calls in a wave and marks the player for stones until it is downed, then the Mangonel holds its fire.
+- `ai-injury`: four Ironclads with knees, sense-table, gun arm or nothing shot off hunt a tough player; the clawed one closes in to tear.
+
+Script format: `{ kind: 'ai', seed, seconds, difficulty, behavior, walls: [{ x, z, hx, hz, h }], machines: [{ type, at: [x, z], facing, broken: ['head' | 'armR' | 'armL' | 'legs'], post }], player: { hp, path: [{ t, at, crouch, sprint }], shots: [{ t, at: index | 'nearest', dmg, part }] } }`. Three.js object names (random UUIDs) and Rapier's profiler clock are the only random or clock reads let through, with fixed values. `facing` is a heading in degrees (0 faces -z), `broken` starts the machine with those parts shot off, and `post: true` makes it stand at its spawn point instead of wandering.
+
+#### AI debug overlay
+Press **F8** in game (or open the game with `?aidebug`) to see what every machine within 120 m is thinking: its action, target and how long it has searched against its memory, its sight range, where it last saw you (fading as it forgets), and the cover, peek, flank and retreat spots it picked.
+
+#### How machines decide
+- **Utility scores** (`src/ai/utility.js`): every 0.5 s each machine rates retreat, cover, flank, suppress, push and call-for-help from 0 to 1 with fuzzy rules over its health, ammo, range, exposure, squad support, how long the target has been lost and incoming fire ([Yuka](https://github.com/Mugen87/yuka)'s fuzzy module, MIT). Type and role tilt the scores (heavies suppress, runners push, leaders call for help). The behaviour tree still decides what can run; the scores pick among the branches that can.
+- **Fading memory** (`src/ai/memory.js`): sightings, radio reports and sounds are stored with a confidence that fades over the machine's memory span. The search point drifts along the target's last heading and the search radius widens with time; a machine gives up once confidence drops below 8%.
+- **Position scoring** (`src/ai/tactics.js`): cover spots are ranked by travel, range, flank angle, distance from the threat and crowding next to squadmates, with profiles for cover, advance, flank, retreat and overwatch; the best few are checked with rays for real cover and a clear sight line from the peek spot.
+- **Morale** (`src/ai/morale.js`): Free Folk crews and squads break when their leader falls or they lose too many (a crew of three: the leader or two of them; a squad of five: the leader or three). A broken crew drops its salvage run and runs for the nearest exit; a broken skirmish squad runs from the machines and rallies after a quiet spell. Machines never break: a squad that loses half its members in 30 s closes ranks, a new leader radios for help at once and the rest press the attack.
+- **Pacing director** (`src/ai/director.js`): tracks the Falconer's stress (damage taken, machines hunting them, kills, low health or bolts). Hunt waves come only in the build phase; after a peak it holds them back until you've recovered, sends sooner and bigger waves to a player who has been left alone, and smaller ones to a strained one. The F8 overlay's footer shows the phase and stress.
+- **Senses by type** (`src/ai/senses.js`): each machine has a field of view (a Longeye's narrow 50° scope, an Ironclad's 130°, all round for Wyverns and swarmers) and sees only 40% as far outside it. Commanders, Infiltrators and Wyverns see heat through smoke and darkness. Testudos feel footsteps through the ground within 22 m, walls or not, unless you move at a crouched creep. Sub hunters, Testudos and Siegebreakers ping sonar through water. The F8 overlay draws the cone and lists the senses.
+- **Noise is shared** (`src/ai/noise.js`): machine gunfire, rockets and blasts go on one board every faction listens to. Idle machines go to look at a loud fight they hear, anyone's; Free Folk crews 30 m or more off work their way to 25 m short of it and wait for the salvage. Crossbows and claws make no noise, so a quiet kill stays quiet and a loud fight covers your footsteps.
+- **Scouts and spotter-bound artillery** (`src/ai/spotters.js`): a Magpie scout drone that sees you starts a 3 s call (toast and alarm). Down it in time, or the sector's alert rises a whole step and a hunt wave heads for where it called from. While it watches it marks you for Mangonels, heavy machines that lob stones over walls but can only fire on a scout's fresh mark: kill the scouts and the Mangonels go blind.
+- **Damage changes behaviour** (`src/ai/injury.js`): a machine with its sense-table shot off stops advancing, rakes the last place it sensed you, listens harder and calls for help. Shot-out knees stop it flanking or falling back; it digs in and shoots, and pushes when badly hurt. A gunner left with only claws closes in to tear. With the weak-points work, a machine that has lost an armour plate favours cover and falling back.
 
 Each replay's outcome summary (damage dealt and taken, time to kill, shots and hits, ammo used, final state; depth, sink rate and battery for the dive) is compared with `tests/replays/snapshots/<name>.json`. An unexpected change fails CI with a diff such as `actors.falconer.ammoUsed.rifle: 50 -> 46`.
 
