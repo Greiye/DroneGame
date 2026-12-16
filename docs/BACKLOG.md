@@ -152,6 +152,14 @@ Decisions: flooding on **every map** (varying amount), **humans swim**, **boat c
 ## The Tether (Field-Blinds, Relay Chain, Loom-Weaver)
 See [TETHER.md](TETHER.md), phases T1-T8. Suggested order: T1, T2, T4 (Cold-Drop, tripwires), T3, T5, then T6 Loom and T7 Longships after the water work.
 
+## Machine behaviour depth (planned, awaiting go-ahead)
+Ideas taken from how other extraction shooters handle machine enemies. Only the mechanics are borrowed: names, designs and looks stay our own.
+1. **Damage that changes movement.** Limbs and rotors as separate hit zones on the physics body. A walker that loses a leg limps and turns slower; a flier that loses a rotor drifts, lists or spirals down. Damage is driven procedurally (gait and thrust scaled per lost part, a tilt on the body), not with new animations.
+2. **Spotter-bound artillery.** A heavy machine that can only fire on a marked spot, and one or two spotter drones that supply the marks. Kill the spotters and it goes blind. This is the machine side's version of the Falconer's marks, and the spotters are good targets for the Sparrow.
+3. **Scouts that call for help.** A small scout drone. When it sees the party it starts a call (shown as a red terminal line plus an audio cue). Kill it within about 3 s, or the alert level rises a step and a hunt wave comes to its position. Hooks into the existing alert levels and hunt waves.
+4. **Armour plates, then the core.** Heavy machines carry plates you can break off. Hits on a plate are mostly absorbed; once it is gone, the core takes full damage. Sapper EMP and grenades strip plates, and the Falconer's lance does the killing. Broken plates drop as salvage.
+5. **Noise as a shared signal.** Gunfire, explosions and vehicles add to the hearing system for every faction: machines and NPC squads both converge on a loud fight. The player can draw a patrol onto a squad, or use a fight's noise to move unheard. Suppressed or melee kills keep a fight quiet.
+
 ## Investigations
 - **Freeze after ~20 min play** — loop now survives exceptions (`simStep`/render try/catch) and logs to the pause-menu error box; geometry leak fixed. Need the error box contents from a freeze to find the root cause.
 - **Save/resume** (done: `skydrone.run` in localStorage, solo Falconer runs on the generated Burgh. Written as each ward is entered: ward, silver, stats, Black Box, road. "Continue run" on the menu; a fresh solo Play or the run's end clears it.)
