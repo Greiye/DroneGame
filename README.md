@@ -14,8 +14,11 @@ Falconers must get to the demon forge and slay it to end the robotic rogue cells
 
 ---------
 
+## Game Direction
+
 Nov 30 or so:
-I wanted to create a drone game and fly around my city, but I got this
+I wanted to create a drone game and fly around my city, but I got sidetracked. Inspired by FPV and Ukraine drone sim, The project is what it is now.
+
 
 ## Features
 - **Bot Builder** — mix and match parts; each part changes weight, thrust, speed, endurance, handling, armor and range.
