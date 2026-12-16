@@ -1,0 +1,104 @@
+{
+  "name": "crossbow-pry",
+  "about": "A crouched Falconer with only the silent crossbow faces a lone Ironclad at 30 m on Veteran. The first bolts meet its chest plate, which soaks them (weakpoints.js) while they pry at its seams; once the plate is off, bolts in the bare chest bite.",
+  "kind": "skirmish",
+  "seed": 20261218,
+  "difficulty": "veteran",
+  "duration": 30,
+  "falconer": {
+    "at": [
+      0,
+      0
+    ],
+    "stance": "crouch",
+    "loadout": {
+      "primary": "pistol",
+      "secondary": "crossbow",
+      "gadget": "hack",
+      "armor": {
+        "head": [],
+        "torso": [],
+        "arms": [],
+        "legs": []
+      }
+    }
+  },
+  "machines": [
+    {
+      "id": "ironclad",
+      "type": "walker",
+      "at": [
+        30,
+        0
+      ],
+      "weapons": [
+        "plasma"
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "t": 0.1,
+      "do": "weapon",
+      "slot": "secondary"
+    },
+    {
+      "t": 0.2,
+      "do": "ads",
+      "on": true
+    },
+    {
+      "t": 1.0,
+      "do": "target",
+      "id": "ironclad"
+    },
+    {
+      "t": 1.5,
+      "do": "fire"
+    },
+    {
+      "t": 3.2,
+      "do": "fire"
+    },
+    {
+      "t": 4.9,
+      "do": "fire"
+    },
+    {
+      "t": 6.6,
+      "do": "fire"
+    },
+    {
+      "t": 8.3,
+      "do": "fire"
+    },
+    {
+      "t": 10.0,
+      "do": "fire"
+    },
+    {
+      "t": 11.7,
+      "do": "fire"
+    },
+    {
+      "t": 13.4,
+      "do": "fire"
+    },
+    {
+      "t": 15.1,
+      "do": "fire"
+    },
+    {
+      "t": 16.8,
+      "do": "fire"
+    },
+    {
+      "t": 18.5,
+      "do": "fire"
+    },
+    {
+      "t": 20.2,
+      "do": "fire"
+    }
+  ]
+}

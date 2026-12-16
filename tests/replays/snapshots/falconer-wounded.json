@@ -2,8 +2,8 @@
   "name": "falconer-wounded",
   "seed": 20261217,
   "outcome": "folk-won",
-  "seconds": 9.23,
-  "ticks": 554,
+  "seconds": 9.35,
+  "ticks": 561,
   "kills": [
     {
       "t": 5.83,
@@ -12,13 +12,13 @@
       "ttk": 0.23
     },
     {
-      "t": 6.42,
+      "t": 6.53,
       "victim": "ironclad",
       "by": "falconer",
-      "ttk": 0.47
+      "ttk": 0.58
     },
     {
-      "t": 9.22,
+      "t": 9.33,
       "victim": "siegebreaker",
       "by": "falconer",
       "ttk": 2.68
@@ -28,12 +28,12 @@
     "falconer": {
       "kind": "falconer",
       "alive": true,
-      "hp": 14.3,
-      "shots": 28,
-      "hits": 28,
+      "hp": 13.95,
+      "shots": 29,
+      "hits": 29,
       "headshots": 0,
       "damageDealt": 580,
-      "damageTaken": 85.7,
+      "damageTaken": 86.05,
       "kills": 3,
       "reloads": 0,
       "parts": {
@@ -47,11 +47,11 @@
       "wounds": "Heavy bleed: torso · Light bleed: right leg",
       "armour": {},
       "ammo": {
-        "rifle": "2/210",
+        "rifle": "1/210",
         "crossbow": "1/14"
       },
       "ammoUsed": {
-        "rifle": 28,
+        "rifle": 29,
         "crossbow": 0
       },
       "tipsLeft": {
@@ -64,7 +64,7 @@
       "kind": "machine",
       "alive": false,
       "hp": 0,
-      "shots": 12,
+      "shots": 13,
       "hits": 0,
       "headshots": 0,
       "damageDealt": 0,
@@ -73,7 +73,7 @@
       "reloads": 0,
       "type": "heavy",
       "ammo": {
-        "minigun": 24,
+        "minigun": 23,
         "melee": "inf"
       },
       "at": [
@@ -100,6 +100,9 @@
       "at": [
         24,
         10
+      ],
+      "knocked": [
+        "chest @ 6.18 s"
       ]
     },
     "reaver": {

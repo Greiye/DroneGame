@@ -1,0 +1,75 @@
+{
+  "name": "crossbow-pry",
+  "seed": 20261218,
+  "outcome": "folk-won",
+  "seconds": 10.02,
+  "ticks": 601,
+  "kills": [
+    {
+      "t": 10,
+      "victim": "ironclad",
+      "by": "falconer",
+      "ttk": 8.5
+    }
+  ],
+  "actors": {
+    "falconer": {
+      "kind": "falconer",
+      "alive": true,
+      "hp": 76,
+      "shots": 6,
+      "hits": 6,
+      "headshots": 0,
+      "damageDealt": 100,
+      "damageTaken": 24,
+      "kills": 1,
+      "reloads": 6,
+      "parts": {
+        "head": 28,
+        "torso": 100,
+        "armL": 50,
+        "armR": 50,
+        "legL": 60,
+        "legR": 60
+      },
+      "wounds": "none",
+      "armour": {},
+      "ammo": {
+        "rifle": "30/210",
+        "crossbow": "0/9"
+      },
+      "ammoUsed": {
+        "rifle": 0,
+        "crossbow": 6
+      },
+      "tipsLeft": {
+        "hex": 2,
+        "flare": 3,
+        "mimic": 2
+      }
+    },
+    "ironclad": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 8,
+      "hits": 1,
+      "headshots": 0,
+      "damageDealt": 24,
+      "damageTaken": 100,
+      "kills": 0,
+      "reloads": 0,
+      "type": "walker",
+      "ammo": {
+        "plasma": 12
+      },
+      "at": [
+        30,
+        0
+      ],
+      "knocked": [
+        "chest @ 3.2 s"
+      ]
+    }
+  }
+}

@@ -378,12 +378,13 @@ const game = {
   },
 
   // ---------- damage routing ----------
-  hitEnemy(e, dmg, impulse, point) {
+  // opt.aimed: an aimed shot (weak points and plates apply); opt.pry: a silent crossbow bolt's plate damage.
+  hitEnemy(e, dmg, impulse, point, opt = {}) {
     if (!e?.alive || game.side === 'machine') return;
     if (e.spottedT > 0) dmg *= SPOT_BONUS * (game.role === 'sapper' ? ROLE_K.sapper.markedDmg : 1); // marked by a Sparrow: you know where to hit (a sapper knows best)
     game.stats.damage += dmg;
-    if (!game.net || game.net.isHost) game.enemies.damage(e, dmg, impulse, point, game.selfId);
-    else game.net.send({ t: 'hit', id: e.id, d: dmg, i: impulse.toArray(), p: point.toArray() });
+    if (!game.net || game.net.isHost) game.enemies.damage(e, dmg, impulse, point, game.selfId, opt);
+    else game.net.send({ t: 'hit', id: e.id, d: dmg, i: impulse.toArray(), p: point.toArray(), a: opt.aimed ? 1 : 0, y: opt.pry || 0 });
     $('#reticle').classList.add('hit');
     clearTimeout(game._hm);
     game._hm = setTimeout(() => $('#reticle').classList.remove('hit'), 120);
