@@ -38,6 +38,7 @@ import { Lampreys } from './game/lampreys.js';
 import { Blinds } from './game/blinds.js';
 import { Shepherd } from './game/shepherd.js';
 import { Rites } from './game/rites.js';
+import { mountHubReturn } from './ui/hubReturn.js';
 import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
 import { Hints } from './ui/hints.js';
@@ -2808,6 +2809,7 @@ try {
   else if (ar === '0') msg('The physics engine faulted and the game was reloaded.', true);
 } catch { /* storage blocked */ }
 $('#btn-prologue')?.addEventListener('click', () => showPrologue());
+mountHubReturn();   // Mike 2026-12-16: "Back to Artheria" when the hub's game portal sent us here
 // The prologue plays once, the first time the menu comes up.
 {
   const w = setInterval(() => {
