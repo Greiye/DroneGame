@@ -22,6 +22,8 @@ export const HUMAN_WEAPONS = {
   // Silent tool: one bolt at a time, recoverable, armour-limited (see crossbow.js).
   crossbow: { name: 'Crossbow', mag: 1, reserve: 14, rate: 0.9, auto: false, dmg: 60, spread: 0.5, adsSpread: 0.08, recoil: 1.4, reload: 1.5, range: 140, noise: 0.05, bolt: true },
   hack: { name: 'Hack deck', gadget: true, mag: 0, reserve: 0, rate: 1, auto: false, dmg: 0, spread: 0, adsSpread: 0, recoil: 0, reload: 0, range: 55 },
+  // Building tool (key 4): build prompts only appear with the hammer in hand.
+  hammer: { name: 'Hammer', gadget: true, tool: true, mag: 0, reserve: 0, rate: 1.6, auto: false, dmg: 0, spread: 0, adsSpread: 0, recoil: 0, reload: 0, range: 2.2, swap: 0.7 },
   // Machine side only.
   plasma: { name: 'Plasma rifle', mag: 40, reserve: 320, rate: 7, auto: true, dmg: 30, spread: 1.4, adsSpread: 0.3, recoil: 0.8, reload: 2.0, range: 400, tracer: 0xff3355 },
   // Captured Host weapons (torn from a machine's gun arm): no reloads, they fire until they burn out.
@@ -98,7 +100,7 @@ export class Human {
     this.medkits = 1; this.healT = 0;
     // Loadout: weapons carried, armor per body part, weight.
     const L = loadoutStats(game.loadout);
-    this.weapons = this.machine ? ['plasma', 'shotgun'] : L.weapons.length ? L.weapons : ['pistol'];
+    this.weapons = this.machine ? ['plasma', 'shotgun'] : [...(L.weapons.length ? L.weapons : ['pistol']), 'hammer'];
     this.armor = this.machine ? {} : L.parts;
     this.loadKg = L.kg; this.speedK = L.speedK;
     this.cunning = this.machine ? new Set() : L.cunning; this.scent = this.machine ? 0 : L.scent; this.deckRegenK = L.regenK * (!this.machine && game.role === 'cunning' ? 2 : 1); // the Cunning-man's spare cell
@@ -498,7 +500,7 @@ export class Human {
     if (g.adsMode === 'toggle') { if (inp.aim && !this._aimPrev) this.aimLatch = !this.aimLatch; if (this.sprinting || this.reloading > 0 || !active) this.aimLatch = false; }
     this._aimPrev = inp.aim;
     // The hack deck has no sights: holding Fire (or aim) raises the slate up close to read it.
-    const aimWant = !this.swimNow && (this.weapon === 'hack' ? inp.fire || inp.aim : g.adsMode === 'toggle' ? this.aimLatch : inp.aim);
+    const aimWant = !this.swimNow && this.weapon !== 'hammer' && (this.weapon === 'hack' ? inp.fire || inp.aim : g.adsMode === 'toggle' ? this.aimLatch : inp.aim);
     this.ads += ((active && aimWant && !this.sprinting && this.slideT <= 0 && this.reloading <= 0 ? 1 : 0) - this.ads) * Math.min(1, 14 * dt);
     if (this.reloading > 0) {
       this.reloading -= dt;
@@ -588,17 +590,16 @@ export class Human {
       deck.choose(inp.weapon1 ? 1 : inp.weapon2 ? 2 : 3);
       inp = { ...inp, weapon1: false, weapon2: false, weapon3: false };
     }
-    if (inp.swap || inp.weapon1 || inp.weapon2 || inp.weapon3) {
+    if (inp.swap || inp.weapon1 || inp.weapon2 || inp.weapon3 || inp.weapon4) {
       const W = this.weapons;
-      const next = inp.weapon1 ? W[0] : inp.weapon2 ? W[1] : inp.weapon3 ? W[2] : W[(W.indexOf(this.weapon) + 1) % W.length];
+      const next = inp.weapon4 && W.includes('hammer') ? 'hammer' : inp.weapon1 ? W[0] : inp.weapon2 ? W[1] : inp.weapon3 ? W[2] : W[(W.indexOf(this.weapon) + 1) % W.length];
       if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35 * (this.W(next).swap || 1); this.showWeapon(); sfx.swap(); }
     }
     if (inp.check) g.checkT = performance.now(); // diegetic HUD: look over your mag and yourself
     if (inp.flashlight) { if (this.machine) { g.redVision = !g.redVision; sfx.beep(); } else this.flashlight = !this.flashlight; }
     if (inp.melee && this.meleeT <= 0) {
       this.meleeT = 0.5;
-      for (const v of Object.values(this.vms)) v.visible = false;
-      this.blade.visible = true;
+      if (this.weapon !== 'hammer') { for (const v of Object.values(this.vms)) v.visible = false; this.blade.visible = true; }
       sfx.slash();
     }
     if (this.meleeT > 0) return;
@@ -617,6 +618,10 @@ export class Human {
       g.combat.throwGrenade(p, v, g.selfId);
     }
     if (W.gadget) {
+      if (W.tool) { // hammer swing: same arc and hit as the machete
+        if (inp.firePressed && this.meleeT <= 0) { this.meleeT = 0.5; sfx.slash(); }
+        return;
+      }
       if (inp.firePressed && deck && !deck.active) {
         const t = deck.pick(g.camera.position.clone(), this.forward);
         if (t) deck.start(t); else deck.log1('$ no machine in the deck\'s sights — aim at one outlined in blue (55 m; 30 m through walls)');
