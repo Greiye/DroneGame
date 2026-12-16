@@ -161,7 +161,7 @@ Ideas taken from how other extraction shooters handle machine enemies. Only the 
 5. **Done:** `src/ai/noise.js` (vehicles are still heard only by machines). **Noise as a shared signal.** Gunfire, explosions and vehicles add to the hearing system for every faction: machines and NPC squads both converge on a loud fight. The player can draw a patrol onto a squad, or use a fight's noise to move unheard. Suppressed or melee kills keep a fight quiet.
 
 ## Investigations
-- **Freeze after ~20 min play** — loop now survives exceptions (`simStep`/render try/catch) and logs to the pause-menu error box; geometry leak fixed. Need the error box contents from a freeze to find the root cause.
+- **Freeze after ~20 min play** (done: root cause was a removed Rapier body used again in the same update, by an enemy dying from a hard landing and by a drone destroyed by flooding. Both fixed, `removeBody` is safe to call twice, unit tests cover both, and a nightly soak in CI fails on any physics fault. See docs/postmortem-20-minute-freeze.md.)
 - **Save/resume** (done: `skydrone.run` in localStorage, solo Falconer runs on the generated Burgh. Written as each ward is entered: ward, silver, stats, Black Box, road. "Continue run" on the menu; a fresh solo Play or the run's end clears it.)
 - **Mobile Low preset** (done: phones with ≤4 GB or ≤4 cores start on Low; a phone under 24 FPS on Medium for 20 s drops to Low once; Low thins the Loom's dust by half.)
 - **Audio cues** (done: Loom plug-in/out, Eye feed, a new Briar on the wire, Shepherd noting/learning, a lance mark called.)
