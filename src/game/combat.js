@@ -151,7 +151,8 @@ export class Combat {
   get scene() { return this.game.scene; }
 
   // ---------- guns ----------
-  hitscan(origin, dir, range, damage, shooter, remote = false, color, noiseR = 70, onEnemy = null) {
+  // bolt: a crossbow shot (bolt-coloured streak; remote players hear a crossbow, see no muzzle flash).
+  hitscan(origin, dir, range, damage, shooter, remote = false, color, noiseR = 70, onEnemy = null, bolt = false) {
     const hit = raycast(origin, dir, range, {
       excludeBody: shooter?.body,
       filter: (c) => { const o = this.game.ownerOf(c); return !o || (o.type !== 'bomb' && o.type !== 'grenade' && o.type !== 'fence'); },
@@ -179,7 +180,7 @@ export class Combat {
       else if (o.type === 'vine') { this.game.world.removeVine?.(o.ref); this.game.net?.send({ t: 'cut', p: hit.point.toArray(), r: 1 }); this.leaves(hit.point); }
       else if (o.type === 'prop' || o.type === 'debris') hit.collider.parent()?.applyImpulseAtPoint(dir.clone().multiplyScalar(damage * 0.03), hit.point, true);
     }
-    this.game.net?.fx({ t: 'shot', a: origin.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)) });
+    this.game.net?.fx({ t: 'shot', a: origin.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)), ...(bolt ? { x: 1 } : {}) });
     return { hit, headshot };
   }
 

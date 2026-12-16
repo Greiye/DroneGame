@@ -13,7 +13,7 @@ export const PROLOGUE = [
   'The low wards are flooded. The bare roads belong to the machines.',
   '',
   'Smallfolk farm the drowned lots and strip the ruins for silver.',
-  'The Free Company sells its rifles to whoever pays.',
+  'The Free Company sells its crossbows to whoever pays.',
   'The Falconers go down on foot, their Sparrows on the tether.',
   '',
   'No one is coming. There is no camp to fall back to.',

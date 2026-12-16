@@ -5,6 +5,7 @@ import { buildBotMesh } from '../bots/meshes.js';
 import { animateLoco } from '../bots/locomeshes.js';
 import { RemoteHuman } from '../game/human.js';
 import { sfx } from '../core/audio.js';
+import { BOLT_TRACER } from '../game/magazine.js';
 
 class RemoteBot {
   constructor(game, id, name, design) {
@@ -211,7 +212,8 @@ export class Session {
     if (!f) return;
     if (f.t === 'shot') {
       const a = new THREE.Vector3(...f.a), b = new THREE.Vector3(...f.b);
-      c.tracer(a, b); c.muzzleFlash(a, false); sfx.shot(false, a);
+      if (f.x) { c.tracer(a, b, BOLT_TRACER); sfx.bolt(false, a); } // a crossbow: no flash
+      else { c.tracer(a, b); c.muzzleFlash(a, false); sfx.shot(false, a); }
       this.game.enemies?.suppress(a, b); this.game.enemies?.noise(a, 70); // host: remote gunfire alerts machines too
     }
     else if (f.t === 'boom') c.explode(new THREE.Vector3(...f.p), f.r, f.d, f.s, true);

@@ -23,7 +23,7 @@ From [LORE.md: Rogue hosts](LORE.md#rogue-hosts-how-a-swarm-lives-with-no-master
 5. **(done, 30% of non-rival wards)** **Stale-writ ward modifier** — a ward whose host follows an old order: fixed guard posts, ignores noise until its pattern breaks.
 
 ## Burgh rework: scavengers, not camps (done)
-Done: all 14. Scavenger crews (`mercs.js`) enter by exits, strip salvage, slip through Smallfolk doors, hide and flee from machines, and leave with a haul. Salvage (◈) pays silver. Workbench is a deployable kit (R packs it). Workbench tap opens the gunsmith: sight, barrel, magazine and stock mods per firearm (`gunsmith.js`), bought once in silver, persisted. Codex pane in the main menu.
+Done: all 14. Scavenger crews (`mercs.js`) enter by exits, strip salvage, slip through Smallfolk doors, hide and flee from machines, and leave with a haul. Salvage (◈) pays silver. Workbench is a deployable kit (R packs it). Workbench tap opens the gunsmith: sight, rail, magazine and stock mods per crossbow (`gunsmith.js`), bought once in silver, persisted. Codex pane in the main menu.
 1. **No human camps.** Remove fences, tents and camp compounds. All humans are out exploring and salvaging.
 2. **Buildings with doors.** NPC scavengers open the doors and go through; the player cannot. This makes the city feel lived-in.
 3. **Scavenger NPC behaviour.**
@@ -82,12 +82,12 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
    - seals can never be re-cut;
    - Ada Wren.
 2. ~~Remove every mention of magic, Caerne and the Hymlie Principality~~ Done with the lore fixes (`LORE.md`, `README.md`; `index.html` had none).
-3. ~~Firearms become relics~~ Superseded by lore fix 11: Free Folk guns keep modern names and are normal kit; Host weapons keep old names. Done in `LORE.md`.
+3. ~~Firearms become relics~~ Superseded by lore fix 11, which is itself replaced (Dec 2026, Mike's call): the Free Folk carry no guns. Every rifle, pistol, shotgun and drone gun is a magazine-fed crossbow (Rattler repeater, hand-bow, fanbow; Sparrow repeater and heavy). Host weapons keep old names. Done in `LORE.md` and code (ids kept).
 4. (done) Move the bible's §15 hooks into this backlog. Status of each:
    - Jammer gadget, mast hacking, catechism age, gossip delay, stale-writ wards: done (swarm hooks 1-5).
    - Per-ward parts culture: done (V2: plating, rust rival, sigils, sense tables).
    - Red vs Blue infighting: done (A1, rival hosts).
-   - Bolt arsenal: superseded by lore fix 11 (guns stay); the crossbow is a tool (X).
+   - Bolt arsenal: done another way (Dec 2026): the guns became magazine crossbows; the silent crossbow stays a tool (X).
    - Bone-yard dressing: done (W3).
    - Order phrasing on the slate: done (T1).
    - Relic loot and a codex unlocked by recovered books: done (`src/game/relics.js`: one Order book per ward, usually in a hollow hall; 8 books kept between sorties in the Codex's "Recovered books" page; Psalter, Canons, Herbal, Almanac, Bestiary and Hours each teach a small lasting trick; a book you hold is sold to the Order as a copy).
@@ -120,8 +120,8 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 2. (done: sellswords/smallfolk score ×2.5 unless the machine is aggro'd) The old orders ignore smallfolk but target Falconers. This needs a target-class check before machines engage.
 
 **X. Crossbow as a tool (revised by lore fixes 11-12)** — done (X5: Wyrmfire/Hailgun, one mag, burn out to scrap; merc crossbows: the Arbalester scavenger, silent bolts at vermin and crippled machines): `src/game/crossbow.js`, secondary or gadget slot, R cycles tips when loaded.
-Guns stay normal Free Folk kit with their modern names (rifle, pistol, shotgun). The crossbow is a silent tool,
-not a main weapon.
+The Free Folk's main weapons are magazine-fed crossbows (Dec 2026: no guns). This silent single-shot crossbow with
+special tips stays a tool, not a main weapon.
 1. **Kills:** vermin, perched Hornets, damaged crawlers, exposed internals. **Does not** penetrate Ironclad chest
    plate or stop a Siegebreaker.
 2. **Disables** (aimed, close range): sensors and Ember eyes, cables, antennae, joint seals, tremor pads.

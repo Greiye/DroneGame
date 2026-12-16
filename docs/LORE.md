@@ -237,7 +237,7 @@ There was no single day. Most people living through it didn't notice.
 > *"It wasn't like a storm. It was like a tide going out. You only noticed when you looked back at the shore."*
 
 ### The fall to a medieval life
-- **They can use high tech but no longer make it.** Every rifle, drone and radio is repaired, never made.
+- **They can use high tech but no longer make it.** Every drone, radio and repeater's spring-steel lock is repaired, never made.
 - **The machines hunt anything industrial**: heat, noise, radio and tremor. Anything bigger than a workshop draws a
   raid, so life stays at muscle, water, wind and fire scale. The rule hardened into faith: the Vow.
 - **The rebuild came from medieval books.** The Order of the Source hand-copied old histories, almanacs and
@@ -657,12 +657,13 @@ with Ember sight and tremor.
   ends. The game never says who is right.
 
 ## House style for new words
-Old words for people, places, machines and gear. **Weapons:** what the Free Folk make and understand keeps its
-plain name (rifle, pistol, shotgun, crossbow). What the Host carries is named by frightened witnesses (Wyrmfire,
+Old words for people, places, machines and gear. **Weapons:** the Free Folk carry no guns. Every weapon they make is
+a crossbow fed like a gun, from a box magazine, a clip or a drum, and keeps a plain name (Rattler repeater, hand-bow,
+fanbow, crossbow; the Sparrow's repeater and heavy crossbow). Impractical, and part of who they are. What the Host carries is named by frightened witnesses (Wyrmfire,
 hailgun, ballista, fire-arrow, hex-burst). A captured Host weapon keeps its old name because no human can build or
 service it; when it breaks, it is scrap.
 
-> *House style: what the Free Folk make keeps its plain name — rifle, pistol, shotgun. What the Host carries is named
+> *House style: what the Free Folk make is a crossbow and keeps its plain name: repeater, hand-bow, fanbow. What the Host carries is named
 > by frightened witnesses: Wyrmfire, hailgun, ballista, fire-arrow, hex-burst. If a weapon has an old name, no human
 > alive can build it, and few can keep it fed.*
 
@@ -689,7 +690,7 @@ Swaps for modern words:
 | Loadout | **Arming** |
 | Medkit · spare parts | **Physick · tinker's scrap** |
 | Rebel NPCs · squad · leader | **Yeomanry · lance · serjeant** |
-| Rifleman · gunner · marksman · breacher · hacker | **Yeoman · handgunner · longshot · sapper · cunning-man** |
+| Rifleman · gunner · marksman · breacher · hacker | **Yeoman · volleyer · longshot · sapper · cunning-man** |
 | Mercenaries | **The Free Company** (sellswords) |
 | Survivors | **Smallfolk** |
 
@@ -763,5 +764,5 @@ once. Solo, being downed with no one to revive you ends the mission.
 
 ## Readouts
 Health **vigour** · drone battery **wind** · signal **tether** · kills **tally** · money **silver**.
-Free Folk weapons keep their plain names (rifle, pistol, shotgun, crossbow); Host weapons keep the witnesses' old
+Free Folk weapons are magazine crossbows with plain names (repeater, hand-bow, fanbow, crossbow); Host weapons keep the witnesses' old
 names (see House style).
