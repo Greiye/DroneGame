@@ -38,6 +38,7 @@ import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
 import { Hints } from './ui/hints.js';
 import { pickRoad, roadById } from './game/roads.js';
+import { RunLog } from './game/runlog.js';
 import { ROLES, ROLE_K, role as roleOf, normalizeRole } from './game/roles.js';
 import { COUNTER_HEXES, SLOTS, SLOT_NAMES, counterHex, normalizeCounterHexes, getStanding, addStanding, standingName, blackBoxLines, isUnbound } from './game/counterhex.js';
 import { Cables } from './game/cables.js';
@@ -198,6 +199,9 @@ input.onDevice = () => { if (game.bot) hud.setupDrone(game.bot); };
 
 // ---------- game state ----------
 const game = {
+  runlog: new RunLog(),
+  get standing() { return getStanding(); },
+  get perfPreset() { return perf().preset; },
   scene, camera, renderer, input, hud,
   thermal: new Thermal(),
   combat: null, enemies: null, world: null, bot: null, human: null, net: null, mission: null,
@@ -632,13 +636,14 @@ const game = {
     setControl('human');
     sfx.crash();
     const anyAlive = [...(game.net?.humans.values() || [])].some((rh) => rh.alive);
-    if (!anyAlive) setTimeout(() => showScoreboard('SQUAD WIPED', 'Every Falconer is down.'), 1200);
+    if (!anyAlive) { game.runlog.wardEnd(game, 'wiped'); setTimeout(() => showScoreboard('SQUAD WIPED', 'Every Falconer is down.'), 1200); }
   },
 
   onMissionEnd(win, text) {
     const ward = (game.mapIndex || 0) + 1, final = ward >= RUN_WARDS;
     const pay = win ? missionReward() : 0;
     if (win) game.earn(pay, 'Writ fulfilled');
+    game.runlog.wardEnd(game, win ? 'win' : 'lose');
     if (!(final && win)) {
       hud.poster(win ? { ascii: 'knight', k: 'Writ fulfilled', t: 'Victory', s: text, m: `+${pay} silver  ·  Ward ${ward} of ${RUN_WARDS}`, tone: 'win' }
         : { k: 'The writ is broken', t: 'The Day is Lost', s: `${text} No bounty — but the postern still opens.`, m: `Ward ${ward} of ${RUN_WARDS}`, tone: 'lose' });
@@ -647,7 +652,7 @@ const game = {
       return;
     }
     // Ward 5 won: the run is over.
-    clearRun();
+    clearRun(); game.runlog.end(game, 'freed');
     game.exitOpen = false; game.huntOn = false;
     const el = $('#mission-end');
     el.querySelector('.panel').className = `panel end ${win ? 'win' : 'lose'}`;
@@ -676,6 +681,7 @@ const game = {
 
   startMission(cfg) {
     game.mission?.dispose();
+    game.runlog.wardStart(game, cfg);
     $('#mission-end').hidden = true;
     input.enabled = !game.paused;
     // Time of day: the host's / solo player's menu choice overrides the mission's (clients get it in the cfg).
@@ -910,7 +916,7 @@ $('#gs-slots').addEventListener('click', (e) => {
   const owned = new Set(game.mods._owned || []);
   if (o.cost && !owned.has(id)) {
     if (game.money < o.cost) { $('#gs-msg').textContent = `${o.name} costs ${o.cost} silver; you have ${game.money}. Strip salvage (◈) for more.`; return; }
-    game.money -= o.cost; owned.add(id); game.mods._owned = [...owned];
+    game.money -= o.cost; game.runlog.spend(o.cost); owned.add(id); game.mods._owned = [...owned];
   }
   game.mods[gsWeapon][sk] = ok; saveMods(game.mods);
   game.human?.refitMods(); sfx.click?.();
@@ -1348,7 +1354,7 @@ function interactions(dt, hin) {
   if (phone) {
     prompt = `${key} Call supply drop (${SUPPLY_COST} silver) · you have ${game.money}`;
     if (hin.interactPressed) {
-      if (game.money >= SUPPLY_COST) { game.money -= SUPPLY_COST; callSupply(phone.pos); }
+      if (game.money >= SUPPLY_COST) { game.money -= SUPPLY_COST; game.runlog.spend(SUPPLY_COST); callSupply(phone.pos); }
       else hud.toast('Not enough silver — slay sellswords or finish missions', 1800);
     }
   } else if (loot) {
@@ -1619,12 +1625,13 @@ const RUN_KEY = 'skydrone.run';
 function saveRun() {
   if (game.net || game.side === 'machine' || game.world?.kind === 'google') return;
   const st = { ...game.stats, start: performance.now() - game.stats.start }; // elapsed ms, rebased on resume
-  try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, mode: game.mode, size: settings.citySize || 'medium', at: Date.now() })); } catch { /* storage full / private mode: no save */ }
+  try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, runId: game.runlog.run?.id || null, mode: game.mode, size: settings.citySize || 'medium', at: Date.now() })); } catch { /* storage full / private mode: no save */ }
   syncContinue();
 }
 function loadRun() { try { const r = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return r?.v === 1 && r.ward > 0 ? r : null; } catch { return null; } }
 function clearRun() { try { localStorage.removeItem(RUN_KEY); } catch { /* ignore */ } syncContinue(); }
 function syncContinue() {
+  runLogCount();
   const b = document.getElementById('btn-continue'); if (!b) return;
   const r = loadRun(); b.hidden = !r || game.running;
   if (r) b.textContent = `Continue run · Ward ${r.ward + 1} of ${RUN_WARDS} · ${r.money} silver`;
@@ -2343,6 +2350,7 @@ async function startGame() {
       const forced = game.side === 'machine' ? 'purge' : (game.mapIndex || 0) >= RUN_WARDS - 1 ? 'commander' : settings.mission && settings.mission !== 'random' ? settings.mission : null;
       missionCfg = generateMission(Math.floor(Math.random() * 1e9), forced);
     }
+    game.runlog.begin(game, resume?.runId);
     game.startMission(missionCfg);
     loading('Warming the forge-shaders…');
     await warmShaders(); // the mission's own props compile behind the loading screen too
@@ -2371,6 +2379,7 @@ async function startGame() {
 }
 
 function leaveGame() {
+  game.runlog.end(game, 'left');
   game.running = false; setTimeout(syncContinue, 0);
   teardownZone();
   game.hangar = null;
@@ -2752,6 +2761,11 @@ const opView = new OperatorView($('#lo-view'));
 $('#btn-loadout').addEventListener('click', () => { $('#menu').hidden = true; $('#loadout').hidden = false; renderLoadout(); opView.open(); });
 $('#lo-close').addEventListener('click', () => { $('#loadout').hidden = true; $('#menu').hidden = false; if (game.running) hud.toast('New loadout applies when you respawn', 2200); });
 loadoutSummary();
+function runLogCount() { const r = RunLog.all(); const el = document.getElementById('runlog-n'); if (el) el.textContent = `${r.length} run${r.length === 1 ? '' : 's'} · ${r.reduce((a, x) => a + (x.wards?.length || 0), 0)} wards`; }
+$('#btn-runlog-json').addEventListener('click', () => RunLog.download('json'));
+$('#btn-runlog-csv').addEventListener('click', () => RunLog.download('csv'));
+$('#btn-runlog-clear').addEventListener('click', () => { if (confirm('Clear the run log on this device?')) { RunLog.clear(); runLogCount(); } });
+runLogCount(); document.querySelectorAll('#settings-tabs button').forEach((b) => b.addEventListener('click', runLogCount));
 $('#btn-hints-reset').addEventListener('click', (ev) => { ev.preventDefault(); Hints.reset(); if (game.hints) game.hints.done.clear(); hud.toast('Field notes will show again', 1200); });
 
 // ---------- full screen ----------
@@ -2778,7 +2792,7 @@ $('#btn-fs-menu').addEventListener('click', () => setFullscreen(!isFullscreen())
 // (iPhone Safari has no full-screen API: skip quietly here; the full-screen buttons explain Add to Home Screen.)
 for (const id of ['#btn-play', '#btn-resume']) $(id).addEventListener('click', () => { if ($('#opt-fs').checked && canFullscreen) setFullscreen(true); });
 if (!canFullscreen && navigator.standalone) { $('#btn-fs').hidden = true; $('#btn-fs-menu').hidden = true; } // already full screen from the home screen
-$('#btn-next').addEventListener('click', () => { clearRun(); $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; travel(Math.floor(Math.random() * 1e9), null); });
+$('#btn-next').addEventListener('click', () => { clearRun(); $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; game.runlog.begin(game); travel(Math.floor(Math.random() * 1e9), null); });
 $('#btn-end-menu').addEventListener('click', () => { $('#mission-end').hidden = true; openMenu(); });
 
 buildEnemyChecks();

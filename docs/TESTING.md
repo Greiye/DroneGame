@@ -1,0 +1,73 @@
+# Testing and checks
+
+## Browser tests: `npm test`
+
+`tests/run.cjs` starts a Vite dev server on port 5199. It then runs each `tests/e2e/*.cjs` in turn, in headless Chromium with software GL (SwiftShader). It prints PASS or FAIL for each test and exits non-zero if any test fails.
+
+```bash
+npm test                 # everything (about 10–15 minutes on software GL)
+npm run test:quick       # the smoke test only
+npm test -- roles resume # tests whose file name contains a word
+TEST_URL=http://localhost:4173/ npm test   # against a running server, e.g. `vite preview` of a build
+```
+
+The tests need Playwright with Chromium installed. To install it: `npm i -D playwright && npx playwright install chromium`.
+
+| Test | Checks |
+|---|---|
+| `01-smoke` | Desktop and phone: the game starts, the ward fills with machines, loot, vehicles and Sparrows, and no page errors occur |
+| `02-roles` | Satchel +2 grenades; Spare cell gives deck recharge ×2; Sapper EMP radius ×1.25 and stun ×1.4; Hood-glass marks; lance marks remember the caller; hand-offs pay |
+| `03-counterhex` | Fitting works; a † costs 5 standing; Sealed Tether seals the bird; Quiet Tether skips about half of the traces |
+| `04-resume` | The Continue button shows the save, and starting from it restores ward, silver, stats and road |
+| `05-runlog` | A ward attempt is recorded; CSV and JSON downloads work |
+| `06-gpu-leaks` | Laser sights drawn every frame for 15 s add fewer than 25 geometries |
+| `07-shaders` | Fewer than 30 shader programs compile after the loading screen, including drone launch and the PiP |
+| `08-roads` | The picker offers three roads including the Eyrie; the pick sets the trials and the bounty; entering a ward saves the run |
+
+Each test starts from a clean `localStorage`. The first-time hints are marked as seen, so the hint cards stay out of the way.
+
+### Test hooks (in `src/main.js`)
+
+- `window.__game`
+- `window.__renderer`
+- `window.__phys`
+- `window.__input`: set `aimToggle` to hold aim
+- `window.__launch()`
+- `window.__errLog`
+
+## Soak test
+
+A long unattended run that watches memory, GPU resources and frame hitches. It's kept outside the repo because it runs for 30–50 minutes. It works like this:
+
+- It plays a built copy of the game.
+- It drives the game: it teleports the Falconer, fires, launches and recalls the Sparrow, and crosses a ward every 10 minutes or so.
+- It logs these numbers every minute:
+  - JS heap
+  - scene objects
+  - `renderer.info.memory` geometries and textures
+  - shader programs
+  - draw calls
+  - physics bodies
+  - errors
+- It wraps every subsystem's `update`/`render` method, the renderer and the physics step. When a frame takes over 400 ms, it records the top contributors.
+- It records every shader program that compiles after the start, with its cache key and the stack of the render that triggered it. This is how the late-compile bursts were traced to the deprecated PCFSoft shadow type, the warm-up's render state, and the puddle reflections hiding the camera's lights.
+
+Things learned along the way:
+
+- On software GL, most "frame time" is presentation, not JS. Look at named contributors, not totals.
+- A cache key that differs only in `outputColorSpace`/`toneMapping` means the program was compiled for the screen but used in a render target. A difference in light counts means something hid or added a light.
+
+## Run log (balancing data)
+
+Every run is recorded on the device in `localStorage` (`skydrone.runlog`, last 60 runs), with one entry per ward attempt:
+
+- road, bounty multiplier, mission, trials, time of day
+- result, seconds taken
+- kills, Falconer downs, Sparrows lost, hand-offs
+- silver in, out and at the end
+- Black Box counts, peak Trace, what the Shepherd learned
+- Eyrie standing, average FPS
+
+Each run also stores its side, mode, co-op role, players, lance role, Counter-Hexes, weapons and graphics preset.
+
+To export: Settings → General → Run log → **Export CSV** (one row per ward, ready for a spreadsheet) or **Export JSON**. Nothing leaves the device unless the player sends the file.

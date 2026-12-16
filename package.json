@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node tests/run.cjs",
+    "test:quick": "node tests/run.cjs smoke"
   },
   "dependencies": {
     "3d-tiles-renderer": "0.5.4",

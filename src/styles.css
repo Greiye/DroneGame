@@ -705,3 +705,4 @@ body.side-machine #hint b{color:#ffe0d8}
 #roads .road:hover,#roads .road:focus{border-color:#7cff9e;background:#0c1f13}
 #roads .road b{color:#d8ffe2;font-weight:normal;font-size:1.2rem}
 #roads .road em{color:#ffbf6a;font-style:normal}
+.runlog-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:6px 0}

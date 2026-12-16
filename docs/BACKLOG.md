@@ -158,3 +158,4 @@ See [TETHER.md](TETHER.md), phases T1-T8. Suggested order: T1, T2, T4 (Cold-Drop
 - **Mobile Low preset** (done: phones with ≤4 GB or ≤4 cores start on Low; a phone under 24 FPS on Medium for 20 s drops to Low once; Low thins the Loom's dust by half.)
 - **Audio cues** (done: Loom plug-in/out, Eye feed, a new Briar on the wire, Shepherd noting/learning, a lance mark called.)
 - **Balance** (marks capped at 40 s when Shared Sight and Falconer stack; Sapper marked bonus ×1.15.)
+- **Checks and tooling** (done: `npm test` browser suite in `tests/` — smoke, roles, Counter-Hexes, resume, run log, GPU leaks, shader warm-up, roads; see docs/TESTING.md. Run log with CSV/JSON export in Settings for balancing. Soak with hitch attribution found and fixed the laser-sight GPU leak and three causes of mid-play shader compiles.)

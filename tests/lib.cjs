@@ -1,0 +1,51 @@
+// Shared helpers for the browser tests (tests/e2e/*.cjs). Each test exports `async (t) => {}` and
+// throws on failure; `t` carries the page, helpers and the server URL. Run with `npm test`.
+let playwright;
+try { playwright = require('playwright'); } catch {
+  console.error('tests need Playwright with Chromium: npm i -D playwright && npx playwright install chromium');
+  process.exit(2);
+}
+const { chromium, devices } = playwright;
+
+const GL_ARGS = ['--use-gl=angle', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'];
+const HINTS_SEEN = ['start', 'drone', 'signal', 'seen', 'slate', 'trace', 'junction', 'loom', 'loot', 'hurt', 'water', 'forge', 'vehicle', 'dronelost', 'intrusion', 'counterhex'];
+
+class AssertionError extends Error {}
+function check(cond, msg, data) { if (!cond) throw new AssertionError(`${msg}${data !== undefined ? ` — got ${JSON.stringify(data)}` : ''}`); }
+
+async function openPage(url, { mobile = false, storage = {}, browser } = {}) {
+  const ctx = await browser.newContext(mobile ? { ...devices['Pixel 7 landscape'] } : { viewport: { width: 960, height: 540 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push(`console: ${m.text().slice(0, 300)}`); });
+  await page.addInitScript(([st, hints]) => {
+    if (sessionStorage.getItem('__t_init')) return; // only on the first load: tests may reload on purpose
+    sessionStorage.setItem('__t_init', '1');
+    localStorage.clear();
+    localStorage.setItem('skydrone.prologue', '1');
+    localStorage.setItem('skydrone.hints', JSON.stringify(hints));
+    for (const [k, v] of Object.entries(st)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+  }, [storage, HINTS_SEEN]);
+  await page.goto(url);
+  await page.waitForFunction(() => window.__game && document.querySelector('#loading').hidden, null, { timeout: 120000 });
+  return { page, ctx, errors };
+}
+
+// Menu → Play (or Continue) → skip the intro → hide briefing/poster overlays.
+async function startGame(page, { button = '#btn-play', before } = {}) {
+  if (before) await page.evaluate(before);
+  await page.evaluate((sel) => document.querySelector(sel).click(), button);
+  await page.waitForFunction(() => window.__game?.running, null, { timeout: 180000 });
+  for (let i = 0; i < 6; i++) {
+    if (await page.evaluate(() => !window.__game.intro)) break;
+    await page.keyboard.press('Space'); await page.waitForTimeout(400);
+  }
+  await page.waitForFunction(() => window.__game && !window.__game.intro, null, { timeout: 60000 });
+  await page.addStyleTag({ content: '#briefing{display:none !important} #poster{display:none !important}' });
+  await page.waitForTimeout(1000);
+}
+
+function noErrors(errors, where = '') { check(errors.length === 0, `page errors${where ? ` (${where})` : ''}`, errors.slice(0, 5)); }
+
+module.exports = { chromium, devices, GL_ARGS, check, openPage, startGame, noErrors, AssertionError };
