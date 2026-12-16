@@ -14,7 +14,7 @@ let changed = 0;
 for (const s of scripts) {
   const got = runReplay(s), want = readSnapshot(s.name);
   const changes = want ? diff(want, got) : ['(no snapshot yet)'];
-  const head = got.outcome ? `${got.outcome} in ${got.seconds}s` : `deepest ${got.deepest} m, battery ${got.batteryUsedPct}%`;
+  const head = got.outcome ? `${got.outcome} in ${got.seconds}s` : got.wards ? `${got.wards.length} wards, ${got.falls} falls, ${got.kept} items kept, ${Object.keys(got.balance).length ? 'LEDGER OFF' : 'ledger balanced'}` : `deepest ${got.deepest} m, battery ${got.batteryUsedPct}%`;
   console.log(`${changes.length ? (update ? 'UPDATED' : 'CHANGED') : 'same   '}  ${s.name.padEnd(22)} ${head}`);
   for (const c of changes.slice(0, update ? 15 : 40)) console.log(`           ${c}`);
   if (print) process.stdout.write(format(got));

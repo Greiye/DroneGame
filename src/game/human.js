@@ -1,6 +1,7 @@
 /* The human operator: first-person shooter with magazine crossbows (repeater, hand-bow, fanbow; no guns
    among the Free Folk, by design) and grenades. Deploys drones and
    projects a repair aura that recharges, repairs and rearms friendly drones. */
+import { ISSUE } from './stash.js';
 import { hasBook } from './relics.js';
 import { ROLE_K } from './roles.js';
 import * as THREE from 'three';
@@ -23,7 +24,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
 export const AURA_RADIUS = 5;
 
-const GRENADES = 4;
+const GRENADES = ISSUE.grenades; // the standard issue lives in stash.js (the pack is what you carry above it)
 // Sprint is 1.6x the old 7.2 m/s.
 export const SPRINT_SPEED = 11.5;
 // Reload key on a magazine-fed crossbow: a tap reloads, a second tap soon after drops the magazine
@@ -75,9 +76,9 @@ export class Human {
     this.ammo = Object.fromEntries(Object.entries(HUMAN_WEAPONS).map(([k, w]) => [k, newAmmo(w, this.W(k).mag)]));
     this.droppedMags = []; this.plan = null; this.rHold = -1; this.packT = 0; this.checkHold = 0; this.magKnown = false;
     this.grenades = this.maxGrenades = GRENADES + (!this.machine && game.role === 'sapper' ? ROLE_K.sapper.grenades : 0); // the Sapper's satchel
-    this.spareParts = 4;
+    this.spareParts = ISSUE.scrap;
     game.gadgets?.issue(this);
-    this.medkits = 1; this.healT = 0;
+    this.medkits = ISSUE.physick; this.healT = 0;
     // Loadout: weapons carried, armor per body part, weight.
     const L = loadoutStats(game.loadout);
     this.weapons = this.machine ? ['plasma', 'shotgun'] : [...(L.weapons.length ? L.weapons : ['pistol']), 'hammer'];
@@ -907,9 +908,9 @@ export class Human {
     for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 30 * dt);
     for (const s of Object.values(this.wounds)) { s.bleed = 0; s.fracture = false; s.clot = 0; } // the crate's surgeon
     for (const [k, n] of Object.entries(freshMeds())) this.meds[k] = Math.max(this.meds[k], n);
-    for (const [k, W] of Object.entries(HUMAN_WEAPONS)) { const a = this.ammo[k]; if (!a) continue; const f = newAmmo(W, this.W(k).mag); a.reserve = f.reserve; if (f.mags) a.mags = f.mags; }
+    for (const [k, W] of Object.entries(HUMAN_WEAPONS)) { const a = this.ammo[k]; if (!a) continue; const f = newAmmo(W, this.W(k).mag); a.reserve = Math.max(a.reserve, f.reserve); if (f.mags) a.mags = f.mags; } // tops up, never takes your own bolts away
     this.grenades = Math.max(this.grenades, this.maxGrenades || GRENADES);
-    this.spareParts = Math.max(this.spareParts, 4);
+    this.spareParts = Math.max(this.spareParts, ISSUE.scrap);
     if (this.kit) for (const k of ['smoke', 'rattler']) this.kit[k] = Math.max(this.kit[k], 1);
     this.hp = Math.min(this.maxHp, this.hp + 25 * dt);
   }

@@ -9,10 +9,11 @@ import { sfx } from '../core/audio.js';
 import { rng } from '../world/arena.js';
 import { buildHumanoid, poseHumanoid } from './humanoid.js';
 import { HUMAN_WEAPONS } from './human.js';
-import { MEDS } from './wounds.js';
+import { MEDS, MEDKIT_MAX } from './wounds.js';
+import { GRENADE_MAX } from './stash.js';
 import { freeTree } from '../core/dispose.js';
 
-export const MEDKIT_MAX = 3;
+export { MEDKIT_MAX };
 const mat = (c, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, metalness: 0.1, ...extra });
 const MATS = {
   bag: mat('#4a4f36'), strap: mat('#2a2c22'), box: mat('#3d4a33'), red: mat('#b3262e'), white: mat('#e9e6df'),
@@ -207,7 +208,7 @@ export class Loot {
       ammo('rifle', 30 + Math.floor(rr() * 60));
       if (rr() < 0.6) ammo('shotgun', 6 + Math.floor(rr() * 10));
       if (rr() < 0.6) ammo('pistol', 12 + Math.floor(rr() * 24));
-      if (rr() < 0.5) { h.grenades = Math.min(6, h.grenades + 1); got.push('grenade'); }
+      if (rr() < 0.5) { h.grenades = Math.min(GRENADE_MAX, h.grenades + 1); got.push('grenade'); }
       if (rr() < 0.4 && h.medkits < MEDKIT_MAX) { h.medkits++; got.push('medkit'); }
       if (rr() < 0.5) { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap`); }
       if (it.kind === 'body' && rr() < 0.5) { const m = 20 + Math.floor(rr() * 60); this.game.money += m; got.push(`${m} silver`); }
