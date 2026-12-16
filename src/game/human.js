@@ -1,6 +1,7 @@
 /* The human operator: first-person shooter with magazine crossbows (repeater, hand-bow, fanbow; no guns
    among the Free Folk, by design) and grenades. Deploys drones and
    projects a repair aura that recharges, repairs and rearms friendly drones. */
+import { ISSUE } from './stash.js';
 import { hasBook } from './relics.js';
 import { ROLE_K } from './roles.js';
 import * as THREE from 'three';
@@ -10,9 +11,11 @@ import { buildViewModel, buildWristArm, ViewModelAnimator } from './viewmodel.js
 import { loadoutStats } from './loadout.js';
 import { modStats, applyModVisuals } from './gunsmith.js';
 import { sfx } from '../core/audio.js';
-import { BOLT_TRACER, loadMagazine } from './magazine.js';
+import { stepIndex, stepLoudness } from '../core/audiomath.js';
+import { STAMINA, freshStamina, tickStamina, spend, canSprint, canJump, groundAccel, breathing, swayAt } from './stamina.js';
+import { BOLT_TRACER, newAmmo, spareBolts, reloadPlan, swapMagazine, finishLegacy, thumbBolt, thumbTime, packBolt, canPack, pickUpMagazine, fitCapacity, COUNT_TIME } from './magazine.js';
 import { HUMAN_WEAPONS } from './weapons.js';
-import { BODY_PARTS, randomPart, partAtHeight, woundHit } from './wounds.js';
+import { BODY_PARTS, randomPart, partAtHeight, woundHit, freshWounds, woundRoll, bleedTick, limbsHurt, triage, applyTreatment, freshMeds, MEDS, BLEED_NAME } from './wounds.js';
 
 export { HUMAN_WEAPONS, BODY_PARTS }; // moved to pure modules (Node can load them: tests, replays)
 
@@ -21,9 +24,14 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
 export const AURA_RADIUS = 5;
 
-const GRENADES = 4;
+const GRENADES = ISSUE.grenades; // the standard issue lives in stash.js (the pack is what you carry above it)
 // Sprint is 1.6x the old 7.2 m/s.
 export const SPRINT_SPEED = 11.5;
+// Reload key on a magazine-fed crossbow: a tap reloads, a second tap soon after drops the magazine
+// (fast reload), holding checks the magazine and, held on, packs loose bolts into the spares.
+const TAP = 0.3, DOUBLE_TAP = 0.45, PACK_AFTER = 1.5;
+const MAG_GEO = new THREE.BoxGeometry(0.05, 0.16, 0.09);
+const MAG_MAT = new THREE.MeshStandardMaterial({ color: 0x3a2f24, roughness: 0.85 });
 
 // Which part a point hits on a standing / crouching body at `feet` facing `yaw`.
 
@@ -65,16 +73,18 @@ export class Human {
     this.lean = 0;
     this.slideT = 0; this.mantle = null; this.climbing = null;
     this.hurtT = 99; this.flash = 0; this.noiseT = 0;
-    this.ammo = Object.fromEntries(Object.entries(HUMAN_WEAPONS).map(([k, w]) => [k, { mag: this.W(k).mag, reserve: w.reserve }]));
+    this.ammo = Object.fromEntries(Object.entries(HUMAN_WEAPONS).map(([k, w]) => [k, newAmmo(w, this.W(k).mag)]));
+    this.droppedMags = []; this.plan = null; this.rHold = -1; this.packT = 0; this.checkHold = 0; this.magKnown = false;
     this.grenades = this.maxGrenades = GRENADES + (!this.machine && game.role === 'sapper' ? ROLE_K.sapper.grenades : 0); // the Sapper's satchel
-    this.spareParts = 4;
+    this.spareParts = ISSUE.scrap;
     game.gadgets?.issue(this);
-    this.medkits = 1; this.healT = 0;
+    this.medkits = ISSUE.physick; this.healT = 0;
     // Loadout: weapons carried, armor per body part, weight.
     const L = loadoutStats(game.loadout);
     this.weapons = this.machine ? ['plasma', 'shotgun'] : [...(L.weapons.length ? L.weapons : ['pistol']), 'hammer'];
     this.armor = this.machine ? {} : L.parts;
     this.loadKg = L.kg; this.speedK = L.speedK;
+    this.st = freshStamina(L.kg); this.sway = { x: 0, y: 0 }; this.swayT = 0; this.breathN = 0; // stamina.js
     this.cunning = this.machine ? new Set() : L.cunning; this.scent = this.machine ? 0 : L.scent; this.deckRegenK = L.regenK * (!this.machine && game.role === 'cunning' ? 2 : 1); // the Cunning-man's spare cell
     this.cyber = this.machine ? new Set() : L.cyber; this.healK = this.machine ? 1 : L.healK; this.govCd = 0; this.cyScanT = 0;
     this.weapon = this.weapons[0];
@@ -84,6 +94,7 @@ export class Human {
     this.anim = { phase: 0, move: 0, aim: 1, run: false };
     this.bob = 0;
     this.parts = Object.fromEntries(Object.keys(BODY_PARTS).map((k) => [k, BODY_PARTS[k].max]));
+    this.wounds = freshWounds(); this.meds = freshMeds(); this.treating = null; // bleeds, fractures and field dressings (wounds.js)
     this.vma = new ViewModelAnimator();
     this.hurt = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }; // camera jolt spring
     this.wobble = 0; this.headBob = 0;
@@ -132,8 +143,9 @@ export class Human {
   }
 
   crippled(part) { return this.parts[part] <= 0; }
-  get legsHurt() { return (this.crippled('legL') ? 1 : 0) + (this.crippled('legR') ? 1 : 0); }
-  get armsHurt() { return (this.crippled('armL') ? 1 : 0) + (this.crippled('armR') ? 1 : 0); }
+  // A limb is out of action when crippled (0) or broken.
+  get legsHurt() { return limbsHurt(this.parts, this.wounds, 'leg'); }
+  get armsHurt() { return limbsHurt(this.parts, this.wounds, 'arm'); }
 
   get S() { return STANCE[this.stance]; }
   get crouch() { return this.stance !== 'stand'; }
@@ -143,9 +155,10 @@ export class Human {
     if (this.lean) e.add(new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(this.lean * 0.5)).setY(e.y - Math.abs(this.lean) * 0.08);
     return e;
   }
-  get forward() { return new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ')); }
+  // Breathing sway (stamina.js) moves the sights: what you see is where the bolt goes.
+  get forward() { return new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch + this.sway.y, this.yaw + this.sway.x, 0, 'YXZ')); }
   // Where the gun points (with free aim it leads or trails the view).
-  get aimDir() { return new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch + this.fa.sy, this.yaw + this.fa.sx, 0, 'YXZ')); }
+  get aimDir() { return new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch + this.fa.sy + this.sway.y, this.yaw + this.fa.sx + this.sway.x, 0, 'YXZ')); }
   get flatForward() { return new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
 
   // How easy this operator is to spot (machines multiply this into their detection rate).
@@ -337,7 +350,14 @@ export class Human {
     const g = this.game;
     this.hurtT += dt; this.noiseT = Math.max(0, this.noiseT - dt);
     this.flash = Math.max(0, this.flash - dt * 2);
-    if (this.alive && this.hurtT > 6) {
+    // Open bleeds drain HP until they are dressed (a light one clots after a while), and stop you healing.
+    const bleed = this.alive ? bleedTick(this.wounds, dt) : 0;
+    if (bleed > 0) {
+      this.hp -= bleed * dt;
+      g.stats.damageTaken = (g.stats.damageTaken || 0) + bleed * dt;
+      if (this.hp <= 0) { this.hp = 0; this.alive = false; g.onHumanDown(this, 'Bled out'); }
+    }
+    if (this.alive && this.hurtT > 6 && bleed <= 0) {
       this.hp = Math.min(this.maxHp, this.hp + 6 * dt * this.healK);
       // Wounded parts heal slowly; crippled ones (0) need the ammo crate's med kit.
       for (const k in this.parts) if (this.parts[k] > 0) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 3 * dt);
@@ -354,6 +374,16 @@ export class Human {
     this.under = under;
     this.breath = Math.max(0, Math.min(1, (this.breath ?? 1) + (under ? -dt / 20 : dt / 2.5)));
     if (under && this.breath <= 0) this.damage(10 * dt, 'drowned', { part: 'torso' });
+    // Stamina: sprinting, climbing, jumping spend it; weight shrinks it and slows it coming back.
+    tickStamina(this.st, dt, { sprinting: this.sprinting, climbing: !!(this.climbing || this.rope), moving: (this.moved || 0) > 0.5, kg: this.machine ? 0 : this.loadKg });
+    this.swayT += dt;
+    if (this.alive && !this.vehicle && !this.machine) {
+      const sw = swayAt(this.st, this.swayT, { ads: 0.25 + 0.75 * this.ads, stance: this.stance, kg: this.loadKg });
+      this.sway.x = sw.yaw * DEG; this.sway.y = sw.pitch * DEG;
+      // Heavy breathing once tired, one breath per cycle: you hear yourself run out.
+      const br = breathing(this.st), n = Math.floor(this.swayT * br.rate);
+      if (n !== this.breathN) { this.breathN = n; if (br.tired > 0.35 && !under) sfx.breathe(br.tired); }
+    } else { this.sway.x = this.sway.y = 0; }
     if (swimming !== !!this.wasSwim) { if (swimming) sfx.splash(Math.min(1.5, 0.5 + Math.abs(this.vy) / 6)); this.wasSwim = swimming; }
     if (active) {
       // Aiming down sights narrows the FOV 75° -> 45°: scale look speed to match so the view
@@ -387,7 +417,7 @@ export class Human {
       this.lean += ((inp.lean || 0) - this.lean) * Math.min(1, 10 * dt);
       const legs = this.legsHurt;
       const hare = this.cyber.has('hare-tendons');
-      const sprint = inp.sprint && inp.moveY > 0.3 && this.stance === 'stand' && this.ads < 0.5 && (legs === 0 || hare);
+      const sprint = inp.sprint && inp.moveY > 0.3 && this.stance === 'stand' && this.ads < 0.5 && (legs === 0 || hare) && (this.machine || canSprint(this.st));
       const wade = swimming ? 0 : Math.min(1, Math.max(0, (wl - this.pos.y) / 1.2)); // knee to chest deep
       if (wade > 0.15 && this.stance === 'prone') this.setStance('crouch');
       const speed = (swimming ? 2.5 : sprint ? SPRINT_SPEED * (hare ? 1.15 : 1) : this.S.speed) * (hare ? [1, 0.85, 0.85] : [1, 0.7, 0.5])[legs] * this.speedK * (1 - 0.5 * wade);
@@ -398,7 +428,11 @@ export class Human {
       this.sprinting = sprint && move.lengthSq() > 1;
       if (inp.jump && !this.mantle && this.legsHurt < 2) {
         if (this.stance !== 'stand') this.setStance('stand');
-        else if (!this.tryMantle() && (this.grounded || swimming)) { this.vy = swimming ? 3 : 5.6 * (this.cyber.has('spring-shanks') ? 1.2 : 1); this.grounded = false; this.jumped = true; }
+        else if (this.tryMantle()) spend(this.st, STAMINA.mantle);
+        else if ((this.grounded || swimming) && (swimming || this.machine || canJump(this.st))) {
+          if (!swimming && !this.machine) spend(this.st, STAMINA.jump);
+          this.vy = swimming ? 3 : 5.6 * (this.cyber.has('spring-shanks') ? 1.2 : 1); this.grounded = false; this.jumped = true;
+        }
       }
     } else this.lean *= 0.8;
 
@@ -424,8 +458,10 @@ export class Human {
         if (sp > 0.1) this.vel.setLength(Math.max(0, sp - 9 * dt));
         if (this.slideT <= 0 || sp < 3) this.slideT = 0;
       } else {
-        this.vel.x += (move.x - this.vel.x) * Math.min(1, (this.grounded ? 12 : 3) * dt);
-        this.vel.z += (move.z - this.vel.z) * Math.min(1, (this.grounded ? 12 : 3) * dt);
+        // Weight: a heavy kit is slow to get going and slow to stop (stamina.js groundAccel).
+        const acc = this.grounded ? groundAccel(this.machine ? 0 : this.loadKg) : 3;
+        this.vel.x += (move.x - this.vel.x) * Math.min(1, acc * dt);
+        this.vel.z += (move.z - this.vel.z) * Math.min(1, acc * dt);
       }
       this.vy -= 9.81 * dt * (swimming ? 0.2 : 1);
       // Crouch held while swimming dives (down to ~3 m); let go and you bob back up.
@@ -477,13 +513,9 @@ export class Human {
     if (this.reloading > 0) {
       this.reloading -= dt;
       if (this.reloading > 0 && this.reloadMax) this.reloadP = 1 - this.reloading / this.reloadMax; else this.reloadP = -1;
-      if (this.reloading <= 0) {
-        const a = this.ammo[this.weapon], W = this.W(this.weapon);
-        const r = loadMagazine(a.mag, W.mag, a.reserve);
-        if (this.weapon === 'shotgun') sfx.rack(); else sfx.magIn();
-        a.mag = r.mag; a.reserve = r.reserve;
-      }
+      if (this.reloading <= 0) this.finishReload();
     }
+    this.tickDroppedMags(dt);
     if (this.meleeT > 0) {
       const before = this.meleeT;
       this.meleeT -= dt;
@@ -492,7 +524,8 @@ export class Human {
     }
     this.tickHeal(dt);
     this.cyberTick(dt);
-    if (active && !this.climbing && !this.mantle && this.healT <= 0) this.handleWeapons(inp);
+    if (active && !this.climbing && !this.mantle && this.healT <= 0) this.handleWeapons(inp, dt);
+    else { this.rHold = -1; this.packT = 0; this.checkHold = 0; }
 
     // Body model.
     const sp = this.moved || 0;
@@ -518,7 +551,7 @@ export class Human {
     this.vma.update(vm, {
       kind: this.weapon, dt, ads: this.ads, lookX: active ? inp.lookX : 0, lookY: active ? inp.lookY : 0,
       speed: sp, grounded: this.grounded, sprinting: this.sprinting, crouch: this.crouch,
-      reload: this.reloading > 0 ? this.reloadP ?? 0 : -1, swap: Math.max(0, this.swapT / 0.35),
+      reload: this.reloading > 0 ? this.reloadP ?? 0 : -1, thumb: this.reloading > 0 && this.plan?.kind === 'thumb', magCheck: this.checkHold > 0, swap: Math.max(0, this.swapT / 0.35),
       check: performance.now() - (g.checkT || -1e9) < 1600, heal: this.healT > 0,
       steady: 1 + (this.cyber.has('steady-servos') ? 0 : this.armsHurt * 0.8) + (this.crippled('head') ? 0.6 : 0) + (this.hp < 30 ? 0.5 : 0),
     });
@@ -554,7 +587,7 @@ export class Human {
     this.light.intensity = this.flashlight && this.game.controlMode !== 'drone' ? 40 : 0;
   }
 
-  handleWeapons(inp) {
+  handleWeapons(inp, dt = 1 / 60) {
     const g = this.game;
     // While a hack session is open, 1-3 answer the terminal instead of switching weapons.
     const deck = g.deck;
@@ -565,7 +598,7 @@ export class Human {
     if (inp.swap || inp.weapon1 || inp.weapon2 || inp.weapon3 || inp.weapon4) {
       const W = this.weapons;
       const next = inp.weapon4 && W.includes('hammer') ? 'hammer' : inp.weapon1 ? W[0] : inp.weapon2 ? W[1] : inp.weapon3 ? W[2] : W[(W.indexOf(this.weapon) + 1) % W.length];
-      if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.swapT = 0.35 * (this.W(next).swap || 1); this.showWeapon(); sfx.swap(); }
+      if (next !== this.weapon) { this.weapon = next; this.reloading = 0; this.plan = null; this.rHold = -1; this.magKnown = false; this.swapT = 0.35 * (this.W(next).swap || 1); this.showWeapon(); sfx.swap(); }
     }
     if (inp.check) g.checkT = performance.now(); // diegetic HUD: look over your mag and yourself
     if (inp.flashlight) { if (this.machine) { g.redVision = !g.redVision; sfx.beep(); } else this.flashlight = !this.flashlight; }
@@ -579,7 +612,8 @@ export class Human {
     const W = this.W(this.weapon), a = this.ammo[this.weapon];
     if (inp.reload && this.weapon === 'hack' && g.deck) g.deck.togglePause();
     if (inp.reload && W.bolt && a.mag >= W.mag && g.crossbow) g.crossbow.cycle();
-    if (inp.reload && this.reloading <= 0 && a.mag < W.mag && a.reserve > 0) this.startReload(W);
+    if (a.mags) this.magControls(inp, W, a, dt);
+    else if (inp.reload && this.reloading <= 0 && a.mag < W.mag && a.reserve > 0) this.startReload(W);
     if (inp.grenade && this.weapon === 'hack' && g.song) { if (this.cunning?.has('harp')) g.song.harp(this); else g.hud?.toast('Witch-Static needs the Song-Harp (loadout)', 1400); inp = { ...inp, grenade: false }; }
     if (inp.grenade && this.grenades > 0 && this.cool <= 0) {
       this.grenades--; sfx.pin(); sfx.whoosh(0.6);
@@ -602,9 +636,11 @@ export class Human {
     }
     if (this.swimNow && this.weapon !== 'pistol') { if (inp.firePressed) g.hud?.toast('Treading water: only the hand-bow fires', 1000); return; }
     const want = W.auto ? inp.fire : inp.firePressed;
+    // Thumbing bolts in one at a time: pulling the trigger stops and fires what is already in.
+    if (want && this.reloading > 0 && this.plan?.kind === 'thumb' && a.mag > 0) { this.reloading = 0; this.plan = null; this.reloadP = -1; }
     if (want && this.cool <= 0 && this.reloading <= 0 && this.swapT <= 0 && !this.sprinting) {
-      if (a.mag <= 0) { if (a.reserve > 0) this.startReload(W); else sfx.dry(); return; }
-      a.mag--;
+      if (a.mag <= 0) { if (spareBolts(a) > 0) this.startReload(W); else sfx.dry(); return; }
+      a.mag--; this.magKnown = false;
       this.cool = 1 / W.rate;
       this.noiseT = 2 * (W.noise ?? 1);
       const stanceK = { stand: 1, crouch: 0.75, prone: 0.5 }[this.stance];
@@ -644,7 +680,7 @@ export class Human {
       this.bloom = Math.min(4, this.bloom + 0.35);
       this.recoilKick = 1;
       g.input.rumble(0.25, 60);
-      if (a.mag === 0 && a.reserve > 0) this.startReload(W);
+      if (a.mag === 0 && spareBolts(a) > 0) this.startReload(W);
       if (a.mag === 0 && W.captured) this.burnOut(this.weapon);
     }
   }
@@ -684,27 +720,47 @@ export class Human {
     this.light.intensity = 0;
   }
 
-  // Medkit: 1.5 s to apply. Restores health and patches the worst wound (un-crippling it).
-  useMedkit() {
+  /* Heal key (H, hold Y on a pad): treat the most urgent thing first. A heavy bleed takes a
+     tourniquet, a light one a bandage, a broken limb a splint; a physick kit does any of them (it
+     stops every bleed) and also restores health. Broken arms make dressing slower.
+     force: use this item regardless (the Heart-governor graft forces a physick kit). */
+  useMedkit(force) {
     if (this.healT > 0) return;
+    const hud = this.game.hud;
     const hurt = this.hp < this.maxHp || Object.keys(this.parts).some((k) => this.parts[k] < BODY_PARTS[k].max);
-    if (!this.medkits) { this.game.hud.toast('No physick kits — search bodies and gear piles', 1400); return; }
-    if (!hurt) { this.game.hud.toast('Not hurt', 800); return; }
-    this.medkits--;
-    this.healT = 1.5;
+    const kit = { ...this.meds, physick: this.medkits };
+    const plan = force ? (kit[force] > 0 ? { item: force, part: null, need: 'hurt' } : null) : triage(this.wounds, kit, { hurt });
+    if (!plan) { hud.toast(hurt ? 'No physick kits — search bodies and gear piles' : 'Not hurt', hurt ? 1400 : 800); return; }
+    if (!plan.item) {
+      const where = BODY_PARTS[plan.part].name.toLowerCase();
+      hud.toast({ heavy: `No tourniquet or physick kit for the heavy bleed (${where})`, light: `No bandage or physick kit for the bleed (${where})`, fracture: `No splint or physick kit for the broken ${where}` }[plan.need], 1600);
+      return;
+    }
+    if (plan.item === 'physick') this.medkits--; else this.meds[plan.item]--;
+    this.treating = plan;
+    this.healT = MEDS[plan.item].time * (1 + 0.25 * this.armsHurt);
     this.reloading = 0;
-    this.game.hud.toast('Applying physick kit…', 1200);
-    sfx.bandage();
+    hud.toast(`${MEDS[plan.item].name}${plan.part ? ` on the ${BODY_PARTS[plan.part].name.toLowerCase()}` : ''}…`, 1200);
+    this.cue('bandage');
   }
   tickHeal(dt) {
     if (this.healT <= 0) return;
     this.healT -= dt;
     if (this.healT > 0) return;
-    this.hp = Math.min(this.maxHp, this.hp + 50 * this.healK * (hasBook('herbal') ? 1.25 : 1));
-    const worst = Object.keys(this.parts).sort((a, b) => this.parts[a] / BODY_PARTS[a].max - this.parts[b] / BODY_PARTS[b].max)[0];
-    this.parts[worst] = Math.max(this.parts[worst], BODY_PARTS[worst].max * 0.6);
-    for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + BODY_PARTS[k].max * 0.3);
-    this.game.hud.toast(`Patched up (${BODY_PARTS[worst].name.toLowerCase()} treated)`, 1400);
+    const plan = this.treating || { item: 'physick', part: null };
+    this.treating = null;
+    applyTreatment(this.wounds, plan);
+    if (plan.item === 'physick') {
+      this.hp = Math.min(this.maxHp, this.hp + 50 * this.healK * (hasBook('herbal') ? 1.25 : 1));
+      const worst = Object.keys(this.parts).sort((a, b) => this.parts[a] / BODY_PARTS[a].max - this.parts[b] / BODY_PARTS[b].max)[0];
+      this.parts[worst] = Math.max(this.parts[worst], BODY_PARTS[worst].max * 0.6);
+      for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + BODY_PARTS[k].max * 0.3);
+      this.game.hud.toast(`Patched up (${BODY_PARTS[worst].name.toLowerCase()} treated)`, 1400);
+    } else {
+      // A splinted limb holds again, weakly; it heals on from there.
+      if (plan.item === 'splint' && this.parts[plan.part] <= 0) this.parts[plan.part] = BODY_PARTS[plan.part].max * 0.2;
+      this.game.hud.toast(`${{ tourniquet: 'Bleeding stopped', bandage: 'Bandaged', splint: 'Splinted' }[plan.item]}: ${BODY_PARTS[plan.part].name.toLowerCase()}`, 1400);
+    }
     sfx.healed();
   }
 
@@ -714,7 +770,7 @@ export class Human {
     if (!C.size || !this.alive) return;
     this.govCd -= dt;
     if (C.has('heart-gov') && this.hp < 25 && this.medkits > 0 && this.healT <= 0 && this.govCd <= 0) {
-      this.govCd = 90; this.useMedkit(); g.hud.toast('Heart-governor: physick applied', 1400); sfx.graft();
+      this.govCd = 90; this.useMedkit('physick'); g.hud.toast('Heart-governor: physick applied', 1400); sfx.graft();
     }
     if ((this.cyScanT -= dt) > 0) return;
     this.cyScanT = 0.25;
@@ -734,10 +790,104 @@ export class Human {
   W(k) { return modStats(k, this.game.mods?.[k]); }
   refitMods() {
     for (const [k, vm] of Object.entries(this.vms || {})) applyModVisuals(vm, this.game.mods?.[k]);
-    for (const [k, a] of Object.entries(this.ammo || {})) { const m = this.W(k).mag; if (a.mag > m) { a.reserve += a.mag - m; a.mag = m; } }
+    for (const [k, a] of Object.entries(this.ammo || {})) fitCapacity(a, this.W(k).mag);
   }
 
-  startReload(W) { this.reloadMax = W.reload * (1 + 0.3 * this.armsHurt) * (this.cyber.has('grip-hands') ? 0.65 : 1); this.reloading = this.reloadMax; this.reloadP = 0; sfx.magOut(); }
+  // Hurt arms slow every reload; the Grip-hands implant speeds it up.
+  reloadK() { return (1 + 0.3 * this.armsHurt) * (this.cyber.has('grip-hands') ? 0.65 : 1); }
+  startReload(W, fast = false) {
+    const plan = reloadPlan(this.ammo[this.weapon], W, W.mag, { fast });
+    if (!plan) return false;
+    this.plan = plan; this.reloadMax = plan.time * this.reloadK(); this.reloading = this.reloadMax; this.reloadP = 0;
+    this.cue('magOut');
+    return true;
+  }
+  finishReload() {
+    const k = this.weapon, a = this.ammo[k], W = this.W(k), plan = this.plan;
+    this.plan = null;
+    if (!plan || plan.kind === 'legacy') { finishLegacy(a, W.mag); if (k === 'shotgun') this.cue('rack'); else this.cue('magIn'); return; }
+    if (plan.kind === 'thumb') { // one bolt at a time; keep going while there is room and bolts in the bag
+      if (thumbBolt(a, W.mag)) this.cue('boltLoad');
+      if (a.mag < W.mag && a.reserve > 0) { this.plan = plan; this.reloadMax = this.reloading = thumbTime(W) * this.reloadK(); this.reloadP = 0; }
+      else { this.magKnown = true; if (k === 'shotgun') this.cue('rack'); }
+      return;
+    }
+    const { dropped } = swapMagazine(a, plan.pick, plan.kind);
+    if (dropped !== null) this.dropMag(k, dropped);
+    this.magKnown = false;
+    if (k === 'shotgun') this.cue('rack'); else this.cue('magIn');
+  }
+
+  /* Reload key on a magazine-fed crossbow (keyboard R, pad X):
+     tap: reload (empty, or tactical: the part-used magazine goes back in its pouch);
+     tap again within DOUBLE_TAP of starting: fast reload, the old magazine drops to the ground;
+     hold: check the magazine (a rough feel at once, the exact count after COUNT_TIME);
+     keep holding past PACK_AFTER: pack loose bolts into the spare magazines.
+     Sprinting, aiming or swapping stops a check. */
+  magControls(inp, W, a, dt) {
+    if (inp.reload) {
+      const p = this.plan;
+      if (this.reloading > 0 && (p?.kind === 'empty' || p?.kind === 'tactical') && this.reloadMax - this.reloading < DOUBLE_TAP) {
+        const fast = reloadPlan(a, W, W.mag, { fast: true });
+        if (fast) {
+          const done = this.reloadMax - this.reloading;
+          this.plan = fast; this.reloadMax = fast.time * this.reloadK(); this.reloading = Math.max(0.05, this.reloadMax - done);
+          this.cue('magDrop');
+        }
+        this.rHold = -1;
+        return;
+      }
+      this.rHold = 0; this.packT = 0; this.checkHold = 0;
+    }
+    if (this.rHold < 0) return;
+    if (inp.reloadHeld) {
+      const was = this.rHold;
+      this.rHold += dt;
+      if (this.rHold <= TAP) return;
+      if (this.sprinting || this.ads > 0.5 || this.reloading > 0 || this.swapT > 0) { this.rHold = -1; this.checkHold = 0; this.packT = 0; return; }
+      if (was <= TAP) this.cue('magCheck'); // magazine half out, a look and a feel
+      this.checkHold = this.rHold - TAP;
+      if (this.checkHold >= COUNT_TIME && !this.magKnown) this.magKnown = true;
+      if (this.rHold > PACK_AFTER && canPack(a, W.mag)) {
+        this.packT += dt;
+        if (this.packT >= thumbTime(W)) { this.packT -= thumbTime(W); if (packBolt(a, W.mag) >= 0) this.cue('boltLoad'); }
+      } else this.packT = 0;
+      return;
+    }
+    // Released.
+    if (this.rHold <= TAP && this.reloading <= 0) this.startReload(W);
+    this.rHold = -1; this.packT = 0; this.checkHold = 0;
+  }
+  // A reload or dressing sound: played here, and sent so other players hear it from where you stand.
+  cue(k) {
+    sfx[k]();
+    this.game.net?.fx({ t: 'snd', k, p: this.pos.toArray().map((v) => +v.toFixed(1)) });
+  }
+  get packing() { return this.rHold > PACK_AFTER && this.packT > 0; }
+
+  // A fast reload drops the old magazine at your feet; walk over it to pick it back up.
+  dropMag(k, n) {
+    const g = this.game, m = new THREE.Mesh(MAG_GEO, MAG_MAT);
+    m.position.copy(this.pos).addScaledVector(this.flatForward, 0.35); m.position.y += 0.045;
+    m.rotation.set(0, Math.random() * Math.PI * 2, Math.PI / 2);
+    g.scene.add(m);
+    this.droppedMags.push({ k, n, mesh: m, t: 1.2 });
+    if (this.droppedMags.length > 6) g.scene.remove(this.droppedMags.shift().mesh);
+    this.cue('magDrop');
+  }
+  tickDroppedMags(dt) {
+    const g = this.game;
+    for (let i = this.droppedMags.length - 1; i >= 0; i--) {
+      const d = this.droppedMags[i];
+      if ((d.t -= dt) > 0 || d.mesh.position.distanceToSquared(this.pos) > 1) continue;
+      const a = this.ammo[d.k], W = this.W(d.k);
+      if (!a) continue;
+      const where = pickUpMagazine(a, d.n, W.mag, W.spares || 0);
+      g.scene.remove(d.mesh); this.droppedMags.splice(i, 1);
+      g.hud?.toast(where === 'pouch' ? 'Magazine back in its pouch' : d.n > 0 ? `Pouches full: ${d.n} bolts into the bag` : 'Pouches full: left the empty magazine', 1200);
+      this.cue('magIn');
+    }
+  }
 
   // Machete: hits machines/mercenaries in front and clears foliage.
   meleeHit() {
@@ -756,9 +906,11 @@ export class Human {
   resupply(dt) {
     for (const a of Object.values(this.armor || {})) a.dur = Math.min(a.max, a.dur + a.max * 0.2 * dt); // spare plates at the crate
     for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 30 * dt);
-    for (const [k, W] of Object.entries(HUMAN_WEAPONS)) this.ammo[k].reserve = W.reserve;
+    for (const s of Object.values(this.wounds)) { s.bleed = 0; s.fracture = false; s.clot = 0; } // the crate's surgeon
+    for (const [k, n] of Object.entries(freshMeds())) this.meds[k] = Math.max(this.meds[k], n);
+    for (const [k, W] of Object.entries(HUMAN_WEAPONS)) { const a = this.ammo[k]; if (!a) continue; const f = newAmmo(W, this.W(k).mag); a.reserve = Math.max(a.reserve, f.reserve); if (f.mags) a.mags = f.mags; } // tops up, never takes your own bolts away
     this.grenades = Math.max(this.grenades, this.maxGrenades || GRENADES);
-    this.spareParts = Math.max(this.spareParts, 4);
+    this.spareParts = Math.max(this.spareParts, ISSUE.scrap);
     if (this.kit) for (const k of ['smoke', 'rattler']) this.kit[k] = Math.max(this.kit[k], 1);
     this.hp = Math.min(this.maxHp, this.hp + 25 * dt);
   }
@@ -776,6 +928,11 @@ export class Human {
     for (const { k, dd, broke } of hits) {
       if (broke) this.game.hud.toast(`${BODY_PARTS[k].name.toUpperCase()} ARMOR BROKEN`, 1400);
       this.hitPart(k, dd);
+      if (this.machine) continue;
+      const was = this.parts[k] + dd > 0, n = woundRoll(this.wounds, k, dd, Math.random, { cause, crippled: this.parts[k] <= 0 });
+      const name = BODY_PARTS[k].name.toUpperCase();
+      if (n.bleed) this.game.hud.toast(`${BLEED_NAME[n.bleed].toUpperCase()}: ${name}`, 1800);
+      else if (n.fracture && !(was && this.parts[k] <= 0)) this.game.hud.toast(`${name} BROKEN`, 1800);
     }
     this.hp -= total;
     this.hurtT = 0;
@@ -811,10 +968,12 @@ export class Human {
       const ch = 1 - this.ads, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
       camera.position.x += (0.06 * c - 0.08 * s) * ch; camera.position.z += (-0.06 * s - 0.08 * c) * ch; camera.position.y -= 0.24 * ch;
     }
-    camera.quaternion.setFromEuler(new THREE.Euler(this.pitch + px + H.x + wobP, this.yaw + py + H.y + wobY, H.z + wobR + (this.camRoll || 0) - this.lean * 0.2, 'YXZ'));
+    camera.quaternion.setFromEuler(new THREE.Euler(this.pitch + px + H.x + wobP + this.sway.y, this.yaw + py + H.y + wobY + this.sway.x, H.z + wobR + (this.camRoll || 0) - this.lean * 0.2, 'YXZ'));
   }
 
   dispose() {
+    for (const d of this.droppedMags) this.game.scene.remove(d.mesh);
+    this.droppedMags.length = 0;
     this.game.thermal.remove(this.model.root);
     this.game.scene.remove(this.model.root, this.aura);
     this.game.camera.remove(this.vmGroup, this.light, this.light.target, this.vmFill, this.wristArm);
@@ -878,6 +1037,12 @@ export class RemoteHuman {
     Object.assign(this.anim, { move: Math.min(1, sp / 2), run: sp > 6, pilot: last.pilot, crouch: last.stance === 1 });
     this.stance = ['stand', 'crouch', 'prone'][last.stance] || 'stand';
     this.anim.phase += dt * Math.min(sp, 7) * 3;
+    // Their footfalls, placed where they are: a machine-side player clanks like an Ironclad.
+    const n = stepIndex(this.anim.phase);
+    if (n !== this.stepN) {
+      this.stepN = n;
+      if (this.alive && !last.inCar && !last.pilot) sfx.footfall(this.side === 'machine' ? 'walker' : 'soldier', p, stepLoudness({ speed: sp, stance: this.stance, sprint: sp > 6, kg: 12 }));
+    }
     this.yaw = yaw; this.crouch = !!last.crouch;
     const m = this.model;
     m.root.visible = this.alive && !last.inCar;

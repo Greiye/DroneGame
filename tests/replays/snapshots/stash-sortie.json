@@ -1,0 +1,222 @@
+{
+  "name": "stash-sortie",
+  "wards": [
+    {
+      "ward": 1,
+      "startPack": {
+        "bolts:rifle": 40,
+        "med:splint": 1,
+        "grenade": 2
+      },
+      "overflow": {
+        "grenade": 3
+      },
+      "looted": {
+        "bolts:rifle": 228,
+        "bolts:pistol": 18,
+        "bolts:shotgun": 28,
+        "med:bandage": 2,
+        "med:physick": 2,
+        "scrap": 1
+      },
+      "spent": {
+        "bolts:rifle": 120,
+        "med:bandage": 2
+      },
+      "pack": {
+        "bolts:rifle": 148,
+        "bolts:pistol": 18,
+        "bolts:shotgun": 28,
+        "med:splint": 1,
+        "med:physick": 2,
+        "grenade": 2,
+        "scrap": 1
+      },
+      "stash": {
+        "med:bandage": 1,
+        "grenade": 3,
+        "scrap": 3
+      }
+    },
+    {
+      "ward": 2,
+      "startPack": {
+        "bolts:rifle": 148,
+        "bolts:pistol": 18,
+        "bolts:shotgun": 28,
+        "med:splint": 1,
+        "med:physick": 2,
+        "grenade": 2,
+        "scrap": 1
+      },
+      "overflow": {},
+      "looted": {
+        "bolts:rifle": 182,
+        "bolts:pistol": 111,
+        "bolts:shotgun": 32,
+        "bolts:crossbow": 12,
+        "med:tourniquet": 1,
+        "med:bandage": 2,
+        "kit:pavise": 1,
+        "scrap": 1
+      },
+      "spent": {
+        "bolts:pistol": 30,
+        "scrap": 3
+      },
+      "pack": {
+        "bolts:rifle": 330,
+        "bolts:pistol": 99,
+        "bolts:shotgun": 60,
+        "bolts:crossbow": 12,
+        "med:tourniquet": 1,
+        "med:bandage": 2,
+        "med:splint": 1,
+        "kit:pavise": 1
+      },
+      "stash": {
+        "med:bandage": 1,
+        "grenade": 5,
+        "scrap": 3,
+        "med:physick": 2
+      }
+    },
+    {
+      "ward": 3,
+      "startPack": {
+        "bolts:rifle": 330,
+        "bolts:pistol": 99,
+        "bolts:shotgun": 60,
+        "bolts:crossbow": 12,
+        "med:tourniquet": 1,
+        "med:bandage": 2,
+        "med:splint": 1,
+        "kit:pavise": 1
+      },
+      "overflow": {},
+      "looted": {
+        "bolts:rifle": 60,
+        "grenade": 1,
+        "kit:pavise": 1
+      },
+      "spent": {
+        "bolts:rifle": 200,
+        "med:tourniquet": 1
+      },
+      "pack": {
+        "bolts:rifle": 190,
+        "bolts:pistol": 99,
+        "bolts:shotgun": 60,
+        "bolts:crossbow": 12,
+        "med:bandage": 2,
+        "med:splint": 1,
+        "grenade": 2,
+        "kit:pavise": 2,
+        "med:physick": 1,
+        "scrap": 2
+      },
+      "stash": {
+        "med:bandage": 1,
+        "med:physick": 1,
+        "grenade": 4,
+        "scrap": 1
+      }
+    },
+    {
+      "ward": 4,
+      "startPack": {
+        "bolts:rifle": 190,
+        "bolts:pistol": 99,
+        "bolts:shotgun": 60,
+        "bolts:crossbow": 12,
+        "med:bandage": 2,
+        "med:splint": 1,
+        "med:physick": 1,
+        "grenade": 2,
+        "scrap": 2,
+        "kit:pavise": 2
+      },
+      "overflow": {},
+      "looted": {
+        "bolts:rifle": 140,
+        "bolts:pistol": 21,
+        "bolts:crossbow": 2,
+        "med:tourniquet": 1,
+        "med:physick": 1,
+        "scrap": 3
+      },
+      "spent": {
+        "bolts:shotgun": 40,
+        "med:physick": 1
+      },
+      "pack": {},
+      "stash": {
+        "med:bandage": 3,
+        "med:physick": 2,
+        "grenade": 6,
+        "scrap": 6,
+        "bolts:rifle": 330,
+        "bolts:pistol": 120,
+        "bolts:shotgun": 20,
+        "bolts:crossbow": 14,
+        "med:tourniquet": 1,
+        "med:splint": 1,
+        "kit:pavise": 2
+      }
+    },
+    {
+      "ward": 5,
+      "startPack": {},
+      "overflow": {},
+      "looted": {
+        "bolts:rifle": 123,
+        "bolts:pistol": 67,
+        "bolts:shotgun": 6,
+        "bolts:crossbow": 4,
+        "med:bandage": 1,
+        "grenade": 1,
+        "scrap": 1
+      },
+      "spent": {
+        "bolts:crossbow": 10,
+        "scrap": 1
+      },
+      "pack": {
+        "bolts:rifle": 123,
+        "bolts:pistol": 67,
+        "bolts:shotgun": 6,
+        "med:bandage": 1,
+        "grenade": 1
+      },
+      "stash": {
+        "bolts:rifle": 330,
+        "bolts:pistol": 120,
+        "bolts:shotgun": 20,
+        "bolts:crossbow": 14,
+        "med:tourniquet": 1,
+        "med:bandage": 3,
+        "med:splint": 1,
+        "med:physick": 2,
+        "grenade": 6,
+        "kit:pavise": 2,
+        "scrap": 6
+      }
+    }
+  ],
+  "falls": 2,
+  "finalStash": {
+    "bolts:rifle": 453,
+    "bolts:pistol": 187,
+    "bolts:shotgun": 26,
+    "bolts:crossbow": 14,
+    "med:tourniquet": 1,
+    "med:bandage": 4,
+    "med:splint": 1,
+    "med:physick": 2,
+    "grenade": 7,
+    "kit:pavise": 2,
+    "scrap": 6
+  },
+  "kept": 703,
+  "balance": {}
+}

@@ -549,6 +549,11 @@ body.side-machine .sparrow-hero { filter: grayscale(1) sepia(1) hue-rotate(-40de
 #breath i { display: block; height: 100%; background: #9fd3e6; transition: width .2s linear; }
 #breath span { position: absolute; top: -15px; left: 0; font: 10px/1 monospace; letter-spacing: .15em; color: #cfe8f0; opacity: .8; }
 #breath.low i { background: #e6735a; }
+/* Stamina (classic HUD only; the diegetic HUD leaves it to your breathing and the sway). */
+#stamina { position: fixed; left: 50%; bottom: 19%; width: 180px; height: 4px; transform: translateX(-50%); background: rgba(0,0,0,.4); border: 1px solid rgba(230,220,190,.3); z-index: 30; pointer-events: none; }
+#stamina i { display: block; height: 100%; background: #e6d8a8; transition: width .2s linear; }
+#stamina span { position: absolute; top: -14px; left: 0; font: 10px/1 monospace; letter-spacing: .15em; color: #efe6c8; opacity: .75; }
+#stamina.low i { background: #e6735a; }
 #hack-panel .hk-head.ward { font-size: .85em; color: #ffd27a; opacity: .9; }
 
 /* ---------- Jeanne, in phosphor: ASCII art drawn through a mask so each side can tint it ---------- */

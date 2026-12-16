@@ -29,6 +29,7 @@ const { runDive, HZ } = await import('../../src/sim/dive.js');
 // Machine-AI replays run the real Enemy brains on Rapier: load its WASM once, before anything is sealed.
 const { initAiWorld, runAiReplay } = await import('../../src/sim/aiworld.js');
 await initAiWorld();
+const { runSortie } = await import('../../src/sim/sortie.js');
 
 /* Recorded device input -> the Sub's axes, through the real Input class (keyboard and gamepad).
    Script entries: { t, keys: { down: ['KeyC'], up: ['Space'] } } and { t, pad: { buttons: [13], axes: [lx, ly, rx, ry], lt, rt } }
@@ -84,6 +85,7 @@ export function runReplay(script) {
   }
   if (script.kind === 'skirmish') return sealed(() => runSkirmish(script));
   if (script.kind === 'ai') return sealed(() => runAiReplay(script));
+  if (script.kind === 'sortie') return sealed(() => runSortie(script));
   throw new Error(`replay ${script.name}: unknown kind "${script.kind}"`);
 }
 
