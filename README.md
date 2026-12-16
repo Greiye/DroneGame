@@ -76,6 +76,7 @@ I wanted to create a drone game and fly around my city, but I got sidetracked. I
 - **Redesign in the field**: hold the deploy button (T / Tab / View / ⇄) to open the Bot Builder mid-game. If you change the design, the deployed drone is recalled.
 - **Camera feed**: optional analog radio static (gets worse toward the edge of controller range), digital breakup/freeze, toggleable white-hot / black-hot heat vision.
 - **Multiplayer**: P2P rooms (PeerJS, no server). Host simulates enemies; everyone sees each other, kills are shared.
+- **Wounds and field dressing**: hits can start a light or heavy bleed on any body part and break an arm or a leg (falls break legs). Bleeds drain HP and stop you healing until dressed (a light one clots after 30 s); a broken leg stops sprinting and slows you, a broken arm shakes your aim and slows reloads. Press H (hold Y on a pad) to treat the worst problem first: a tourniquet for a heavy bleed, a bandage for a light one, a splint for a break, or a physick kit for any of them plus health. You start with 1 tourniquet, 2 bandages and 1 splint; bodies and gear piles hold more, and the ammo crate patches everything. The body diagram shows a red rim for a bleed and a dashed rim for a break, with your dressings listed beside it.
 - **Magazines** (repeater, hand-bow, fanbow): each spare magazine is its own item with its own bolt count, plus loose bolts in a bag. Tap reload to swap in your fullest spare (the part-used one goes back in its pouch), double-tap to drop the old magazine for a faster reload (walk over it to pick it back up), and hold reload to check the magazine: a rough feel at once, the exact count after a second, and, held on, you pack loose bolts into your spares. With no loaded spare you thumb loose bolts in one at a time, and pulling the trigger stops to fire what is already in. Hurt arms make all of it slower.
 - **Characters & crossbows**: mercenaries, survivors, other players and loot bodies use a rigged soldier model, with a different suit colour for each NPC kit (rifle, gunner, marksman, breacher, hacker, survivor). The first-person crossbows are built from blocks (wooden tiller, steel prod, string); the magazine or clip drops out and a fresh one goes in on reload, and the trigger moves when you loose. The detailed CC0 rifle model now dresses only the machines' plasma rifle.
 - Keyboard, mouse, gamepad (Mode 2) and touch controls.
@@ -102,6 +103,7 @@ npm run test:replay # deterministic replays against stored snapshots (also runs 
 Balance changes are checked by deterministic replays. Each script in `tests/replays/scripts/` is a recorded fight or dive:
 
 - `falconer-skirmish`: a Falconer with the Rattler repeater and crossbow against Hornets, a Reaver, an Ironclad, a Testudo and a Siegebreaker.
+- `falconer-wounded`: an unarmoured Falconer caught in the open by a Siegebreaker, an Ironclad and a Reaver; checks bleeds and broken limbs.
 - `rebel-fight`: a full rebel squad and a Bolt-ship Sparrow against a machine squad.
 - `sub-dive`: a heavy Sparrow on Sub Thrusters, driven by recorded gamepad and keyboard input through the real `Input` class.
 

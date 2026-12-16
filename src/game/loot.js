@@ -9,6 +9,7 @@ import { sfx } from '../core/audio.js';
 import { rng } from '../world/arena.js';
 import { buildHumanoid, poseHumanoid } from './humanoid.js';
 import { HUMAN_WEAPONS } from './human.js';
+import { MEDS } from './wounds.js';
 import { freeTree } from '../core/dispose.js';
 
 export const MEDKIT_MAX = 3;
@@ -210,6 +211,10 @@ export class Loot {
       if (rr() < 0.4 && h.medkits < MEDKIT_MAX) { h.medkits++; got.push('medkit'); }
       if (rr() < 0.5) { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap`); }
       if (it.kind === 'body' && rr() < 0.5) { const m = 20 + Math.floor(rr() * 60); this.game.money += m; got.push(`${m} silver`); }
+      // Field dressings: bandages, tourniquets and splints, up to what you can carry.
+      for (const [k, p] of [['bandage', 0.45], ['tourniquet', 0.2], ['splint', 0.15]]) {
+        if (rr() < p && h.meds && h.meds[k] < MEDS[k].max) { h.meds[k]++; got.push(MEDS[k].name.toLowerCase()); }
+      }
     }
     if (it.kind === 'book' && this.game.relics) got.push(this.game.relics.recover(it));
     // Salvage Rite (Counter-Hex): reflashed Host parts give more, and sometimes still report home.

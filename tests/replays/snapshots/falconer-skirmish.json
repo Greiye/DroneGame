@@ -68,6 +68,7 @@
         "legL": 60,
         "legR": 60
       },
+      "wounds": "none",
       "armour": {
         "head": 60,
         "torso": 100,
