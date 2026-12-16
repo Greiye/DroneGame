@@ -195,3 +195,11 @@ export function computeStats(design, activeLoco) {
 export function newDesignId() {
   return 'd-' + Math.random().toString(36).slice(2, 9);
 }
+
+// Saved designs (presets + the player's own). Lives here, not in the Builder UI module,
+// so the menu/game can list designs without loading the builder chunk.
+export function loadDesigns() {
+  let custom = [];
+  try { custom = JSON.parse(localStorage.getItem('skydrone.designs')) || []; } catch (e) { custom = []; }
+  return [...PRESETS, ...custom.filter((d) => d && d.parts)];
+}

@@ -1,7 +1,7 @@
 /* Bot Builder: mix and match parts, preview the bot in 3D, see stats, save designs. */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { SLOTS, PARTS, PRESETS, computeStats, newDesignId, part } from '../bots/parts.js';
+import { SLOTS, PARTS, computeStats, newDesignId, part, loadDesigns } from '../bots/parts.js';
 import { buildBotMesh } from '../bots/meshes.js';
 
 const KEY = 'skydrone.designs';
@@ -10,11 +10,6 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
 };
 
-export function loadDesigns() {
-  let custom = [];
-  try { custom = JSON.parse(store.get(KEY)) || []; } catch (e) { custom = []; }
-  return [...PRESETS, ...custom.filter((d) => d && d.parts)];
-}
 function saveCustom(list) { store.set(KEY, JSON.stringify(list.filter((d) => !d.builtin))); }
 
 const $ = (s) => document.querySelector(s);
