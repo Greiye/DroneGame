@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { wardFor } from '../../src/world/grid/ward.js';
+import { loadPool } from '../../src/world/grid/pool.node.js';
+
+const POOL = loadPool(); // the committed building files
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'snapshots');
 export const CASES = [{ seed: 1337, size: 'medium' }, { seed: 42, size: 'small' }, { seed: 2026, size: 'large' }];
@@ -20,7 +23,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const tally = (xs, key) => Object.fromEntries(Object.entries(xs.reduce((m, x) => ((m[key(x)] = (m[key(x)] || 0) + 1), m), {})).sort());
 
 export function summarise(c) {
-  const w = wardFor(c.seed, c.size), t = w.tiles;
+  const w = wardFor(c.seed, c.size, { prefabs: POOL }), t = w.tiles;
   return {
     name: nameOf(c), seed: c.seed, size: c.size,
     grid: { x0: w.gx0, z0: w.gz0, nx: w.nx, nz: w.nz },
@@ -32,6 +35,8 @@ export function summarise(c) {
     roads: { segments: w.segments.length, junctions: w.junctions.length, arterials: w.arterials.length },
     blocks: w.blocks.length, walls: w.walls.length,
     buildings: { count: w.buildings.length, byStyle: tally(w.buildings, (b) => b.style), first: w.buildings.slice(0, 3).map((b) => ({ x: b.cx, z: b.cz, w: b.w, d: b.d, h: r2(b.h), yaw: r2(b.yaw) })) },
+    prefabs: tally(w.buildings.filter((b) => b.prefab), (b) => b.prefab),
+    structures: { byKind: tally(w.structures, (q) => q.kind), floors: tally(w.structures.filter((q) => q.floors), (q) => q.floors), first: w.structures.filter((q) => q.deck).slice(0, 3).map((q) => ({ kind: q.kind, x0: r2(q.x0), z0: r2(q.z0), x1: r2(q.x1), z1: r2(q.z1), base: q.base, top: q.top })) },
     sockets: tally(w.sockets.list, (s) => s.t),
     props: tally(w.props, (p) => p.kind),
     checkpoints: w.checkpoints.map((q) => [r2(q.x), r2(q.z)]),

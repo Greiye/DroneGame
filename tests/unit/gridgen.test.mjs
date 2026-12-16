@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { wardFor } from '../../src/world/grid/ward.js';
-import { T, TILE, DIR, isRoad } from '../../src/world/grid/constants.js';
+import { T, TILE, DIR, isRoad, MAX_LEVEL } from '../../src/world/grid/constants.js';
+import { STOREY, structureFloorAt } from '../../src/world/grid/structures.js';
 import { PROP_RULES, SOCKET_TYPES } from '../../src/world/grid/snaprules.js';
 import { snapTo, socketsNear, pieceFits, toBuildWorldPoints, KIND_NAME } from '../../src/world/grid/snap.js';
 
@@ -19,8 +20,10 @@ function joined(w, t, u, dir) {
   return pts.every(([x, z]) => Math.abs(w.surf(t, x, z) - w.surf(u, x, z)) < 1e-6);
 }
 // Flood over walkable tiles (not under a building, not closed by a rubble wall).
-function flood(w, from, ok) {
+function flood(w, from, ok, { stairs = true } = {}) {
   const seen = new Uint8Array(w.tiles.kind.length), stack = [from];
+  const link = new Map();
+  if (stairs) for (const [a, b] of w.links || []) { (link.get(a) || link.set(a, []).get(a)).push(b); (link.get(b) || link.set(b, []).get(b)).push(a); }
   seen[from] = 1;
   while (stack.length) {
     const t = stack.pop(), i = t % w.nx, j = (t - i) / w.nx;
@@ -29,6 +32,7 @@ function flood(w, from, ok) {
       if (u < 0 || seen[u] || !ok(u) || !joined(w, t, u, d)) continue;
       seen[u] = 1; stack.push(u);
     }
+    for (const u of link.get(t) || []) if (!seen[u] && ok(u)) { seen[u] = 1; stack.push(u); }
   }
   return seen;
 }
@@ -45,7 +49,7 @@ test('same seed gives the same ward, another seed a different one', () => {
 test('every tile sits on the 4 m grid and every level is a whole 1 m step', () => {
   for (const w of wards.values()) {
     assert.equal(Math.abs(w.gx0 % TILE), 0); assert.equal(Math.abs(w.gz0 % TILE), 0);
-    for (const l of w.tiles.level) assert.ok(l >= 0 && l <= 6);
+    for (const l of w.tiles.level) assert.ok(l >= 0 && l <= MAX_LEVEL + 3);
     for (const wl of w.walls) for (const k of [0, 1]) {
       const drop = wl.top[k] - wl.bot[k];
       assert.ok(Math.abs(drop - Math.round(drop)) < 1e-6 || Math.abs(wl.top[0] - wl.top[1]) > 1e-6 || Math.abs(wl.bot[0] - wl.bot[1]) > 1e-6, 'flat walls drop whole levels');
@@ -69,11 +73,16 @@ test('ramps join the levels below and above them, one level per tile', () => {
   }
 });
 
-test('retaining walls are one or two levels high', () => {
+test('retaining walls are at most five levels high, and tall ones get stairs', () => {
   for (const w of wards.values()) {
     let tall = 0;
-    for (const wl of w.walls) if (Math.max(wl.top[0] - wl.bot[0], wl.top[1] - wl.bot[1]) > 2 + 1e-6) tall++;
-    assert.ok(tall / w.walls.length < 0.03, `${tall} of ${w.walls.length} walls are taller than 2 m`);
+    for (const wl of w.walls) {
+      const h = Math.max(wl.top[0] - wl.bot[0], wl.top[1] - wl.bot[1]);
+      assert.ok(h <= 5 + 1e-6, `wall ${h} m`);
+      if (h >= 2 - 1e-6) tall++;
+    }
+    const stairs = w.structures.filter((s) => s.kind === 'stair').length;
+    assert.ok(tall > 50 && stairs > 0.08 * tall, `${stairs} stairs for ${tall} walls of 2 m or more`);
   }
 });
 
@@ -221,5 +230,74 @@ test('every map size generates', () => {
   for (const size of ['small', 'large', 'huge']) {
     const w = wardFor(3, size);
     assert.ok(w.buildings.length > 50 && w.props.length > 100, size);
+  }
+});
+
+// ---------- vertical structures ----------
+const flights = (S) => S.parts.filter((p) => p.t === 'flight');
+const slabs = (S) => S.parts.filter((p) => p.t === 'slab');
+const pitch = (f) => Math.atan2(Math.abs(f.y1 - f.y0), Math.hypot(f.x1 - f.x0, f.z1 - f.z0)) * 180 / Math.PI;
+const onSlab = (S, x, z, y) => slabs(S).some((p) => Math.abs(p.y - y) < 1e-6 && x >= p.x0 - 0.05 && x <= p.x1 + 0.05 && z >= p.z0 - 0.05 && z <= p.z1 + 0.05);
+
+test('every ward has towers, galleries or gantries three and four floors up', () => {
+  for (const w of wards.values()) {
+    const standing = w.structures.filter((s) => s.deck);
+    assert.ok(standing.filter((s) => s.floors >= 3).length >= 10, 'ten or more 3-4 floor structures');
+    assert.ok(standing.some((s) => s.floors === 4));
+    for (const S of standing) {
+      assert.ok(S.floors >= 2 && S.floors <= 4);
+      assert.equal(S.top, S.base + S.floors * STOREY);
+      assert.equal(S.base, w.heightAt((S.x0 + S.x1) / 2, (S.z0 + S.z1) / 2), 'stands on its own flat ground');
+    }
+  }
+});
+
+test('stair flights are walkable and land on a slab at their top', () => {
+  for (const w of wards.values()) for (const S of w.structures) for (const f of flights(S)) {
+    assert.ok(pitch(f) <= 38 + 1e-6, `${S.kind} flight at ${pitch(f).toFixed(1)} deg`);
+    const top = f.y1 > f.y0 ? [f.x1, f.z1, f.y1] : [f.x0, f.z0, f.y0];
+    // The top meets a landing or deck of the same structure, or (terrain stairs) the solid landing.
+    const dx = Math.sign(f.x1 - f.x0) * (f.y1 > f.y0 ? 1 : -1) * 0.1, dz = Math.sign(f.z1 - f.z0) * (f.y1 > f.y0 ? 1 : -1) * 0.1;
+    assert.ok(onSlab(S, top[0] + dx, top[1] + dz, top[2]), `${S.kind} ${S.id} flight top meets a slab`);
+  }
+});
+
+test('every floor of a standing structure is reached by a flight from the ground', () => {
+  for (const w of wards.values()) for (const S of w.structures.filter((s) => s.deck || s.kind === 'outstair')) {
+    const fl = flights(S);
+    for (let k = 0; k < S.floors; k++) assert.ok(fl.some((f) => Math.abs(Math.min(f.y0, f.y1) - (S.base + k * STOREY)) < 1e-6), `${S.kind} ${S.id} storey ${k}`);
+    if (S.deck) assert.equal(structureFloorAt([S], (S.deck.x0 + S.deck.x1) / 2, (S.deck.z0 + S.deck.z1) / 2, S.top + 0.1), S.top);
+  }
+});
+
+test('terrain stairs join the two sides of their retaining wall', () => {
+  for (const w of wards.values()) for (const S of w.structures.filter((s) => s.kind === 'stair')) {
+    const [f] = flights(S), [lo, up] = S.link, { level } = w.tiles;
+    assert.ok(Math.abs(Math.min(f.y0, f.y1) - S.wall.bot[0]) < 1e-6 && Math.abs(Math.max(f.y0, f.y1) - S.wall.top[0]) < 1e-6);
+    assert.ok(level[up] > level[lo]);
+    const i = lo % w.nx, j = (lo - i) / w.nx, k = up % w.nx, l = (up - k) / w.nx;
+    assert.equal(Math.abs(i - k) + Math.abs(j - l), 1, 'neighbouring tiles');
+  }
+});
+
+test('outside stairs climb to the roof of their building', () => {
+  for (const w of wards.values()) for (const S of w.structures.filter((s) => s.kind === 'outstair')) {
+    const b = w.buildings.find((q) => q.id === S.building);
+    assert.equal(b.h, S.floors * STOREY);
+    assert.ok(Math.max(...flights(S).map((f) => Math.max(f.y0, f.y1))) === S.base + b.h);
+  }
+});
+
+test('ground props and buildings keep off structures; deck props stay on their deck', () => {
+  for (const w of wards.values()) {
+    for (const p of w.props) {
+      if (p.socket === 'deck.edge') {
+        assert.ok(['nest', 'sandbags'].includes(p.kind));
+        const S = w.structures.find((s) => s.deck && p.x >= s.deck.x0 && p.x <= s.deck.x1 && p.z >= s.deck.z0 && p.z <= s.deck.z1);
+        assert.ok(S && p.y === S.top, `${p.kind} up on a deck`);
+      } else assert.ok(!w.inStruct(p.x, p.z), `${p.kind} at ${p.x},${p.z} inside a structure`);
+    }
+    for (const b of w.buildings) assert.ok(!w.inStruct(b.cx, b.cz));
+    assert.ok(w.props.some((p) => p.kind === 'nest' && p.socket === 'deck.edge'), 'crossbow nests on some decks');
   }
 });

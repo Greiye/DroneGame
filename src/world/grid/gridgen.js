@@ -16,6 +16,12 @@
    buildings, lots, arterials, centres, density) so the rest of arena.js works unchanged. */
 import { TILE, LEVEL, MAX_LEVEL, T, DIR, DISTRICTS, D, isRoad } from './constants.js';
 import { buildSockets, placeProps } from './snap.js';
+import { buildStructures } from './structures.js';
+import { rng } from './rng.js';
+import { choosePrefab } from './prefab.js';
+
+// Share of ordinary building slots given to a building file from the pool, when it has one that fits.
+export const PREFAB_SHARE = 0.35;
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -29,10 +35,13 @@ const STYLE = {
   residential: { maxB: 10, minB: 5, deep: 2, plaza: 0.06, bw: [2, 4], bd: [2, 3] },
   ruined: { maxB: 8, minB: 5, deep: 1, plaza: 0.1, bw: [2, 3], bd: [2, 3] },
 };
+// Share of blocks per district raised (or sunk) 2-3 m off their roads.
+const TERRACE = { downtown: 0.3, market: 0.22, industrial: 0.18, residential: 0.35, ruined: 0.4 };
 const FACADE = { downtown: 'mid', market: 'old', industrial: 'mid', residential: 'mid', ruined: 'old' };
 
 export function generateGridWard(o) {
-  const { r, x0, x1, z0, z1, gates = [], reserved = () => false, maxLevel = MAX_LEVEL, seedSalt = 0 } = o;
+  const { r, x0, x1, z0, z1, gates = [], reserved = () => false, maxLevel = MAX_LEVEL, seedSalt = 0, prefabs = [], prefabShare = PREFAB_SHARE } = o;
+  const pr = o.prefabRng || rng(0x5eed ^ Math.floor(x0 * 131 + z0 * 7)); // its own stream: the pool never moves the layout
   // ---------- tile grid ----------
   const gx0 = Math.ceil(x0 / TILE) * TILE, gz0 = Math.ceil(z0 / TILE) * TILE;
   const nx = Math.floor((x1 - gx0) / TILE), nz = Math.floor((z1 - gz0) / TILE);
@@ -198,9 +207,15 @@ export function generateGridWard(o) {
     for (let j = lf.j0; j <= lf.j1; j++) edge.push([lf.i0 - 1, j, lf.i0, j, 1, 0], [lf.i1 + 1, j, lf.i1, j, -1, 0]);
     const adj = edge.map((e) => id(e[0], e[1])).filter((t) => t >= 0 && isRoad(kind[t]));
     const lo = Math.min(...adj.map((t) => level[t])), hi = Math.max(...adj.map((t) => level[t]));
-    let L = clamp(lvl(bx, bz), lo - 1, hi + 1);
+    let L = clamp(lvl(bx, bz), lo - 2, hi + 2); // two steps off the roads at most: stairs climb those
     if (r() < 0.5) { let best = L, bd = 9; for (const t of adj) { const dd = Math.abs(level[t] - L); if (dd < bd) { bd = dd; best = level[t]; } } L = best; }
-    b.level = L = clamp(L, 0, maxLevel);
+    // Raised plinths and sunken yards: two or three metres off every road around them, reached by stairs.
+    const tr = TERRACE[lf.district] ?? 0;
+    if (!isGateArea(bx, bz, 30) && r() < tr) {
+      const step = r() < 0.25 ? 3 : 2;
+      L = r() < 0.7 || lo - step < 0 ? hi + step : lo - step;
+    }
+    b.level = L = clamp(L, 0, maxLevel + 3);
     for (let j = lf.j0; j <= lf.j1; j++) for (let i = lf.i0; i <= lf.i1; i++) {
       const t = id(i, j);
       level[t] = L; block[t] = b.id;
@@ -214,17 +229,27 @@ export function generateGridWard(o) {
     let entries = 0;
     for (const side of sides) {
       const flat = side.filter((e) => { const t = id(e[0], e[1]); return t >= 0 && isRoad(kind[t]) && !ramp[t]; });
-      if (flat.some((e) => level[id(e[0], e[1])] === L)) { entries++; continue; }
+      const levelEntry = flat.some((e) => level[id(e[0], e[1])] === L);
+      if (levelEntry) entries++;
+      const want = levelEntry ? (side.length >= 8 && r() < 0.45 ? 1 : 0) : side.length >= 8 ? 2 : 1;
+      if (!want) continue;
       const cand = flat.filter((e) => Math.abs(level[id(e[0], e[1])] - L) === 1)
         .filter((e) => { const [, , i, j] = e; return !((i === lf.i0 || i === lf.i1) && (j === lf.j0 || j === lf.j1)); }) // not on a corner
         .sort((p, q) => Math.abs(p[2] + p[3] - (lf.i0 + lf.i1 + lf.j0 + lf.j1) / 2) - Math.abs(q[2] + q[3] - (lf.i0 + lf.i1 + lf.j0 + lf.j1) / 2));
-      if (!cand.length) continue;
-      const [ri, rj, bi, bj, di, dj] = cand[0], rt = id(ri, rj), bt = id(bi, bj);
-      const rl = level[rt];
-      if (rl > L) { level[bt] = L; ramp[bt] = di === 1 ? 2 : di === -1 ? 1 : dj === 1 ? 4 : 3; } // rises out toward the road
-      else { level[bt] = rl; ramp[bt] = di === 1 ? 1 : di === -1 ? 2 : dj === 1 ? 3 : 4; } // rises in toward the block
-      kind[bt] = T.WALK;
-      b.ramps.push(bt); entries++;
+      const took = [];
+      for (const e of cand) {
+        if (took.length >= want) break;
+        if (took.some((q) => Math.abs(q[2] - e[2]) + Math.abs(q[3] - e[3]) < 3)) continue; // keep two ramps apart
+        if (levelEntry && flat.some((f) => level[id(f[0], f[1])] === L && Math.abs(f[2] - e[2]) + Math.abs(f[3] - e[3]) < 3)) continue;
+        took.push(e);
+      }
+      for (const [ri, rj, bi, bj, di, dj] of took) {
+        const rt = id(ri, rj), bt = id(bi, bj), rl = level[rt];
+        if (rl > L) { level[bt] = L; ramp[bt] = di === 1 ? 2 : di === -1 ? 1 : dj === 1 ? 4 : 3; } // rises out toward the road
+        else { level[bt] = rl; ramp[bt] = di === 1 ? 1 : di === -1 ? 2 : dj === 1 ? 3 : 4; } // rises in toward the block
+        kind[bt] = T.WALK;
+        b.ramps.push(bt); if (!levelEntry) entries++;
+      }
     }
     b.entries = entries;
     if (b.plaza) lots.push({ x: bx, z: bz, w: (lf.i1 - lf.i0 + 1) * TILE - 2, d: (lf.j1 - lf.j0 + 1) * TILE - 2, yaw: 0, plaza: true, district: lf.district });
@@ -243,6 +268,8 @@ export function generateGridWard(o) {
   const heightAt = (x, z) => surf(tileAt(x, z), x, z);
 
   // Retaining walls: every tile edge where the two sides do not meet.
+  let walls = computeWalls();
+  function computeWalls() {
   const walls = [];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const t = id(i, j);
@@ -255,6 +282,8 @@ export function generateGridWard(o) {
       const tUp = a0 + a1 > b0 + b1; // which side is the upper one
       walls.push({ i, j, axis: di ? 'x' : 'z', x0: ex, z0: ez, x1: ax, z1: az, up: tUp ? t : u, low: tUp ? u : t, top: [Math.max(a0, b0), Math.max(a1, b1)], bot: [Math.min(a0, b0), Math.min(a1, b1)] });
     }
+  }
+  return walls;
   }
 
   // ---------- buildings ----------
@@ -278,6 +307,16 @@ export function generateGridWard(o) {
       id: buildings.length + 1, cx: x, cz: z, yaw, w: alongX ? ext : dep, d: alongX ? dep : ext,
       h: heightFor(dk, density(x, z), tower), style: tower ? 'tower' : FACADE[dk], district: dk, tiles: [i0, i1, j0, j1],
     };
+    // Now and then, a building designed in the BuildingModule (a building file) takes the slot.
+    const tw = alongX ? i1 - i0 + 1 : j1 - j0 + 1, td = alongX ? j1 - j0 + 1 : i1 - i0 + 1;
+    if (!tower && prefabs.length && pr() < prefabShare) {
+      const p = choosePrefab(prefabs, { district: dk, tw, td, r: pr });
+      if (p) {
+        // Centred along the frontage, pushed up to the street side of the slot.
+        const push = (b.d - p.d) / 2, fx2 = -Math.sin(yaw), fz2 = -Math.cos(yaw);
+        Object.assign(b, { cx: x + fx2 * push, cz: z + fz2 * push, w: p.w, d: p.d, h: p.h, style: 'prefab', prefab: p.id, floors: p.floors });
+      }
+    }
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) bld[id(i, j)] = buildings.length;
     buildings.push(b);
     return b;
@@ -350,6 +389,34 @@ export function generateGridWard(o) {
     centres, buildings, lots, arterials, density,
     isStreet, roadKind, roadDir, occupied: inBuilding, district: (x, z) => { const t = tileOf(x, z); return t < 0 ? null : DISTRICTS[dist[t]]; },
   };
+  // Vertical structures (stairs, towers, outside stairs, bridges) before sockets, so props keep off them.
+  const stSeed = Math.floor(r() * 4294967296);
+  let st = buildStructures(ward, { r: rng(stSeed), reserved });
+  // A raised or sunk block that no stair could reach goes back level with a flat road beside it.
+  for (let pass = 0; pass < 4; pass++) {
+    const shut = blocks.filter((b) => !b.entries);
+    if (!shut.length) break;
+    for (const b of shut) {
+      const adj = [];
+      for (let i = b.i0; i <= b.i1; i++) adj.push(id(i, b.j0 - 1), id(i, b.j1 + 1));
+      for (let j = b.j0; j <= b.j1; j++) adj.push(id(b.i0 - 1, j), id(b.i1 + 1, j));
+      const flatRoads = adj.filter((t) => t >= 0 && isRoad(kind[t]) && !ramp[t]);
+      if (!flatRoads.length) continue;
+      const L = flatRoads.map((t) => level[t]).sort((p, q) => Math.abs(p - b.level) - Math.abs(q - b.level))[0];
+      b.level = L; b.entries = 1; b.levelled = true;
+      for (let j = b.j0; j <= b.j1; j++) for (let i = b.i0; i <= b.i1; i++) {
+        const t = id(i, j); level[t] = L;
+        if (ramp[t]) { ramp[t] = 0; }
+      }
+      b.ramps = [];
+    }
+    walls = computeWalls(); ward.walls = walls;
+    for (const b of buildings) if (b.outstair !== undefined) delete b.outstair;
+    for (const b of blocks) if (b.stairEntry) { b.entries = 0; b.stairEntry = false; }
+    st = buildStructures(ward, { r: rng(stSeed), reserved });
+  }
+  ward.structures = st.list; ward.links = st.links; ward.inStruct = st.inStruct;
+  ward.occupied = (x, z) => inBuilding(x, z) || st.inStruct(x, z);
   ward.sockets = buildSockets(ward, { gates, reserved });
   ward.props = placeProps(ward, { r: o.propRng || r, reserved });
   void seedSalt;

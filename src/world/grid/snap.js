@@ -8,7 +8,7 @@
    For the BuildingModule: `toBuildWorldPoints` turns sockets into the [x, y, z] points its snap()
    looks for (snapRadius 1 m), so a ward can be handed to BuildWorld as snap targets. */
 import { TILE, LEVEL, CELL, SNAP_RADIUS, T, DIR, DISTRICTS, isRoad } from './constants.js';
-import { PROP_RULES, PIECE_RULES, DISTRICT_RECIPES, CHECKPOINT_RECIPE, CHECKPOINT_RADIUS, CHECKPOINT_SHARE, DEADEND_RECIPE, DEADEND_SHARE } from './snaprules.js';
+import { PROP_RULES, PIECE_RULES, DISTRICT_RECIPES, CHECKPOINT_RECIPE, CHECKPOINT_RADIUS, CHECKPOINT_SHARE, DEADEND_RECIPE, DEADEND_SHARE, DECK_RECIPE } from './snaprules.js';
 
 export const KIND_NAME = ['lot', 'walk', 'street', 'main', 'alley', 'plaza', 'verge'];
 const yawFacing = (dx, dz) => Math.atan2(-dx, -dz);
@@ -147,6 +147,23 @@ export function buildSockets(w, { gates = [], reserved = () => false } = {}) {
     }
   }
 
+  // deck.edge: along the open edges of every structure's top deck, facing the drop.
+  for (const S of w.structures || []) {
+    if (!S.deck) continue;
+    const D = S.deck, e = 1e-3;
+    const edges = [
+      [D.x0, D.z0, D.x1, D.z0, 0, -1], [D.x0, D.z1, D.x1, D.z1, 0, 1], [D.x0, D.z0, D.x0, D.z1, -1, 0], [D.x1, D.z0, D.x1, D.z1, 1, 0],
+    ].filter(([ax0, az0, , , nx2, nz2]) => (nx2 ? Math.abs(ax0 - (nx2 < 0 ? S.x0 : S.x1)) < e : Math.abs(az0 - (nz2 < 0 ? S.z0 : S.z1)) < e));
+    for (const [ax0, az0, ax1, az1, ex, ez] of edges) {
+      const len = Math.hypot(ax1 - ax0, az1 - az0), n = len > 6 ? 2 : 1;
+      for (let k = 0; k < n; k++) {
+        const u = (k + 0.5) / n, x = ax0 + (ax1 - ax0) * u, z = az0 + (az1 - az0) * u;
+        const t = w.tileOf(x - ex * 0.1, z - ez * 0.1), i = t % nx, j = (t - i) / nx;
+        add({ t: 'deck.edge', x, z, y: S.top, yaw: yawFacing(ex, ez), i, j, d: S.district, lvl: level[t], deck: D, struct: S.id });
+      }
+    }
+  }
+
   // Index by tile for socketsNear().
   const byTile = new Map(), byType = new Map();
   for (const s of list) {
@@ -194,6 +211,7 @@ export function pieceFits(w, piece, i, j, dir) {
 }
 
 // ---------------------------------------------------------------- placement
+const cornersOf = (b) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [b.x + u * b.hw * b.ax[0] + v * b.hd * b.az[0], b.z + u * b.hw * b.ax[1] + v * b.hd * b.az[1]]);
 function obb(x, z, yaw, hw, hd) { const c = Math.cos(yaw), s = Math.sin(yaw); return { x, z, ax: [c, -s], az: [s, c], hw, hd }; }
 function obbHit(A, B, pad) {
   for (const ax of [A.ax, A.az, B.ax, B.az]) {
@@ -223,8 +241,13 @@ export function createPlacer(w, { r = Math.random, reserved = () => false } = {}
     return res;
   };
 
-  function check(rule, x, z, yaw, y) {
+  function check(rule, x, z, yaw, y, s = null) {
     const [fw, fd] = rule.footprint || [1, 1], box = obb(x, z, yaw, fw / 2, fd / 2);
+    if (s?.deck) { // up on a structure: inside its top deck, and nothing else of the ground applies
+      const D = s.deck;
+      for (const [cx2, cz2] of cornersOf(box)) if (cx2 < D.x0 - 0.15 || cx2 > D.x1 + 0.15 || cz2 < D.z0 - 0.15 || cz2 > D.z1 + 0.15) return 'deck';
+      return clearOf(rule, x, z, y, box, fw, fd);
+    }
     const allow = new Set((rule.tiles || (rule.onRoad ? ['street', 'main', 'alley', 'walk', 'plaza'] : ['walk', 'lot', 'plaza', 'verge'])).map((n) => KIND_NAME.indexOf(n)));
     const nsx = Math.max(2, Math.ceil(fw / 0.75)), nsz = Math.max(2, Math.ceil(fd / 0.75));
     for (let a = 0; a < nsx; a++) for (let b = 0; b < nsz; b++) {
@@ -236,9 +259,13 @@ export function createPlacer(w, { r = Math.random, reserved = () => false } = {}
       if (w.occupied(px, pz)) return 'building';
       if (!rule.spansLane && isRoad(kind[t]) && ((!Number.isNaN(hC[t]) && Math.abs(pz - hC[t]) < LANE) || (!Number.isNaN(vC[t]) && Math.abs(px - vC[t]) < LANE))) return 'lane';
     }
+    return clearOf(rule, x, z, y, box, fw, fd);
+  }
+  function clearOf(rule, x, z, y, box, fw, fd) {
     const R = Math.hypot(fw, fd) / 2;
     for (const p of nearby(x, z, R + 12)) {
       if (p.kind === rule.kind && Math.hypot(p.x - x, p.z - z) < (rule.spacing ?? 0)) return 'spacing';
+      if (Math.abs(p.y - y) > 1.5) continue; // a deck prop and a ground prop under it do not touch
       if (obbHit(box, p.box, Math.max(rule.clear ?? 0.5, p.clear))) return 'clear';
     }
     return null;
@@ -259,7 +286,7 @@ export function createPlacer(w, { r = Math.random, reserved = () => false } = {}
     let yaw = s.yaw;
     if (rule.yaw === 'across') yaw += Math.PI / 2;
     else if (rule.yaw === 'any') yaw = Math.floor(r() * 4) * (Math.PI / 2) + (rule.jitter ? (r() - 0.5) * 2 * rule.jitter : 0);
-    const why = check(rule, x, z, yaw, s.y);
+    const why = check(rule, x, z, yaw, s.y, s);
     api.why = why;
     if (why) return null;
     const [fw, fd] = rule.footprint || [1, 1];
@@ -304,6 +331,8 @@ export function placeProps(w, { r = Math.random, reserved = () => false } = {}) 
     for (const s of shuffle(cand)) if (r() < rec.chance) take(rec, s, rule);
   }
   for (const rec of DEADEND_RECIPE) for (const s of S.byType.get('road.deadend') || []) if (r() < rec.chance) P.tryPlace(rec.prop, s);
+  // Crossbow nests and sandbags up on the top decks of towers, galleries, gantries and scaffolds.
+  for (const rec of DECK_RECIPE) for (const s of shuffle([...(S.byType.get('deck.edge') || [])])) if (r() < rec.chance) P.tryPlace(rec.prop, s);
   // 2) District dressing, in recipe order.
   for (const d of Object.keys(DISTRICT_RECIPES)) for (const rec of DISTRICT_RECIPES[d]) {
     const rule = PROP_RULES[rec.prop];

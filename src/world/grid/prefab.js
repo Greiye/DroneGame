@@ -1,0 +1,133 @@
+/* Building files: buildings designed in the BuildingModule sandbox, dropped into grid wards.
+
+   File format (JSON), proposed as the BuildingModule's "Export building" output:
+     {
+       "format": "iron-sparrow-building", "version": 1,
+       "name": "Burgh tenement",
+       "districts": ["residential", "market"],   // where it may stand (omit: anywhere)
+       "front": "-z",                            // the side with the door, faces the street ("-z" "+z" "-x" "+x")
+       "weight": 1,                              // relative pick chance in its pool
+       "world": { ...BuildWorld.serialize({ terrain: false }) }   // format "build-world", version 3
+     }
+   A bare BuildWorld save ({ format: "build-world", ... }) also loads, as front "-z", any district.
+
+   parseBuildingFile() turns either into a prefab: merged axis-aligned boxes for cells and edge walls,
+   oriented boxes for Valheim pieces, its footprint in 4 m tiles, height and floors, and its gameplay
+   markers (spawns, loot). Coordinates are local: footprint centred on x = z = 0, ground at y = 0, door
+   side toward -z (the same frame as a ward building's yaw, so the generator rotates it like any other). */
+import { TILE } from './constants.js';
+
+export const BUILDING_FORMAT = 'iron-sparrow-building';
+const BM_CELL = 0.5;
+// BuildingModule materials -> the arena's material lists.
+export const MAT_MAP = { wood: 'wood', core: 'concrete', stone: 'concrete', brick: 'plaster', plaster: 'plaster', thatch: 'roof', marble: 'concrete', iron: 'metal' };
+// BuildingModule PIECES (catalog.js): box size [x, y, z], and slopes as run/rise (width 2).
+const PIECE_SIZE = {
+  floor: [2, 0.2, 2], floorS: [1, 0.2, 1], wall: [2, 2, 0.2], halfWall: [2, 1, 0.2], beam: [2, 0.2, 0.2], pole: [0.2, 2, 0.2], poleS: [0.2, 1, 0.2],
+  roof26: { run: 2, rise: 1 }, roof45: { run: 2, rise: 2 }, stairs: { run: 2, rise: 2 },
+};
+const FRONT_YAW = { '-z': 0, '+x': -Math.PI / 2, '+z': Math.PI, '-x': Math.PI / 2 }; // turn that brings the door side to -z
+
+/* Greedy merge of unit cells (a Set of "x,y,z" keys of one material) into boxes, in cell units. */
+function mergeCells(cells) {
+  const has = (x, y, z) => cells.has(`${x},${y},${z}`), used = new Set(), out = [];
+  const keys = [...cells].map((k) => k.split(',').map(Number)).sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[0] - b[0]);
+  const free = (x, y, z) => has(x, y, z) && !used.has(`${x},${y},${z}`);
+  for (const [x, y, z] of keys) {
+    if (!free(x, y, z)) continue;
+    let nx = 1; while (free(x + nx, y, z)) nx++;
+    let nz = 1; for (;;) { let ok = true; for (let i = 0; i < nx && ok; i++) ok = free(x + i, y, z + nz); if (!ok) break; nz++; }
+    let ny = 1; for (;;) { let ok = true; for (let k = 0; k < nz && ok; k++) for (let i = 0; i < nx && ok; i++) ok = free(x + i, y + ny, z + k); if (!ok) break; ny++; }
+    for (let a = 0; a < ny; a++) for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) used.add(`${x + i},${y + a},${z + k}`);
+    out.push([x, y, z, nx, ny, nz]);
+  }
+  return out;
+}
+
+export function parseBuildingFile(json, { id = null } = {}) {
+  const file = typeof json === 'string' ? JSON.parse(json) : json;
+  const wrapped = file?.format === BUILDING_FORMAT;
+  const world = wrapped ? file.world : file;
+  if (!world || world.format !== 'build-world') throw new Error('not a building file or a BuildingModule save');
+  if ((world.version ?? 0) > 3) throw new Error(`build-world version ${world.version} is newer than this reader (3)`);
+  const C = world.cell ?? BM_CELL, thin = world.thin ?? 0.15, mats = world.mats || [];
+  const matOf = (i) => MAT_MAP[mats[i]] || 'concrete';
+  const boxes = []; // { x, y, z, w, h, d, yaw, pitch, mat } centre and size in metres
+  // Cells, merged per material.
+  const byMat = new Map();
+  for (const [x, y, z, i] of world.cells || []) { const m = matOf(i); if (!byMat.has(m)) byMat.set(m, new Set()); byMat.get(m).add(`${x},${y},${z}`); }
+  for (const [m, set] of byMat) for (const [x, y, z, nx, ny, nz] of mergeCells(set))
+    boxes.push({ x: (x + nx / 2) * C, y: (y + ny / 2) * C, z: (z + nz / 2) * C, w: nx * C, h: ny * C, d: nz * C, yaw: 0, pitch: 0, mat: m, src: 'cell' });
+  // Edge walls: axis 0 lies along x at z = z*C, axis 1 along z at x = x*C. Merge runs along the wall, then up.
+  const wallSets = new Map();
+  for (const [x, y, z, a, i] of world.walls || []) {
+    const key = `${a}|${matOf(i)}`;
+    if (!wallSets.has(key)) wallSets.set(key, new Set());
+    // Re-use the cell merger with the wall's thin axis flattened to one unit.
+    wallSets.get(key).add(a === 0 ? `${x},${y},${z}` : `${z},${y},${x}`);
+  }
+  for (const [key, set] of wallSets) {
+    const [a, m] = key.split('|');
+    for (const [u, y, v, nu, ny, nv] of mergeCells(set)) {
+      for (let k = 0; k < nv; k++) { // each wall line separately (nv > 1 would be parallel walls, not a slab)
+        const along = (u + nu / 2) * C, line = (v + k) * C;
+        boxes.push(a === '0'
+          ? { x: along, y: (y + ny / 2) * C, z: line, w: nu * C, h: ny * C, d: thin, yaw: 0, pitch: 0, mat: m, src: 'wall' }
+          : { x: line, y: (y + ny / 2) * C, z: along, w: thin, h: ny * C, d: nu * C, yaw: 0, pitch: 0, mat: m, src: 'wall' });
+      }
+    }
+  }
+  // Pieces: oriented boxes (centre = piece position).
+  for (const [, defId, i, x, y, z, yaw] of world.pieces || []) {
+    const sz = PIECE_SIZE[defId]; if (!sz) continue;
+    if (Array.isArray(sz)) boxes.push({ x, y, z, w: sz[0], h: sz[1], d: sz[2], yaw: yaw || 0, pitch: 0, mat: matOf(i), src: defId });
+    else boxes.push({ x, y, z, w: 2, h: 0.2, d: Math.hypot(sz.run, sz.rise), yaw: yaw || 0, pitch: -Math.atan2(sz.rise, sz.run), mat: matOf(i), src: defId, stairs: defId === 'stairs' });
+  }
+  if (!boxes.length) throw new Error('the building file has no cells, walls or pieces');
+
+  // Bounds (rotated boxes by their horizontal extent), then centre the footprint and put the ground at 0.
+  let X0 = Infinity, X1 = -Infinity, Y0 = Infinity, Y1 = -Infinity, Z0 = Infinity, Z1 = -Infinity;
+  for (const b of boxes) {
+    const c = Math.abs(Math.cos(b.yaw)), s = Math.abs(Math.sin(b.yaw)), hd = b.pitch ? (b.d / 2) * Math.cos(b.pitch) : b.d / 2;
+    const hy = b.pitch ? (b.d / 2) * Math.abs(Math.sin(b.pitch)) + b.h / 2 : b.h / 2;
+    const ex = (b.w / 2) * c + hd * s, ez = (b.w / 2) * s + hd * c;
+    X0 = Math.min(X0, b.x - ex); X1 = Math.max(X1, b.x + ex); Z0 = Math.min(Z0, b.z - ez); Z1 = Math.max(Z1, b.z + ez);
+    Y0 = Math.min(Y0, b.y - hy); Y1 = Math.max(Y1, b.y + hy);
+  }
+  const ox = (X0 + X1) / 2, oz = (Z0 + Z1) / 2;
+  // Turn the door side to -z.
+  const fy = FRONT_YAW[(wrapped && file.front) || '-z'] ?? 0, cf = Math.cos(-fy), sf = Math.sin(-fy);
+  const rot = (x, z) => [cf * x + sf * z, -sf * x + cf * z];
+  for (const b of boxes) { const [x, z] = rot(b.x - ox, b.z - oz); b.x = x; b.z = z; b.y -= Y0; b.yaw -= fy; }
+  const markers = (world.markers || []).map((m) => { const [x, z] = rot(m.x - ox, m.z - oz); return { ...m, x, z, y: (m.y ?? 0) - Y0 }; });
+  const sw = fy % Math.PI ? Z1 - Z0 : X1 - X0, sd = fy % Math.PI ? X1 - X0 : Z1 - Z0;
+  const height = Y1 - Y0;
+  return {
+    id: id ?? (wrapped && file.name) ?? 'building',
+    name: (wrapped && file.name) || id || 'building',
+    districts: (wrapped && file.districts) || null,
+    weight: (wrapped && file.weight) || 1,
+    w: sw, d: sd, h: height,
+    tw: Math.max(1, Math.ceil((sw + 0.85) / TILE)), td: Math.max(1, Math.ceil((sd + 0.85) / TILE)), // tiles, keeping most of the 0.5 m inset each side
+    floors: Math.max(1, Math.round((height - 1) / 3)), // 3 m storeys, less a parapet
+    boxes, markers,
+    counts: { cells: world.cells?.length || 0, walls: world.walls?.length || 0, pieces: world.pieces?.length || 0, decor: world.decor?.length || 0 },
+  };
+}
+
+/* Wrap a BuildWorld save as a building file (what an "Export building" button would write). */
+export function wrapBuildWorld(world, { name, districts = null, front = '-z', weight = 1 } = {}) {
+  const w = { ...world }; delete w.terrain;
+  return { format: BUILDING_FORMAT, version: 1, name, ...(districts ? { districts } : {}), front, weight, world: w };
+}
+
+/* Pick a prefab for a slot of tw x td tiles in a district (weighted, seeded). The slot's frontage runs
+   along tw. Returns null when nothing fits. */
+export function choosePrefab(pool, { district, tw, td, r }) {
+  const fit = pool.filter((p) => (!p.districts || p.districts.includes(district)) && p.tw <= tw && p.td <= td);
+  if (!fit.length) return null;
+  const total = fit.reduce((a, p) => a + p.weight, 0);
+  let x = r() * total;
+  for (const p of fit) { x -= p.weight; if (x <= 0) return p; }
+  return fit[fit.length - 1];
+}

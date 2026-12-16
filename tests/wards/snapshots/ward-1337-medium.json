@@ -9,10 +9,10 @@
     "nz": 172
   },
   "hash": {
-    "kind": "be90d873",
-    "level": "f85c2f84",
-    "ramp": "bb5a0221",
-    "props": "4b436f8a"
+    "kind": "8520d64d",
+    "level": "02b509b5",
+    "ramp": "3efa5060",
+    "props": "86e76efa"
   },
   "districts": [
     "downtown",
@@ -27,97 +27,152 @@
   ],
   "tiles": {
     "alley": 834,
-    "lot": 4724,
+    "lot": 4478,
     "main": 1686,
-    "plaza": 904,
+    "plaza": 1286,
     "street": 2184,
     "verge": 672,
-    "walk": 3444
+    "walk": 3308
   },
   "levels": {
-    "0": 118,
-    "1": 2565,
-    "2": 4300,
-    "3": 4829,
-    "4": 2161,
-    "5": 475
+    "0": 158,
+    "1": 2278,
+    "2": 3913,
+    "3": 4514,
+    "4": 2002,
+    "5": 958,
+    "6": 473,
+    "7": 152
   },
-  "ramps": 291,
+  "ramps": 358,
   "roads": {
     "segments": 138,
     "junctions": 204,
     "arterials": 7
   },
   "blocks": 135,
-  "walls": 1683,
+  "walls": 2292,
   "buildings": {
-    "count": 461,
+    "count": 445,
     "byStyle": {
-      "mid": 220,
-      "old": 233,
+      "mid": 142,
+      "old": 135,
+      "prefab": 160,
       "tower": 8
     },
     "first": [
       {
-        "x": -296,
-        "z": -314,
-        "w": 7,
-        "d": 19,
-        "h": 11.49,
+        "x": -316,
+        "z": -316,
+        "w": 15,
+        "d": 15,
+        "h": 8.21,
         "yaw": 0
       },
       {
-        "x": -312,
-        "z": -290,
-        "w": 23,
-        "d": 19,
-        "h": 7.86,
-        "yaw": -3.14
+        "x": -298,
+        "z": -318.925,
+        "w": 7.075,
+        "d": 9.149999999999999,
+        "h": 8,
+        "yaw": 0
       },
       {
-        "x": -296,
+        "x": -314,
         "z": -290,
-        "w": 7,
+        "w": 19,
         "d": 19,
-        "h": 7.09,
+        "h": 7.43,
         "yaw": -3.14
       }
     ]
   },
+  "prefabs": {
+    "burgh-row-house": 32,
+    "burgh-tenement": 53,
+    "falconer-outpost": 13,
+    "iron-host-nest": 18,
+    "watch-house": 44
+  },
+  "structures": {
+    "byKind": {
+      "gallery": 21,
+      "gantry": 4,
+      "outstair": 22,
+      "scaffold": 10,
+      "stair": 170,
+      "tower": 26
+    },
+    "floors": {
+      "2": 16,
+      "3": 39,
+      "4": 28
+    },
+    "first": [
+      {
+        "kind": "gantry",
+        "x0": -315.5,
+        "z0": -263.5,
+        "x1": -308.5,
+        "z1": -252.5,
+        "base": 5,
+        "top": 11
+      },
+      {
+        "kind": "gantry",
+        "x0": -299.5,
+        "z0": -215.5,
+        "x1": -292.5,
+        "z1": -204.5,
+        "base": 1,
+        "top": 7
+      },
+      {
+        "kind": "gantry",
+        "x0": -251.5,
+        "z0": -215.5,
+        "x1": -244.5,
+        "z1": -204.5,
+        "base": 1,
+        "top": 13
+      }
+    ]
+  },
   "sockets": {
-    "building.corner": 1844,
-    "building.front": 1286,
-    "plaza.centre": 904,
-    "ramp.foot": 279,
-    "ramp.head": 279,
+    "building.corner": 1780,
+    "building.front": 1188,
+    "deck.edge": 244,
+    "plaza.centre": 1286,
+    "ramp.foot": 346,
+    "ramp.head": 346,
     "road.deadend": 20,
     "road.end": 12,
     "road.junction": 816,
-    "road.side": 4313,
-    "tile.centre": 4916,
-    "wall.foot": 638,
-    "wall.top": 1275
+    "road.side": 4246,
+    "tile.centre": 4654,
+    "wall.foot": 529,
+    "wall.top": 1750
   },
   "props": {
     "barrel": 93,
-    "barricade": 12,
+    "barricade": 10,
     "beam": 35,
     "bench": 70,
     "burntcart": 24,
     "cart": 47,
-    "container": 12,
+    "container": 15,
     "crate": 93,
     "debris": 93,
     "fence": 139,
     "hedgehog": 3,
     "husk": 24,
-    "lamp": 389,
+    "lamp": 384,
     "laundry": 47,
-    "nest": 21,
+    "nest": 76,
     "pallet": 93,
     "pipes": 35,
-    "rubble": 19,
-    "sandbags": 26,
+    "rubble": 20,
+    "sandbags": 48,
     "scrap": 47,
     "stall": 185,
     "well": 24

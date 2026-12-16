@@ -37,7 +37,7 @@
 
 export const SOCKET_TYPES = [
   'tile.centre', 'tile.edge', 'tile.corner', 'road.side', 'road.end', 'road.junction', 'road.deadend', 'plaza.centre',
-  'wall.top', 'wall.foot', 'ramp.foot', 'ramp.head', 'building.front', 'building.corner',
+  'wall.top', 'wall.foot', 'ramp.foot', 'ramp.head', 'building.front', 'building.corner', 'deck.edge',
 ];
 
 export const PROP_RULES = {
@@ -60,9 +60,9 @@ export const PROP_RULES = {
   scrap: { sockets: ['wall.foot', 'building.corner'], districts: ['industrial', 'ruined'], spacing: 10, inset: 1.2, yaw: 'any', clear: 1, footprint: [2, 2], cover: 'low', cap: 2 },
   // checkpoints (no guns: crossbow nests only)
   barricade: { sockets: ['road.end', 'road.junction'], spacing: 5, yaw: 'socket', clear: 1.5, footprint: [2.5, 0.6], cover: 'low', onRoad: true },
-  sandbags: { sockets: ['road.end', 'road.junction', 'ramp.head'], spacing: 6, inset: 3, yaw: 'socket', clear: 1.5, footprint: [2.5, 1], cover: 'low', onRoad: true },
+  sandbags: { sockets: ['road.end', 'road.junction', 'ramp.head', 'deck.edge'], spacing: 6, inset: 3, yaw: 'socket', clear: 1.5, footprint: [2.5, 1], cover: 'low', onRoad: true },
   hedgehog: { sockets: ['road.end'], spacing: 2.5, inset: 5, yaw: 'any', jitter: 0.4, clear: 0.8, footprint: [1.5, 1.5], onRoad: true },
-  nest: { sockets: ['road.junction', 'wall.top'], spacing: 30, inset: 1.5, yaw: 'socket', clear: 2, footprint: [3, 3], cover: 'low', onRoad: true },
+  nest: { sockets: ['road.junction', 'wall.top', 'deck.edge'], spacing: 30, inset: 1.5, yaw: 'socket', clear: 2, footprint: [3, 3], cover: 'low', onRoad: true },
   // dead ends: a rubble wall closes one end of some alleys
   rubble: { sockets: ['road.deadend'], yaw: 'socket', clear: 0.5, footprint: [4, 1.5], cover: 'high', onRoad: true, spansLane: true },
   // ruined
@@ -121,3 +121,6 @@ export const CHECKPOINT_RECIPE = [
 ];
 
 export const DEADEND_RECIPE = [{ prop: 'rubble', chance: 1, sockets: ['road.deadend'] }];
+
+// Top decks of towers, galleries, gantries and scaffolds (deck.edge sockets): a nest, then sandbags.
+export const DECK_RECIPE = [{ prop: 'nest', chance: 0.55 }, { prop: 'sandbags', chance: 0.35 }];
