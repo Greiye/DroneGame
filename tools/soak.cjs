@@ -36,7 +36,7 @@ const MIN = +(process.env.MIN || 40), MOBILE = !!+process.env.MOBILE, URL = proc
     setInterval(() => { const g = window.__game; let pt = 0, sp = 0; const ids = []; g.scene.traverseVisible((o) => { if (o.isPointLight) { pt++; ids.push(o.parent?.type + ':' + (o.parent?.name || '') + ':' + o.color.getHexString()); } if (o.isSpotLight) sp++; });
       const k = pt + '/' + sp; if (k !== prev) { P.lightLog.push({ t: Math.round(g.elapsed || 0), k, alive: g.human?.alive, human: !!g.human, mode: g.controlMode, ids: ids.sort().join(' ') }); prev = k; } }, 100);
   });
-  const t0 = Date.now(); let travels = 0;
+  const t0 = Date.now(); let travels = 0, playedBase = 0, lastGt = 0, played = 0; // played: game seconds across wards
   for (let i = 0; Date.now() - t0 < MIN * 60000; i++) {
     await p.evaluate((i) => { const g = window.__game, h = g.human; if (!h) return; if (h.alive) h.hp = Math.max(h.hp, 80);
       if (i % 3 === 0 && g.world.randomGroundPoint) { const q = g.world.randomGroundPoint(); if (q && h.alive) h.body.setTranslation({ x: q.x, y: q.y + 2, z: q.z }, true); }
@@ -53,6 +53,7 @@ const MIN = +(process.env.MIN || 40), MOBILE = !!+process.env.MOBILE, URL = proc
         const o = { gt: Math.round(g.elapsed || 0), ward: g.mapIndex, frames: P.frames, maxFt: Math.round(P.maxFt), heap: Math.round(performance.memory.usedJSHeapSize / 1e6), objs, geo: R.info.memory.geometries, tex: R.info.memory.textures, prog: R.info.programs?.length, calls: R.info.render.calls, en: g.enemies?.list.length, bodies: window.__phys?.world?.bodies?.len?.(), err: (window.__errLog || []).map((x) => x.msg + ' x' + x.n).slice(-3), running: g.running };
         P.frames = 0; P.maxFt = 0; return o; });
       m.wall = Math.round((Date.now() - t0) / 1000); m.travels = travels;
+      if (m.gt < lastGt) playedBase += lastGt; lastGt = m.gt; m.played = played = playedBase + m.gt;
       console.log(JSON.stringify(m)); if (errs.length) console.log('PAGEERR', JSON.stringify(errs.splice(0)));
       if (i > 0 && m.running && m.frames === 0) await fail(3, 'STALL', `no frames drawn for ~1 min at ${m.gt}s game time`);
       if (m.err.some((x) => /unreachable|unsafe aliasing|while it was borrowed/.test(x))) await fail(4, 'FAULT', JSON.stringify(m.err));
@@ -62,6 +63,6 @@ const MIN = +(process.env.MIN || 40), MOBILE = !!+process.env.MOBILE, URL = proc
   const worst = await p.evaluate(() => window.__prof.worst.sort((a, b) => b.ft - a.ft).slice(0, 15));
   console.log('WORST', JSON.stringify(worst));
   if (faults.length) await fail(4, 'FAULT', faults[0]);
-  console.log(`PASS ${MIN} min, ${travels} ward crossings, no physics fault`);
+  console.log(`PASS ${MIN} min wall, ~${Math.round(played / 60)} min of game time, ${travels} ward crossings, no physics fault`);
   await b.close();
 })().catch((e) => { console.log('FATAL', e.message); process.exit(1); });

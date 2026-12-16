@@ -68,7 +68,7 @@ The save-and-reload safety net stays, but it should not fire any more.
 ## Keeping it fixed
 
 - `tests/unit/stale-bodies.test.mjs` kills an enemy by landing, floods a drone, and removes a body twice. Each test then checks that the world still steps. All three fail on the old code and pass on the new.
-- A nightly GitHub Actions job builds the game, plays it headless for 30 minutes (past the old 20-minute mark), then crosses 6 wards with the hang hunter. The tools exit with code 4 and print the first stack on any physics fault, or code 3 if frames stop being drawn. The logs are kept as a build artifact.
+- A nightly GitHub Actions job builds the game, plays it headless for 75 minutes, then crosses 6 wards with the hang hunter. The runner has no GPU and draws 1–2 FPS, so game time runs at about a third of wall time. 75 minutes of wall time covers 20–25 minutes of play, past the old freeze point. The soak now reports game time as well, so the coverage is measured instead of assumed. The tools exit with code 4 and print the first stack on any physics fault, or code 3 if frames stop being drawn. The logs are kept as a build artifact.
 
 ## What I'd take from it
 

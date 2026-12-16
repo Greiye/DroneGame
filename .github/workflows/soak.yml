@@ -1,7 +1,8 @@
 name: Nightly soak
 
-# Plays the built game headless for longer than the old ~20-minute freeze took to show up, crossing
-# wards along the way. Fails if the Rapier world faults (exit 4, first stack in the log) or the frame
+# Plays the built game headless, crossing wards along the way. A CPU-only runner draws about 1-2 FPS,
+# so game time runs at roughly a third of wall time: the nightly 75 minutes covers about 20-25 minutes
+# of play, past where the old freeze showed up. PRs run 30 minutes. Fails if the Rapier world faults (exit 4, first stack in the log) or the frame
 # loop stalls (exit 3). Runs nightly, on demand, and on PRs that change the soak tooling itself.
 on:
   schedule:
@@ -9,8 +10,8 @@ on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: Soak length in minutes
-        default: '30'
+        description: Soak length in minutes (wall time; game time is about a third of it)
+        default: '75'
   pull_request:
     paths:
       - .github/workflows/soak.yml
@@ -26,9 +27,9 @@ concurrency:
 
 jobs:
   soak:
-    name: Soak (${{ inputs.minutes || '30' }} min) and ward-crossing hang hunt
+    name: Soak and ward-crossing hang hunt
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,7 +48,7 @@ jobs:
           for i in $(seq 60); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done; cat preview.log; exit 1
       - name: Soak
         env:
-          MIN: ${{ inputs.minutes || '30' }}
+          MIN: ${{ inputs.minutes || (github.event_name == 'pull_request' && '30' || '75') }}
           OUT: late.json
         run: set -o pipefail; npm run soak 2>&1 | tee soak.log
       - name: Hang hunt (cross a ward every 3 loops)
