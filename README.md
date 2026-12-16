@@ -87,7 +87,14 @@ npm run build     # outputs dist/
 ```
 Models: source FBX/textures live in `assets-src/`; `node tools/convert-models.mjs` bakes them into quantized, embedded JS modules in `src/assets/` (no loaders at runtime). Textures are served from `public/models/`.
 
-Pushes to `main` or the working branch are built and published to the `gh-pages` branch by `.github/workflows/deploy.yml`.
+Pushes to `main` are built and published to the `gh-pages` branch by `.github/workflows/deploy.yml`, which runs the unit tests and the build first (`.github/workflows/ci.yml`) and only publishes when they pass. Pull requests run the same checks plus a browser smoke test that does not block merging.
+
+### Tests
+```bash
+npm run test:unit   # fast unit tests for the game logic (tests/unit/, node:test, no extra packages)
+npm test            # browser tests (tests/e2e/), needs: npm i -D playwright && npx playwright install chromium
+npm run test:quick  # browser smoke test only
+```
 
 ## Multiplayer backends
 The game talks to `src/net/transport.js`. Implementations live in `src/net/transports/`:

@@ -1,0 +1,57 @@
+name: CI
+
+# Runs on pull requests and on pushes to branches other than main. On main the
+# "Deploy to GitHub Pages" workflow calls this file itself and only deploys when it passes.
+on:
+  pull_request:
+  push:
+    branches-ignore: [main, gh-pages]
+  workflow_call:
+    inputs:
+      skip_e2e:
+        description: Skip the browser smoke test (the deploy workflow sets this)
+        type: boolean
+        default: false
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Build
+        run: npm run build
+
+  e2e-smoke:
+    # Browser smoke test (headless Chromium, software GL). Informational for now: it does not
+    # block merges or deploys, because the game is heavy on a CI runner without a GPU.
+    name: Browser smoke test
+    if: ${{ !inputs.skip_e2e }}
+    needs: test
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright@1.66.0
+          npx playwright install --with-deps chromium
+      - name: Smoke test
+        run: npm run test:quick

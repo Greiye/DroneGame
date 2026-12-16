@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "node tests/run.cjs",
     "test:quick": "node tests/run.cjs smoke",
+    "test:unit": "node --test --import ./tests/unit/setup.mjs \"tests/unit/*.test.mjs\"",
     "soak": "node tools/soak.cjs",
     "hang": "node tools/hang.cjs"
   },
