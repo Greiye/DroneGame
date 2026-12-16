@@ -58,6 +58,7 @@ import { Warfront } from './game/warfront.js';
 import { HackDeck } from './game/hacking.js';
 import { Vehicles } from './game/vehicles.js';
 import { Hud } from './ui/hud.js';
+import { AiDebug } from './ui/aiDebug.js';
 import { initMenuBg } from './ui/menuBg.js';
 
 const $ = (s) => document.querySelector(s);
@@ -203,6 +204,9 @@ const INTERIORS = matchMedia('(pointer: coarse)').matches ? 0.25 : 0.5;
 addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 
 const hud = new Hud();
+// F8 (or ?aidebug): what every nearby machine is thinking, drawn over the game.
+const aiDebug = new AiDebug();
+aiDebug.onToggle = (on) => hud.toast(on ? 'AI debug overlay on (F8)' : 'AI debug overlay off', 1400);
 let builder = null;
 const ensureBuilder = async () => builder ||= new (await import('./ui/builder.js')).Builder();
 input.onDevice = () => { if (game.bot) hud.setupDrone(game.bot); };
@@ -983,6 +987,7 @@ function frame(now) {
     updateCamera(dt);
     if (!game.paused) updateDynamicResolution(dt);
     game.enemies.render(camera.position);
+    aiDebug.draw(game, camera);
     updateFeed(now);
     goggleFx(dt);
     hud.update(game);

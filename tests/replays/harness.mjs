@@ -26,6 +26,9 @@ if (!globalThis.navigator?.getGamepads) Object.defineProperty(globalThis, 'navig
 const { Input } = await import('../../src/core/input.js');
 const { runSkirmish } = await import('../../src/sim/skirmish.js');
 const { runDive, HZ } = await import('../../src/sim/dive.js');
+// Machine-AI replays run the real Enemy brains on Rapier: load its WASM once, before anything is sealed.
+const { initAiWorld, runAiReplay } = await import('../../src/sim/aiworld.js');
+await initAiWorld();
 
 /* Recorded device input -> the Sub's axes, through the real Input class (keyboard and gamepad).
    Script entries: { t, keys: { down: ['KeyC'], up: ['Space'] } } and { t, pad: { buttons: [13], axes: [lx, ly, rx, ry], lt, rt } }
@@ -56,12 +59,17 @@ function makePad({ buttons = [], axes = [0, 0, 0, 0], lt = 0, rt = 0 }) {
   };
 }
 
-// Run a fn with every source of nondeterminism switched off.
+// Run a fn with every source of nondeterminism switched off. Two library callers are let through with a
+// fixed value: Three.js naming a new object with a random UUID, and Rapier timing its step for its profiler.
+// Neither feeds a decision; anything else that reaches for randomness or the clock still throws.
 function sealed(fn) {
   const saved = [Math.random, Date.now, globalThis.performance?.now];
   const no = (what) => () => { throw new Error(`replay is not deterministic: the simulation called ${what}`); };
-  Math.random = no('Math.random()'); Date.now = no('Date.now()');
-  if (globalThis.performance) globalThis.performance.now = no('performance.now()');
+  const noRandom = no('Math.random()');
+  Math.random = () => (new Error().stack.includes('generateUUID') ? 0.5 : noRandom()); Date.now = no('Date.now()');
+  // Rapier's step times itself for its profiler (never for the physics): it reads a clock of 0.
+  const noNow = no('performance.now()');
+  if (globalThis.performance) globalThis.performance.now = () => (new Error().stack.includes('rapier3d') ? 0 : noNow());
   try { return fn(); } finally {
     [Math.random, Date.now] = saved;
     if (globalThis.performance) globalThis.performance.now = saved[2];
@@ -75,6 +83,7 @@ export function runReplay(script) {
     return sealed(() => runDive(script, { controls }));
   }
   if (script.kind === 'skirmish') return sealed(() => runSkirmish(script));
+  if (script.kind === 'ai') return sealed(() => runAiReplay(script));
   throw new Error(`replay ${script.name}: unknown kind "${script.kind}"`);
 }
 

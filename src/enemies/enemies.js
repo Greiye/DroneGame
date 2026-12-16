@@ -11,6 +11,7 @@ import { Blackboard } from '../ai/blackboard.js';
 import { navSteer } from '../ai/nav.js';
 import { outlineMat, hullGeo } from '../game/outline.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rand } from '../ai/rng.js';
 
 /* Sense tables: a host builds its eyes and ears from what its forge salvages (bible §3.3, parts culture).
    sight scales sight range, hear scales gunfire and footstep radii, night is the exponent on darkness,
@@ -337,26 +338,26 @@ class Enemy {
     this.alive = true;
     this.position = pos.clone();
     this.vel = new THREE.Vector3();
-    this.yaw = Math.random() * Math.PI * 2;
+    this.yaw = rand() * Math.PI * 2;
     this.vy = 0;
     this.state = 'wander';
     this.behavior = opts.behavior || null;
     this.anchor = opts.anchor || null;
     this.target = null; this.lastSeen = null; this.seenT = 99;
-    this.thinkT = Math.random() * 0.3; this.idle = Math.random() * 2; this.stuck = 0; this.strafeT = 0; this.strafeDir = 1;
-    this.anim = { phase: Math.random() * 10, move: 0, aim: 0, run: false, swing: 0 };
+    this.thinkT = rand() * 0.3; this.idle = rand() * 2; this.stuck = 0; this.strafeT = 0; this.strafeDir = 1;
+    this.anim = { phase: rand() * 10, move: 0, aim: 0, run: false, swing: 0 };
     this.buffer = [];
     // Cover AI (Fallout 4 style): hide, pop out to shoot, fall back and repair when hurt.
-    this.usesCover = !this.proxy && this.T.kind !== 'flyer' && Math.random() < (this.T.cover || 0);
+    this.usesCover = !this.proxy && this.T.kind !== 'flyer' && rand() < (this.T.cover || 0);
     this.cover = null; this.phase = 'hide'; this.phaseT = 0; this.coverRetryT = 0; this.checkT = 0; this.blindPeeks = 0;
     this.suppressT = 0; this.hurtT = 99; this.repaired = false; this.repairT = 0; this.crouch = false;
-    this.heard = null; this.heardT = 99; this.flankCd = 4 + Math.random() * 6; this.action = 'Idle';
+    this.heard = null; this.heardT = 99; this.flankCd = 4 + rand() * 6; this.action = 'Idle';
     this.bt = this.T.kind !== 'flyer' && !this.proxy ? buildTree(this) : null;
-    this.weapons = (opts.weapons || mgr.pickWeapons(this.T)).map((w) => ({ id: w, W: ENEMY_WEAPONS[w], left: ENEMY_WEAPONS[w].burst, cd: Math.random() * 2, charge: 0, ammo: AMMO[ENEMY_WEAPONS[w].proj] ?? Infinity }));
+    this.weapons = (opts.weapons || mgr.pickWeapons(this.T)).map((w) => ({ id: w, W: ENEMY_WEAPONS[w], left: ENEMY_WEAPONS[w].burst, cd: rand() * 2, charge: 0, ammo: AMMO[ENEMY_WEAPONS[w].proj] ?? Infinity }));
     const gunModel = this.weapons.find((w) => ['plasma', 'minigun', 'rocket', 'railgun'].includes(w.id));
     const guns = ['plasma', 'minigun', 'rocket', 'railgun'];
     this.weaponModel = this.T.kind === 'humanoid' ? (gunModel?.id || (this.proxy ? this.T.weapons.find((w) => guns.includes(w)) : null)) : null;
-    this.alt = this.T.alt ? this.T.alt[0] + Math.random() * (this.T.alt[1] - this.T.alt[0]) : 0;
+    this.alt = this.T.alt ? this.T.alt[0] + rand() * (this.T.alt[1] - this.T.alt[0]) : 0;
     const s = this.T.scale || 1;
     if (this.T.kind === 'flyer') {
       this.position.y = Math.max(this.position.y, mgr.game.world.groundAt(pos.x, pos.z) + this.alt);
@@ -420,7 +421,7 @@ class Enemy {
       // Hearing: footsteps, sprinting, landings, drone motors. Turns them toward the sound.
       if (!see && stepR && d < stepR && !deaf) {
         aw += 0.5 * dtp * (1 - d / stepR);
-        if (!this.target) { const err = d * 0.18; this.heard = t.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * err, 0, (Math.random() - 0.5) * err)); this.heardT = 0; this.heardAir = t.kind === 'bot' && t.pos.y - this.position.y > 3; }
+        if (!this.target) { const err = d * 0.18; this.heard = t.pos.clone().add(new THREE.Vector3((rand() - 0.5) * err, 0, (rand() - 0.5) * err)); this.heardT = 0; this.heardAir = t.kind === 'bot' && t.pos.y - this.position.y > 3; }
       }
       aw = Math.max(0, Math.min(1.5, aw));
       this.aw[key] = aw;
@@ -490,9 +491,9 @@ class Enemy {
     this.dt = dt;
     const o = this.out = { goal: null, run: false, face: null, crouch: false, shoot: false };
     if (this.bt) this.bt.tick(this);
-    else if (this.needAmmo) this.rearm();
-    else if (this.target?.alive) this.engageOpen();
-    else this.patrol();
+    else if (this.needAmmo) { this.action = 'Rearming'; this.rearm(); }
+    else if (this.target?.alive) { this.action = this.visible ? 'Engaging' : 'Hunting'; this.engageOpen(); }
+    else { this.action = 'Patrolling'; this.patrol(); }
     if (this.T.hacker) this.hackDrones(dt);
     // Support gunners keep the target's head down: fire at the last sighting when they can't see it.
     if (this.role === 'support' && this.target && !this.visible && this.lastSeen && this.seenT < 2.5 && !this.needAmmo && this.moraleT <= 0) {
@@ -502,7 +503,7 @@ class Enemy {
     // Counter-drone: a machine that keeps fighting a drone may (rarely) trace its control link.
     if (this.target?.kind === 'bot' && this.visible) {
       this.droneT = (this.droneT || 0) + dt;
-      if (this.droneT > 6 && !this.traceRolled) { this.traceRolled = true; if (Math.random() < (this.target.wired ? 0.35 : 0.08)) mgr.game.traceLink?.(this.target.id, this); }
+      if (this.droneT > 6 && !this.traceRolled) { this.traceRolled = true; if (rand() < (this.target.wired ? 0.35 : 0.08)) mgr.game.traceLink?.(this.target.id, this); }
     } else if (!this.target) { this.droneT = 0; this.traceRolled = false; }
     const t = this.target;
     if (o.shoot && t?.alive && this.visible && !this.hj) { this.anim.aim = 1; this.engage(t, t.pos.distanceTo(this.position), dt); }
@@ -521,7 +522,7 @@ class Enemy {
     this.target = null; this.targetKey = null; this.lastSeen = null; this.searchPts = null;
     this.aggroT = 0; this.visible = false; this.heard = null;
     this.releaseCover?.();
-    this.wp = null; this.idle = 1 + Math.random() * 2;
+    this.wp = null; this.idle = 1 + rand() * 2;
     this.lostT = 4; // show a "?" for a moment
   }
 
@@ -542,7 +543,7 @@ class Enemy {
       if ((this.lookT += dt) < 1.4) { o.goal = null; this.yaw += dt * 1.8 * (this.id % 2 ? 1 : -1); return RUNNING; }
       this.lookT = 0;
       const r = 6 + Math.min(25, this.seenT * 1.2);
-      const a = Math.random() * Math.PI * 2;
+      const a = rand() * Math.PI * 2;
       p = this.lastSeen.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
       if (!this.T.amphib && deepWater(this.mgr.game.world, p)) p = this.lastSeen.clone();
       this.searchPts.push(p); this.searchI = this.searchPts.length - 1;
@@ -624,7 +625,7 @@ class Enemy {
           this.hkCd = melee ? 1 : Math.max(0.25, (W.pause || 1) / Math.max(1, W.burst || 1) + 0.15);
           const from = this.eye.addScaledVector(this.forward, 0.5);
           mgr.game.combat.tracer(from, t.center, 0x6bff9a, 0.09);
-          if (Math.random() < 0.7) mgr.damage(t, (W?.dmg || 20) * (melee ? 1 : 1.2), t.center.sub(from).setLength(2), t.center, 'hack');
+          if (rand() < 0.7) mgr.damage(t, (W?.dmg || 20) * (melee ? 1 : 1.2), t.center.sub(from).setLength(2), t.center, 'hack');
         }
       }
     } else o.goal = this.wanderGoal(dt);
@@ -642,7 +643,7 @@ class Enemy {
       else this.hj.lost = 0;
       this.hj.t += dt;
       o.goal = null; o.shoot = false; o.crouch = true; if (t) o.face = t.pos;
-      if (Math.random() < dt * 6 && t) g.combat.tracer(this.eye, t.pos, 0xff3b3b, 0.06);
+      if (rand() < dt * 6 && t) g.combat.tracer(this.eye, t.pos, 0xff3b3b, 0.06);
       if (this.hj.t >= this.hj.eta) { g.droneHijack(this.hj.id, this.id, 10); this.hj = null; this.hjCd = 22; }
       return;
     }
@@ -753,7 +754,7 @@ class Enemy {
     }
     if ((this.moveT += this.dt) > 10) { this.releaseCover(); this.coverRetryT = 2; return FAILURE; }
     const d = this.flat(this.position, this.cover.pos);
-    if (d < 0.9) { this.cover.reached = true; this.phase = 'hide'; this.phaseT = 0.4 + Math.random(); return SUCCESS; }
+    if (d < 0.9) { this.cover.reached = true; this.phase = 'hide'; this.phaseT = 0.4 + rand(); return SUCCESS; }
     o.goal = this.cover.pos; o.run = d > 3;
     return RUNNING;
   }
@@ -762,7 +763,7 @@ class Enemy {
   coverFight() {
     const o = this.out, dt = this.dt, c = this.cover, t = this.target;
     if ((this.checkT -= dt) <= 0) {
-      this.checkT = 1 + Math.random() * 0.5;
+      this.checkT = 1 + rand() * 0.5;
       if (this.mgr.cover && !this.mgr.cover.covered(c.pos, c.low || this.phase === 'hide', this.threatEye())) {
         this.releaseCover(); this.coverRetryT = 0; return FAILURE; // flanked: find new cover
       }
@@ -770,7 +771,7 @@ class Enemy {
     if (this.phase === 'hide') {
       o.goal = c.pos; o.crouch = true; o.face = this.threatPos();
       if (this.suppressT > 0) this.phaseT = Math.max(this.phaseT, 0.5);
-      if ((this.phaseT -= dt) <= 0) { this.phase = 'peek'; this.phaseT = this.type === 'sniper' ? 3.5 : 1.8 + Math.random() * 1.4; this.peekSaw = false; }
+      if ((this.phaseT -= dt) <= 0) { this.phase = 'peek'; this.phaseT = this.type === 'sniper' ? 3.5 : 1.8 + rand() * 1.4; this.peekSaw = false; }
       return RUNNING;
     }
     o.goal = c.peek ? new THREE.Vector3(c.peek.x, c.pos.y, c.peek.y) : c.pos;
@@ -779,7 +780,7 @@ class Enemy {
     if (this.hurtT < 0.3) this.phaseT = Math.min(this.phaseT, 0.15); // took a hit: duck
     if ((this.phaseT -= dt) <= 0) {
       this.phase = 'hide';
-      this.phaseT = (this.type === 'heavy' ? 0.6 : 0.9) + Math.random() * 1.6;
+      this.phaseT = (this.type === 'heavy' ? 0.6 : 0.9) + rand() * 1.6;
       this.blindPeeks = this.peekSaw ? 0 : this.blindPeeks + 1;
       if (this.blindPeeks >= 2 || this.flat(this.position, t.pos) > this.kMax * 1.3) {
         this.blindPeeks = 0; this.releaseCover(); this.advance = true; this.coverRetryT = 0; // push forward
@@ -797,7 +798,7 @@ class Enemy {
     if (!see || d > kMax) { o.goal = this.lastSeen || t.pos; o.run = d > kMax * 1.5 || kMax < 2; }
     else if (d < kMin) o.goal = this.position.clone().sub(t.pos).setLength(10).add(this.position);
     else if (this.T.kind === 'humanoid' && (this.type === 'walker' || this.usesCover)) {
-      if ((this.strafeT -= dt) <= 0) { this.strafeT = 2 + Math.random() * 2; this.strafeDir = Math.random() < 0.5 ? -1 : 1; }
+      if ((this.strafeT -= dt) <= 0) { this.strafeT = 2 + rand() * 2; this.strafeDir = rand() < 0.5 ? -1 : 1; }
       const side = new THREE.Vector3(-this.forward.z, 0, this.forward.x).multiplyScalar(this.strafeDir * 6);
       o.goal = this.position.clone().add(side);
     }
@@ -842,7 +843,7 @@ class Enemy {
       const roads = this.T.kind !== 'flyer' && world.machineRoad;
       let fall = null;
       for (let i = 0; i < (roads ? 14 : 6); i++) {
-        const a = Math.random() * Math.PI * 2, d = this.anchor ? 5 + Math.random() * 25 : 15 + Math.random() * 45;
+        const a = rand() * Math.PI * 2, d = this.anchor ? 5 + rand() * 25 : 15 + rand() * 45;
         const p = base.clone().add(new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d));
         const B = this.mgr.game.world.bounds || 330;
         if (Math.abs(p.x) > B || Math.abs(p.z) > B) continue;
@@ -851,7 +852,7 @@ class Enemy {
         this.wp = p; fall = null; break;
       }
       if (fall) this.wp = fall;
-      this.idle = 1 + Math.random() * 3;
+      this.idle = 1 + rand() * 3;
     }
     return this.wp;
   }
@@ -876,7 +877,7 @@ class Enemy {
       w.charge = 0;
       w.left--;
       if (--w.ammo <= 0 && this.weapons.every((x) => x.ammo <= 0 || x.W.proj === 'melee' || x.W.proj === 'kamikaze')) this.needAmmo = true;
-      if (w.left <= 0) { w.left = W.burst; w.cd = W.pause * (0.8 + Math.random() * 0.4); } else w.cd = W.gap;
+      if (w.left <= 0) { w.left = W.burst; w.cd = W.pause * (0.8 + rand() * 0.4); } else w.cd = W.gap;
       if (!this.alive) return;
       break; // one weapon per tick
     }
@@ -887,14 +888,14 @@ class Enemy {
     if (t.kind === 'enemy') {
       const from = this.eye.addScaledVector(this.forward, 0.5);
       mgr.game.combat.tracer(from, t.pos, 0xff9a5a, 0.07);
-      if (Math.random() < 0.55) mgr.damage(t.ref, (W.dmg || 10) * diff.dmg, t.pos.clone().sub(from).setLength(1), t.pos, null);
+      if (rand() < 0.55) mgr.damage(t.ref, (W.dmg || 10) * diff.dmg, t.pos.clone().sub(from).setLength(1), t.pos, null);
       return;
     }
     if (t.kind === 'lantern') {
       // Lanterns are small and still: resolve the shot directly.
       const from = this.eye.addScaledVector(this.forward, 0.5);
       mgr.game.combat.tracer(from, t.pos, 0xff9a5a, 0.07);
-      if (W.proj === 'melee' || W.proj === 'kamikaze' || Math.random() < 0.6) mgr.game.damageTarget(t, Math.max(8, (W.dmg || 10) * diff.dmg), 'Shot out', { from: this.position });
+      if (W.proj === 'melee' || W.proj === 'kamikaze' || rand() < 0.6) mgr.game.damageTarget(t, Math.max(8, (W.dmg || 10) * diff.dmg), 'Shot out', { from: this.position });
       if (W.proj === 'kamikaze') { mgr.game.enemyBlast(this.position.clone(), W.splash, (W.dmg || 0) * diff.dmg, 'Hornet'); mgr.kill(this, null, null, true, true); }
       return;
     }
@@ -903,9 +904,9 @@ class Enemy {
     const aim = t.pos.clone().addScaledVector(t.vel || new THREE.Vector3(), travel * diff.lead);
     const dir = aim.sub(muzzle).normalize();
     const spread = ((W.spread || 0) + diff.spread) * (this.broken & 1 ? 3 : 1) * (this.broken & 4 ? 1.3 : 1) * (this.unbalT > 0 ? 3.5 : 1) * (this.driftT > 0 ? 2 : 1);
-    dir.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(Math.tan(spread * DEG) * 2)).normalize();
+    dir.add(new THREE.Vector3((rand() - 0.5), (rand() - 0.5), (rand() - 0.5)).multiplyScalar(Math.tan(spread * DEG) * 2)).normalize();
     // Against human NPCs machines hit at most ~75% of the time: a miss goes wide.
-    if (t.kind === 'merc' && Math.random() > 0.75) dir.add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.3, Math.random() - 0.5).multiplyScalar(0.25)).normalize();
+    if (t.kind === 'merc' && rand() > 0.75) dir.add(new THREE.Vector3(rand() - 0.5, rand() * 0.3, rand() - 0.5).multiplyScalar(0.25)).normalize();
     const dmg = (W.dmg || 0) * diff.dmg;
     switch (W.proj) {
       case 'bolt': fire.spawn('bolt', muzzle, dir.multiplyScalar(W.speed), { dmg }); break;
@@ -913,7 +914,7 @@ class Enemy {
       case 'emp': { const v = dir.multiplyScalar(W.speed); v.y += 4; fire.spawn('emp', muzzle, v, { splash: W.splash }); break; }
       case 'hitscan': fire.hitscan(muzzle, dir, W.range, dmg, 'line'); break;
       case 'rail': fire.hitscan(muzzle, dir, W.range, dmg, 'rail'); break;
-      case 'melee': this.anim.swing = 1.2; mgr.game.damageTarget(t, dmg, 'Torn apart', { part: ['torso', 'torso', 'armL', 'armR', 'head'][Math.floor(Math.random() * 5)], from: this.position }); break;
+      case 'melee': this.anim.swing = 1.2; mgr.game.damageTarget(t, dmg, 'Torn apart', { part: ['torso', 'torso', 'armL', 'armR', 'head'][Math.floor(rand() * 5)], from: this.position }); break;
       case 'kamikaze': mgr.game.enemyBlast(this.position.clone(), W.splash, dmg, 'Hornet'); mgr.kill(this, null, null, true, true); break;
       default: break;
     }
@@ -1147,7 +1148,7 @@ export class Enemies {
     const list = T.weapons.filter(on);
     if (!list.length) return this.cfg.weapons.melee !== false && T.kind === 'humanoid' ? ['melee'] : [];
     if (T.all) return list;
-    const main = [list[Math.floor(Math.random() * list.length)]];
+    const main = [list[Math.floor(rand() * list.length)]];
     if (T.kind === 'humanoid' && this.cfg.weapons.melee !== false && !main.includes('melee')) main.push('melee');
     return main;
   }
@@ -1155,11 +1156,11 @@ export class Enemies {
   pickType() {
     const n = (t) => this.list.filter((e) => e.type === t).length;
     // Hacker machines are rare: about 1 in 20 spawns.
-    if (this.cfg.types.infiltrator !== false && Math.random() < 0.05 * (this.cfg.typeBoost?.infiltrator || 1)) return 'infiltrator';
+    if (this.cfg.types.infiltrator !== false && rand() < 0.05 * (this.cfg.typeBoost?.infiltrator || 1)) return 'infiltrator';
     const pool = TYPE_IDS.filter((t) => t !== 'infiltrator' && ENEMY_TYPES[t].weight > 0 && this.cfg.types[t] !== false
       && !(ENEMY_TYPES[t].cap && n(t) >= ENEMY_TYPES[t].cap * Math.max(this.targetCount, 20) * (this.cfg.typeBoost?.[t] || 1)));
     if (!pool.length) return 'walker';
-    let r = Math.random() * pool.reduce((s, t) => s + ENEMY_TYPES[t].weight * (this.cfg.typeBoost?.[t] || 1), 0);
+    let r = rand() * pool.reduce((s, t) => s + ENEMY_TYPES[t].weight * (this.cfg.typeBoost?.[t] || 1), 0);
     for (const t of pool) { r -= ENEMY_TYPES[t].weight * (this.cfg.typeBoost?.[t] || 1); if (r <= 0) return t; }
     return pool[0];
   }
@@ -1180,7 +1181,7 @@ export class Enemies {
   spawnRandom(type = this.pickType(), opts = {}) {
     let p = null;
     for (let i = 0; i < 10 && !p; i++) {
-      const c = opts.near ? opts.near.clone().add(new THREE.Vector3().setFromCylindricalCoords(opts.rMin + Math.random() * (opts.rMax - opts.rMin), Math.random() * Math.PI * 2, 0)) : null;
+      const c = opts.near ? opts.near.clone().add(new THREE.Vector3().setFromCylindricalCoords(opts.rMin + rand() * (opts.rMax - opts.rMin), rand() * Math.PI * 2, 0)) : null;
       const B = this.game.world.bounds || 330;
       const q = c && Math.abs(c.x) < B && Math.abs(c.z) < B && !deepWater(this.game.world, c) ? c.setY(this.game.world.groundAt(c.x, c.z)) : this.game.world.randomGroundPoint();
       if (!q) continue;
@@ -1193,15 +1194,15 @@ export class Enemies {
       // Kingfishers roost under the flood: find deep water away from the Free Folk.
       const w = this.game.world, B = (w.bounds || 245) - 10;
       for (let i = 0; i < 80; i++) {
-        const x = (Math.random() * 2 - 1) * B, z = (Math.random() * 2 - 1) * B;
+        const x = (rand() * 2 - 1) * B, z = (rand() * 2 - 1) * B;
         if ((w.waterDepthAt?.(x, z) ?? 0) < 1.6 || this.targets.some((t) => Math.hypot(t.pos.x - x, t.pos.z - z) < 50)) continue;
         p = new THREE.Vector3(x, w.floodY - 0.9, z); break;
       }
     }
     if (T.group) {
-      const n = T.group[0] + Math.floor(Math.random() * (T.group[1] - T.group[0] + 1));
+      const n = T.group[0] + Math.floor(rand() * (T.group[1] - T.group[0] + 1));
       let first = null;
-      for (let i = 0; i < n; i++) { const e = this.spawn(type, p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, (Math.random() - 0.5) * 6)), opts); first ||= e; }
+      for (let i = 0; i < n; i++) { const e = this.spawn(type, p.clone().add(new THREE.Vector3((rand() - 0.5) * 6, 0, (rand() - 0.5) * 6)), opts); first ||= e; }
       return first;
     }
     return this.spawn(type, p.add(new THREE.Vector3(0, 0.2, 0)), opts);
@@ -1351,7 +1352,7 @@ export class Enemies {
     else if (payload === 'scram') { e.blindT = Math.max(e.blindT || 0, 5); e.forget?.(); }
     else if (payload === 'arc') { this.game.hitEnemy?.(e, 45, new THREE.Vector3(0, 2, 0), e.center.clone()); e.stunT = Math.max(e.stunT || 0, 1.5); }
     else if (payload?.startsWith?.('loomfetch:')) {
-      const [, x, z] = payload.split(':').map(Number), w = this.game.world, B = (w.bounds || 245) - 10, a = Math.random() * Math.PI * 2;
+      const [, x, z] = payload.split(':').map(Number), w = this.game.world, B = (w.bounds || 245) - 10, a = rand() * Math.PI * 2;
       const sx = THREE.MathUtils.clamp(x + Math.cos(a) * 70, -B, B), sz = THREE.MathUtils.clamp(z + Math.sin(a) * 70, -B, B);
       const f = this.spawn('infiltrator', new THREE.Vector3(sx, w.groundAt(sx, sz), sz));
       if (f) { f.heard = new THREE.Vector3(x, w.groundAt(x, z), z); f.heardT = 0; f.standT = 0; }
@@ -1485,7 +1486,7 @@ export class Enemies {
     }
     const idx = this.list.indexOf(e);
     if (idx >= 0) this.list.splice(idx, 1);
-    if (!silent || explode) {
+    if ((!silent || explode) && !this.game.headless) { // headless AI replays have no meshes to break up
       const center = point || e.center;
       const strength = impulse ? Math.min(14, 3 + impulse.length()) : 5;
       let meshes;

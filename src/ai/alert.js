@@ -4,6 +4,7 @@
    its neighbours); it cools down over time once things go quiet.
    Higher levels make machines in the sector notice things faster, and from ALERT up the host sends
    hunting reinforcements from the factory. */
+import { rand } from './rng.js';
 const SECTOR = 120;
 export const ALERT_NAMES = ['CALM', 'SUSPICIOUS', 'ALERT', 'LOCKDOWN'];
 
@@ -34,7 +35,7 @@ export class AlertMap {
         const f = g.warfront?.factoryDoor;
         for (let i = 0; i < n; i++) {
           const e = g.enemies.spawnRandom(g.enemies.pickType(), f ? { near: f, rMin: 4, rMax: 25, behavior: 'hunt' } : { behavior: 'hunt' });
-          if (e) { e.heard = new e.position.constructor(at.x + (Math.random() - 0.5) * 40, 0, at.z + (Math.random() - 0.5) * 40); e.heard.y = g.world.groundAt(e.heard.x, e.heard.z); e.heardT = 0; }
+          if (e) { e.heard = new e.position.constructor(at.x + (rand() - 0.5) * 40, 0, at.z + (rand() - 0.5) * 40); e.heard.y = g.world.groundAt(e.heard.x, e.heard.z); e.heardT = 0; }
         }
         c.sent += n;
         if (g.human && this.level(g.human.pos) >= 2) g.hud.toast(`Machine reinforcements dispatched — area ${ALERT_NAMES[Math.floor(c.lvl)]}`, 2000);
