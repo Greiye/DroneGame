@@ -2042,8 +2042,10 @@ function handleActions(dt) {
     }
     const w = input.takeWheel();
     if (w) game.gimbal = clamp(game.gimbal - w * 0.0006, -80 * DEG, 40 * DEG);
-    if (input.held('tiltUp')) game.gimbal = clamp(game.gimbal + 0.02, -80 * DEG, 40 * DEG);
-    if (input.held('tiltDown')) game.gimbal = clamp(game.gimbal - 0.02, -80 * DEG, 40 * DEG);
+    // On a pad the sub uses D-pad up/down to rise and dive (input.axes), so they don't tilt the camera there.
+    const subPad = game.bot.type === 'sub' && input.device === 'pad';
+    if (input.held('tiltUp') && !subPad) game.gimbal = clamp(game.gimbal + 0.02, -80 * DEG, 40 * DEG);
+    if (input.held('tiltDown') && !subPad) game.gimbal = clamp(game.gimbal - 0.02, -80 * DEG, 40 * DEG);
   } else {
     if (input.pressed('view')) game.thirdPerson = !game.thirdPerson;
     if (input.pressed('sentry') && game.bot) { game.bot.sentry = game.bot.sentry === false; hud.toast(game.bot.sentry ? 'Sentry-Sparrow: it will guard you while parked (armed builds)' : 'Sentry-Sparrow: holding fire', 1600); }
@@ -2787,8 +2789,9 @@ function renderLoadout() {
   for (const [slot, title] of [['primary', 'Primary'], ['secondary', 'Secondary'], ['gadget', 'Gadget']]) {
     const c = section(title);
     for (const w of LOADOUT_WEAPONS[slot]) {
-      const taken = slot === 'secondary' && w.id === l.primary;
-      c.appendChild(card(w.name, taken ? 'Already your primary.' : w.desc, `${w.kg} kg`, l[slot] === w.id, () => { if (!taken) { l[slot] = w.id; if (slot === 'primary' && l.secondary === w.id) l.secondary = 'none'; saveLoadout(); } }));
+      const taken = w.id !== 'none' && ((slot === 'secondary' && w.id === l.primary) || (slot === 'gadget' && w.id === l.secondary));
+      const why = slot === 'gadget' ? 'Already your secondary.' : 'Already your primary.';
+      c.appendChild(card(w.name, taken ? why : w.desc, `${w.kg} kg`, l[slot] === w.id, () => { if (!taken) { l[slot] = w.id; if (slot === 'primary' && l.secondary === w.id) l.secondary = 'none'; if (slot === 'secondary' && l.gadget === w.id) l.gadget = 'none'; saveLoadout(); } }));
     }
   }
   for (const [sec, items] of Object.entries(ARMOR)) {

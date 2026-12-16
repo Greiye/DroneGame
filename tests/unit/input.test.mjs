@@ -218,10 +218,19 @@ test('submarine dives on C and rises on Space', () => {
   assert.equal(inp.axes('sub').dive, 1);
 });
 
-test('submarine dives with the pad B button', { todo: 'possible bug: axes() reads pad.b, which poll() never sets, so B cannot dive (the left stick still can)' }, () => {
+test('submarine on a pad: D-pad down dives, D-pad up and A rise, B stays redeploy', () => {
   inp.scheme = 'drone';
-  pads = [pad({ pressed: [1] })]; inp.poll();
+  pads = [pad({ pressed: [13] })]; inp.poll();
   assert.equal(inp.axes('sub').dive, -1);
+  pads = [pad({ pressed: [12] })]; inp.poll();
+  assert.equal(inp.axes('sub').dive, 1);
+  pads = [pad({ pressed: [0] })]; inp.poll();
+  assert.equal(inp.axes('sub').dive, 1);
+  pads = [pad({ pressed: [1] })]; inp.poll();
+  assert.equal(inp.axes('sub').dive, 0, 'B does not dive');
+  assert.ok(inp.pressed('redeploy'), 'B still redeploys');
+  pads = [pad({ axes: [0, 1, 0, 0] })]; inp.poll();
+  assert.equal(inp.axes('sub').dive, -1, 'left stick down still dives');
 });
 
 test('wheel delta accumulates and is consumed', () => {

@@ -95,6 +95,8 @@ export function normalize(l) {
   out.cunning = (Array.isArray(out.cunning) ? out.cunning : DEFAULT_LOADOUT.cunning).filter((id, i, a) => find(CUNNING, id) && a.indexOf(id) === i && tierOpen(find(CUNNING, id).tier));
   for (const k of ['primary', 'secondary', 'gadget']) if (!find(LOADOUT_WEAPONS[k], out[k])) out[k] = DEFAULT_LOADOUT[k];
   if (out.secondary === out.primary) out.secondary = 'none';
+  // One crossbow: it can sit in the secondary or the gadget slot, not both (it would weigh and list twice).
+  if (out.gadget !== 'none' && out.gadget === out.secondary) out.gadget = 'none';
   for (const s of Object.keys(ARMOR)) out.armor[s] = (out.armor[s] || []).filter((id) => find(ARMOR[s], id));
   return out;
 }
