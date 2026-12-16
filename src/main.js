@@ -966,6 +966,7 @@ function frame(now) {
   input.poll();
   menuPad();
   if (!game.running) return;
+  if (!game.enemies) return; // between wards: the zone is torn down and the loading screen is up
   try { simStep(dt); } catch (e) { loopError('update', e); }
   // Rendering runs even if a system above threw, so one bad update can't freeze the picture.
   try {
