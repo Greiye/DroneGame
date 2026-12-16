@@ -245,7 +245,7 @@ export function createArena(ctx, opts = {}) {
   moonGlow.visible = false;
   root.add(moonGlow, hemi);
   const sun = new THREE.DirectionalLight('#fff3dd', 2.0);
-  sun.castShadow = true;
+  sun.castShadow = true; sun.userData.shadowSun = true; // warmShaders compiles with this on (the city-rise turns it off)
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 500 });
   sun.shadow.bias = -0.0005;

@@ -91,7 +91,7 @@ renderer.setPixelRatio(BASE_PR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = settings.shadows !== false;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft is gone in r187: the renderer swapped it on the first shadow pass and every program recompiled
 const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.03, 4000);
@@ -1515,7 +1515,7 @@ function animateWorld(dt) {
   if (game.world && !game.world.google) {
     if (!game.ambient) game.ambient = new Ambient(scene, game.world.groundAt);
     game.ambient.update(dt, game.getFocus(), game.world.time);
-    game.world.overgrowth?.update(dt, game.getFocus(), game.world.time, renderer, scene, [camera, game.ambient.root]);
+    game.world.overgrowth?.update(dt, game.getFocus(), game.world.time, renderer, scene, [...camera.children.filter((o) => !o.isLight), game.ambient.root]); // keep the camera's lights: hiding them changes the light count and recompiles every lit program for the reflection
   }
 }
 
@@ -1761,12 +1761,27 @@ async function warmShaders() {
   if (!lite) scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
   const extra = new THREE.Scene();
   for (const m of [feed.pass.material, hackCam.mat, droneCam.quad.material]) extra.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
+  // Compile in the state play renders in: into the composer's target (linear output, no tone mapping),
+  // with the sun's shadow on (the city-rise has it off while we load). Otherwise every lit program
+  // compiles twice and the second time is mid-play: 20-40 programs, a second-long hitch each burst.
+  const suns = []; scene.traverse((o) => { if (o.userData?.shadowSun && !o.castShadow) { suns.push(o); o.castShadow = renderer.shadowMap.enabled; } });
+  const prevRT = renderer.getRenderTarget();
+  let jobs;
+  try {
+    renderer.setRenderTarget(feed.composer.readBuffer);
+    jobs = [renderer.compileAsync(scene, camera)];
+    renderer.setRenderTarget(prevRT);
+    jobs.push(renderer.compileAsync(extra, camera));
+  } finally { renderer.setRenderTarget(prevRT); }
   try {
     await Promise.race([
-      Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(extra, camera)]),
+      Promise.all(jobs),
       new Promise((r) => setTimeout(r, lite ? 3000 : 6000)), // never hold the loading screen hostage
     ]);
   } catch (err) { console.warn('shader warm-up', err); }
+  // One real pass into the target compiles the shadow-depth programs too (compileAsync skips them).
+  if (!lite && renderer.shadowMap.enabled) { try { renderer.setRenderTarget(feed.composer.readBuffer); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); } catch (err) { console.warn('shadow warm-up', err); } finally { renderer.setRenderTarget(prevRT); } }
+  for (const s of suns) s.castShadow = false;
   for (const o of hidden) o.visible = false;
   extra.traverse((o) => o.geometry?.dispose());
   if (import.meta.env.DEV) console.log(`shaders warmed in ${Math.round(performance.now() - t0)} ms`);
