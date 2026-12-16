@@ -16,7 +16,7 @@ import { groundChunks, structureBoxes, propBoxes, navLines, MAT_COL } from '../g
 import { rng } from '../grid/rng.js';
 
 // Bump when bakeGrid's output changes, so stale IndexedDB entries are ignored.
-export const BAKE_VERSION = 1;
+export const BAKE_VERSION = 2; // 2: the city fills the whole ward (no park)
 export const BUCKET = 192; // metres; same tiles arena.js merges static geometry into
 export const UV_TILE = 2; // metres per texture repeat on box faces (projUV(g, 2) in arena.js)
 
@@ -38,8 +38,8 @@ export function wardSig(w) {
   return `${w.nx}x${w.nz}:${h.toString(36)}`;
 }
 
-export function bakeKey({ seed, size = 'medium', lite = false, pool = '' }) {
-  return `grid:v${BAKE_VERSION}:${size}:${seed}:${lite ? 'lite' : 'full'}:${pool}`;
+export function bakeKey({ seed, size = 'medium', lite = false, park = false, pool = '' }) {
+  return `grid:v${BAKE_VERSION}:${size}:${seed}:${lite ? 'lite' : 'full'}${park ? ':park' : ''}:${pool}`;
 }
 
 // sRGB hex to linear floats, as THREE.Color(hex) gives with colour management on.

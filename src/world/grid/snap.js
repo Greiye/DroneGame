@@ -58,9 +58,11 @@ export function buildSockets(w, { gates = [], reserved = () => false } = {}) {
   }
 
   // road.end: where a road enters the ward at a gate, just past the gate's clear zone. Two sockets per
-  // mouth, staggered across the road, so a checkpoint is a chicane and never a wall.
+  // mouth, staggered across the road, so a checkpoint is a chicane and never a wall. Only main roads
+  // (the rings and the road through the gates) count: a side street meeting the ring by a gate is not its mouth.
   for (const g of gates) {
     for (const s of w.segments) {
+      if (s.kind !== T.MAIN) continue;
       const along = s.axis === 'h' ? 0 : 1;
       const c = s.axis === 'h' ? gz0 + (s.c0 + s.c1 + 1) * TILE / 2 : gx0 + (s.c0 + s.c1 + 1) * TILE / 2;
       for (const [end, sgn] of [[s.a0, 1], [s.a1 + 1, -1]]) {
@@ -78,13 +80,45 @@ export function buildSockets(w, { gates = [], reserved = () => false } = {}) {
         };
         while ((sgn > 0 ? p < lim - 8 : p > lim + 8) && bad(p)) p += sgn * 2;
         const lat = (s.w * TILE / 2 + LANE) / 2, yaw = along === 0 ? yawFacing(-sgn, 0) : yawFacing(0, -sgn);
-        for (const [k, off] of [[-1, 0], [1, 3]]) {
-          const q = p + sgn * off, [x0, z0] = at(q);
-          const x = along === 0 ? x0 : x0 + k * lat, z = along === 0 ? z0 + k * lat : z0;
-          const t = w.tileOf(x, z); if (t < 0 || !isRoad(kind[t])) continue;
-          add({ t: 'road.end', x, z, y: w.surf(t, x, z), yaw, i: t % nx, j: Math.floor(t / nx), d: dname(t), lvl: level[t], seg: s.id, gate: gates.indexOf(g), w: s.w * TILE });
-        }
+        mouth(s, along, c, p, sgn, yaw, lat, at, g);
       }
+    }
+  }
+  // A gate that opens onto the side of a ring road (the north and south gates once the city fills the
+  // whole ward) has no segment end near it: put its checkpoints on the ring, either side of the gate.
+  for (const g of gates) {
+    if (list.some((k) => k.t === 'road.end' && k.gate === gates.indexOf(g))) continue;
+    for (const s of w.segments) {
+      if (s.kind !== T.MAIN) continue;
+      const along = s.axis === 'h' ? 0 : 1;
+      const c = s.axis === 'h' ? gz0 + (s.c0 + s.c1 + 1) * TILE / 2 : gx0 + (s.c0 + s.c1 + 1) * TILE / 2;
+      const ga = along === 0 ? g.x : g.z, gc = along === 0 ? g.z : g.x;
+      const lo = (along === 0 ? gx0 : gz0) + s.a0 * TILE, hi = (along === 0 ? gx0 : gz0) + (s.a1 + 1) * TILE;
+      if (Math.abs(gc - c) > 18 || ga < lo || ga > hi) continue;
+      const at = (q) => (along === 0 ? [q, c] : [c, q]);
+      const lat = (s.w * TILE / 2 + LANE) / 2;
+      for (const sgn of [1, -1]) {
+        const lim = sgn > 0 ? hi : lo;
+        const bad = (q) => {
+          const [x, z] = at(q), t = w.tileOf(x, z);
+          if (reserved(x, z, 6) || t < 0 || tiles.flags[t] === 3) return true;
+          for (let e = -1.5; e <= 7; e += 0.5) { const u = w.tileOf(...at(q + sgn * e)); if (u < 0 || ramp[u] || tiles.flags[u] === 3 || tiles.level[u] !== tiles.level[t]) return true; }
+          return false;
+        };
+        let p = ga;
+        while ((sgn > 0 ? p < lim - 8 : p > lim + 8) && bad(p)) p += sgn * 2;
+        if (bad(p)) continue;
+        const yaw = along === 0 ? yawFacing(-sgn, 0) : yawFacing(0, -sgn);
+        mouth(s, along, c, p, sgn, yaw, lat, at, g);
+      }
+    }
+  }
+  function mouth(s, along, c, p, sgn, yaw, lat, at, g) {
+    for (const [k, off] of [[-1, 0], [1, 3]]) {
+      const q = p + sgn * off, [x0, z0] = at(q);
+      const x = along === 0 ? x0 : x0 + k * lat, z = along === 0 ? z0 + k * lat : z0;
+      const t = w.tileOf(x, z); if (t < 0 || !isRoad(kind[t])) continue;
+      add({ t: 'road.end', x, z, y: w.surf(t, x, z), yaw, i: t % nx, j: Math.floor(t / nx), d: dname(t), lvl: level[t], seg: s.id, gate: gates.indexOf(g), w: s.w * TILE });
     }
   }
 

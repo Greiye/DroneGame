@@ -246,10 +246,21 @@ export function buildStructures(w, { r, reserved = () => false }) {
     let done = false;
     for (const { ws, st } of all) {
       if (done) break;
-      const wl0 = ws[0];
-      if (tiles.block[wl0.up] !== b.id && tiles.block[wl0.low] !== b.id) continue;
+      const wl0 = ws[0], mine = (wl) => tiles.block[wl.up] === b.id || tiles.block[wl.low] === b.id;
+      if (!ws.some(mine)) continue;
       const need = needOf(Math.round(wl0.top[0] - wl0.bot[0]));
-      for (const s of st) {
+      // Only the part of a stretch that runs along this block: a run can cross the whole ward on one
+      // line, and a stair far down it is no way into this block.
+      const near = [];
+      for (const s0 of st) {
+        let cur = null;
+        for (const wl of s0.walls) {
+          const a = wl.axis === 'x' ? wl.z0 : wl.x0;
+          if (!mine(wl)) { cur = null; continue; }
+          if (cur) { cur.a1 = a + TILE; cur.walls.push(wl); } else { cur = { a0: a, a1: a + TILE, walls: [wl] }; near.push(cur); }
+        }
+      }
+      for (const s of near) {
         const mid = (s.a0 + s.a1 - need) / 2;
         for (const a of [mid, s.a0 + 0.3, s.a1 - 0.3 - need]) if (a >= s.a0 + 0.3 && a + need <= s.a1 - 0.3 && stairAt(s, a, need, true)) { done = true; b.entries = 1; b.stairEntry = true; break; }
         if (done) break;

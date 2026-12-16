@@ -43,7 +43,7 @@ const TERRACE = { downtown: 0.3, market: 0.22, industrial: 0.18, residential: 0.
 const FACADE = { downtown: 'mid', market: 'old', industrial: 'mid', residential: 'mid', ruined: 'old' };
 
 export function generateGridWard(o) {
-  const { r, x0, x1, z0, z1, gates = [], reserved = () => false, maxLevel = MAX_LEVEL, seedSalt = 0, prefabs = [], prefabShare = PREFAB_SHARE } = o;
+  const { r, x0, x1, z0, z1, gates = [], reserved = () => false, maxLevel = MAX_LEVEL, seedSalt = 0, prefabs = [], prefabShare = PREFAB_SHARE, park = false } = o;
   const pr = o.prefabRng || rng(0x5eed ^ Math.floor(x0 * 131 + z0 * 7)); // its own stream: the pool never moves the layout
   // ---------- tile grid ----------
   const gx0 = Math.ceil(x0 / TILE) * TILE, gz0 = Math.ceil(z0 / TILE) * TILE;
@@ -92,14 +92,16 @@ export function generateGridWard(o) {
     }
     return s;
   }
-  // Verge outside the ring (west, north, south): 2 tiles of rough ground before the ward wall.
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (i < 2 || j < 2 || j >= nz - 2) kind[j * nx + i] = T.VERGE;
-  const jm = clamp(Math.floor((0 - gz0) / TILE), 8, nz - 9); // the main road through the west gate runs at z = 0
-  addSeg('v', 2, 3, 2, nz - 3, T.MAIN);            // west ring
-  addSeg('v', nx - 2, nx - 1, 2, nz - 3, T.MAIN);  // east ring (the park side, where the north and south gates are)
-  addSeg('h', 2, 3, 2, nx - 1, T.MAIN);            // north ring
-  addSeg('h', nz - 4, nz - 3, 2, nx - 1, T.MAIN);  // south ring
-  addSeg('h', jm - 1, jm + 1, 2, nx - 1, T.MAIN);  // main road
+  // Verge outside the ring: 2 tiles of rough ground before the ward wall, on all four sides (with
+  // `park`, the old layout, the east side opens straight onto the park instead).
+  const ie = park ? nx - 1 : nx - 3; // the east ring's outer column
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (i < 2 || i > ie || j < 2 || j >= nz - 2) kind[j * nx + i] = T.VERGE;
+  const jm = clamp(Math.floor((0 - gz0) / TILE), 8, nz - 9); // the main road through the west and east gates runs at z = 0
+  addSeg('v', 2, 3, 2, nz - 3, T.MAIN);              // west ring
+  addSeg('v', ie - 1, ie, 2, nz - 3, T.MAIN);        // east ring
+  addSeg('h', 2, 3, 2, ie, T.MAIN);                  // north ring
+  addSeg('h', nz - 4, nz - 3, 2, ie, T.MAIN);        // south ring
+  addSeg('h', jm - 1, jm + 1, 2, ie, T.MAIN);        // main road
   const leaves = [];
   function split(rc, depth) {
     const w = rc.i1 - rc.i0 + 1, h = rc.j1 - rc.j0 + 1;
@@ -122,15 +124,15 @@ export function generateGridWard(o) {
       split({ ...rc, j0: p + rw, wt: rw }, depth + 1);
     }
   }
-  split({ i0: 4, i1: nx - 3, j0: 4, j1: jm - 2, wl: 2, wr: 2, wt: 2, wb: 3 }, 0);
-  split({ i0: 4, i1: nx - 3, j0: jm + 2, j1: nz - 5, wl: 2, wr: 2, wt: 3, wb: 2 }, 0);
+  split({ i0: 4, i1: ie - 2, j0: 4, j1: jm - 2, wl: 2, wr: 2, wt: 2, wb: 3 }, 0);
+  split({ i0: 4, i1: ie - 2, j0: jm + 2, j1: nz - 5, wl: 2, wr: 2, wt: 3, wb: 2 }, 0);
 
   // ---------- levels: height field -> junctions -> road runs ----------
   const ph = [r() * 6.28, r() * 6.28, r() * 6.28, r() * 6.28];
   const field = (x, z) => {
     const a = 0.5 + 0.5 * Math.sin(x * 0.011 + ph[0]) * Math.cos(z * 0.0125 + ph[1]);
     const b = 0.5 + 0.5 * Math.sin((x + z) * 0.0075 + ph[2]) * Math.cos((x - z) * 0.006 + ph[3]);
-    const fade = 1 - smooth(x1 - 110, x1 - 6, x); // levels fall away toward the park
+    const fade = park ? 1 - smooth(x1 - 110, x1 - 6, x) : 1; // old layout: levels fall away toward the park
     return maxLevel * (0.65 * a + 0.35 * b) * (0.25 + 0.75 * fade);
   };
   const lvl = (x, z) => clamp(Math.round(field(x, z)), 0, maxLevel);
@@ -189,7 +191,7 @@ export function generateGridWard(o) {
   // Verge: the level of the ring next to it.
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const t = id(i, j); if (kind[t] !== T.VERGE) continue;
-    const ii = clamp(i, 2, nx - 1), jj = clamp(j, 2, nz - 3), q = id(ii, jj);
+    const ii = clamp(i, 2, ie), jj = clamp(j, 2, nz - 3), q = id(ii, jj);
     level[t] = level[q] + (ramp[q] && ramp[q] <= 2 && i < 2 ? 0 : 0); ramp[t] = 0;
     if (ramp[q]) level[t] = level[q] + 1; // beside a ring ramp: stay on the high side (a wall, not a hole)
   }
