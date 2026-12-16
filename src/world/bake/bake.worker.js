@@ -1,4 +1,4 @@
-/* Bakes grid wards off the main thread. Message in: { id, seed, size, lite, key }.
+/* Bakes grid wards off the main thread. Message in: { id, seed, size, lite, park, key }.
    Message out: { id, bake, source: 'cache' | 'worker' } with the typed arrays transferred, or { id, error }. */
 import { wardFor } from '../grid/ward.js';
 import { BUILDING_POOL } from '../buildings/index.js';
@@ -8,14 +8,14 @@ import { idbCache } from './cache.js';
 const cache = idbCache();
 
 self.onmessage = async (e) => {
-  const { id, seed, size, lite, key, useCache } = e.data;
+  const { id, seed, size, lite, park, key, useCache } = e.data;
   try {
     const t0 = performance.now();
     let bake = useCache ? await cache.get(key) : null, source = 'cache';
     let genMs = 0;
     if (!bake || bake.version === undefined) {
       const t = performance.now();
-      const w = wardFor(seed, size, { prefabs: BUILDING_POOL });
+      const w = wardFor(seed, size, { prefabs: BUILDING_POOL, park: !!park });
       genMs = performance.now() - t;
       bake = bakeGrid(w, { seed, lite });
       source = 'worker';

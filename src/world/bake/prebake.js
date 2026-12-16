@@ -9,7 +9,7 @@ import { BUILDING_POOL } from '../buildings/index.js';
 
 // The building files in this build: a new or edited file makes a new key, so old bakes miss.
 const POOL_SIG = BUILDING_POOL.map((p) => `${p.id}.${p.version ?? ''}.${JSON.stringify(p).length}`).join(',');
-const keyOf = (cfg) => bakeKey({ seed: cfg.seed, size: cfg.size || 'medium', lite: !!cfg.lite, pool: POOL_SIG.length.toString(36) + ':' + hash(POOL_SIG) });
+const keyOf = (cfg) => bakeKey({ seed: cfg.seed, size: cfg.size || 'medium', lite: !!cfg.lite, park: !!cfg.park, pool: POOL_SIG.length.toString(36) + ':' + hash(POOL_SIG) });
 function hash(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h.toString(36); }
 
 const pending = new Map();
@@ -36,7 +36,7 @@ export function prebake(cfg, { useCache = true, timeoutMs = 20000 } = {}) {
   const p = new Promise((res) => {
     const timer = setTimeout(() => { waiting.delete(id); res(null); }, timeoutMs);
     waiting.set(id, (m) => { clearTimeout(timer); res(m.error ? null : { bake: m.bake, source: m.source, ms: performance.now() - t0, key }); });
-    w.postMessage({ id, seed: cfg.seed, size, lite, key, useCache });
+    w.postMessage({ id, seed: cfg.seed, size, lite, park: !!cfg.park, key, useCache });
   });
   pending.set(key, p);
   // Keep only the last few in memory: each holds the ward's merged geometry.

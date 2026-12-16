@@ -1,4 +1,5 @@
-/* Generated arena: an overgrown, long-abandoned city beside a park and pond.
+/* Generated arena: an overgrown, long-abandoned city filling the ward (opts.park: the old layout, city
+   beside a park, pond and runway).
    Fully deterministic from (seed, size, vegetation) so every multiplayer peer builds the same world. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -7,6 +8,7 @@ import { R, phys, GROUPS, own, disown, raycast } from '../core/physics.js';
 import { pixelTextures, projUV, skylineAtlas } from './pixeltex.js';
 import { generateCity } from './citygen.js';
 import { generateGridWard } from './grid/gridgen.js';
+import { wardLayout } from './grid/ward.js';
 import { BUILDING_POOL } from './buildings/index.js';
 import { MAT_COL } from './gridward.js';
 import { bakeGrid, withPacks, wardSig, COLLIDER_TYPES } from './bake/bake.js';
@@ -67,24 +69,29 @@ export function createArena(ctx, opts = {}) {
   scene.add(root);
 
   // ---------- layout ----------
-  const CITY = { x0: -H, x1: -8, z0: -H, z1: H, street: 14, pitch: 70 };
+  // The city fills the whole ward. opts.park brings back the old layout: city on the west half, and a
+  // park with a pond, paths and a runway on the east half.
+  const PARK = opts.park === true;
+  const LAYOUT = wardLayout(H, { park: PARK });
+  const CITY = { x0: LAYOUT.x0, x1: LAYOUT.x1, z0: LAYOUT.z0, z1: LAYOUT.z1, street: 14, pitch: 70 };
   const POND = { x: 0.45 * H, z: 0.12 * H, rx: 0.2 * H, rz: 0.14 * H };
-  const RUNWAY = { x: 0.8 * H, half: 12, z0: -0.7 * H, z1: 0.7 * H };
-  const pondD = (x, z) => Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz);
+  const RUNWAY = PARK ? { x: 0.8 * H, half: 12, z0: -0.7 * H, z1: 0.7 * H } : { x: 1e9, half: 0, z0: 0, z1: 0 };
+  const pondD = PARK ? (x, z) => Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz) : () => Infinity;
+  // City ground runs to x <= CITY_EDGE; park ground starts past PARK_EDGE (both off the map without a park).
+  const CITY_EDGE = PARK ? 8 : Infinity, PARK_EDGE = PARK ? 12 : Infinity;
   const inCity = (x, z) => x >= CITY.x0 && x <= CITY.x1 && z >= CITY.z0 && z <= CITY.z1;
   // Organic street network + building footprints (see citygen.js). Gate approaches stay clear.
-  const GATE_RES = [[-H + 16, 0], [-4, -H + 16], [-4, H - 16]];
+  const GATE_RES = LAYOUT.GATE_RES;
   // Layout: 'grid' (square tiles on terrace levels, snapped props, building files; src/world/grid) or
   // 'organic' (the older curving streets over rolling hills). Organic unless asked, so old saves and
   // seeds still make the same city; the menu asks for grid.
   const GRID = opts.layout === 'grid';
   const cityOpts = {
     r: rng(seed + 7), x0: CITY.x0, x1: CITY.x1, z0: CITY.z0, z1: CITY.z1,
-    gates: [{ x: -H + 16, z: 0 }, { x: -4, z: -H + 16 }, { x: -4, z: H - 16 }, { x: CITY.x1, z: 0 }],
-    reserved: (x, z, p) => GATE_RES.some(([a, b]) => Math.hypot(x - a, z - b) < 22 + p),
+    gates: LAYOUT.gates, reserved: LAYOUT.reserved,
   };
   // Same streams as src/world/grid/ward.js (wardFor), so the CI ward snapshots are this exact ward.
-  const city = GRID ? generateGridWard({ ...cityOpts, propRng: rng(seed + 8), prefabRng: rng(seed + 9), prefabs: BUILDING_POOL }) : generateCity(cityOpts);
+  const city = GRID ? generateGridWard({ ...cityOpts, park: PARK, propRng: rng(seed + 8), prefabRng: rng(seed + 9), prefabs: BUILDING_POOL }) : generateCity(cityOpts);
   const GX0 = GRID ? city.gx0 : 0, GZ0 = GRID ? city.gz0 : 0, GX1 = GRID ? city.gx0 + city.nx * city.TILE : 0, GZ1 = GRID ? city.gz0 + city.nz * city.TILE : 0;
   const inGridRect = (x, z) => GRID && x >= GX0 && x < GX1 && z >= GZ0 && z < GZ1;
   // The ward's bake (src/world/bake): ground chunks, merged box geometry, colliders, nav lines,
@@ -100,10 +107,10 @@ export function createArena(ctx, opts = {}) {
   const inCityBlock = (x, z) => inCity(x, z) && !city.isStreet(x, z);
   // Machine roads: the arterials and district borders the Host walks every day (raster kind 2).
   const machineRoad = (x, z) => inCity(x, z) && city.roadKind(x, z) === 2;
-  const onPath = (x, z) => Math.abs(pondD(x, z) - 1.28) < 0.035 || (Math.abs(z) < 2.2 && x > 10 && x < POND.x) || (Math.abs(x - 0.15 * H) < 2 && Math.abs(z) < H - 20);
+  const onPath = (x, z) => PARK && Math.abs(pondD(x, z) - 1.28) < 0.035 || (Math.abs(z) < 2.2 && x > 10 && x < POND.x) || (Math.abs(x - 0.15 * H) < 2 && Math.abs(z) < H - 20);
 
   // The city rolls over hills (0..~11 m): long gentle swells plus a cross-ridge, fading out toward the park.
-  const cityW = (x) => 1 - smooth(-30, 12, x);
+  const cityW = (x) => (PARK ? 1 - smooth(-30, 12, x) : 1);
   function cityHill(x, z) {
     const a = 0.5 + 0.5 * Math.sin(x * 0.024 + seed * 0.37) * Math.cos(z * 0.0285 + seed * 0.21);
     const b = 0.5 + 0.5 * Math.sin((x + z) * 0.031 + seed * 1.3);
@@ -118,8 +125,8 @@ export function createArena(ctx, opts = {}) {
     return d === 0 ? g : mix(g, baseHeight0(x, z), smooth(0, 24, d));
   }
   function baseHeight0(x, z) {
-    let h = x < 12 ? cityHill(x, z) * cityW(x) : 0;
-    if (x > 20) {
+    let h = x < PARK_EDGE ? cityHill(x, z) * cityW(x) : 0;
+    if (PARK && x > 20) {
       const k = smooth(20, 60, x);
       h = k * (1.6 * Math.sin(x * 0.021 + seed) * Math.cos(z * 0.017) + 0.8 * Math.sin(x * 0.05 + z * 0.03) + 2.6); // the park is a raised meadow; its hollows hold the flood
       h *= smooth(RUNWAY.half + 2, RUNWAY.half + 22, Math.abs(x - RUNWAY.x));
@@ -233,7 +240,7 @@ export function createArena(ctx, opts = {}) {
     const asphalt = (o, base, m = moss) => o.setRGB(mix(base, 0.24, m) + n, mix(base, 0.36, m) + n, mix(base + 0.01, 0.16, m) + n);
     if (Math.max(Math.abs(x), Math.abs(z)) > H + 18) return out.setRGB(0.34 + n, 0.34 + n, 0.3 + n);
     if (h < FLOOD_Y + 0.15) { const k = smooth(FLOOD_Y + 0.15, FLOOD_Y - 1.2, h); return out.setRGB(mix(0.3, 0.17, k) + n, mix(0.29, 0.18, k) + n, mix(0.22, 0.12, k) + n); } // silt and tide-wrack
-    if (x <= 8) {
+    if (x <= CITY_EDGE) {
       if (inCityBlock(x, z)) return asphalt(out, 0.38, Math.min(1, moss * 1.3 + veg * 0.25));
       const crack = Math.abs(Math.sin(x * 0.9 + Math.sin(z * 0.3) * 2)) < 0.03 ? -0.06 : 0;
       // Bare roads are machine roads: the arterials stay worn bare (feet and treads keep the weeds down,
@@ -313,7 +320,7 @@ export function createArena(ctx, opts = {}) {
   const paved = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    paved[i] = (x <= 8 && Math.max(Math.abs(x), Math.abs(z)) < H + 18 && !(greenwood && !machineRoad(x, z))) || onPath(x, z) || (Math.abs(x - RUNWAY.x) < RUNWAY.half && Math.abs(z) < RUNWAY.z1) ? 1 : 0;
+    paved[i] = (x <= CITY_EDGE && Math.max(Math.abs(x), Math.abs(z)) < H + 18 && !(greenwood && !machineRoad(x, z))) || onPath(x, z) || (Math.abs(x - RUNWAY.x) < RUNWAY.half && Math.abs(z) < RUNWAY.z1) ? 1 : 0;
   }
   geo.setAttribute('paved', new THREE.BufferAttribute(paved, 1));
   geo.computeVertexNormals();
@@ -1104,6 +1111,7 @@ export function createArena(ctx, opts = {}) {
     return null;
   };
   const parkPoint = (tries = 30, avoidPath = true) => {
+    if (!PARK) return null;
     for (let i = 0; i < tries; i++) {
       const x = 20 + r() * (H - 30), z = -H + 10 + r() * (2 * H - 20);
       if (pondD(x, z) < 1.18 || (avoidPath && onPath(x, z)) || Math.abs(x - RUNWAY.x) < RUNWAY.half + 4 || isReserved(x, z)) continue;
@@ -1129,7 +1137,7 @@ export function createArena(ctx, opts = {}) {
   const areaK = (S / 800) ** 2;
   for (let i = 0; i < Math.round(22 * areaK); i++) { const p = streetPoint(); if (p) rubbleAt(p.x, p.z, 2 + r() * 3); }
 
-  // Ramps everywhere (streets, park, runway).
+  // Ramps everywhere (streets, and the park and runway in the old park layout).
   const rampMat = [];
   function ramp(x, z, yaw, len = 8, wid = 4, ang = 16) {
     const y0 = heightAt(x, z);
@@ -1148,7 +1156,7 @@ export function createArena(ctx, opts = {}) {
   const alongRoad = (p) => Math.PI / 2 - city.roadDir(p.x, p.z) + (r() < 0.5 ? Math.PI : 0); // yaw whose local +z runs along the street
   for (let i = 0; i < (GRID ? 0 : Math.round(14 * areaK)); i++) { const p = streetPoint(); if (p) ramp(p.x, p.z, alongRoad(p), 7 + r() * 5, 4, 12 + r() * 12); }
   for (let i = 0; i < Math.round(10 * areaK); i++) { const p = parkPoint(); if (p) ramp(p.x, p.z, r() * Math.PI * 2, 6 + r() * 6, 3.5, 14 + r() * 14); }
-  for (let i = 0; i < 4; i++) ramp(RUNWAY.x, mix(RUNWAY.z0 + 60, RUNWAY.z1 - 60, i / 3), Math.PI, 10, 6, 18);
+  for (let i = 0; i < (PARK ? 4 : 0); i++) ramp(RUNWAY.x, mix(RUNWAY.z0 + 60, RUNWAY.z1 - 60, i / 3), Math.PI, 10, 6, 18);
 
   // Skybridges: walkways between the podium roofs of neighbours across a street (sloped when the roofs
   // differ, up to ~13 deg), with railings. They make a second, elevated street level over the hills.
@@ -1261,7 +1269,7 @@ export function createArena(ctx, opts = {}) {
   const cars = [];
   const carColors = ['#6b2b26', '#2f4a5e', '#7b7a6e', '#3e4b36', '#9a8b6a', '#222'];
   for (let i = 0; i < Math.round(45 * areaK); i++) {
-    const p = i % 5 === 4 ? parkPoint() : streetPoint();
+    const p = PARK && i % 5 === 4 ? parkPoint() : streetPoint();
     if (!p) continue;
     const yaw = r() < 0.7 ? (i % 5 === 4 ? Math.round(r() * 2) * Math.PI / 2 : alongRoad(p)) + (r() - 0.5) * 0.4 : r() * Math.PI * 2;
     const roll = r() < 0.15 ? Math.PI / 2 : r() < 0.08 ? Math.PI : 0;
@@ -1276,7 +1284,7 @@ export function createArena(ctx, opts = {}) {
   }
 
   // ---------- overgrowth dressing: derelict trains, power lines, puddles (src/world/overgrowth.js) ----------
-  const overgrowth = buildOvergrowth({ root, r: rng(seed + 41), H, heightAt, city, inCity, isReserved, reserved, addStatic, R, blocks, obbRect, frame, highCover: [], PT, areaK, veg });
+  const overgrowth = buildOvergrowth({ root, r: rng(seed + 41), H, heightAt, city, inCity, isReserved, reserved, addStatic, R, blocks, obbRect, frame, highCover: [], PT, areaK, veg, siding: PARK });
   interiorSpots.push(...overgrowth.interiorSpots);
 
   // ---------- barricades and street dressing (war-torn downtown) ----------
@@ -1471,7 +1479,7 @@ export function createArena(ctx, opts = {}) {
     }
   }
 
-  // Boulders in the park and on the mountain edge.
+  // Boulders on the mountain edge (and in the park, in the old park layout).
   const boulderGeos = [];
   for (let i = 0; i < Math.round(60 * areaK); i++) {
     const p = parkPoint(30, false);
@@ -1562,7 +1570,7 @@ export function createArena(ctx, opts = {}) {
   const rings = [];
   const ringMat = new THREE.MeshStandardMaterial({ color: '#ffb020', emissive: '#ff9500', emissiveIntensity: 0.8, metalness: 0.4, transparent: true, opacity: 0.55, depthWrite: false });
   for (let i = 0; i < Math.round(26 * Math.sqrt(areaK)); i++) {
-    const p = i % 2 ? streetPoint() : parkPoint();
+    const p = i % 2 || !PARK ? streetPoint() : parkPoint();
     if (!p) continue;
     const rad = 1.4 + r() * 1.6, yaw = r() * Math.PI;
     const y = heightAt(p.x, p.z) + 3 + r() * 14;
@@ -1663,7 +1671,7 @@ export function createArena(ctx, opts = {}) {
   const bushes = [];
   const nBush = Math.round(2200 * areaK * veg);
   for (let i = 0; i < nBush; i++) {
-    const city = r() < 0.45;
+    const city = !PARK || r() < 0.45;
     const p = city ? streetPoint(5) : parkPoint(5, false);
     if (!p) continue;
     if (city) { // hug building edges
@@ -2028,9 +2036,9 @@ export function createArena(ctx, opts = {}) {
     for (let gi = 0; gi < lim; gi++) {
       const [u, v, s, rot, hue] = grassSeeds[gi];
       const x = cx + u * GRASS_R, z = cz + v * GRASS_R;
-      const inPark = x > 12 && pondD(x, z) > 1.05 && !onPath(x, z) && Math.abs(x - RUNWAY.x) > RUNWAY.half;
+      const inPark = x > PARK_EDGE && pondD(x, z) > 1.05 && !onPath(x, z) && Math.abs(x - RUNWAY.x) > RUNWAY.half;
       // Machine roads stay bare but for the odd blade in a crack; a Greenwood ward is grass everywhere.
-      const cityGrass = x <= 8 && veg > 0.3 && !inCityBlock(x, z) && (greenwood ? (!machineRoad(x, z) || hue < 0.15) : hue < (machineRoad(x, z) ? 0.04 : veg * 0.8));
+      const cityGrass = x <= CITY_EDGE && veg > 0.3 && !inCityBlock(x, z) && (greenwood ? (!machineRoad(x, z) || hue < 0.15) : hue < (machineRoad(x, z) ? 0.04 : veg * 0.8));
       if (!inPark && !cityGrass) continue;
       const gy = heightAt(x, z);
       if (gy < FLOOD_Y - 0.4 && heightAt0(x, z) - gy > 0.5) continue; // no grass on a drowned tunnel floor
@@ -2238,7 +2246,7 @@ export function createArena(ctx, opts = {}) {
           if (d < b.s * 1.3 && p.y < b.pos.y + b.s * 1.4) best = Math.max(best, 0.85);
         }
       }
-      const grassy = p.x > 12 && pondD(p.x, p.z) > 1.05 && !onPath(p.x, p.z);
+      const grassy = p.x > PARK_EDGE && pondD(p.x, p.z) > 1.05 && !onPath(p.x, p.z);
       return { bush: best, grass: grassy ? 0.35 + veg * 0.3 : veg * 0.25 };
     },
     // Machete: clear bushes and vines near a point. Returns number cleared.

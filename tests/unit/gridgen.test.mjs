@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wardFor } from '../../src/world/grid/ward.js';
+import { wardFor, wardLayout } from '../../src/world/grid/ward.js';
 import { T, TILE, DIR, isRoad, MAX_LEVEL } from '../../src/world/grid/constants.js';
 import { STOREY, structureFloorAt } from '../../src/world/grid/structures.js';
 import { PROP_RULES, SOCKET_TYPES } from '../../src/world/grid/snaprules.js';
@@ -9,8 +9,7 @@ import { snapTo, socketsNear, pieceFits, toBuildWorldPoints, KIND_NAME } from '.
 const SEEDS = [1337, 1, 42, 2026];
 const wards = new Map(SEEDS.map((s) => [s, wardFor(s, 'medium')]));
 const H = 800 / 2 - 55;
-const GATE_RES = [[-H + 16, 0], [-4, -H + 16], [-4, H - 16]];
-const reserved = (x, z, p = 0) => GATE_RES.some(([a, b]) => Math.hypot(x - a, z - b) < 22 + p);
+const reserved = (x, z, p = 0) => wardLayout(H).reserved(x, z, p);
 
 // Two tiles join when their surfaces meet along the whole shared edge (no retaining wall between).
 function joined(w, t, u, dir) {
@@ -190,7 +189,7 @@ test('cover props come in pairs across the road at least some of the time', () =
 
 test('snapTo finds the nearest allowed socket and refuses the wrong ones', () => {
   const w = wardFor(7, 'small');
-  const h = 600 / 2 - 55, res = [[-h + 16, 0], [-4, -h + 16], [-4, h - 16]];
+  const h = 600 / 2 - 55, res = wardLayout(h).GATE_RES;
   const s = w.sockets.byType.get('road.side').find((q) => !res.some(([a, b]) => Math.hypot(q.x - a, q.z - b) < 30) && !w.props.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < (p.kind === 'lamp' ? 17 : 6)));
   const got = snapTo(w, 'lamp', s.x + 0.4, s.z - 0.3);
   assert.ok(got, 'lamp snaps');

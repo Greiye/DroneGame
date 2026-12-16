@@ -886,7 +886,7 @@ function launchDrone(swap = false) {
       const wl = game.world.waterLevelAt(p.x, p.z);
       if (wl > -Infinity && game.world.groundAt(p.x, p.z) < wl - 0.3) { pos = p.setY(wl + 0.3); break; }
     }
-    if (!pos) { hud.toast('Boats launch from the water: walk to the pond edge and face it', 2500); return; }
+    if (!pos) { hud.toast('Boats launch from the water: walk to the water\'s edge and face it', 2500); return; }
   } else {
     pos = h.pos.clone().addScaledVector(fwd, 1.6);
     const hit = raycast(pos.clone().setY(pos.y + 2), new THREE.Vector3(0, -1, 0), 6);
