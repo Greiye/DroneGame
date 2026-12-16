@@ -32,6 +32,8 @@ jobs:
         run: npm run test:unit
       - name: Replays (seeded fights and a sub dive against stored snapshots)
         run: npm run test:replay
+      - name: Ward snapshots (seeded grid wards against stored summaries)
+        run: npm run test:ward
       - name: Build
         run: npm run build
 
