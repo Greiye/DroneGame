@@ -1,0 +1,140 @@
+/* Main menu: title screen + three focused screens (Prepare, Options, Codex).
+   Markup in index.html (#menu .ms), behaviour in src/ui/menuView.js. Colours come from the
+   theme variables, so the Shelter (steel) and Machine (crimson) sides both work. */
+
+#menu { --ms-gap: clamp(10px, 2.2vh, 18px); }
+#menu > .ms { margin: 0; }
+#menu[data-screen="title"] { place-items: center start; padding: 5vh clamp(18px, 6vw, 96px); }
+
+/* ---------- title ---------- */
+.ms-title { display: grid; gap: var(--ms-gap); width: min(500px, 100%); }
+.ms-brand h1 { font-size: clamp(2rem, min(6vw, 8vh), 3.6rem); letter-spacing: .1em; white-space: nowrap; }
+.ms-era { margin: 0 0 6px; font-family: var(--f-meta); font-size: .72rem; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
+.ms-sub { margin: 6px 0 0; font-family: var(--f-caps); font-size: 1.05rem; letter-spacing: .3em; color: var(--gild); }
+.ms-sub::before { content: "✦ "; color: var(--frame-dim); letter-spacing: 0; }
+.ms-blurb { margin: 10px 0 0; max-width: 40ch; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+.ms-paused { display: inline-block; margin: 10px 0 0; padding: 3px 10px; border: 1px solid var(--accent);
+  color: var(--accent); font-family: var(--f-meta); font-size: .75rem; letter-spacing: .2em; text-transform: uppercase; }
+.ms-paused span { letter-spacing: .08em; }
+
+.ms-list { display: grid; gap: 6px; }
+.ms-item { display: grid; gap: 2px; width: 100%; padding: 11px 16px 11px 18px; text-align: left; text-decoration: none; color: var(--ink);
+  background: linear-gradient(90deg, rgba(6,9,13,.88), rgba(6,9,13,.72)); backdrop-filter: blur(3px); border: 1px solid transparent; border-left: 3px solid var(--frame-dim);
+  transition: background-color .15s ease, border-color .15s ease, transform .15s ease; }
+.ms-item .ms-t { font-family: var(--f-caps); font-size: 1.25rem; letter-spacing: .1em; text-transform: uppercase; }
+.ms-item small { color: var(--muted); font-family: var(--f-meta); font-size: .78rem; letter-spacing: .02em; }
+.ms-item:hover, .ms-item:focus-visible { outline: none; border-color: var(--frame-dim); border-left-color: var(--accent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 24%, rgba(6,9,13,.9)), rgba(6,9,13,.78)); }
+.ms-item:hover .ms-t, .ms-item:focus-visible .ms-t { color: var(--accent); }
+.ms-item.primary-item { border-left-color: var(--accent); }
+.ms-item.primary-item .ms-t { color: var(--accent); }
+.ms-hub { display: contents; }
+.ms-item.hub-back { margin-top: 6px; border-left-color: var(--gild); }
+.ms-item.hub-back .ms-t { font-size: 1rem; color: var(--gild); }
+
+.ms-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; color: var(--muted); font-size: .78rem; }
+.ms-chip { padding: 6px 12px; border: 1px solid var(--line); background: rgba(0,0,0,.35); font-size: .8rem; letter-spacing: .06em; }
+.ms-chip:hover, .ms-chip:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+.ms-hints .k-pad { display: none; }
+body[data-device="pad"] .ms-hints .k-kb { display: none; }
+body[data-device="pad"] .ms-hints .k-pad { display: inline; }
+body[data-device="touch"] .ms-hints { display: none; }
+
+/* ---------- screens ---------- */
+#menu > .ms-screen.panel { display: flex; flex-direction: column; padding: 0; overflow: hidden;
+  width: min(1060px, 100%); height: min(740px, calc(100dvh - 32px)); max-height: none; }
+.ms-head { display: flex; align-items: center; gap: 16px; padding: 14px 20px 12px; border-bottom: 1px solid var(--line); flex: none; }
+.ms-back { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; background: rgba(0,0,0,.3); border: 1px solid var(--line);
+  font-family: var(--f-meta); font-size: .85rem; letter-spacing: .06em; }
+.ms-back:hover, .ms-back:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+.ms-key { font-size: .7rem; opacity: .75; }
+.ms-heading small { display: block; color: var(--muted); font-family: var(--f-meta); font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; }
+.ms-heading h2 { margin: 2px 0 0; font-family: var(--f-caps); color: var(--accent); font-size: 1.45rem; letter-spacing: .08em; }
+
+.ms-body { flex: 1; min-height: 0; }
+.ms-side { display: grid; grid-template-columns: minmax(190px, 240px) 1fr; }
+.ms-panes { min-height: 0; overflow-y: auto; padding: 18px 22px; scrollbar-gutter: stable; }
+.ms-pane > section:last-child { margin-bottom: 0; }
+
+.ms-tabs { display: flex; gap: 4px; }
+.ms-vtabs { flex-direction: column; padding: 12px 10px; border-right: 1px solid var(--line); overflow-y: auto; background: rgba(0,0,0,.18); }
+.ms-htabs { flex: none; padding: 8px 16px 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.ms-tab { display: grid; gap: 2px; padding: 9px 12px; text-align: left; background: transparent; border: 1px solid transparent; color: var(--muted); }
+.ms-tab-t { font-family: var(--f-caps); font-size: 1rem; letter-spacing: .08em; text-transform: uppercase; }
+.ms-tab small { font-family: var(--f-meta); font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-tab small:empty { display: none; }
+.ms-tab:hover { color: var(--ink); }
+.ms-tab:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.ms-vtabs .ms-tab { border-left: 3px solid transparent; }
+.ms-vtabs .ms-tab[aria-selected="true"] { color: var(--accent); border-left-color: var(--accent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 18%, transparent), transparent); }
+.ms-htabs .ms-tab { white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ms-htabs .ms-tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.ms-tab-link { margin-left: auto; color: var(--gild); }
+
+.ms-deploy { flex: none; display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--line); background: rgba(0,0,0,.32); }
+.ms-ready { flex: 1; margin: 0; min-width: 0; color: var(--muted); font-size: .85rem; line-height: 1.35; }
+.ms-ready b { color: var(--ink); font-weight: 600; }
+.ms-deploy #btn-play { min-width: 180px; padding: 12px 28px; font-size: 1.1rem; }
+.ms-deploy #btn-play:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Status / error line: visible on every screen without shifting the layout. */
+#menu > #menu-msg { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 3; margin: 0;
+  max-width: min(640px, calc(100vw - 32px)); padding: 6px 14px; background: var(--glass-strong); border: 1px solid var(--line); }
+#menu > #menu-msg:empty { display: none; }
+
+/* ---------- small screens ---------- */
+@media (max-width: 720px) {
+  #menu[data-screen="title"] { place-items: center; }
+  #menu > .ms-screen.panel { height: calc(100dvh - 16px); }
+  #menu:not([data-screen="title"]) { padding: 8px; }
+  .ms-side { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .ms-vtabs { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 6px 8px; }
+  .ms-vtabs .ms-tab { border-left: 0; border-bottom: 2px solid transparent; white-space: nowrap; }
+  .ms-vtabs .ms-tab[aria-selected="true"] { border-bottom-color: var(--accent); background: none; }
+  .ms-vtabs .ms-tab small { display: none; }
+  .ms-panes { padding: 14px; }
+  .ms-deploy #btn-play { min-width: 0; padding: 11px 18px; }
+}
+/* Short, wide screens (laptops at 540-720 px tall, phones in landscape): brand beside the choices,
+   so the list never runs off the bottom. The ambient spinner would sit under the list, so it goes. */
+@media (max-height: 720px) and (min-width: 721px) {
+  #menu[data-screen="title"] { place-items: center; padding: 16px 4vw; }
+  .ms-title { width: min(920px, 100%); grid-template-columns: 1fr minmax(280px, 1fr); align-items: center; column-gap: clamp(16px, 4vw, 48px); }
+  .ms-foot { grid-column: 1 / -1; }
+  #menu > .menu-spin { display: none; }
+}
+@media (max-height: 520px) {
+  #menu[data-screen="title"] { padding: 10px 4vw; }
+  .ms-title { gap: 8px; }
+  .ms-brand h1 { font-size: 2rem; }
+  .ms-blurb { display: none; }
+  .ms-item { padding: 7px 12px; }
+  .ms-item .ms-t { font-size: 1rem; }
+  .ms-item small { font-size: .7rem; }
+  #menu > .menu-spin { display: none; }
+  #menu:not([data-screen="title"]) { padding: 6px; }
+  #menu > .ms-screen.panel { height: calc(100dvh - 12px); }
+  .ms-head { padding: 6px 12px; }
+  .ms-heading small { display: none; }
+  .ms-heading h2 { font-size: 1.1rem; }
+  .ms-tab { padding: 6px 10px; }
+  .ms-tab small { display: none; }
+  .ms-panes { padding: 10px 14px; }
+  .ms-deploy { padding: 6px 12px; }
+  .ms-deploy #btn-play { padding: 8px 18px; font-size: 1rem; }
+}
+
+/* ---------- motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .ms-item:hover, .ms-item:focus-visible { transform: translateX(4px); }
+  #menu:not([hidden]) > .ms:not([hidden]) { animation: ms-in .26s cubic-bezier(.2, .9, .3, 1) both; }
+  .ms-pane:not([hidden]) { animation: ms-in .22s cubic-bezier(.2, .9, .3, 1) both; }
+  #menu:not([hidden]) .ms-list > * { animation: ms-rise .3s cubic-bezier(.2, .9, .3, 1) both; }
+  #menu:not([hidden]) .ms-list > :nth-child(2) { animation-delay: .03s; }
+  #menu:not([hidden]) .ms-list > :nth-child(3) { animation-delay: .06s; }
+  #menu:not([hidden]) .ms-list > :nth-child(4) { animation-delay: .09s; }
+  #menu:not([hidden]) .ms-list > :nth-child(n+5) { animation-delay: .12s; }
+}
+@keyframes ms-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ms-rise { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }

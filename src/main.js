@@ -1,5 +1,6 @@
 import './styles.css';
 import './ui/theme.css';
+import './ui/menu.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP, R, GROUPS, own, disown } from './core/physics.js';
@@ -40,6 +41,7 @@ import { Blinds } from './game/blinds.js';
 import { Shepherd } from './game/shepherd.js';
 import { Rites } from './game/rites.js';
 import { mountHubReturn } from './ui/hubReturn.js';
+import { mountMenu } from './ui/menuView.js';
 import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
 import { Hints } from './ui/hints.js';
@@ -92,6 +94,7 @@ if (!settings.blurDefault) { settings.blur = false; settings.blurDefault = 1; tr
 // Bodycam sensor chain is the Falconer view now: on by default, once (Settings can turn it off).
 if (!settings.bodycamDefault) { settings.bodycam = true; settings.bodycamDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 const saveSettings = () => store.set('skydrone.settings', JSON.stringify(settings));
+let menuUI = null; // the main menu (src/ui/menuView.js), mounted once the menu's controls are wired
 
 // ---------- renderer ----------
 const canvas = $('#view');
@@ -1764,7 +1767,10 @@ function syncContinue() {
   runLogCount();
   const b = document.getElementById('btn-continue'); if (!b) return;
   const r = loadRun(); b.hidden = !r || game.running;
-  if (r) b.textContent = `Continue run · Ward ${r.ward + 1} of ${RUN_WARDS} · ${r.money} silver`;
+  if (r) document.getElementById('continue-sub').textContent = `Ward ${r.ward + 1} of ${RUN_WARDS} · ${r.money} silver`;
+  const ns = document.getElementById('new-sub');
+  if (ns) ns.textContent = r ? 'Start over. Your saved run ends and its pack goes to the stash' : 'Kit your Falconer and Sparrow, pick the ward, deploy';
+  menuUI?.sync();
 }
 function missionReward() { const w = game.mapIndex || 0; return Math.round((w >= RUN_WARDS - 1 ? 1200 : 200 + w * 100) * (game.road?.k || 1)); }
 game.missionReward = missionReward;
@@ -2077,16 +2083,11 @@ function showScoreboard(title, sub) {
 }
 requestAnimationFrame(frame);
 
-// Gamepad on the menu: A / Start = play or resume, B = resume, D-pad up/down = menu sections.
+// Gamepad on the menu: D-pad / left stick move, A selects, B backs out, LB / RB switch tabs (src/ui/menuView.js).
+// Start while a game runs is the input action "menu", handled in handleActions.
 function menuPad() {
-  if ($('#menu').hidden || !$('#builder').hidden || !input.pad.connected) { game._padA = input.padPressed(0); return; }
-  const up = input.padPressed(12), dn = input.padPressed(13);
-  if ((up || dn) && !game._padUD) menuMD.step(up ? -1 : 1);
-  game._padUD = up || dn;
-  const a = input.padPressed(0) && !game._padA;
-  game._padA = input.padPressed(0);
-  if (game.running && input.padPressed(1)) resume();
-  else if (a || (!game.running && input.pressed('menu'))) { if (game.running) resume(); else startGame(); }
+  if ($('#menu').hidden || !$('#builder').hidden || !$('#loadout').hidden || !input.pad.connected) return;
+  menuUI?.pad(input.pad.buttons, input.pad.lx, input.pad.ly);
 }
 
 function onCollision(h1, h2, started) {
@@ -2113,7 +2114,7 @@ const HOLD_REDESIGN = 0.5; // seconds the deploy button must be held to open the
 function handleActions(dt) {
   if (!$('#builder').hidden) { if (input.pressed('menu')) builder?.close(); return; }
   if (input.pressed('menu') && !$('#gunsmith').hidden) closeGunsmith();
-  else if (input.pressed('menu')) { $('#menu').hidden ? openMenu() : resume(); }
+  else if (input.pressed('menu')) { if ($('#menu').hidden) openMenu(); else if (!menuUI?.back()) resume(); }
   if (game.paused || !$('#mission-end').hidden) { game.deployHold = 0; return; }
   if (input.pressed('redeploy') || input.pressed('launch')) launchDrone(true);
   if (input.pressed('hop')) frequencyHop();
@@ -2557,7 +2558,7 @@ async function startGame() {
     $('#btn-resume').hidden = false;
     $('#btn-leave').hidden = false;
     $('#btn-play').hidden = true;
-    if (game.net) $('#room-info').innerHTML = `Room code: <b>${game.net.code}</b>`;
+    if (game.net) { $('#room-info').innerHTML = `Room code: <b>${game.net.code}</b>`; $('#ms-room').textContent = ` · Room ${game.net.code}`; }
     if (game.net?.isHost) setTimeout(() => hud.toast(`Room ${game.net.code} — share this code`, 4000), 9500);
     msg('');
   } catch (err) {
@@ -2592,6 +2593,8 @@ function leaveGame() {
   $('#btn-leave').hidden = true;
   $('#btn-play').hidden = false;
   $('#room-info').textContent = '';
+  $('#ms-room').textContent = '';
+  menuUI?.home({ focus: false });
   syncMenu();
 }
 
@@ -2600,6 +2603,7 @@ function openMenu() {
   game.paused = true;
   input.enabled = false;
   document.exitPointerLock?.();
+  menuUI?.home({ focus: false });
   $('#menu').hidden = false;
   silenceMotor();
 }
@@ -2814,7 +2818,17 @@ $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = 
 ['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
-$('#btn-play').addEventListener('click', startGame);
+// Hook for a playable cold open (not built yet): set game.newRunIntro to an async function and it runs
+// before a fresh solo run, right after Deploy. It is skipped for Continue and for multiplayer.
+game.newRunIntro = null;
+async function deploy() {
+  if (game.running) return;
+  if (typeof game.newRunIntro === 'function' && (settings.mp || 'solo') === 'solo' && !game._resume) {
+    try { await game.newRunIntro(); } catch (e) { console.error('[intro]', e); }
+  }
+  return startGame();
+}
+$('#btn-play').addEventListener('click', deploy);
 $('#btn-continue').addEventListener('click', () => { const r = loadRun(); if (!r) { syncContinue(); return; } game._resume = r; startGame(); });
 syncContinue();
 // Back from a physics-fault reload: continue the saved run as soon as the menu is ready.
@@ -2862,10 +2876,10 @@ for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEv
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button, .card, summary, select, input[type=checkbox]');
   if (!b) return;
-  sfx.ui(b.classList.contains('md-item') ? 'open' : b.classList.contains('md-back') || b.id === 'lo-close' ? 'close' : 'click');
+  sfx.ui(b.matches('.ms-item, .ms-tab') ? 'open' : b.classList.contains('ms-back') || b.id === 'lo-close' ? 'close' : 'click');
 }, true);
 document.addEventListener('pointerover', (e) => {
-  const b = e.target.closest('.md-item, .card, .md-foot button, .tfchip');
+  const b = e.target.closest('.ms-item, .ms-tab, .ms-deploy button, .card, .tfchip');
   if (b && b !== document._hov) { document._hov = b; sfx.ui('hover'); }
 }, true);
 
@@ -3132,75 +3146,42 @@ setInterval(() => {
   if (!el.hidden) el.textContent = `Google${w.attributions() ? ' · ' + w.attributions() : ''}`;
 }, 1000);
 
-// ---------- main menu: vertical master-detail list with a fly-out pane and a sliding pointer ----------
-// Desktop: hovering a section (with a short intent delay) or clicking it flies its options out to the
-// right; the ▶ pointer follows the hovered item. Narrow screens: drill-down (list, then the section
-// with a back button). Keyboard: ↑/↓ choose, → / Enter go into the section, ← (or Back) returns.
-const menuMD = (() => {
-  const panel = document.querySelector('.menu-md'), nav = panel.querySelector('.md-nav'), ptr = panel.querySelector('.md-ptr');
-  const items = [...panel.querySelectorAll('.md-item')], panes = [...panel.querySelectorAll('.md-pane')];
-  const narrow = matchMedia('(max-width: 720px)');
-  let sel = items.some((i) => i.dataset.pane === settings.menuPane) ? settings.menuPane : 'mission', hoverT = 0;
-  const item = (k) => items.find((i) => i.dataset.pane === k);
-  const point = (it) => { if (it?.offsetParent) ptr.style.transform = `translateY(${it.offsetTop + it.offsetHeight / 2 - ptr.offsetHeight / 2}px)`; };
-  function show(k, drill = false) {
-    clearTimeout(hoverT);
-    sel = k; settings.menuPane = k;
-    for (const it of items) { const on = it.dataset.pane === k; it.setAttribute('aria-selected', String(on)); it.tabIndex = on ? 0 : -1; }
-    for (const p of panes) p.hidden = p.dataset.pane !== k;
-    if (drill && narrow.matches) { panel.classList.add('drill'); panel.querySelector('.md-detail').scrollTop = 0; }
-    requestAnimationFrame(() => point(item(k)));
-  }
-  const back = () => { panel.classList.remove('drill'); requestAnimationFrame(() => { point(item(sel)); item(sel).focus(); }); };
-  const enter = () => { show(sel, true); const f = panel.querySelector(`.md-pane[data-pane="${sel}"]`).querySelectorAll('input, select, button:not(.md-back), summary'); [...f].find((e) => e.offsetParent && !e.disabled)?.focus(); };
-  const step = (d) => { const i = (items.findIndex((x) => x.dataset.pane === sel) + d + items.length) % items.length; show(items[i].dataset.pane); items[i].focus(); };
-  for (const it of items) {
-    it.addEventListener('click', () => show(it.dataset.pane, true));
-    it.addEventListener('focus', () => point(it));
-    it.addEventListener('mouseenter', () => {
-      if (narrow.matches) return;
-      point(it);
-      clearTimeout(hoverT);
-      hoverT = setTimeout(() => show(it.dataset.pane), 160); // fly-out after a short hover intent
-    });
-    it.addEventListener('keydown', (e) => {
-      clearTimeout(hoverT);
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); }
-      else if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(); }
-      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); step(0); show(items[e.key === 'Home' ? 0 : items.length - 1].dataset.pane); item(sel).focus(); }
-    });
-  }
-  nav.addEventListener('mouseleave', () => { clearTimeout(hoverT); point(item(sel)); });
-  panel.querySelectorAll('.md-back').forEach((b) => b.addEventListener('click', back));
-  panel.querySelector('.md-detail').addEventListener('keydown', (e) => {
-    const t = e.target;
-    const typing = t.matches('input[type=text], input[type=password], input[type=range], select, textarea');
-    if (e.key === 'ArrowLeft' && !typing) { e.preventDefault(); back(); }
-  });
-  addEventListener('resize', () => point(item(sel)));
-  // One-line summaries under each section name.
+// ---------- main menu: title screen, then Prepare / Options / Codex (src/ui/menuNav.js, menuView.js) ----------
+// Mike 2026-12-16: the old eleven-item list "feels outdated now and doesn't seem to flow well".
+// New run -> Prepare (Falconer, Sparrow, Mission, World, Machines, Co-op) -> Deploy. Continue goes straight in.
+{
   const opt = (q) => { const el = $(q); return el?.selectedOptions?.[0]?.textContent.split(' — ')[0] || ''; };
   const pressed = (q) => document.querySelector(`${q} button[aria-pressed=true]`)?.textContent || '';
+  const set = (id, t) => { const el = document.getElementById(id); if (el && el.textContent !== t) el.textContent = t; };
+  // One-line summaries under each Prepare tab, the Options choice and the Deploy bar.
   function summaries() {
-    const set = (k, t) => { const el = document.getElementById('sum-' + k); if (el && el.textContent !== t) el.textContent = t; };
-    set('operator', `${$('#pilot').value || 'Pilot'} · ${$('#side').value === 'machine' ? 'Iron Host' : 'Free Folk'}`);
-    set('drone', opt('#design-select') || 'Mews');
-    set('mission', `${pressed('#mode-seg')} · ${opt('#mission-select').replace('Random every game', 'Random')} · ${opt('#opt-time').replace(' missions', '').replace('Mission decides (random)', 'Any time')}`);
-    set('world', settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')} · ${opt('#city-layout')} · overgrowth ${$('#veg').value}%`);
-    set('machines', `${$('#enemy-count').value} · ${opt('#enemy-difficulty')} · ${opt('#enemy-behavior')}`);
-    set('mp', pressed('#mp-seg'));
-    set('settings', `${opt('#opt-hud')} HUD · ${opt('#flight-mode')}`);
-    set('graphics', opt('#perf-preset'));
-    set('controls', 'Keyboard · mouse · gamepad · touch');
+    const mission = opt('#mission-select').replace('Random every game', 'Random mission');
+    const world = settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')} · ${opt('#city-layout')}`;
+    set('sum-operator', `${$('#pilot').value || 'Pilot'} · ${$('#side').value === 'machine' ? 'Iron Host' : 'Free Folk'}`);
+    set('sum-drone', opt('#design-select') || 'Mews');
+    set('sum-mission', `${pressed('#mode-seg')} · ${mission} · ${opt('#opt-time').replace(' missions', '').replace('Mission decides (random)', 'Any time')}`);
+    set('sum-world', settings.world === 'google' ? world : `${world} · overgrowth ${$('#veg').value}%`);
+    set('sum-machines', `${$('#enemy-count').value} · ${opt('#enemy-difficulty')} · ${opt('#enemy-behavior')}`);
+    set('sum-mp', pressed('#mp-seg'));
+    set('sum-options', `${opt('#opt-hud')} HUD · ${opt('#flight-mode')} flight · ${opt('#perf-preset')} graphics`);
+    set('ms-ready', `${pressed('#mode-seg')} · ${mission} · ${world} · ${$('#enemy-count').value} machines · ${pressed('#mp-seg')}`);
   }
+  menuUI = mountMenu({
+    state: () => ({ running: game.running, hasRun: !game.running && !!loadRun(), hub: !!document.getElementById('hub-back') }),
+    actions: { resume: () => resume() },
+    remembered: settings.menuTabs,
+    remember: (tabs) => { settings.menuTabs = tabs; saveSettings(); },
+    onChange: () => summaries(),
+  });
+  const panel = $('#menu');
   panel.addEventListener('input', () => queueMicrotask(summaries));
   panel.addEventListener('change', () => queueMicrotask(summaries));
   panel.addEventListener('click', () => setTimeout(summaries, 0));
-  show(sel);
   summaries();
-  new MutationObserver(() => { if (!$('#menu').hidden) { summaries(); point(item(sel)); } }).observe($('#menu'), { attributes: true, attributeFilter: ['hidden'] });
-  return { show, step, summaries };
-})();
+  // The menu reopens after the loadout, stash and Mews screens close: refresh, but stay on the same screen.
+  new MutationObserver(() => { if (!$('#menu').hidden) { summaries(); menuUI.sync(); menuUI.focusDefault(); } }).observe($('#menu'), { attributes: true, attributeFilter: ['hidden'] });
+  menuUI.focusDefault();
+}
 initMenuBg(() => !$('#menu').hidden && !game.running);
 
 // ---- faction theme: Free Folk (slate/steel/blue-green) vs Iron Host (black/crimson/bone pixel terminal)
