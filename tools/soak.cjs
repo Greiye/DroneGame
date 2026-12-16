@@ -1,6 +1,6 @@
 // Usage: serve a build on :4173 (npm run build && npx vite preview --port 4173), then  [MIN=40] [MOBILE=1] [OUT=late.json] node tools/soak.cjs
 // Soak + hitch attribution. MIN minutes, MOBILE=1 emulates a phone, URL base, TRAVEL every N loops.
-// Exits 4 if the physics world faults (prints the first stack) and 3 if the frame loop stalls.
+// Exits 4 if the physics world faults (prints the first stack), 3 if the frame loop stalls, 5 if a ward crossing never finishes.
 const { chromium, devices } = require('playwright');
 const MIN = +(process.env.MIN || 40), MOBILE = !!+process.env.MOBILE, URL = process.env.URL || 'http://localhost:4173/';
 (async () => {
@@ -44,8 +44,12 @@ const MIN = +(process.env.MIN || 40), MOBILE = !!+process.env.MOBILE, URL = proc
     if (!MOBILE) { await p.mouse.down(); await p.waitForTimeout(1500); await p.mouse.up(); } else await p.waitForTimeout(1500);
     if (i % 4 === 3) await p.keyboard.press('KeyT');
     // Cross a ward every ~40 loops (about 10 min): exercises teardown/build.
-    if (i % 40 === 39) { await p.evaluate(() => { window.__game.roadTravel?.('north'); }); await p.waitForTimeout(800); await p.keyboard.press('Digit1');
-      await p.waitForFunction(() => !window.__game.traveling && !window.__game.roadOpen, null, { timeout: 300000 }).catch(() => {}); travels++; await p.evaluate(() => window.__prof.rewrap()); }
+    if (i % 40 === 39) { const w0 = await p.evaluate(() => window.__game.mapIndex); await p.evaluate(() => { window.__game.roadTravel?.('north'); }); await p.waitForTimeout(800); await p.keyboard.press('Digit1');
+      // Between wards the stash screen opens after the road pick: keep the pack as it is and go through.
+      await p.waitForSelector('.st-done', { timeout: 30000 }).then((el) => el.click()).catch(() => {});
+      await p.waitForFunction(() => !window.__game.traveling && !window.__game.roadOpen, null, { timeout: 300000 }).catch(() => {});
+      if (await p.evaluate((w0) => window.__game.mapIndex === w0, w0)) await fail(5, 'STUCK', `ward crossing from ward ${w0} did not finish`);
+      travels++; await p.evaluate(() => window.__prof.rewrap()); }
     await p.waitForTimeout(13000);
     if (faults.length) await fail(4, 'FAULT', faults[0]);
     if (i % 4 === 0) {

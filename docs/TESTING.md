@@ -102,7 +102,7 @@ The cause (found Dec 16, 2026): code that removed a Rapier body and then used th
 
 ## Nightly soak
 
-`.github/workflows/soak.yml` builds the game, serves it, runs `npm run soak` for 75 minutes (30 on PRs) and then `npm run hang` for 18 loops with a ward crossing every 3. It runs every night at 3 AM Pacific, on demand (Actions → Nightly soak → Run workflow, with a length in minutes), and on PRs that change the soak tooling. Both tools exit 4 on a physics fault (with the first stack in the log) and the soak exits 3 if no frames are drawn for about a minute. Logs and `late.json` are kept as the `soak-logs` artifact.
+`.github/workflows/soak.yml` builds the game, serves it, runs `npm run soak` for 75 minutes (30 on PRs) and then `npm run hang` for 18 loops with a ward crossing every 3. It runs every night at 3 AM Pacific, on demand (Actions → Nightly soak → Run workflow, with a length in minutes), and on PRs that change the soak tooling. Both tools exit 4 on a physics fault (with the first stack in the log) and 5 if a ward crossing never finishes, and the soak exits 3 if no frames are drawn for about a minute. They click through the between-wards stash screen, keeping the pack as it is. Logs and `late.json` are kept as the `soak-logs` artifact.
 
 A GitHub runner has no GPU, so SwiftShader draws about 1–2 FPS and game time runs at roughly a third of wall time (the first PR run: 30 minutes of wall time, about 10 minutes of play over 2 wards). The 75-minute nightly therefore covers about 20–25 minutes of play. The soak prints `played` (game seconds across wards) in each sample and the total in its `PASS` line.
 
