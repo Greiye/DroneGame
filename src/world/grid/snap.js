@@ -113,8 +113,10 @@ export function buildSockets(w, { gates = [], reserved = () => false } = {}) {
   }
 
   // wall.top / wall.foot: flat retaining walls (not the sloped sides of ramps).
+  const tun = tiles.tun || [];
   for (const wl of w.walls) {
     if (Math.abs(wl.top[0] - wl.top[1]) > 1e-6 || Math.abs(wl.bot[0] - wl.bot[1]) > 1e-6) continue;
+    if (tun[wl.low] || tun[wl.up]) continue; // a tunnel's side walls: the cut has its own rails and deck
     const ui = wl.up % nx, uj = Math.floor(wl.up / nx), li = wl.low % nx, lj = Math.floor(wl.low / nx);
     const mx = (wl.x0 + wl.x1) / 2, mz = (wl.z0 + wl.z1) / 2, dx = li - ui, dz = lj - uj;
     add({ t: 'wall.top', x: mx, z: mz, y: wl.top[0], yaw: yawFacing(dx, dz), i: ui, j: uj, d: dname(wl.up), lvl: level[wl.up], drop: wl.top[0] - wl.bot[0], low: wl.low });
@@ -123,7 +125,7 @@ export function buildSockets(w, { gates = [], reserved = () => false } = {}) {
 
   // ramp.foot / ramp.head: one per ramp tile, on its low and high edge, facing the ramp.
   for (let t = 0; t < tiles.kind.length; t++) {
-    if (!ramp[t]) continue;
+    if (!ramp[t] || tun[t]) continue; // tunnel ramps lead under a deck, not up a terrace
     const i = t % nx, j = (t - i) / nx, [di, dj] = DIR[ramp[t]];
     const hi = w.id(i + di, j + dj), lo = w.id(i - di, j - dj);
     if (hi >= 0 && !ramp[hi]) add({ t: 'ramp.head', x: cx(i) + di * TILE / 2, z: cz(j) + dj * TILE / 2, y: (level[t] + 1) * LEVEL, yaw: yawFacing(-di, -dj), i: i + di, j: j + dj, d: dname(t), lvl: level[t] + 1, ramp: t, road: isRoad(kind[t]) });

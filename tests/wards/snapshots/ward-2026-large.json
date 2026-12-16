@@ -10,9 +10,9 @@
   },
   "hash": {
     "kind": "98102029",
-    "level": "32148ffc",
-    "ramp": "ff00adb3",
-    "props": "8aad4569"
+    "level": "543fe9a4",
+    "ramp": "be18a3bf",
+    "props": "dfdd3559"
   },
   "districts": [
     "downtown",
@@ -39,25 +39,28 @@
     "walk": 7126
   },
   "levels": {
-    "0": 246,
-    "1": 6572,
-    "2": 5363,
-    "3": 7217,
+    "0": 252,
+    "1": 6564,
+    "2": 5353,
+    "3": 7206,
     "4": 5275,
     "5": 2716,
     "6": 1806,
     "7": 366,
     "8": 175,
-    "9": 30
+    "9": 30,
+    "-1": 9,
+    "-2": 8,
+    "-3": 6
   },
-  "ramps": 660,
+  "ramps": 684,
   "roads": {
     "segments": 297,
     "junctions": 403,
     "arterials": 7
   },
   "blocks": 294,
-  "walls": 5158,
+  "walls": 5228,
   "buildings": {
     "count": 890,
     "byStyle": {
@@ -107,8 +110,9 @@
       "gantry": 19,
       "outstair": 35,
       "scaffold": 19,
-      "stair": 512,
-      "tower": 47
+      "stair": 513,
+      "tower": 47,
+      "tunnel": 3
     },
     "floors": {
       "2": 40,
@@ -167,19 +171,19 @@
     "bench": 143,
     "burntcart": 48,
     "cart": 96,
-    "container": 68,
+    "container": 61,
     "crate": 191,
     "debris": 191,
     "fence": 286,
     "hedgehog": 1,
     "husk": 48,
-    "lamp": 807,
+    "lamp": 803,
     "laundry": 96,
     "nest": 133,
     "pallet": 191,
     "pipes": 72,
     "rubble": 42,
-    "sandbags": 61,
+    "sandbags": 57,
     "scrap": 96,
     "stall": 382,
     "well": 48
