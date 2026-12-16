@@ -19,12 +19,12 @@
 
 .ms-list { display: grid; gap: 6px; }
 .ms-item { display: grid; gap: 2px; width: 100%; padding: 11px 16px 11px 18px; text-align: left; text-decoration: none; color: var(--ink);
-  background: linear-gradient(90deg, rgba(0,0,0,.62), rgba(0,0,0,.3)); border: 1px solid transparent; border-left: 3px solid var(--frame-dim);
+  background: linear-gradient(90deg, rgba(6,9,13,.88), rgba(6,9,13,.72)); backdrop-filter: blur(3px); border: 1px solid transparent; border-left: 3px solid var(--frame-dim);
   transition: background-color .15s ease, border-color .15s ease, transform .15s ease; }
 .ms-item .ms-t { font-family: var(--f-caps); font-size: 1.25rem; letter-spacing: .1em; text-transform: uppercase; }
 .ms-item small { color: var(--muted); font-family: var(--f-meta); font-size: .78rem; letter-spacing: .02em; }
 .ms-item:hover, .ms-item:focus-visible { outline: none; border-color: var(--frame-dim); border-left-color: var(--accent);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent), rgba(0,0,0,.2)); }
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 24%, rgba(6,9,13,.9)), rgba(6,9,13,.78)); }
 .ms-item:hover .ms-t, .ms-item:focus-visible .ms-t { color: var(--accent); }
 .ms-item.primary-item { border-left-color: var(--accent); }
 .ms-item.primary-item .ms-t { color: var(--accent); }
