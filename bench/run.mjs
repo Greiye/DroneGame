@@ -155,8 +155,10 @@ function prepareScene(page, scene) {
   }, scene);
 }
 
-// One scene: hold the view, run `warmup` frames, jump the clock 1 s (so the first timed frame
-// refreshes the shadow map, as the game does twice a second), then time `frames` frames.
+// One scene: hold the view and jump the clock 1 s, so the first warm-up frame refreshes the shadow map
+// (and compiles anything still missing), run the rest of the warm-up, then time `frames` steady frames
+// (the game redraws the shadow map only twice a second, so steady frames have no shadow pass). Last,
+// jump the clock again and time one shadow-refresh frame on its own (reported, not budgeted).
 function runScene(page, scene, cfg) {
   return page.evaluate(({ scene, warmup, frames }) => {
     const g = window.__game, B = window.__bench, r = window.__renderer, gl = r.getContext(), px = new Uint8Array(4);
@@ -165,29 +167,37 @@ function runScene(page, scene, cfg) {
     if (!drone && g.controlMode !== 'human') throw new Error(`expected the operator view, got ${g.controlMode}`);
     const yaw0 = h.yaw;
     const p0 = drone ? (B.dronePos ||= { ...g.bot.body.translation() }) : null;
-    const hold = (i, n) => {
+    const n = warmup + frames;
+    const hold = (i) => {
       if (drone) {
         const b = g.bot.body;
         b.setTranslation({ x: p0.x, y: p0.y + (scene.lift || 0), z: p0.z }, true);
         b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
       } else h.yaw = yaw0 + Math.sin((i / n) * Math.PI * 2) * (scene.pan || 0);
     };
-    const frame = (i, n) => { hold(i, n); B.clock += 1000 / 60; B.step(B.clock); };
-    for (let i = 0; i < warmup; i++) frame(i, warmup + frames);
-    B.clock += 1000;
-    r.info.autoReset = false;
-    const times = [], calls = [], tris = [];
-    for (let i = 0; i < frames; i++) {
+    const timed = (i, jump = 0) => {
+      hold(i); B.clock += 1000 / 60 + jump;
       r.info.reset();
       const a = performance.now();
-      frame(warmup + i, warmup + frames);
+      B.step(B.clock);
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // GPU sync point: the frame is finished when this returns
-      times.push(performance.now() - a);
-      calls.push(r.info.render.calls); tris.push(r.info.render.triangles);
-    }
+      return { ms: performance.now() - a, calls: r.info.render.calls, tris: r.info.render.triangles };
+    };
+    r.info.autoReset = false;
+    for (let i = 0; i < warmup; i++) timed(i, i === 0 ? 1000 : 0);
+    const times = [], calls = [], tris = [];
+    for (let i = warmup; i < n; i++) { const f = timed(i); times.push(f.ms); calls.push(f.calls); tris.push(f.tris); }
+    // Sanity: the last steady frame is not blank (a scene that stopped rendering must not pass).
+    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, buf = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    let sum = 0, sq = 0, k = 0;
+    for (let i = 0; i < buf.length; i += 4 * 7) { const l = 0.2126 * buf[i] + 0.7152 * buf[i + 1] + 0.0722 * buf[i + 2]; sum += l; sq += l * l; k++; }
+    const mean = sum / k, spread = Math.sqrt(Math.max(0, sq / k - mean * mean));
+    const shadow = timed(n, 1000);
     r.info.reset(); r.info.autoReset = true;
     if (!drone) h.yaw = yaw0;
-    return { times, calls, tris, controlMode: g.controlMode };
+    const cam = g.camera?.position || null;
+    return { times, calls, tris, shadow, luma: { mean: Math.round(mean), spread: Math.round(spread * 10) / 10 }, camY: cam ? Math.round(cam.y * 10) / 10 : null, controlMode: g.controlMode };
   }, { scene, warmup: cfg.warmup, frames: cfg.frames });
 }
 
@@ -199,7 +209,7 @@ async function main() {
     width: +(args.width || env.width || 640),
     height: +(args.height || env.height || 360),
     warmup: +(args.warmup || env.warmup || 3),
-    frames: +(args.frames || env.frames || 6),
+    frames: +(args.frames || env.frames || 8),
     rounds: +(args.rounds || env.rounds || 2),
   };
   const tol = { ...DEFAULT_TOLERANCE, ...(budget?.tolerance || {}) };
@@ -232,9 +242,10 @@ async function main() {
         for (let r = 0; r < cfg.rounds; r++) {
           const m = await runScene(page, scene, cfg);
           const st = [...m.times].sort((a, b) => a - b);
-          const round = { p50: pct(st, 0.5), p95: pct(st, 0.95), max: st[st.length - 1], calls: median(m.calls), callsMax: Math.max(...m.calls), tris: median(m.tris), mode: m.controlMode };
+          const round = { p50: pct(st, 0.5), p95: pct(st, 0.95), max: st[st.length - 1], calls: median(m.calls), callsMax: Math.max(...m.calls, m.shadow.calls), tris: median(m.tris), shadowMs: m.shadow.ms, shadowCalls: m.shadow.calls };
           per[scene.id].push(round);
-          console.log(`  round ${r + 1}/${cfg.rounds}  ${scene.id.padEnd(14)} p50 ${round.p50.toFixed(1).padStart(8)} ms  p95 ${round.p95.toFixed(1).padStart(8)} ms  calls ${round.calls} (max ${round.callsMax})  [${m.calls.join(' ')}]`);
+          console.log(`  round ${r + 1}/${cfg.rounds}  ${scene.id.padEnd(14)} p50 ${round.p50.toFixed(1).padStart(8)} ms  p95 ${round.p95.toFixed(1).padStart(8)} ms  calls ${round.calls} (max ${round.callsMax})  [${m.calls.join(' ')}]  shadow frame ${m.shadow.ms.toFixed(0)} ms / ${m.shadow.calls} calls  camera y ${m.camY}  luma ${m.luma.mean}±${m.luma.spread}`);
+          if (m.luma.spread < 2) errors.push(`${scene.id}: the frame is blank (luma ${m.luma.mean}±${m.luma.spread})`);
           if (r === cfg.rounds - 1) await page.screenshot({ path: join(args.out, `${scene.id}.png`) });
         }
       }
@@ -244,7 +255,8 @@ async function main() {
         results[scene.id] = {
           p50: r2(median(rs.map((x) => x.p50))), p95: r2(median(rs.map((x) => x.p95))), max: r2(Math.max(...rs.map((x) => x.max))),
           drawCalls: Math.round(median(rs.map((x) => x.calls))), drawCallsMax: Math.max(...rs.map((x) => x.callsMax)), triangles: Math.round(median(rs.map((x) => x.tris))),
-          rounds: rs.map((x) => ({ p50: r2(x.p50), p95: r2(x.p95), drawCalls: x.calls, drawCallsMax: x.callsMax })),
+          shadowFrameMs: r2(median(rs.map((x) => x.shadowMs))), shadowFrameCalls: Math.round(median(rs.map((x) => x.shadowCalls))),
+          rounds: rs.map((x) => ({ p50: r2(x.p50), p95: r2(x.p95), drawCalls: x.calls, drawCallsMax: x.callsMax, shadowFrameMs: r2(x.shadowMs) })),
         };
       }
       await context.close();
@@ -261,7 +273,7 @@ async function main() {
 
   const envOut = { width: cfg.width, height: cfg.height, warmup: cfg.warmup, frames: cfg.frames, rounds: cfg.rounds, graphics: `${PERF.preset}, scale ${PERF.scale}`, renderer };
   const suggested = {
-    $comment: 'Per-scene budget: frame time in ms (median over rounds of p50 / p95) and draw calls per frame (median frame / heaviest frame, the one with the shadow pass). Regenerate with npm run bench:update, or copy suggested-budget.json from the perf-budget CI artifact.',
+    $comment: 'Per-scene budget: frame time in ms (median over rounds of p50 / p95 of steady frames) and draw calls per frame (median steady frame / heaviest frame, shadow-refresh frame included). Regenerate with npm run bench:update, or copy suggested-budget.json from the perf-budget CI artifact.',
     env: envOut, tolerance: tol,
     scenes: Object.fromEntries(Object.entries(results).map(([id, m]) => [id, { p50: m.p50, p95: m.p95, drawCalls: m.drawCalls, drawCallsMax: m.drawCallsMax }])),
   };
@@ -276,9 +288,9 @@ async function main() {
     `Renderer: ${renderer}`,
     `Wards: ${Object.entries(wardInfo).map(([id, w]) => `${id} (seed ${w.seed}, boot ${(w.bootMs / 1000).toFixed(0)} s)`).join(', ')}`,
     '',
-    '| Scene | Draw calls (max) | Budget | p50 ms | p95 ms | Budget p50 / p95 | Status |',
-    '|---|---:|---:|---:|---:|---:|---|',
-    ...rows.map((r) => `| ${r.id} | ${r.drawCalls} (${r.drawCallsMax}) | ${r.budget ? `${r.budget.drawCalls} (${r.budget.drawCallsMax})` : '–'} | ${r.p50} | ${r.p95} | ${r.budget ? `${r.budget.p50} / ${r.budget.p95}` : '–'} | ${r.status === 'over' ? '❌ ' + r.reasons.join('; ') : r.status === 'ok' ? '✅' : 'no budget'} |`),
+    '| Scene | Draw calls (max) | Budget | p50 ms | p95 ms | Budget p50 / p95 | Shadow frame ms | Status |',
+    '|---|---:|---:|---:|---:|---:|---:|---|',
+    ...rows.map((r) => `| ${r.id} | ${r.drawCalls} (${r.drawCallsMax}) | ${r.budget ? `${r.budget.drawCalls} (${r.budget.drawCallsMax})` : '–'} | ${r.p50} | ${r.p95} | ${r.budget ? `${r.budget.p50} / ${r.budget.p95}` : '–'} | ${r.shadowFrameMs} | ${r.status === 'over' ? '❌ ' + r.reasons.join('; ') : r.status === 'ok' ? '✅' : 'no budget'} |`),
     '',
     `Tolerance: draw calls +${Math.round(tol.drawCalls * 100)}% and more than ${tol.minCalls} over (or a drop of ${Math.round(tol.drawCallsDrop * 100)}%), p50 +${Math.round(tol.p50 * 100)}%, p95 +${Math.round(tol.p95 * 100)}% and more than ${tol.minMs} ms over.`,
     ...(errors.length ? ['', `❌ ${errors.length} error(s) during the run:`, ...errors.slice(0, 10).map((e) => `- ${e}`)] : []),
@@ -286,6 +298,7 @@ async function main() {
   await writeFile(join(args.out, 'summary.md'), md + '\n');
   if (process.env.GITHUB_STEP_SUMMARY) await writeFile(process.env.GITHUB_STEP_SUMMARY, md + '\n', { flag: 'a' });
   console.log('\n' + md);
+  console.log('\nsuggested-budget.json (copy over bench/perf-budget.json to accept these numbers):\n' + JSON.stringify(suggested, null, 2));
 
   if (args.update) {
     await writeFile(args.budget, JSON.stringify(suggested, null, 2) + '\n');
