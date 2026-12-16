@@ -8,11 +8,11 @@ import { Feed, Thermal } from './core/effects.js';
 import { SLATE_SCREEN } from './game/viewmodel.js';
 import { initAudio, sfx, motorSound, silenceMotor, setListener, setUnderwater } from './core/audio.js';
 import { createArena, rng } from './world/arena.js';
-import { createGoogleWorld, PLACES } from './world/google.js';
+import { PLACES } from './world/places.js'; // google.js (3d-tiles) loads on demand, only for Real world
 import { Mercs } from './game/mercs.js';
 import { glyph } from './core/input.js';
 import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
-import { resolve, computeStats } from './bots/parts.js';
+import { resolve, computeStats, loadDesigns } from './bots/parts.js';
 import { Combat } from './game/combat.js';
 import { Human, AURA_RADIUS, partAt, HUMAN_WEAPONS } from './game/human.js';
 import { LOADOUT_WEAPONS, ARMOR, CYBER, CUNNING, POWER_OK, RUST_HEAL, TIER_NAMES, tierOpen, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
@@ -20,8 +20,7 @@ import { Mission, generateMission } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS, SENSE_TABLES } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
 import { Session } from './net/session.js';
-import { Builder, loadDesigns } from './ui/builder.js';
-import { OperatorView } from './ui/operatorView.js';
+// Builder and OperatorView are lazy chunks: menu-only 3D previews, not needed to play.
 import { Ambient } from './world/ambient.js';
 import { CoverMap } from './ai/cover.js';
 import { NavGrid } from './ai/nav.js';
@@ -91,8 +90,8 @@ renderer.debug.checkShaderErrors = !!import.meta.env.DEV;
 // If the GPU drops the context (phones under memory pressure), say so instead of freezing silently.
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.getElementById('loading').hidden = false; document.getElementById('loading-msg').textContent = 'Graphics context lost — restoring… (try a lower Graphics preset)'; });
 canvas.addEventListener('webglcontextrestored', () => { location.reload(); });
-const BASE_PR = Math.min(1.75, devicePixelRatio);
 const COARSE = matchMedia('(pointer: coarse)').matches;
+const BASE_PR = Math.min(COARSE ? 1.5 : 1.75, devicePixelRatio); // bodycam grain masks the softness
 renderer.setPixelRatio(BASE_PR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -178,7 +177,7 @@ function updateDynamicResolution(dt) {
   dynRes.high = fpsAvg > 58 ? dynRes.high + dt : 0;
   if ((dynRes.cool -= dt) > 0) return;
   let pr = dynRes.pr;
-  if (dynRes.low > 3) pr = Math.max(BASE_PR * 0.55, pr - 0.2);
+  if (dynRes.low > 1.5) pr = Math.max(BASE_PR * 0.45, pr - 0.2);
   else if (dynRes.high > 10 && pr < BASE_PR) pr = Math.min(BASE_PR, pr + 0.1);
   if (Math.abs(pr - dynRes.pr) < 0.01) return;
   dynRes.cool = 6; dynRes.low = 0; dynRes.high = 0;
@@ -204,7 +203,8 @@ const INTERIORS = matchMedia('(pointer: coarse)').matches ? 0.25 : 0.5;
 addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 
 const hud = new Hud();
-const builder = new Builder();
+let builder = null;
+const ensureBuilder = async () => builder ||= new (await import('./ui/builder.js')).Builder();
 input.onDevice = () => { if (game.bot) hud.setupDrone(game.bot); };
 
 // ---------- game state ----------
@@ -937,7 +937,7 @@ game.openGunsmith = openGunsmith;
 $('#gs-close').addEventListener('click', () => closeGunsmith());
 $('#gs-mews').addEventListener('click', () => { closeGunsmith(false); openRedesign(true); });
 
-function openRedesign(atBench = false) {
+async function openRedesign(atBench = false) {
   if (!game.running || !$('#builder').hidden) return;
   const before = JSON.stringify(currentDesign());
   game.paused = !game.net;
@@ -945,7 +945,7 @@ function openRedesign(atBench = false) {
   document.exitPointerLock?.();
   silenceMotor();
   void before;
-  builder.open(currentDesign(), {
+  (await ensureBuilder()).open(currentDesign(), {
     onSave: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); hud.toast(`Saved “${d.name}” — new Sparrows use it; Retrofit rebuilds the ones you carry`, 2200); },
     // Retrofit: rebuild the carried drones to this design (quick at a forge, slow in the field).
     // A drone already out keeps flying as it is; Launch sends out a refitted one.
@@ -1182,18 +1182,23 @@ function simStep(dt) {
     if (game.net && (game.statT = (game.statT || 0) - dt) <= 0) { game.statT = 2; game.net.send({ t: 'st', s: myStats(), u: [...game.upg] }); } // u: Counter-Hexes, so the host hacks/traces this bird as fitted
     acc += dt;
     let steps = 0;
-    while (acc >= FIXED && steps < 4) {
+    const maxSteps = COARSE ? 2 : 4; // a slow frame must not multiply the sim work (spiral)
+    while (acc >= FIXED && steps < maxSteps) {
       game.bot?.step(FIXED, droneCtl && !game.bot.deadBattery ? axes : null);
       for (const s of game.strays) s.step(FIXED, null);
       game.vehicles?.update(FIXED, { throttle: hin.moveY || 0, steer: hin.moveX || 0, handbrake: !!hin.jumpHeld, boost: !!hin.sprint });
-      game.enemies.update(FIXED);
       phys.world.step(phys.events);
       phys.events.drainCollisionEvents(onCollision);
       game.bot?.postStep();
       for (const s of game.strays) s.postStep();
       acc -= FIXED; steps++;
     }
-    if (steps === 4) acc = 0;
+    if (steps === maxSteps) acc = 0;
+    // Enemy AI ticks at 30 Hz, separate from the 60 Hz physics step.
+    game.aiAcc = (game.aiAcc || 0) + dt;
+    let aiSteps = 0;
+    while (game.aiAcc >= 1 / 30 && aiSteps < 2) { game.enemies.update(1 / 30); game.aiAcc -= 1 / 30; aiSteps++; }
+    if (aiSteps === 2) game.aiAcc = 0;
     game.mission?.update(dt);
     if (game.mission && h) {
       const obs = [];
@@ -1718,6 +1723,7 @@ async function buildZone(cfg) {
     const key = (settings.gkey || '').trim();
     if (!key) throw new Error('Real world needs your Google Maps API key (Map Tiles API) — enter it under World.');
     loading('Connecting to Google 3D tiles…');
+    const { createGoogleWorld } = await import('./world/google.js');
     game.world = await createGoogleWorld({ scene, camera, renderer }, { key, lat: cfg.lat, lng: cfg.lng, seed: cfg.seed });
     applyPerf();
     await game.world.prepare((p) => loading(`Streaming ${cfg.place || 'the city'} — ${Math.round(p * 100)}%`));
@@ -2002,7 +2008,7 @@ function pair(a, b) {
 
 const HOLD_REDESIGN = 0.5; // seconds the deploy button must be held to open the Bot Builder
 function handleActions(dt) {
-  if (!$('#builder').hidden) { if (input.pressed('menu')) builder.close(); return; }
+  if (!$('#builder').hidden) { if (input.pressed('menu')) builder?.close(); return; }
   if (input.pressed('menu') && !$('#gunsmith').hidden) closeGunsmith();
   else if (input.pressed('menu')) { $('#menu').hidden ? openMenu() : resume(); }
   if (game.paused || !$('#mission-end').hidden) { game.deployHold = 0; return; }
@@ -2661,10 +2667,10 @@ $('#design-select').addEventListener('change', (e) => {
   if (game.running) game.hangar?.startRefit(game.design, !!game.atBench);
   if (game.running) game.net?.announce();
 });
-$('#btn-builder').addEventListener('click', () => {
+$('#btn-builder').addEventListener('click', async () => {
   game._menuDesign = JSON.stringify(game.design);
   $('#menu').hidden = true;
-  builder.open(currentDesign(), {
+  (await ensureBuilder()).open(currentDesign(), {
     onSave: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); msg(`Saved “${d.name}”.`); },
     retrofit: game.running ? { label: game.atBench ? 'Retrofit (forge, quick)' : 'Retrofit (field, slow)', run: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); game.hangar?.startRefit(game.design, !!game.atBench); } } : null,
     onClose: () => {
@@ -2832,7 +2838,7 @@ function renderLoadout() {
     }
   }
   const L = loadoutStats(l);
-  opView.set(l);
+  opView?.set(l);
   const pct = (p) => Math.round((L.parts[p]?.protect || 0) * 100);
   $('#lo-weight').textContent = `${L.kg.toFixed(1)} kg carried`;
   $('#lo-stats').innerHTML = `<div class="stat"><span>Weight</span><div class="track"><i style="width:${Math.min(100, (L.kg / 20) * 100)}%"></i></div><span class="v">${L.kg.toFixed(1)} kg</span></div>`
@@ -2843,8 +2849,8 @@ function renderLoadout() {
     + `<p class="note">Over ${8} kg you slow down. Over ${POWER_OK} W the deck recharges slower; scent widens how far machines notice you while the slate is up. Armor soaks part of each hit on its section until its durability runs out; refill at the ammo crate. Smith-grafts never wear out, but each point of Rust makes physick and natural healing ${Math.round(RUST_HEAL * 100)}% weaker.</p>`;
 }
 function saveLoadout() { game.loadout = normalizeLoadout(game.loadout); settings.loadout = game.loadout; saveSettings(); renderLoadout(); loadoutSummary(); }
-const opView = new OperatorView($('#lo-view'));
-$('#btn-loadout').addEventListener('click', () => { $('#menu').hidden = true; $('#loadout').hidden = false; renderLoadout(); opView.open(); });
+let opView = null;
+$('#btn-loadout').addEventListener('click', async () => { $('#menu').hidden = true; $('#loadout').hidden = false; renderLoadout(); opView ||= new (await import('./ui/operatorView.js')).OperatorView($('#lo-view')); opView.set(game.loadout); opView.open(); });
 $('#lo-close').addEventListener('click', () => { $('#loadout').hidden = true; $('#menu').hidden = false; if (game.running) hud.toast('New loadout applies when you respawn', 2200); });
 loadoutSummary();
 function runLogCount() { const r = RunLog.all(); const el = document.getElementById('runlog-n'); if (el) el.textContent = `${r.length} run${r.length === 1 ? '' : 's'} · ${r.reduce((a, x) => a + (x.wards?.length || 0), 0)} wards`; }
