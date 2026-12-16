@@ -38,7 +38,13 @@ Each test starts from a clean `localStorage`. The first-time hints are marked as
 
 ## Soak test
 
-A long unattended run that watches memory, GPU resources and frame hitches. It's kept outside the repo because it runs for 30–50 minutes. It works like this:
+A long unattended run that watches memory, GPU resources and frame hitches: `tools/soak.cjs` (`npm run soak`). It runs for 30–50 minutes, so it isn't part of `npm test`. Serve a build first:
+
+```bash
+npm run build && npx vite preview --port 4173
+```
+
+Then `MIN=40 npm run soak` (add `MOBILE=1` to emulate a Pixel 7 on the Low preset; `OUT=late.json` names the shader dump). It works like this:
 
 - It plays a built copy of the game.
 - It drives the game: it teleports the Falconer, fires, launches and recalls the Sparrow, and crosses a ward every 10 minutes or so.
@@ -57,6 +63,15 @@ Things learned along the way:
 
 - On software GL, most "frame time" is presentation, not JS. Look at named contributors, not totals.
 - A cache key that differs only in `outputColorSpace`/`toneMapping` means the program was compiled for the screen but used in a render target. A difference in light counts means something hid or added a light.
+- Its "late" list also counts the warm-up after a ward crossing (game time 0–1, behind the loading screen). Count only entries well after `t=1` as real mid-play hitches; likewise the worst frames that are all "other" usually span a loading screen.
+- `page.evaluate(() => game.roadTravel(...))` deadlocks: the arrow returns the promise, which waits for the road pick that the next key press would make. Use a block body.
+
+Latest results (current build):
+
+| Run | Length | Errors | Late shader programs in play | Geometries | Notes |
+|---|---|---|---|---|---|
+| Desktop | 40 wards (hang hunter) | 1 Rapier panic in run 1, none in run 2 | — | flat, 1000–1160 | textures +4 per ward |
+| Phone (Pixel 7, Low) | 15 min, 1 crossing | 0 | +17 at ward start, +3 to +8 per crossing, then flat | 860–1220, rises and falls | heap 160–197 MB |
 
 ## Run log (balancing data)
 
@@ -75,7 +90,7 @@ To export: Settings → General → Run log → **Export CSV** (one row per ward
 
 ## Hang hunter
 
-A soak that crosses a ward every loop. It attaches the Chrome debugger, and if the page stops answering for 2 minutes it pauses the page and prints the JS stack.
+`tools/hang.cjs` (`npm run hang`, same build server): a soak that crosses a ward every few loops (`EVERY`, default 3). It attaches the Chrome debugger, and if the page stops answering for 2 minutes it pauses the page and prints the JS stack.
 
 It ran 60 wards across two runs:
 - Once, after 19 wards, Rapier panicked in the middle of play (`RuntimeError: unreachable` in the physics wasm). After that, every physics call failed ("recursive use of an object … unsafe aliasing"): a frozen game.

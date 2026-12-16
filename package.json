@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node tests/run.cjs",
-    "test:quick": "node tests/run.cjs smoke"
+    "test:quick": "node tests/run.cjs smoke",
+    "soak": "node tools/soak.cjs",
+    "hang": "node tools/hang.cjs"
   },
   "dependencies": {
     "3d-tiles-renderer": "0.5.4",
