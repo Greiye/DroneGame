@@ -1143,7 +1143,11 @@ const PHYS_FAULT = /unreachable|unsafe aliasing|while it was borrowed|null point
 let physFaulted = false;
 function physicsFault(e) {
   if (physFaulted) return; physFaulted = true;
-  console.error('[physics] world poisoned, reloading', e);
+  // Keep the first stack: it names the code that touched a removed body. Later errors only say "recursive use".
+  const fault = { msg: `${e?.message || e}`, stack: `${e?.stack || ''}`.split('\n').slice(0, 12).join('\n'), t: Math.round(game.elapsed || 0), ward: game.mapIndex };
+  window.__physFault = fault;
+  try { sessionStorage.setItem('skydrone.physfault', JSON.stringify(fault)); } catch { /* ignore */ }
+  console.error(`[physics] world poisoned, reloading: ${fault.msg}\n${fault.stack}`);
   try { if (game.running && !game.net) saveRun(); } catch { /* best effort */ }
   try { sessionStorage.setItem('skydrone.autoresume', game.running && !game.net && loadRun(true) ? '1' : '0'); } catch { /* ignore */ }
   try { loading('The physics engine faulted — rebuilding the ward…'); } catch { /* ignore */ }

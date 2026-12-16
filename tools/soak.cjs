@@ -1,12 +1,14 @@
 // Usage: serve a build on :4173 (npm run build && npx vite preview --port 4173), then  [MIN=40] [MOBILE=1] [OUT=late.json] node tools/soak.cjs
 // Soak + hitch attribution. MIN minutes, MOBILE=1 emulates a phone, URL base, TRAVEL every N loops.
+// Exits 4 if the physics world faults (prints the first stack) and 3 if the frame loop stalls.
 const { chromium, devices } = require('playwright');
 const MIN = +(process.env.MIN || 40), MOBILE = !!+process.env.MOBILE, URL = process.env.URL || 'http://localhost:4173/';
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'] });
   const ctx = await b.newContext(MOBILE ? { ...devices['Pixel 7'], deviceScaleFactor: 1 } : { viewport: { width: 960, height: 540 } });
   const p = await ctx.newPage();
-  const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 200)); });
+  const errs = [], faults = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() !== 'error') return; const t = m.text(); errs.push('console: ' + t.slice(0, 200)); if (t.includes('[physics] world poisoned')) faults.push(t.slice(0, 2000)); });
+  const fail = async (code, what, extra) => { console.log(what, extra || ''); if (errs.length) console.log('PAGEERR', JSON.stringify(errs.slice(-8))); await b.close().catch(() => {}); process.exit(code); };
   await p.addInitScript(() => { localStorage.setItem('skydrone.prologue', '1'); localStorage.setItem('skydrone.hints', JSON.stringify(['start','drone','signal','seen','slate','trace','junction','loom','loot','hurt','water','forge','vehicle','dronelost','intrusion','counterhex'])); });
   await p.goto(URL);
   await p.waitForFunction(() => window.__game && document.querySelector('#loading').hidden, null, { timeout: 120000 });
@@ -45,16 +47,21 @@ const MIN = +(process.env.MIN || 40), MOBILE = !!+process.env.MOBILE, URL = proc
     if (i % 40 === 39) { await p.evaluate(() => { window.__game.roadTravel?.('north'); }); await p.waitForTimeout(800); await p.keyboard.press('Digit1');
       await p.waitForFunction(() => !window.__game.traveling && !window.__game.roadOpen, null, { timeout: 300000 }).catch(() => {}); travels++; await p.evaluate(() => window.__prof.rewrap()); }
     await p.waitForTimeout(13000);
+    if (faults.length) await fail(4, 'FAULT', faults[0]);
     if (i % 4 === 0) {
       const m = await p.evaluate(() => { const g = window.__game, R = window.__renderer, P = window.__prof; let objs = 0; g.scene.traverse(() => objs++);
         const o = { gt: Math.round(g.elapsed || 0), ward: g.mapIndex, frames: P.frames, maxFt: Math.round(P.maxFt), heap: Math.round(performance.memory.usedJSHeapSize / 1e6), objs, geo: R.info.memory.geometries, tex: R.info.memory.textures, prog: R.info.programs?.length, calls: R.info.render.calls, en: g.enemies?.list.length, bodies: window.__phys?.world?.bodies?.len?.(), err: (window.__errLog || []).map((x) => x.msg + ' x' + x.n).slice(-3), running: g.running };
         P.frames = 0; P.maxFt = 0; return o; });
       m.wall = Math.round((Date.now() - t0) / 1000); m.travels = travels;
       console.log(JSON.stringify(m)); if (errs.length) console.log('PAGEERR', JSON.stringify(errs.splice(0)));
+      if (i > 0 && m.running && m.frames === 0) await fail(3, 'STALL', `no frames drawn for ~1 min at ${m.gt}s game time`);
+      if (m.err.some((x) => /unreachable|unsafe aliasing|while it was borrowed/.test(x))) await fail(4, 'FAULT', JSON.stringify(m.err));
     }
   }
   require('fs').writeFileSync(process.env.OUT || 'late.json', JSON.stringify(await p.evaluate(() => ({ early: window.__prof.early, late: window.__prof.late, lights: window.__prof.lightLog }))));
   const worst = await p.evaluate(() => window.__prof.worst.sort((a, b) => b.ft - a.ft).slice(0, 15));
   console.log('WORST', JSON.stringify(worst));
+  if (faults.length) await fail(4, 'FAULT', faults[0]);
+  console.log(`PASS ${MIN} min, ${travels} ward crossings, no physics fault`);
   await b.close();
 })().catch((e) => { console.log('FATAL', e.message); process.exit(1); });

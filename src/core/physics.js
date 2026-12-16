@@ -46,7 +46,9 @@ export const ownerOf = (collider) => (collider ? phys.owners.get(collider.handle
 export function disown(collider) { phys.owners.delete(collider.handle); }
 
 export function removeBody(body) {
-  if (!body || !phys.world) return;
+  // A handle that was already removed must not reach the wasm: Rapier panics ("unreachable") and the
+  // world stays borrowed for good, which froze the game. Removing twice is a no-op instead.
+  if (!body || !phys.world || !body.isValid()) return;
   for (let i = 0; i < body.numColliders(); i++) disown(body.collider(i));
   phys.world.removeRigidBody(body);
 }
