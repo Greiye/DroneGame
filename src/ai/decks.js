@@ -18,6 +18,10 @@ const ON_FLOOR = [-0.4, 2.4]; // a point counts as on a surface from 0.4 m below
 const GROUND_DETOUR = 1.35; // ground legs are walked on the grid, round things: weight their straight length
 const CLIMB_GIVE_UP = 8;    // s on one flight before a walker re-plans (knocked off, blocked)
 
+// Structures walkers climb. Terrain stairs join terraces of the ground (the 2D grid has them), and
+// anything else at street level (a tunnel deck, say) is ground too.
+const CLIMBED = new Set(['tower', 'gallery', 'gantry', 'scaffold', 'outstair', 'bridge']);
+
 const overlap1 = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
 
 export class DeckGraph {
@@ -31,7 +35,7 @@ export class DeckGraph {
   build(ward) {
     const slabs = [];
     for (const S of ward.structures || []) {
-      if (S.kind === 'stair') continue;
+      if (!CLIMBED.has(S.kind)) continue;
       for (const p of S.parts) if (p.t === 'slab') slabs.push({ x0: p.x0, z0: p.z0, x1: p.x1, z1: p.z1, y: p.y });
       if (S.kind === 'outstair' && S.building !== undefined) {
         const b = ward.buildings?.find((x) => x.id === S.building);
@@ -68,7 +72,7 @@ export class DeckGraph {
     for (const l of links) { const A = slabs[l.a], B = slabs[l.b]; this.surfaces[A.u].links.push({ a: A.k, b: B.k, x: l.x, z: l.z }); }
     // Portals at both ends of every flight.
     for (const S of ward.structures || []) {
-      if (S.kind === 'stair') continue;
+      if (!CLIMBED.has(S.kind)) continue;
       for (const p of S.parts) {
         if (p.t !== 'flight') continue;
         const run = Math.hypot(p.x1 - p.x0, p.z1 - p.z0); if (run < 0.1) continue;
