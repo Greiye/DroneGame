@@ -1,0 +1,305 @@
+#!/usr/bin/env node
+// Iron Sparrow frame-budget benchmark: draw calls and frame time on fixed-seed wards.
+//
+// Serves the production build (dist/, from npm run build) to headless Chromium with software WebGL
+// (SwiftShader), boots a ward with a fixed seed (window.__wardSeed) and a seeded Math.random, then
+// takes over requestAnimationFrame so the game's own frame() runs only when the benchmark steps it,
+// with a fixed simulated clock. Each frame is timed wall-clock (game update + every render pass, with
+// a GPU sync point) and its draw calls are counted across all passes (main view, shadows, PiP, feeds).
+// The result is compared with bench/perf-budget.json; the run exits 1 when a scene goes over budget.
+//
+//   npm run build && npm run bench             # check against bench/perf-budget.json
+//   npm run bench:update                       # measure and overwrite the budget file
+//   npm run bench -- --scenes medium-foot --rounds 1
+//
+// Results go to bench-results/ (results.json, summary.md, suggested-budget.json, scene PNGs).
+
+import { createServer } from 'node:http';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { extname, join, normalize, resolve, sep, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { checkBudget, DEFAULT_TOLERANCE } from './budget.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+// One page load per ward (a ward is a seed and a city size); each ward has one or more camera scenes.
+//   foot:  the operator at the spawn point, looking along the street, with a small side-to-side pan.
+//   drone: a Sparrow launched and held 25 m above its launch point, looking over the ward.
+export const WARDS = [
+  { id: 'medium', seed: 1337, size: 'medium', scenes: [{ id: 'medium-foot', view: 'foot', pan: 0.15 }, { id: 'medium-drone', view: 'drone', lift: 25 }] },
+  { id: 'large', seed: 4242, size: 'large', scenes: [{ id: 'large-foot', view: 'foot', pan: 0.15 }] },
+];
+
+const { values: args } = parseArgs({
+  options: {
+    update: { type: 'boolean', default: false },
+    budget: { type: 'string', default: join(ROOT, 'bench', 'perf-budget.json') },
+    out: { type: 'string', default: join(ROOT, 'bench-results') },
+    dist: { type: 'string', default: join(ROOT, 'dist') },
+    scenes: { type: 'string' },
+    width: { type: 'string' },
+    height: { type: 'string' },
+    warmup: { type: 'string' },
+    frames: { type: 'string' },
+    rounds: { type: 'string' },
+    headed: { type: 'boolean', default: false },
+  },
+});
+
+const MIME = {
+  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream',
+  '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.ktx2': 'image/ktx2',
+};
+
+function serve(root) {
+  const server = createServer(async (req, res) => {
+    try {
+      const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      const file = normalize(join(root, path.endsWith('/') ? path + 'index.html' : path));
+      if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+      const body = await readFile(file);
+      res.writeHead(200, { 'content-type': MIME[extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' }).end(body);
+    } catch { res.writeHead(404).end(); }
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
+}
+
+const pct = (sorted, p) => { if (!sorted.length) return NaN; const i = (sorted.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo); };
+const median = (a) => pct([...a].sort((x, y) => x - y), 0.5);
+const r2 = (x) => Math.round(x * 100) / 100;
+
+const HINTS_SEEN = ['start', 'drone', 'signal', 'seen', 'slate', 'trace', 'junction', 'loom', 'loot', 'hurt', 'water', 'forge', 'vehicle', 'dronelost', 'intrusion', 'counterhex'];
+// Desktop default graphics (High) with a fixed render scale, so dynamic resolution never changes the pixel count.
+const PERF = { preset: 'high', scale: '0.5', dist: 4000, shadows: true, shadowQ: 2048, pixel: true, detail: true, grow: true, grass: true, grassD: 1, fx: true, fires: true, pip: true, dof: false, fps: false };
+// Page noise that is not a game error (same filter as tests/lib.cjs).
+const NOISE = /favicon|Failed to load resource/;
+
+async function loadBudget(path) {
+  if (!existsSync(path)) return null;
+  return JSON.parse(await readFile(path, 'utf8'));
+}
+
+// Boots one ward in a fresh browser context and returns the page, ready for manual frames.
+async function bootWard(browser, url, ward, cfg, errors) {
+  const context = await browser.newContext({ viewport: { width: cfg.width, height: cfg.height }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+  await context.addInitScript(({ seed, size, perf, hints }) => {
+    // Seeded Math.random (mulberry32), so everything the game rolls outside the ward seed repeats too.
+    let s = (seed * 2654435761) >>> 0;
+    Math.random = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    window.__wardSeed = seed;
+    try {
+      localStorage.clear();
+      localStorage.setItem('skydrone.prologue', '1');
+      localStorage.setItem('skydrone.hints', JSON.stringify(hints));
+      localStorage.setItem('skydrone.settings', JSON.stringify({ citySize: size, timeOfDay: 'day', shadows: true, blur: false, bodycam: true, gradeOff: 1, grade: 0, dayDefault: 1, blurDefault: 1, bodycamDefault: 1, hints: false, perf }));
+    } catch { /* storage blocked */ }
+    // requestAnimationFrame under benchmark control: in manual mode callbacks wait in a queue until
+    // __bench.step(t) runs them with a simulated timestamp. Callbacks the real browser already holds
+    // land in the same queue when they fire.
+    const realRAF = window.requestAnimationFrame.bind(window), realCancel = window.cancelAnimationFrame.bind(window);
+    const B = window.__bench = { manual: false, queue: new Map(), id: 1e9 };
+    window.requestAnimationFrame = (cb) => {
+      if (B.manual) { const id = ++B.id; B.queue.set(id, cb); return id; }
+      return realRAF((t) => { if (B.manual) B.queue.set(++B.id, cb); else cb(t); });
+    };
+    window.cancelAnimationFrame = (id) => { if (!B.queue.delete(id)) realCancel(id); };
+    B.step = (t) => { const q = [...B.queue.values()]; B.queue.clear(); for (const cb of q) cb(t); };
+  }, { seed: ward.seed, size: ward.size, perf: PERF, hints: HINTS_SEEN });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(`${ward.id}: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !NOISE.test(m.text())) errors.push(`${ward.id}: console: ${m.text().slice(0, 300)}`); });
+
+  const t0 = Date.now();
+  await page.goto(url);
+  await page.waitForFunction(() => window.__game && document.querySelector('#loading').hidden, null, { timeout: 300_000, polling: 500 });
+  await page.evaluate(() => document.querySelector('#btn-play').click());
+  await page.waitForFunction(() => window.__game?.running, null, { timeout: 300_000, polling: 500 });
+  for (let i = 0; i < 8; i++) {
+    if (await page.evaluate(() => !window.__game.intro)) break;
+    await page.keyboard.press('Space'); await page.waitForTimeout(500);
+  }
+  await page.waitForFunction(() => window.__game && !window.__game.intro, null, { timeout: 120_000 });
+  await page.addStyleTag({ content: '#briefing{display:none !important} #poster{display:none !important}' });
+  await page.waitForTimeout(1000);
+  const bootMs = Date.now() - t0;
+
+  const info = await page.evaluate(() => {
+    const g = window.__game, r = window.__renderer, gl = r.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    window.__bench.manual = true;
+    window.__bench.clock = performance.now() + 1000;
+    return {
+      renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+      worldSeed: g.world?.seed ?? null,
+      size: [r.domElement.width, r.domElement.height],
+      // Ward fingerprint: if these change between runs with the same seed, the ward itself changed.
+      ward: { enemies: g.enemies?.list?.length ?? null, loot: g.loot?.items?.size ?? null, vehicles: g.vehicles?.list?.length ?? null, mission: g.mission?.cfg?.type ?? null, objects: g.scene.children.length },
+    };
+  });
+  return { context, page, bootMs, info };
+}
+
+// Drone scenes launch a Sparrow first. The goggles switch the view on a real 350 ms timer, so this
+// runs before the timed part, and the caller waits a second.
+function prepareScene(page, scene) {
+  return page.evaluate((scene) => {
+    const g = window.__game;
+    if (!g.human?.alive) throw new Error('operator is not alive');
+    if (scene.view !== 'drone' || (g.bot?.alive && g.controlMode === 'drone')) return false;
+    window.__launch();
+    if (!g.bot) throw new Error('no Sparrow to launch');
+    return true;
+  }, scene);
+}
+
+// One scene: hold the view, run `warmup` frames, jump the clock 1 s (so the first timed frame
+// refreshes the shadow map, as the game does twice a second), then time `frames` frames.
+function runScene(page, scene, cfg) {
+  return page.evaluate(({ scene, warmup, frames }) => {
+    const g = window.__game, B = window.__bench, r = window.__renderer, gl = r.getContext(), px = new Uint8Array(4);
+    const h = g.human, drone = scene.view === 'drone';
+    if (drone && g.controlMode !== 'drone') throw new Error(`expected the drone view, got ${g.controlMode}`);
+    if (!drone && g.controlMode !== 'human') throw new Error(`expected the operator view, got ${g.controlMode}`);
+    const yaw0 = h.yaw;
+    const p0 = drone ? (B.dronePos ||= { ...g.bot.body.translation() }) : null;
+    const hold = (i, n) => {
+      if (drone) {
+        const b = g.bot.body;
+        b.setTranslation({ x: p0.x, y: p0.y + (scene.lift || 0), z: p0.z }, true);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      } else h.yaw = yaw0 + Math.sin((i / n) * Math.PI * 2) * (scene.pan || 0);
+    };
+    const frame = (i, n) => { hold(i, n); B.clock += 1000 / 60; B.step(B.clock); };
+    for (let i = 0; i < warmup; i++) frame(i, warmup + frames);
+    B.clock += 1000;
+    r.info.autoReset = false;
+    const times = [], calls = [], tris = [];
+    for (let i = 0; i < frames; i++) {
+      r.info.reset();
+      const a = performance.now();
+      frame(warmup + i, warmup + frames);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // GPU sync point: the frame is finished when this returns
+      times.push(performance.now() - a);
+      calls.push(r.info.render.calls); tris.push(r.info.render.triangles);
+    }
+    r.info.reset(); r.info.autoReset = true;
+    if (!drone) h.yaw = yaw0;
+    return { times, calls, tris, controlMode: g.controlMode };
+  }, { scene, warmup: cfg.warmup, frames: cfg.frames });
+}
+
+async function main() {
+  const { chromium } = await import('playwright').catch(() => { throw new Error('npm run bench needs Playwright with Chromium: npm i --no-save playwright && npx playwright install chromium'); });
+  const budget = await loadBudget(args.budget);
+  const env = budget?.env || {};
+  const cfg = {
+    width: +(args.width || env.width || 640),
+    height: +(args.height || env.height || 360),
+    warmup: +(args.warmup || env.warmup || 3),
+    frames: +(args.frames || env.frames || 6),
+    rounds: +(args.rounds || env.rounds || 2),
+  };
+  const tol = { ...DEFAULT_TOLERANCE, ...(budget?.tolerance || {}) };
+  const wanted = args.scenes ? new Set(args.scenes.split(',').map((s) => s.trim())) : null;
+  const wards = WARDS.map((w) => ({ ...w, scenes: w.scenes.filter((s) => !wanted || wanted.has(s.id)) })).filter((w) => w.scenes.length);
+  if (!wards.length) throw new Error(`No scenes match --scenes ${args.scenes}. Known: ${WARDS.flatMap((w) => w.scenes.map((s) => s.id)).join(', ')}`);
+  if (!existsSync(join(args.dist, 'index.html'))) throw new Error(`${args.dist}/index.html is missing. Run npm run build first.`);
+
+  await mkdir(args.out, { recursive: true });
+  const server = await serve(resolve(args.dist));
+  const url = `http://127.0.0.1:${server.address().port}/index.html`;
+  // Software WebGL (SwiftShader through ANGLE) so the numbers do not depend on a GPU being present.
+  const browser = await chromium.launch({
+    headless: !args.headed,
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+  });
+  const errors = [], results = {}, wardInfo = {};
+  let renderer = null, exitCode = 0;
+  try {
+    for (const ward of wards) {
+      const { context, page, bootMs, info } = await bootWard(browser, url, ward, cfg, errors);
+      renderer ||= info.renderer;
+      wardInfo[ward.id] = { seed: ward.seed, size: ward.size, worldSeed: info.worldSeed, bootMs, canvas: info.size, ...info.ward };
+      console.log(`${ward.id}: booted in ${(bootMs / 1000).toFixed(1)} s · seed ${info.worldSeed} · canvas ${info.size.join('x')} · ${JSON.stringify(info.ward)}`);
+      if (info.worldSeed !== ward.seed) errors.push(`${ward.id}: ward seed ${info.worldSeed} is not the fixed seed ${ward.seed} (is window.__wardSeed still read in src/main.js?)`);
+      const per = Object.fromEntries(ward.scenes.map((s) => [s.id, []]));
+      // Scenes in order (operator views before the drone ones: launching switches the view for good).
+      for (const scene of ward.scenes) {
+        if (await prepareScene(page, scene)) await page.waitForTimeout(1200);
+        for (let r = 0; r < cfg.rounds; r++) {
+          const m = await runScene(page, scene, cfg);
+          const st = [...m.times].sort((a, b) => a - b);
+          const round = { p50: pct(st, 0.5), p95: pct(st, 0.95), max: st[st.length - 1], calls: median(m.calls), callsMax: Math.max(...m.calls), tris: median(m.tris), mode: m.controlMode };
+          per[scene.id].push(round);
+          console.log(`  round ${r + 1}/${cfg.rounds}  ${scene.id.padEnd(14)} p50 ${round.p50.toFixed(1).padStart(8)} ms  p95 ${round.p95.toFixed(1).padStart(8)} ms  calls ${round.calls} (max ${round.callsMax})  [${m.calls.join(' ')}]`);
+          if (r === cfg.rounds - 1) await page.screenshot({ path: join(args.out, `${scene.id}.png`) });
+        }
+      }
+      // Median across rounds damps one-off stalls on shared CI machines.
+      for (const scene of ward.scenes) {
+        const rs = per[scene.id];
+        results[scene.id] = {
+          p50: r2(median(rs.map((x) => x.p50))), p95: r2(median(rs.map((x) => x.p95))), max: r2(Math.max(...rs.map((x) => x.max))),
+          drawCalls: Math.round(median(rs.map((x) => x.calls))), drawCallsMax: Math.max(...rs.map((x) => x.callsMax)), triangles: Math.round(median(rs.map((x) => x.tris))),
+          rounds: rs.map((x) => ({ p50: r2(x.p50), p95: r2(x.p95), drawCalls: x.calls, drawCallsMax: x.callsMax })),
+        };
+      }
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+
+  const rows = checkBudget(results, budget, tol);
+  const failed = rows.filter((r) => r.status === 'over').length;
+  if (budget?.env?.renderer && budget.env.renderer !== renderer) console.warn(`::warning::Renderer differs from the one the budget was recorded on (${budget.env.renderer}). Frame times may not be comparable.`);
+  if (errors.length) console.warn(`Errors during the run:\n  ${errors.join('\n  ')}`);
+
+  const envOut = { width: cfg.width, height: cfg.height, warmup: cfg.warmup, frames: cfg.frames, rounds: cfg.rounds, graphics: `${PERF.preset}, scale ${PERF.scale}`, renderer };
+  const suggested = {
+    $comment: 'Per-scene budget: frame time in ms (median over rounds of p50 / p95) and draw calls per frame (median frame / heaviest frame, the one with the shadow pass). Regenerate with npm run bench:update, or copy suggested-budget.json from the perf-budget CI artifact.',
+    env: envOut, tolerance: tol,
+    scenes: Object.fromEntries(Object.entries(results).map(([id, m]) => [id, { p50: m.p50, p95: m.p95, drawCalls: m.drawCalls, drawCallsMax: m.drawCallsMax }])),
+  };
+  const report = { date: new Date().toISOString(), commit: process.env.GITHUB_SHA || null, env: envOut, wards: wardInfo, tolerance: tol, errors, scenes: rows };
+  await writeFile(join(args.out, 'results.json'), JSON.stringify(report, null, 2) + '\n');
+  await writeFile(join(args.out, 'suggested-budget.json'), JSON.stringify(suggested, null, 2) + '\n');
+
+  const md = [
+    '## Iron Sparrow frame budget',
+    '',
+    `${envOut.graphics} · ${cfg.width}x${cfg.height} · ${cfg.frames} frames x ${cfg.rounds} rounds after ${cfg.warmup} warm-up`,
+    `Renderer: ${renderer}`,
+    `Wards: ${Object.entries(wardInfo).map(([id, w]) => `${id} (seed ${w.seed}, boot ${(w.bootMs / 1000).toFixed(0)} s)`).join(', ')}`,
+    '',
+    '| Scene | Draw calls (max) | Budget | p50 ms | p95 ms | Budget p50 / p95 | Status |',
+    '|---|---:|---:|---:|---:|---:|---|',
+    ...rows.map((r) => `| ${r.id} | ${r.drawCalls} (${r.drawCallsMax}) | ${r.budget ? `${r.budget.drawCalls} (${r.budget.drawCallsMax})` : '–'} | ${r.p50} | ${r.p95} | ${r.budget ? `${r.budget.p50} / ${r.budget.p95}` : '–'} | ${r.status === 'over' ? '❌ ' + r.reasons.join('; ') : r.status === 'ok' ? '✅' : 'no budget'} |`),
+    '',
+    `Tolerance: draw calls +${Math.round(tol.drawCalls * 100)}% and more than ${tol.minCalls} over (or a drop of ${Math.round(tol.drawCallsDrop * 100)}%), p50 +${Math.round(tol.p50 * 100)}%, p95 +${Math.round(tol.p95 * 100)}% and more than ${tol.minMs} ms over.`,
+    ...(errors.length ? ['', `❌ ${errors.length} error(s) during the run:`, ...errors.slice(0, 10).map((e) => `- ${e}`)] : []),
+  ].join('\n');
+  await writeFile(join(args.out, 'summary.md'), md + '\n');
+  if (process.env.GITHUB_STEP_SUMMARY) await writeFile(process.env.GITHUB_STEP_SUMMARY, md + '\n', { flag: 'a' });
+  console.log('\n' + md);
+
+  if (args.update) {
+    await writeFile(args.budget, JSON.stringify(suggested, null, 2) + '\n');
+    console.log(`\nWrote ${args.budget}`);
+    if (errors.length) exitCode = 1;
+  } else if (!budget) {
+    console.log(`\nNo budget file at ${args.budget}. Run npm run bench:update to create one.`);
+    if (errors.length) exitCode = 1;
+  } else if (failed || errors.length) {
+    if (failed) console.error(`\n${failed} scene(s) over budget. If the change is intended, refresh the budget: npm run bench:update (or copy suggested-budget.json from the CI artifact).`);
+    if (errors.length) console.error(`\n${errors.length} error(s) during the run; see above.`);
+    exitCode = 1;
+  } else console.log('\nAll scenes within budget.');
+  process.exitCode = exitCode;
+}
+
+main().catch((e) => { console.error(e); process.exitCode = 2; });
