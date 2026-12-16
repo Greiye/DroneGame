@@ -41,6 +41,7 @@ const { values: args } = parseArgs({
     scenes: { type: 'string' },
     width: { type: 'string' },
     height: { type: 'string' },
+    settle: { type: 'string' },
     warmup: { type: 'string' },
     frames: { type: 'string' },
     rounds: { type: 'string' },
@@ -142,6 +143,10 @@ async function bootWard(browser, url, ward, cfg, errors) {
   await page.addStyleTag({ content: '#briefing{display:none !important} #poster{display:none !important} #recall{display:none !important}' });
   await page.waitForTimeout(500);
   const bootMs = Date.now() - t0;
+
+  // Settle: run the first seconds of the ward (streaming, first spawns, physics settling) untimed, in
+  // 0.1 s steps (the game's largest step), so the timed frames see a ward that has calmed down.
+  await page.evaluate((n) => { const B = window.__bench; for (let i = 0; i < n; i++) { B.clock += 100; B.step(B.clock); } }, cfg.settle);
 
   const info = await page.evaluate(() => {
     const g = window.__game, r = window.__renderer, gl = r.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
@@ -246,6 +251,7 @@ async function main() {
   const cfg = {
     width: +(args.width || env.width || 640),
     height: +(args.height || env.height || 360),
+    settle: +(args.settle ?? env.settle ?? 20),
     warmup: +(args.warmup || env.warmup || 3),
     frames: +(args.frames || env.frames || 8),
     rounds: +(args.rounds || env.rounds || 2),
@@ -315,7 +321,7 @@ async function main() {
   if (budget?.env?.renderer && budget.env.renderer !== renderer) console.warn(`::warning::Renderer differs from the one the budget was recorded on (${budget.env.renderer}). Frame times may not be comparable.`);
   if (errors.length) console.warn(`Errors during the run:\n  ${errors.join('\n  ')}`);
 
-  const envOut = { width: cfg.width, height: cfg.height, warmup: cfg.warmup, frames: cfg.frames, rounds: cfg.rounds, graphics: `${PERF.preset}, scale ${PERF.scale}`, renderer, calibrationMs: calibration.ms };
+  const envOut = { width: cfg.width, height: cfg.height, settle: cfg.settle, warmup: cfg.warmup, frames: cfg.frames, rounds: cfg.rounds, graphics: `${PERF.preset}, scale ${PERF.scale}`, renderer, calibrationMs: calibration.ms };
   const suggested = {
     $comment: 'Per-scene budget: frame time in ms (median over rounds of p50 / p95 of steady frames) and draw calls per frame (median steady frame / heaviest frame, shadow-refresh frame included). Regenerate with npm run bench:update, or copy suggested-budget.json from the perf-budget CI artifact.',
     env: envOut, tolerance: tol,
@@ -328,7 +334,7 @@ async function main() {
   const md = [
     '## Iron Sparrow frame budget',
     '',
-    `${envOut.graphics} · ${cfg.width}x${cfg.height} · ${cfg.frames} frames x ${cfg.rounds} rounds after ${cfg.warmup} warm-up`,
+    `${envOut.graphics} · ${cfg.width}x${cfg.height} · ${cfg.frames} frames x ${cfg.rounds} rounds after ${cfg.settle} settle and ${cfg.warmup} warm-up frames`,
     `Renderer: ${renderer}`,
     `Machine speed: calibration ${calibration.ms} ms (JS ${calibration.jsMs}, GL ${calibration.glMs})${budget?.env?.calibrationMs ? ` vs ${budget.env.calibrationMs} ms for the budget: frame-time budgets x${r2(speed)}` : ''}`,
     `Wards: ${Object.entries(wardInfo).map(([id, w]) => `${id} (seed ${w.seed}, boot ${(w.bootMs / 1000).toFixed(0)} s)`).join(', ')}`,
