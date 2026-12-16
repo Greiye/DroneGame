@@ -3,6 +3,8 @@ Swords of the Sky
 
 This is a game by Michael P Go.
 
+
+## Premise
 In a fictional world where the modern world has fallen, human scavengers roam the wastes in a vast megalopolis known as the Unending Burgh.
 
 Human drone operators are called Falconers; Their drone rigs are referred to as Sparrows.
