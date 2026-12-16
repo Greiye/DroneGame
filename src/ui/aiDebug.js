@@ -130,6 +130,8 @@ export function describe(e) {
   if (e.morale !== undefined) lines.push(`morale ${Math.round(e.morale * 100)}%`);
   if (e.closeRanks > 0) lines.push(`closing ranks ${Math.ceil(e.closeRanks)}s`);
   if (e.sense) lines.push(`senses ${e.sense}`);
+  if (e.call?.calling) lines.push(`calling a wave in ${Math.ceil(e.call.t)}s`);
+  if (e.T?.artillery) lines.push(e.action === 'Shelling' ? 'shelling a mark' : 'no fresh mark: blind');
   const inj = e.inj && Object.entries({ blind: 'blind', lame: 'lame', desperate: 'desperate', clawsOnly: 'claws only', bare: 'plate off' }).filter(([k]) => e.inj[k]).map(([, v]) => v);
   if (inj?.length) lines.push(`hurt: ${inj.join(', ')}`);
   lines.push(`hp ${Math.round(e.hp)}/${Math.round(e.maxHp)}${e.broken ? ' · broken ' + ['head', 'gun arm', 'off arm', 'legs'].filter((_, i) => e.broken & (1 << i)).join(', ') : ''}`);

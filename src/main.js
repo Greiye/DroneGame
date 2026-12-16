@@ -29,6 +29,7 @@ import { CoverMap } from './ai/cover.js';
 import { NavGrid } from './ai/nav.js';
 import { AlertMap, ALERT_NAMES } from './ai/alert.js';
 import { Director, playerStress } from './ai/director.js';
+import { NoiseBoard } from './ai/noise.js';
 import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
 import { MOD_SLOTS, MODDABLE, loadMods, saveMods } from './game/gunsmith.js';
@@ -588,7 +589,7 @@ const game = {
     const f = game.enemies?.fire;
     if (!f) return;
     if (m.k === 'line' || m.k === 'rail') f.beam(new THREE.Vector3(...m.a), new THREE.Vector3(...m.b), m.k);
-    else f.spawn(m.k, new THREE.Vector3(...m.p), new THREE.Vector3(...m.v), { visual: true });
+    else f.spawn(m.k, new THREE.Vector3(...m.p), new THREE.Vector3(...m.v), { visual: true, ballistic: !!m.b, life: m.l });
   },
   announce(text) { hud.toast(text, 1800); game.net?.send({ t: 'ann', text }); },
 
@@ -1825,6 +1826,7 @@ async function buildZone(cfg) {
   game.warfront = new Warfront(game, game.world);
   game.alert = new AlertMap(game);
   game.director = new Director();
+  game.noise = new NoiseBoard(); // shared fight noise every faction hears (ai/noise.js)
   game.killLog = [];
   await step('Laying salvage, books and the Crown-Web');
   game.loot = new Loot(game, game.world);

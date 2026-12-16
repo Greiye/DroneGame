@@ -16,7 +16,7 @@
     "crawler#101": {
       "alive": true,
       "hp": 180,
-      "role": null,
+      "role": "leader",
       "broken": 0,
       "action": "Engaging",
       "sawPlayerAt": 38.27,
@@ -41,7 +41,7 @@
     "walker#102": {
       "alive": true,
       "hp": 100,
-      "role": null,
+      "role": "flanker",
       "broken": 0,
       "action": "Investigating",
       "sawPlayerAt": null,
@@ -49,13 +49,13 @@
       "coverSpots": 0,
       "lastSeen": null,
       "at": [
-        19.55,
-        28.73
+        -1.65,
+        21.46
       ],
       "actions": [
         "0 Idle",
         "0.03 Patrolling",
-        "48.83 Investigating"
+        "39.77 Investigating"
       ]
     }
   }

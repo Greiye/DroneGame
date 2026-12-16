@@ -22,6 +22,8 @@ export const TYPE_SENSES = {
   hk: { fov: 360, sight: 1, hear: 0.6, thermal: true },           // gunship sensor ball
   diver: { fov: 240, sight: 1, hear: 0.8, sonar: 45 },            // the sub hunter
   swarmer: { fov: 360, sight: 1, hear: 0.6 },
+  scout: { fov: 360, sight: 1.1, hear: 0.8 },                    // Magpie: a spotter's all-round eye
+  artillery: { fov: 120, sight: 0.7, hear: 0.8 },                 // Mangonel: aims by its spotters' marks
 };
 const PLAIN = { fov: 360, sight: 1, hear: 1 };
 
