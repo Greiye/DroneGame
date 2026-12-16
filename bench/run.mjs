@@ -20,7 +20,7 @@ import { existsSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { checkBudget, DEFAULT_TOLERANCE } from './budget.mjs';
+import { checkBudget, speedFactor, DEFAULT_TOLERANCE } from './budget.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -142,6 +142,30 @@ async function bootWard(browser, url, ward, cfg, errors) {
   return { context, page, bootMs, info };
 }
 
+// Machine-speed calibration: a fixed JavaScript workload plus a fixed SwiftShader fill workload (a heavy
+// fragment shader on its own small canvas). Frame time is mostly those two, so their sum tracks how fast
+// this runner is; budgets are scaled by it (see speedFactor in bench/budget.mjs). Median of 5.
+function calibrate(page) {
+  return page.evaluate(() => {
+    const js = () => { const a = new Float64Array(1 << 16); let x = 0; const t = performance.now(); for (let k = 0; k < 120; k++) for (let i = 0; i < a.length; i++) { a[i] = Math.sqrt(a[i] + i * k) % 97; x += a[i]; } return [performance.now() - t, x]; };
+    const c = document.createElement('canvas'); c.width = 320; c.height = 180;
+    const gl = c.getContext('webgl2'), px = new Uint8Array(4);
+    const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0,1);}'));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;uniform float u;out vec4 o;void main(){vec2 p=gl_FragCoord.xy*0.01;float v=u;for(int i=0;i<48;i++){v+=sin(p.x*float(i)+v)*cos(p.y-v);}o=vec4(fract(v),0,0,1);}'));
+    gl.linkProgram(prog); gl.useProgram(prog);
+    const uLoc = gl.getUniformLocation(prog, 'u');
+    const glw = () => { const t = performance.now(); for (let i = 0; i < 12; i++) { gl.uniform1f(uLoc, i); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
+    js(); glw(); // warm up (JIT, shader compile)
+    const jsT = [], glT = [];
+    for (let i = 0; i < 5; i++) { jsT.push(js()[0]); glT.push(glw()); }
+    const med = (a) => a.sort((x, y) => x - y)[2];
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return { jsMs: Math.round(med(jsT) * 10) / 10, glMs: Math.round(med(glT) * 10) / 10 };
+  });
+}
+
 // Drone scenes launch a Sparrow first. The goggles switch the view on a real 350 ms timer, so this
 // runs before the timed part, and the caller waits a second.
 function prepareScene(page, scene) {
@@ -226,7 +250,7 @@ async function main() {
     headless: !args.headed,
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
   });
-  const errors = [], results = {}, wardInfo = {};
+  const errors = [], results = {}, wardInfo = {}, cals = [];
   let renderer = null, exitCode = 0;
   try {
     for (const ward of wards) {
@@ -234,6 +258,9 @@ async function main() {
       renderer ||= info.renderer;
       wardInfo[ward.id] = { seed: ward.seed, size: ward.size, worldSeed: info.worldSeed, bootMs, canvas: info.size, ...info.ward };
       console.log(`${ward.id}: booted in ${(bootMs / 1000).toFixed(1)} s · seed ${info.worldSeed} · canvas ${info.size.join('x')} · ${JSON.stringify(info.ward)}`);
+      const c = await calibrate(page);
+      cals.push(c);
+      console.log(`  calibration: JS ${c.jsMs} ms, GL ${c.glMs} ms`);
       if (info.worldSeed !== ward.seed) errors.push(`${ward.id}: ward seed ${info.worldSeed} is not the fixed seed ${ward.seed} (is window.__wardSeed still read in src/main.js?)`);
       const per = Object.fromEntries(ward.scenes.map((s) => [s.id, []]));
       // Scenes in order (operator views before the drone ones: launching switches the view for good).
@@ -266,18 +293,21 @@ async function main() {
     server.close();
   }
 
-  const rows = checkBudget(results, budget, tol);
+  const calibration = { jsMs: r2(median(cals.map((c) => c.jsMs))), glMs: r2(median(cals.map((c) => c.glMs))) };
+  calibration.ms = r2(calibration.jsMs + calibration.glMs);
+  const speed = speedFactor(calibration.ms, budget?.env?.calibrationMs);
+  const rows = checkBudget(results, budget, tol, speed);
   const failed = rows.filter((r) => r.status === 'over').length;
   if (budget?.env?.renderer && budget.env.renderer !== renderer) console.warn(`::warning::Renderer differs from the one the budget was recorded on (${budget.env.renderer}). Frame times may not be comparable.`);
   if (errors.length) console.warn(`Errors during the run:\n  ${errors.join('\n  ')}`);
 
-  const envOut = { width: cfg.width, height: cfg.height, warmup: cfg.warmup, frames: cfg.frames, rounds: cfg.rounds, graphics: `${PERF.preset}, scale ${PERF.scale}`, renderer };
+  const envOut = { width: cfg.width, height: cfg.height, warmup: cfg.warmup, frames: cfg.frames, rounds: cfg.rounds, graphics: `${PERF.preset}, scale ${PERF.scale}`, renderer, calibrationMs: calibration.ms };
   const suggested = {
     $comment: 'Per-scene budget: frame time in ms (median over rounds of p50 / p95 of steady frames) and draw calls per frame (median steady frame / heaviest frame, shadow-refresh frame included). Regenerate with npm run bench:update, or copy suggested-budget.json from the perf-budget CI artifact.',
     env: envOut, tolerance: tol,
     scenes: Object.fromEntries(Object.entries(results).map(([id, m]) => [id, { p50: m.p50, p95: m.p95, drawCalls: m.drawCalls, drawCallsMax: m.drawCallsMax }])),
   };
-  const report = { date: new Date().toISOString(), commit: process.env.GITHUB_SHA || null, env: envOut, wards: wardInfo, tolerance: tol, errors, scenes: rows };
+  const report = { date: new Date().toISOString(), commit: process.env.GITHUB_SHA || null, env: envOut, calibration, speed, wards: wardInfo, tolerance: tol, errors, scenes: rows };
   await writeFile(join(args.out, 'results.json'), JSON.stringify(report, null, 2) + '\n');
   await writeFile(join(args.out, 'suggested-budget.json'), JSON.stringify(suggested, null, 2) + '\n');
 
@@ -286,13 +316,14 @@ async function main() {
     '',
     `${envOut.graphics} · ${cfg.width}x${cfg.height} · ${cfg.frames} frames x ${cfg.rounds} rounds after ${cfg.warmup} warm-up`,
     `Renderer: ${renderer}`,
+    `Machine speed: calibration ${calibration.ms} ms (JS ${calibration.jsMs}, GL ${calibration.glMs})${budget?.env?.calibrationMs ? ` vs ${budget.env.calibrationMs} ms for the budget: frame-time budgets x${r2(speed)}` : ''}`,
     `Wards: ${Object.entries(wardInfo).map(([id, w]) => `${id} (seed ${w.seed}, boot ${(w.bootMs / 1000).toFixed(0)} s)`).join(', ')}`,
     '',
     '| Scene | Draw calls (max) | Budget | p50 ms | p95 ms | Budget p50 / p95 | Shadow frame ms | Status |',
     '|---|---:|---:|---:|---:|---:|---:|---|',
     ...rows.map((r) => `| ${r.id} | ${r.drawCalls} (${r.drawCallsMax}) | ${r.budget ? `${r.budget.drawCalls} (${r.budget.drawCallsMax})` : '–'} | ${r.p50} | ${r.p95} | ${r.budget ? `${r.budget.p50} / ${r.budget.p95}` : '–'} | ${r.shadowFrameMs} | ${r.status === 'over' ? '❌ ' + r.reasons.join('; ') : r.status === 'ok' ? '✅' : 'no budget'} |`),
     '',
-    `Tolerance: draw calls +${Math.round(tol.drawCalls * 100)}% and more than ${tol.minCalls} over (or a drop of ${Math.round(tol.drawCallsDrop * 100)}%), p50 +${Math.round(tol.p50 * 100)}%, p95 +${Math.round(tol.p95 * 100)}% and more than ${tol.minMs} ms over.`,
+    `Tolerance: draw calls +${Math.round(tol.drawCalls * 100)}% and more than ${tol.minCalls} over (or a drop of ${Math.round(tol.drawCallsDrop * 100)}%), p50 +${Math.round(tol.p50 * 100)}%, p95 +${Math.round(tol.p95 * 100)}% (after machine-speed scaling) and more than ${tol.minMs} ms over.`,
     ...(errors.length ? ['', `❌ ${errors.length} error(s) during the run:`, ...errors.slice(0, 10).map((e) => `- ${e}`)] : []),
   ].join('\n');
   await writeFile(join(args.out, 'summary.md'), md + '\n');
