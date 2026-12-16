@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GROUP, groups, raycast } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
+import { rand } from '../ai/rng.js';
 
 // Rays from enemy weapons ignore other enemies.
 const RAY_GROUPS = groups(0xffff, 0xffff & ~GROUP.ENEMY & ~GROUP.PROJ & ~GROUP.FENCE);
@@ -49,7 +50,7 @@ export class EnemyFire {
       sfx.shot(true, a);
     } else {
       c.tracer(a, b, 0xff9a5a, 0.07);
-      if (Math.random() < 0.5) sfx.shot(false, a);
+      if (rand() < 0.5) sfx.shot(false, a);
     }
     c.sparks(b, new THREE.Vector3(0, 1, 0), 3);
   }

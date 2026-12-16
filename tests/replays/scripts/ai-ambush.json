@@ -1,0 +1,39 @@
+{
+  "name": "ai-ambush",
+  "kind": "ai",
+  "seed": 1201,
+  "seconds": 45,
+  "difficulty": "veteran",
+  "behavior": "patrol",
+  "note": "A walker squad patrols a yard of crates. The player walks in, shoots the leader, then ducks behind a wall: the squad should notice, take cover, flank and search from the last sighting.",
+  "walls": [
+    { "x": 0, "z": 0, "hx": 3, "hz": 1.5, "h": 2.5 },
+    { "x": 14, "z": 8, "hx": 2, "hz": 4, "h": 3 },
+    { "x": -12, "z": 10, "hx": 4, "hz": 1.5, "h": 3 },
+    { "x": 6, "z": 26, "hx": 5, "hz": 2, "h": 3 },
+    { "x": -6, "z": 34, "hx": 2, "hz": 2, "h": 2.5 },
+    { "x": 20, "z": 34, "hx": 3, "hz": 2, "h": 3 }
+  ],
+  "machines": [
+    { "type": "walker", "at": [0, 50] },
+    { "type": "walker", "at": [4, 52] },
+    { "type": "walker", "at": [-4, 53] },
+    { "type": "heavy", "at": [2, 56] }
+  ],
+  "player": {
+    "hp": 400,
+    "path": [
+      { "t": 0, "at": [0, -20] },
+      { "t": 8, "at": [0, 10] },
+      { "t": 14, "at": [0, 18] },
+      { "t": 20, "at": [-14, 6], "sprint": true },
+      { "t": 45, "at": [-14, 6], "crouch": true }
+    ],
+    "shots": [
+      { "t": 12, "at": "nearest", "dmg": 45 },
+      { "t": 13, "at": "nearest", "dmg": 45, "part": "head" },
+      { "t": 14, "at": "nearest", "dmg": 30, "part": "legs" },
+      { "t": 15, "at": "nearest", "dmg": 30, "part": "legs" }
+    ]
+  }
+}

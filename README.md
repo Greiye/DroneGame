@@ -103,7 +103,7 @@ npm run test:replay # deterministic replays against stored snapshots (also runs 
 ```
 
 ### Replays
-Balance changes are checked by deterministic replays. Each script in `tests/replays/scripts/` is a recorded fight or dive:
+Balance and AI changes are checked by deterministic replays. Each script in `tests/replays/scripts/` is a recorded fight, dive or machine-AI scenario:
 
 - `falconer-skirmish`: a Falconer with the Rattler repeater and crossbow against Hornets, a Reaver, an Ironclad, a Testudo and a Siegebreaker.
 - `falconer-wounded`: an unarmoured Falconer caught in the open by a Siegebreaker, an Ironclad and a Reaver; checks bleeds and broken limbs.
@@ -112,6 +112,18 @@ Balance changes are checked by deterministic replays. Each script in `tests/repl
 - `sub-dive`: a heavy Sparrow on Sub Thrusters, driven by recorded gamepad and keyboard input through the real `Input` class.
 
 `src/sim/` replays them headlessly at a fixed 60 Hz step with seeded random streams (one per actor) and no wall clock: `Math.random`, `Date.now` and `performance.now` throw during a replay. The sims use the game's own stat tables and rules (weapons, machine types and difficulty, rebel kits, Sparrow parts, armour, bolt tips, ballast), several of which live in pure modules (`src/game/wounds.js`, `src/game/weapons.js`, `src/bots/ballast.js`) that the game itself runs. They measure balance numbers, not AI pathing, line of sight or physics.
+
+#### Machine-AI replays
+The `ai-*` scripts check how the machines think. `src/sim/aiworld.js` runs the real machine brains (behaviour trees, cover search, nav grid, squad radio, alert levels) with Rapier physics on a small flat test yard of walls, at a fixed 30 Hz step, with the AI's random rolls drawn from one seeded stream (`src/ai/rng.js`). A scripted player walks a path and lands listed hits. The snapshot is the decision log: each machine's action changes with their times (`12.27 In cover`), its role, when it first saw the player, shots fired, cover spots used, where it last saw the player and how the fight ended. Same seed, same squad decisions.
+
+- `ai-ambush`: a walker squad and a Siegebreaker meet a player who shoots, then breaks line of sight.
+- `ai-search`: a pair sees the player for a moment, searches from the last sighting, then gives up.
+- `ai-mixed`: a Wyvern, a Testudo, a Reaver and a Longeye hunt a player in the open.
+
+Script format: `{ kind: 'ai', seed, seconds, difficulty, behavior, walls: [{ x, z, hx, hz, h }], machines: [{ type, at: [x, z] }], player: { hp, path: [{ t, at, crouch, sprint }], shots: [{ t, at: index | 'nearest', dmg, part }] } }`. Three.js object names (random UUIDs) and Rapier's profiler clock are the only random or clock reads let through, with fixed values.
+
+#### AI debug overlay
+Press **F8** in game (or open the game with `?aidebug`) to see what every machine within 120 m is thinking: its action, target and how long it has searched against its memory, its sight range, where it last saw you (fading as it forgets), and the cover, peek, flank and retreat spots it picked.
 
 Each replay's outcome summary (damage dealt and taken, time to kill, shots and hits, ammo used, final state; depth, sink rate and battery for the dive) is compared with `tests/replays/snapshots/<name>.json`. An unexpected change fails CI with a diff such as `actors.falconer.ammoUsed.rifle: 50 -> 46`.
 

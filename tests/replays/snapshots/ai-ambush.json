@@ -1,0 +1,129 @@
+{
+  "name": "ai-ambush",
+  "seed": 1201,
+  "seconds": 45,
+  "ticks": 1350,
+  "outcome": "standoff",
+  "player": {
+    "hp": 400,
+    "shots": 4,
+    "hits": 4,
+    "hitsTaken": 0,
+    "damageTaken": 0
+  },
+  "kills": [],
+  "machines": {
+    "walker#101": {
+      "alive": true,
+      "hp": 40,
+      "role": "leader",
+      "broken": 8,
+      "action": "Moving to cover",
+      "sawPlayerAt": 14.07,
+      "shots": 0,
+      "coverSpots": 2,
+      "lastSeen": [
+        -14,
+        6
+      ],
+      "at": [
+        -0.32,
+        17.89
+      ],
+      "actions": [
+        "0 Patrolling",
+        "6.13 Investigating",
+        "14.07 Moving to cover",
+        "22.27 Searching",
+        "24 Throwing grenade",
+        "24.07 Searching",
+        "34.73 Moving to cover",
+        "36.53 Engaging",
+        "38.6 Moving to cover"
+      ]
+    },
+    "walker#102": {
+      "alive": true,
+      "hp": 70.67,
+      "role": "flanker",
+      "broken": 1,
+      "action": "In cover",
+      "sawPlayerAt": 6.1,
+      "shots": 2,
+      "coverSpots": 2,
+      "lastSeen": [
+        -14,
+        6
+      ],
+      "at": [
+        3.85,
+        2.1
+      ],
+      "actions": [
+        "0 Idle",
+        "0.03 Patrolling",
+        "6.1 Moving to cover",
+        "13.03 Falling back",
+        "19.83 In cover",
+        "22.3 Searching",
+        "23.3 Flanking",
+        "37.3 Moving to cover",
+        "41.5 In cover"
+      ]
+    },
+    "walker#103": {
+      "alive": true,
+      "hp": 100,
+      "role": "support",
+      "broken": 0,
+      "action": "Moving to cover",
+      "sawPlayerAt": 6.13,
+      "shots": 0,
+      "coverSpots": 2,
+      "lastSeen": [
+        -14,
+        6
+      ],
+      "at": [
+        -4.5,
+        31.34
+      ],
+      "actions": [
+        "0 Patrolling",
+        "6.13 Moving to cover",
+        "12.27 In cover",
+        "22 Throwing grenade",
+        "22.07 Searching",
+        "34.47 In cover",
+        "40.2 Moving to cover"
+      ]
+    },
+    "heavy#104": {
+      "alive": true,
+      "hp": 420,
+      "role": "support",
+      "broken": 0,
+      "action": "Engaging",
+      "sawPlayerAt": 6.1,
+      "shots": 18,
+      "coverSpots": 0,
+      "lastSeen": [
+        -14,
+        6
+      ],
+      "at": [
+        -8.18,
+        36.42
+      ],
+      "actions": [
+        "0 Idle",
+        "0.03 Patrolling",
+        "6.1 Engaging",
+        "22.3 Searching",
+        "26.03 Throwing grenade",
+        "26.1 Searching",
+        "33.63 Engaging"
+      ]
+    }
+  }
+}

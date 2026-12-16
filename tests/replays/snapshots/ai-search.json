@@ -1,0 +1,71 @@
+{
+  "name": "ai-search",
+  "seed": 3307,
+  "seconds": 60,
+  "ticks": 1800,
+  "outcome": "standoff",
+  "player": {
+    "hp": 392.8,
+    "shots": 0,
+    "hits": 0,
+    "hitsTaken": 1,
+    "damageTaken": 7.2
+  },
+  "kills": [],
+  "machines": {
+    "walker#101": {
+      "alive": true,
+      "hp": 100,
+      "role": "leader",
+      "broken": 0,
+      "action": "Patrolling",
+      "sawPlayerAt": 2.93,
+      "shots": 4,
+      "coverSpots": 1,
+      "lastSeen": null,
+      "at": [
+        -24.89,
+        37.11
+      ],
+      "actions": [
+        "0 Patrolling",
+        "2.8 Investigating",
+        "2.93 Engaging",
+        "12.8 Throwing grenade",
+        "12.87 Searching",
+        "15.6 Moving to cover",
+        "23.47 Searching",
+        "25 Engaging",
+        "26.47 Moving to cover",
+        "29.13 In cover",
+        "30.47 Patrolling"
+      ]
+    },
+    "walker#102": {
+      "alive": true,
+      "hp": 100,
+      "role": "flanker",
+      "broken": 0,
+      "action": "Patrolling",
+      "sawPlayerAt": 2.77,
+      "shots": 4,
+      "coverSpots": 1,
+      "lastSeen": null,
+      "at": [
+        -23.29,
+        32.17
+      ],
+      "actions": [
+        "0 Idle",
+        "0.03 Patrolling",
+        "2.77 Engaging",
+        "12.97 Searching",
+        "14.03 Throwing grenade",
+        "14.1 Searching",
+        "15.77 Moving to cover",
+        "23.63 Searching",
+        "30.63 Patrolling"
+      ]
+    }
+  }
+}
