@@ -223,13 +223,14 @@ function runScene(page, scene, cfg) {
       r.info.reset();
       const a = performance.now();
       B.step(B.clock);
+      const b = performance.now();
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // GPU sync point: the frame is finished when this returns
-      return { ms: performance.now() - a, calls: r.info.render.calls, tris: r.info.render.triangles };
+      return { ms: performance.now() - a, cpu: b - a, calls: r.info.render.calls, tris: r.info.render.triangles };
     };
     r.info.autoReset = false;
     for (let i = 0; i < warmup; i++) timed(i, i === 0 ? 1000 : 0);
-    const times = [], calls = [], tris = [];
-    for (let i = warmup; i < n; i++) { const f = timed(i); times.push(f.ms); calls.push(f.calls); tris.push(f.tris); }
+    const times = [], cpu = [], calls = [], tris = [];
+    for (let i = warmup; i < n; i++) { const f = timed(i); times.push(f.ms); cpu.push(f.cpu); calls.push(f.calls); tris.push(f.tris); }
     // Sanity: the last steady frame is not blank (a scene that stopped rendering must not pass).
     const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, buf = new Uint8Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
@@ -240,7 +241,7 @@ function runScene(page, scene, cfg) {
     r.info.reset(); r.info.autoReset = true;
     if (!drone) h.yaw = yaw0;
     const cam = g.camera?.position || null;
-    return { times, calls, tris, shadow, luma: { mean: Math.round(mean), spread: Math.round(spread * 10) / 10 }, camY: cam ? Math.round(cam.y * 10) / 10 : null, controlMode: g.controlMode };
+    return { times, cpu, calls, tris, shadow, luma: { mean: Math.round(mean), spread: Math.round(spread * 10) / 10 }, camY: cam ? Math.round(cam.y * 10) / 10 : null, controlMode: g.controlMode };
   }, { scene, warmup: cfg.warmup, frames: cfg.frames });
 }
 
@@ -251,7 +252,7 @@ async function main() {
   const cfg = {
     width: +(args.width || env.width || 640),
     height: +(args.height || env.height || 360),
-    settle: +(args.settle ?? env.settle ?? 20),
+    settle: +(args.settle ?? env.settle ?? 0),
     warmup: +(args.warmup || env.warmup || 3),
     frames: +(args.frames || env.frames || 8),
     rounds: +(args.rounds || env.rounds || 2),
@@ -289,9 +290,9 @@ async function main() {
         for (let r = 0; r < cfg.rounds; r++) {
           const m = await runScene(page, scene, cfg);
           const st = [...m.times].sort((a, b) => a - b);
-          const round = { p50: pct(st, 0.5), p95: pct(st, 0.95), max: st[st.length - 1], calls: median(m.calls), callsMax: Math.max(...m.calls, m.shadow.calls), tris: median(m.tris), shadowMs: m.shadow.ms, shadowCalls: m.shadow.calls };
+          const round = { p50: pct(st, 0.5), p95: pct(st, 0.95), max: st[st.length - 1], calls: median(m.calls), callsMax: Math.max(...m.calls, m.shadow.calls), tris: median(m.tris), shadowMs: m.shadow.ms, shadowCalls: m.shadow.calls, cpu50: median(m.cpu) };
           per[scene.id].push(round);
-          console.log(`  round ${r + 1}/${cfg.rounds}  ${scene.id.padEnd(14)} p50 ${round.p50.toFixed(1).padStart(8)} ms  p95 ${round.p95.toFixed(1).padStart(8)} ms  calls ${round.calls} (max ${round.callsMax})  [${m.calls.join(' ')}]  shadow frame ${m.shadow.ms.toFixed(0)} ms / ${m.shadow.calls} calls  camera y ${m.camY}  luma ${m.luma.mean}±${m.luma.spread}`);
+          console.log(`  round ${r + 1}/${cfg.rounds}  ${scene.id.padEnd(14)} p50 ${round.p50.toFixed(1).padStart(8)} ms  p95 ${round.p95.toFixed(1).padStart(8)} ms  cpu p50 ${round.cpu50.toFixed(1)} ms  calls ${round.calls} (max ${round.callsMax})  [${m.calls.join(' ')}]  shadow frame ${m.shadow.ms.toFixed(0)} ms / ${m.shadow.calls} calls  camera y ${m.camY}  luma ${m.luma.mean}±${m.luma.spread}`);
           if (m.luma.spread < 2) errors.push(`${scene.id}: the frame is blank (luma ${m.luma.mean}±${m.luma.spread})`);
           if (r === cfg.rounds - 1) await page.screenshot({ path: join(args.out, `${scene.id}.png`) });
         }
@@ -302,7 +303,7 @@ async function main() {
         results[scene.id] = {
           p50: r2(median(rs.map((x) => x.p50))), p95: r2(median(rs.map((x) => x.p95))), max: r2(Math.max(...rs.map((x) => x.max))),
           drawCalls: Math.round(median(rs.map((x) => x.calls))), drawCallsMax: Math.max(...rs.map((x) => x.callsMax)), triangles: Math.round(median(rs.map((x) => x.tris))),
-          shadowFrameMs: r2(median(rs.map((x) => x.shadowMs))), shadowFrameCalls: Math.round(median(rs.map((x) => x.shadowCalls))),
+          cpuP50: r2(median(rs.map((x) => x.cpu50))), shadowFrameMs: r2(median(rs.map((x) => x.shadowMs))), shadowFrameCalls: Math.round(median(rs.map((x) => x.shadowCalls))),
           rounds: rs.map((x) => ({ p50: r2(x.p50), p95: r2(x.p95), drawCalls: x.calls, drawCallsMax: x.callsMax, shadowFrameMs: r2(x.shadowMs) })),
         };
       }
