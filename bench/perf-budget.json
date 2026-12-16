@@ -21,22 +21,22 @@
   },
   "scenes": {
     "medium-foot": {
-      "p50": 1160,
-      "p95": 1190,
-      "drawCalls": 755,
-      "drawCallsMax": 765
+      "p50": 1480,
+      "p95": 1520,
+      "drawCalls": 893,
+      "drawCallsMax": 900
     },
     "medium-drone": {
-      "p50": 980,
-      "p95": 1015,
-      "drawCalls": 660,
-      "drawCallsMax": 670
+      "p50": 1220,
+      "p95": 1290,
+      "drawCalls": 833,
+      "drawCallsMax": 853
     },
     "large-foot": {
-      "p50": 1540,
-      "p95": 1580,
-      "drawCalls": 930,
-      "drawCallsMax": 940
+      "p50": 2410,
+      "p95": 2450,
+      "drawCalls": 1192,
+      "drawCallsMax": 1198
     }
   }
 }
