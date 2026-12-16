@@ -5,6 +5,7 @@ import { sfx } from '../core/audio.js';
 import { HUMAN_WEAPONS, BODY_PARTS } from '../game/human.js';
 import { glyph } from '../core/input.js';
 import { magFeel, spareBolts, spareSummary } from '../game/magazine.js';
+import { woundSummary } from '../game/wounds.js';
 
 const RELOAD_WORD = { empty: 'RELOADING', tactical: 'SWAPPING MAGAZINE', fast: 'DROPPING MAGAZINE', thumb: 'THUMBING BOLTS IN', legacy: 'RELOADING' };
 import { ALERT_NAMES } from '../ai/alert.js';
@@ -315,15 +316,25 @@ export class Hud {
     $('#warn').hidden = true;
   }
 
-  // Body diagram: green → yellow → orange by part health, blinking red when crippled.
+  // Body diagram: green → yellow → orange by part health, blinking red when crippled; a red rim for a
+  // bleed (pulsing when heavy), a dashed rim for a broken limb. Under it: the wounds and your dressings.
   bodyParts(h) {
     this.partEls ||= Object.fromEntries(Object.keys(BODY_PARTS).map((k) => [k, document.getElementById(`bp-${k}`)]));
+    const w = h.wounds;
+    if (w) {
+      const sum = woundSummary(w), m = h.meds || {};
+      const txt = `${sum ? `${sum}\n` : ''}Bandages ${m.bandage ?? 0} · Tourniquets ${m.tourniquet ?? 0} · Splints ${m.splint ?? 0} · Physick ${h.medkits || 0}`;
+      const ce = document.getElementById('body-cond');
+      if (ce && ce.textContent !== txt) ce.textContent = txt;
+      if (sum !== this._wsum) { if (sum && sum.length > (this._wsum || '').length) this.bodyT = performance.now() + 3500; this._wsum = sum; }
+    }
     if (h.lastHit) { this.hitPart = h.lastHit; this.hitT = performance.now(); this.bodyT = this.hitT + 2500; h.lastHit = null; }
     const recent = performance.now() - (this.hitT || 0) < 400;
     for (const [k, el] of Object.entries(this.partEls)) {
       const f = h.parts[k] / BODY_PARTS[k].max;
       const ar = h.armor?.[k];
-      const cls = (f <= 0 ? 'out' : f < 0.35 ? 'bad' : f < 0.7 ? 'hurt' : '') + (ar?.max ? (ar.dur > 0 ? ' armored' : ' armored worn') : '') + (recent && (this.hitPart === k || this.hitPart === 'blast' || (this.hitPart === 'legs' && k.startsWith('leg'))) ? ' hit' : '');
+      const s = w?.[k];
+      const cls = (f <= 0 ? 'out' : f < 0.35 ? 'bad' : f < 0.7 ? 'hurt' : '') + (s?.bleed ? ` bleed${s.bleed}` : '') + (s?.fracture ? ' broken' : '') + (ar?.max ? (ar.dur > 0 ? ' armored' : ' armored worn') : '') + (recent && (this.hitPart === k || this.hitPart === 'blast' || (this.hitPart === 'legs' && k.startsWith('leg'))) ? ' hit' : '');
       if (el.getAttribute('class') !== cls) el.setAttribute('class', cls);
     }
   }

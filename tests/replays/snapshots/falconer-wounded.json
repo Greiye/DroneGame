@@ -1,0 +1,127 @@
+{
+  "name": "falconer-wounded",
+  "seed": 20261217,
+  "outcome": "folk-won",
+  "seconds": 9.23,
+  "ticks": 554,
+  "kills": [
+    {
+      "t": 5.83,
+      "victim": "reaver",
+      "by": "falconer",
+      "ttk": 0.23
+    },
+    {
+      "t": 6.42,
+      "victim": "ironclad",
+      "by": "falconer",
+      "ttk": 0.47
+    },
+    {
+      "t": 9.22,
+      "victim": "siegebreaker",
+      "by": "falconer",
+      "ttk": 2.68
+    }
+  ],
+  "actors": {
+    "falconer": {
+      "kind": "falconer",
+      "alive": true,
+      "hp": 14.3,
+      "shots": 28,
+      "hits": 28,
+      "headshots": 0,
+      "damageDealt": 580,
+      "damageTaken": 85.7,
+      "kills": 3,
+      "reloads": 0,
+      "parts": {
+        "head": 40,
+        "torso": 35.6,
+        "armL": 50,
+        "armR": 50,
+        "legL": 60,
+        "legR": 43.2
+      },
+      "wounds": "Heavy bleed: torso · Light bleed: right leg",
+      "armour": {},
+      "ammo": {
+        "rifle": "2/210",
+        "crossbow": "1/14"
+      },
+      "ammoUsed": {
+        "rifle": 28,
+        "crossbow": 0
+      },
+      "tipsLeft": {
+        "hex": 2,
+        "flare": 3,
+        "mimic": 2
+      }
+    },
+    "siegebreaker": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 12,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 420,
+      "kills": 0,
+      "reloads": 0,
+      "type": "heavy",
+      "ammo": {
+        "minigun": 24,
+        "melee": "inf"
+      },
+      "at": [
+        30,
+        4
+      ]
+    },
+    "ironclad": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 5,
+      "hits": 3,
+      "headshots": 0,
+      "damageDealt": 43.68,
+      "damageTaken": 100,
+      "kills": 0,
+      "reloads": 0,
+      "type": "walker",
+      "ammo": {
+        "plasma": 15,
+        "melee": "inf"
+      },
+      "at": [
+        24,
+        10
+      ]
+    },
+    "reaver": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 2,
+      "hits": 1,
+      "headshots": 0,
+      "damageDealt": 30.8,
+      "damageTaken": 60,
+      "kills": 0,
+      "reloads": 0,
+      "type": "runner",
+      "ammo": {
+        "melee": "inf",
+        "emp": 1
+      },
+      "at": [
+        1.59,
+        -0.64
+      ]
+    }
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "name": "falconer-wounded",
+  "about": "An unarmoured Falconer with the Rattler repeater is caught in the open on Iron Saint difficulty by a Siegebreaker, an Ironclad and a Reaver and only starts shooting after five and a half seconds. The machines land hits, so bleeds and broken limbs (wounds.js) play out: bleeding keeps draining HP, and a broken arm shakes the aim and slows the reload.",
+  "kind": "skirmish",
+  "seed": 20261217,
+  "difficulty": "terminator",
+  "duration": 40,
+  "falconer": {
+    "at": [
+      0,
+      0
+    ],
+    "stance": "stand",
+    "loadout": {
+      "primary": "rifle",
+      "secondary": "crossbow",
+      "gadget": "hack",
+      "armor": {
+        "head": [],
+        "torso": [],
+        "arms": [],
+        "legs": []
+      }
+    }
+  },
+  "machines": [
+    {
+      "id": "siegebreaker",
+      "type": "heavy",
+      "at": [
+        30,
+        4
+      ]
+    },
+    {
+      "id": "ironclad",
+      "type": "walker",
+      "at": [
+        24,
+        10
+      ]
+    },
+    {
+      "id": "reaver",
+      "type": "runner",
+      "at": [
+        20,
+        -8
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "t": 0.2,
+      "do": "ads",
+      "on": true
+    },
+    {
+      "t": 5.5,
+      "do": "target",
+      "id": "reaver"
+    },
+    {
+      "t": 5.6,
+      "do": "fire",
+      "hold": 3
+    },
+    {
+      "t": 9.0,
+      "do": "target",
+      "id": "ironclad"
+    },
+    {
+      "t": 9.1,
+      "do": "fire",
+      "hold": 4
+    },
+    {
+      "t": 13.5,
+      "do": "target",
+      "id": "siegebreaker"
+    },
+    {
+      "t": 13.6,
+      "do": "fire",
+      "hold": 5
+    },
+    {
+      "t": 19.5,
+      "do": "fire",
+      "hold": 5
+    },
+    {
+      "t": 25.5,
+      "do": "fire",
+      "hold": 5
+    }
+  ]
+}

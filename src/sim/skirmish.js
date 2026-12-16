@@ -15,7 +15,7 @@
 
    No Math.random, no clock: the same script and seed give the same summary on every machine. */
 import { HUMAN_WEAPONS } from '../game/weapons.js';
-import { BODY_PARTS, partAtHeight, woundHit } from '../game/wounds.js';
+import { BODY_PARTS, partAtHeight, woundHit, freshWounds, woundRoll, bleedTick, limbsHurt, woundSummary } from '../game/wounds.js';
 import { loadoutStats, normalize } from '../game/loadout.js';
 import { loadMagazine, looseBolt, newAmmo, spareBolts, reloadPlan, swapMagazine, finishLegacy, thumbBolt, thumbTime } from '../game/magazine.js';
 import { boltEffect, TIPS } from '../game/crossbow.js';
@@ -71,6 +71,7 @@ function makeFalconer(spec, seed) {
   return {
     id: 'falconer', kind: 'falconer', side: 'folk', x: spec.at[0], z: spec.at[1], rand: stream(seed, 'falconer'),
     hp: 100, maxHp: 100, parts: Object.fromEntries(Object.entries(BODY_PARTS).map(([k, p]) => [k, p.max])), armor,
+    wounds: freshWounds(), woundRand: stream(seed, 'falconer-wounds'), // own stream: wound rolls don't move the aim rolls
     slots, ammo, weapon: first, cool: 0, reloading: 0, swapT: 0, bloom: 0, ads: 0, adsWant: false,
     stance: spec.stance || 'stand', trigger: false, triggerPrev: false, target: spec.target ?? null, aim: spec.aim || 'body',
     tips: Object.fromEntries(Object.entries(TIPS).map(([k, v]) => [k, v.n])), tip: 'broad',
@@ -150,9 +151,17 @@ export function runSkirmish(script) {
     if (victim.kind === 'falconer') {
       const part = opts.part || 'torso';
       const { total, hits } = woundHit(amount, part, victim.armor, { cause: opts.cause, headCrippled: victim.parts.head <= 0 });
-      for (const { k, dd } of hits) victim.parts[k] = Math.max(0, victim.parts[k] - dd);
+      for (const { k, dd } of hits) {
+        victim.parts[k] = Math.max(0, victim.parts[k] - dd);
+        woundRoll(victim.wounds, k, dd, victim.woundRand, { cause: opts.cause, crippled: victim.parts[k] <= 0 });
+      }
       taken = total;
     } else if (victim.kind === 'sparrow') taken = amount * (1 - victim.armorK);
+    return hurtRaw(victim, taken, by, opts);
+  }
+  // HP loss after body parts and armour (also bleeding): stats, first hit, death.
+  function hurtRaw(victim, taken, by, opts = {}) {
+    if (!alive(victim) || taken <= 0) return 0;
     taken = Math.min(taken, victim.hp);
     victim.hp -= taken;
     victim.stats.damageTaken += taken;
@@ -190,7 +199,7 @@ export function runSkirmish(script) {
     m.mag--;
     a.cool = 1 / W.rate;
     a.stats.shots++;
-    const armsHurt = (a.parts.armL <= 0 ? 1 : 0) + (a.parts.armR <= 0 ? 1 : 0);
+    const armsHurt = limbsHurt(a.parts, a.wounds, 'arm');
     const spread = ((a.ads > 0.5 ? W.adsSpread : W.spread) + a.bloom) * STANCE_K[a.stance] * [1, 1.8, 2.5][armsHurt] + (a.parts.head <= 0 ? 0.6 : 0);
     const k = Math.tan(spread * DEG), R = a.rand;
     const ax = (R() - 0.5) * k * 2, ay = (R() - 0.5) * k * 2; R();
@@ -223,7 +232,12 @@ export function runSkirmish(script) {
     if (m.mag === 0) startReload(a, W);
   }
   // The game's reload rules (magazine.js): magazine changes, thumbing loose bolts, the old reserve reload.
-  const armsK = (a) => 1 + 0.3 * ((a.parts.armL <= 0 ? 1 : 0) + (a.parts.armR <= 0 ? 1 : 0));
+  const armsK = (a) => 1 + 0.3 * limbsHurt(a.parts, a.wounds, 'arm');
+  // Open bleeds drain HP each tick (as in human.js); a death to bleeding has no killer.
+  function bleedStep(a) {
+    const rate = bleedTick(a.wounds, DT);
+    if (rate > 0) hurtRaw(a, rate * DT, null, { cause: 'Bled out' });
+  }
   function startReload(a, W, fast = false) {
     const plan = reloadPlan(a.ammo[a.weapon], W, W.mag, { fast });
     if (!plan) return;
@@ -380,6 +394,7 @@ export function runSkirmish(script) {
   let ei = 0;
   for (tick = 0; tick < ticks; tick++) {
     while (ei < events.length && events[ei].tick <= tick) apply(events[ei++]);
+    if (alive(F)) bleedStep(F);
     if (alive(F)) falconerStep(F);
     if (alive(S)) sparrowStep(S);
     for (const a of actors) if (a.kind === 'rebel' && alive(a)) rebelStep(a);
@@ -412,6 +427,7 @@ function summarize(script, actors, kills, tick, outcome) {
     const o = { kind: a.kind, alive: a.hp > 0, hp: r2(a.hp), ...s };
     if (a.kind === 'falconer') {
       o.parts = Object.fromEntries(Object.entries(a.parts).map(([k, v]) => [k, r2(v)]));
+      o.wounds = woundSummary(a.wounds) || 'none';
       o.armour = Object.fromEntries(Object.entries(a.armor).filter(([, v]) => v.max > 0).map(([k, v]) => [k, r2(v.dur)]));
       o.ammo = Object.fromEntries(Object.entries(a.ammo).map(([k, v]) => [k, `${v.mag}/${spareBolts(v)}`]));
       o.ammoUsed = Object.fromEntries(Object.entries(a.ammo).map(([k, v]) => [k, HUMAN_WEAPONS[k].mag + HUMAN_WEAPONS[k].reserve - v.mag - spareBolts(v) - (a.stats.dropped || 0)]));

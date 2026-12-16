@@ -361,6 +361,12 @@ body.mode-drone #body-hud { display: none; }
 #body-hud .bad { fill: #ff7a3d; }
 #body-hud .out { fill: var(--bad); animation: blink .6s steps(2) infinite; }
 #body-hud .hit { stroke: #fff; stroke-width: 2; }
+#body-hud .bleed1 { stroke: #d01c1c; stroke-width: 1.8; }
+#body-hud .bleed2 { stroke: #ff2020; stroke-width: 2.6; animation: blink .9s steps(2) infinite; }
+#body-hud .broken { stroke-dasharray: 2 1.5; stroke-width: 1.8; stroke: #fff; }
+#body-hud svg { vertical-align: bottom; }
+#body-cond { display: inline-block; vertical-align: bottom; max-width: 190px; margin-left: 6px; font-size: .68rem; line-height: 1.25; white-space: pre-line; opacity: .9; }
+body.touch #body-cond { display: none; }
 #btn-aim { right: 260px; bottom: 60px; }
 #btn-reload { right: 120px; bottom: 196px; }
 #btn-crouch { left: 190px; bottom: 190px; }

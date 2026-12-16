@@ -12,7 +12,7 @@ import { modStats, applyModVisuals } from './gunsmith.js';
 import { sfx } from '../core/audio.js';
 import { BOLT_TRACER, newAmmo, spareBolts, reloadPlan, swapMagazine, finishLegacy, thumbBolt, thumbTime, packBolt, canPack, pickUpMagazine, fitCapacity, COUNT_TIME } from './magazine.js';
 import { HUMAN_WEAPONS } from './weapons.js';
-import { BODY_PARTS, randomPart, partAtHeight, woundHit } from './wounds.js';
+import { BODY_PARTS, randomPart, partAtHeight, woundHit, freshWounds, woundRoll, bleedTick, limbsHurt, triage, applyTreatment, freshMeds, MEDS, BLEED_NAME } from './wounds.js';
 
 export { HUMAN_WEAPONS, BODY_PARTS }; // moved to pure modules (Node can load them: tests, replays)
 
@@ -90,6 +90,7 @@ export class Human {
     this.anim = { phase: 0, move: 0, aim: 1, run: false };
     this.bob = 0;
     this.parts = Object.fromEntries(Object.keys(BODY_PARTS).map((k) => [k, BODY_PARTS[k].max]));
+    this.wounds = freshWounds(); this.meds = freshMeds(); this.treating = null; // bleeds, fractures and field dressings (wounds.js)
     this.vma = new ViewModelAnimator();
     this.hurt = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }; // camera jolt spring
     this.wobble = 0; this.headBob = 0;
@@ -138,8 +139,9 @@ export class Human {
   }
 
   crippled(part) { return this.parts[part] <= 0; }
-  get legsHurt() { return (this.crippled('legL') ? 1 : 0) + (this.crippled('legR') ? 1 : 0); }
-  get armsHurt() { return (this.crippled('armL') ? 1 : 0) + (this.crippled('armR') ? 1 : 0); }
+  // A limb is out of action when crippled (0) or broken.
+  get legsHurt() { return limbsHurt(this.parts, this.wounds, 'leg'); }
+  get armsHurt() { return limbsHurt(this.parts, this.wounds, 'arm'); }
 
   get S() { return STANCE[this.stance]; }
   get crouch() { return this.stance !== 'stand'; }
@@ -343,7 +345,14 @@ export class Human {
     const g = this.game;
     this.hurtT += dt; this.noiseT = Math.max(0, this.noiseT - dt);
     this.flash = Math.max(0, this.flash - dt * 2);
-    if (this.alive && this.hurtT > 6) {
+    // Open bleeds drain HP until they are dressed (a light one clots after a while), and stop you healing.
+    const bleed = this.alive ? bleedTick(this.wounds, dt) : 0;
+    if (bleed > 0) {
+      this.hp -= bleed * dt;
+      g.stats.damageTaken = (g.stats.damageTaken || 0) + bleed * dt;
+      if (this.hp <= 0) { this.hp = 0; this.alive = false; g.onHumanDown(this, 'Bled out'); }
+    }
+    if (this.alive && this.hurtT > 6 && bleed <= 0) {
       this.hp = Math.min(this.maxHp, this.hp + 6 * dt * this.healK);
       // Wounded parts heal slowly; crippled ones (0) need the ammo crate's med kit.
       for (const k in this.parts) if (this.parts[k] > 0) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 3 * dt);
@@ -690,27 +699,47 @@ export class Human {
     this.light.intensity = 0;
   }
 
-  // Medkit: 1.5 s to apply. Restores health and patches the worst wound (un-crippling it).
-  useMedkit() {
+  /* Heal key (H, hold Y on a pad): treat the most urgent thing first. A heavy bleed takes a
+     tourniquet, a light one a bandage, a broken limb a splint; a physick kit does any of them (it
+     stops every bleed) and also restores health. Broken arms make dressing slower.
+     force: use this item regardless (the Heart-governor graft forces a physick kit). */
+  useMedkit(force) {
     if (this.healT > 0) return;
+    const hud = this.game.hud;
     const hurt = this.hp < this.maxHp || Object.keys(this.parts).some((k) => this.parts[k] < BODY_PARTS[k].max);
-    if (!this.medkits) { this.game.hud.toast('No physick kits — search bodies and gear piles', 1400); return; }
-    if (!hurt) { this.game.hud.toast('Not hurt', 800); return; }
-    this.medkits--;
-    this.healT = 1.5;
+    const kit = { ...this.meds, physick: this.medkits };
+    const plan = force ? (kit[force] > 0 ? { item: force, part: null, need: 'hurt' } : null) : triage(this.wounds, kit, { hurt });
+    if (!plan) { hud.toast(hurt ? 'No physick kits — search bodies and gear piles' : 'Not hurt', hurt ? 1400 : 800); return; }
+    if (!plan.item) {
+      const where = BODY_PARTS[plan.part].name.toLowerCase();
+      hud.toast({ heavy: `No tourniquet or physick kit for the heavy bleed (${where})`, light: `No bandage or physick kit for the bleed (${where})`, fracture: `No splint or physick kit for the broken ${where}` }[plan.need], 1600);
+      return;
+    }
+    if (plan.item === 'physick') this.medkits--; else this.meds[plan.item]--;
+    this.treating = plan;
+    this.healT = MEDS[plan.item].time * (1 + 0.25 * this.armsHurt);
     this.reloading = 0;
-    this.game.hud.toast('Applying physick kit…', 1200);
+    hud.toast(`${MEDS[plan.item].name}${plan.part ? ` on the ${BODY_PARTS[plan.part].name.toLowerCase()}` : ''}…`, 1200);
     sfx.bandage();
   }
   tickHeal(dt) {
     if (this.healT <= 0) return;
     this.healT -= dt;
     if (this.healT > 0) return;
-    this.hp = Math.min(this.maxHp, this.hp + 50 * this.healK * (hasBook('herbal') ? 1.25 : 1));
-    const worst = Object.keys(this.parts).sort((a, b) => this.parts[a] / BODY_PARTS[a].max - this.parts[b] / BODY_PARTS[b].max)[0];
-    this.parts[worst] = Math.max(this.parts[worst], BODY_PARTS[worst].max * 0.6);
-    for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + BODY_PARTS[k].max * 0.3);
-    this.game.hud.toast(`Patched up (${BODY_PARTS[worst].name.toLowerCase()} treated)`, 1400);
+    const plan = this.treating || { item: 'physick', part: null };
+    this.treating = null;
+    applyTreatment(this.wounds, plan);
+    if (plan.item === 'physick') {
+      this.hp = Math.min(this.maxHp, this.hp + 50 * this.healK * (hasBook('herbal') ? 1.25 : 1));
+      const worst = Object.keys(this.parts).sort((a, b) => this.parts[a] / BODY_PARTS[a].max - this.parts[b] / BODY_PARTS[b].max)[0];
+      this.parts[worst] = Math.max(this.parts[worst], BODY_PARTS[worst].max * 0.6);
+      for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + BODY_PARTS[k].max * 0.3);
+      this.game.hud.toast(`Patched up (${BODY_PARTS[worst].name.toLowerCase()} treated)`, 1400);
+    } else {
+      // A splinted limb holds again, weakly; it heals on from there.
+      if (plan.item === 'splint' && this.parts[plan.part] <= 0) this.parts[plan.part] = BODY_PARTS[plan.part].max * 0.2;
+      this.game.hud.toast(`${{ tourniquet: 'Bleeding stopped', bandage: 'Bandaged', splint: 'Splinted' }[plan.item]}: ${BODY_PARTS[plan.part].name.toLowerCase()}`, 1400);
+    }
     sfx.healed();
   }
 
@@ -720,7 +749,7 @@ export class Human {
     if (!C.size || !this.alive) return;
     this.govCd -= dt;
     if (C.has('heart-gov') && this.hp < 25 && this.medkits > 0 && this.healT <= 0 && this.govCd <= 0) {
-      this.govCd = 90; this.useMedkit(); g.hud.toast('Heart-governor: physick applied', 1400); sfx.graft();
+      this.govCd = 90; this.useMedkit('physick'); g.hud.toast('Heart-governor: physick applied', 1400); sfx.graft();
     }
     if ((this.cyScanT -= dt) > 0) return;
     this.cyScanT = 0.25;
@@ -851,6 +880,8 @@ export class Human {
   resupply(dt) {
     for (const a of Object.values(this.armor || {})) a.dur = Math.min(a.max, a.dur + a.max * 0.2 * dt); // spare plates at the crate
     for (const k in this.parts) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 30 * dt);
+    for (const s of Object.values(this.wounds)) { s.bleed = 0; s.fracture = false; s.clot = 0; } // the crate's surgeon
+    for (const [k, n] of Object.entries(freshMeds())) this.meds[k] = Math.max(this.meds[k], n);
     for (const [k, W] of Object.entries(HUMAN_WEAPONS)) { const a = this.ammo[k]; if (!a) continue; const f = newAmmo(W, this.W(k).mag); a.reserve = f.reserve; if (f.mags) a.mags = f.mags; }
     this.grenades = Math.max(this.grenades, this.maxGrenades || GRENADES);
     this.spareParts = Math.max(this.spareParts, 4);
@@ -871,6 +902,11 @@ export class Human {
     for (const { k, dd, broke } of hits) {
       if (broke) this.game.hud.toast(`${BODY_PARTS[k].name.toUpperCase()} ARMOR BROKEN`, 1400);
       this.hitPart(k, dd);
+      if (this.machine) continue;
+      const was = this.parts[k] + dd > 0, n = woundRoll(this.wounds, k, dd, Math.random, { cause, crippled: this.parts[k] <= 0 });
+      const name = BODY_PARTS[k].name.toUpperCase();
+      if (n.bleed) this.game.hud.toast(`${BLEED_NAME[n.bleed].toUpperCase()}: ${name}`, 1800);
+      else if (n.fracture && !(was && this.parts[k] <= 0)) this.game.hud.toast(`${name} BROKEN`, 1800);
     }
     this.hp -= total;
     this.hurtT = 0;
