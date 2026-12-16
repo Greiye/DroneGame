@@ -1439,25 +1439,11 @@ export function createArena(ctx, opts = {}) {
     rings.push({ pos: mesh.position.clone(), normal: new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw), rad, mesh });
   }
 
-  // Humvee at the insertion gate.
-  const humveePos = insertion.pos.clone().addScaledVector(insertion.inward, 16).setY(0);
-  humveePos.y = heightAt(humveePos.x, humveePos.z);
-  const humvee = new THREE.Group();
-  humvee.position.copy(humveePos);
-  humvee.rotation.y = Math.atan2(-insertion.inward.x, -insertion.inward.z);
-  const hMat = new THREE.MeshStandardMaterial({ color: '#5a5a3c', roughness: 0.8, metalness: 0.2 });
-  const hb = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.0, 4.8), hMat); hb.position.y = 1.1;
-  const hc = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 2.4), hMat); hc.position.set(0, 2, 0.4);
-  const hg = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 0.05), new THREE.MeshStandardMaterial({ color: '#8fb3c9', roughness: 0.1, transparent: true, opacity: 0.25 })); hg.position.set(0, 2.05, -0.82);
-  humvee.add(hb, hc, hg);
-  for (const [wx, wz] of [[1.15, 1.5], [-1.15, 1.5], [1.15, -1.5], [-1.15, -1.5]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.4, 14), new THREE.MeshStandardMaterial({ color: '#151515' })); w.rotation.z = Math.PI / 2; w.position.set(wx, 0.5, wz); humvee.add(w); }
-  const doors = [];
-  for (const sx of [1, -1]) { const pivot = new THREE.Group(); pivot.position.set(sx * 1.16, 1.5, -0.4); const dr = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.2, 1.3), hMat); dr.position.z = 0.65; pivot.add(dr); humvee.add(pivot); doors.push({ pivot, side: sx }); }
-  humvee.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  root.add(humvee);
-  addStatic(R.ColliderDesc.cuboid(1.15, 1.1, 2.4).setTranslation(humveePos.x, humveePos.y + 1.2, humveePos.z).setRotation(humvee.quaternion), 'car');
-  const ammoPos = humveePos.clone().add(new THREE.Vector3(0, 0, 0).addScaledVector(insertion.inward, -3.2));
-  const home = humveePos.clone().addScaledVector(insertion.inward, 5);
+  // Insertion point: where the Falconer starts; anchors home, ammo and the base perimeter.
+  const insertionPos = insertion.pos.clone().addScaledVector(insertion.inward, 16).setY(0);
+  insertionPos.y = heightAt(insertionPos.x, insertionPos.z);
+  const ammoPos = insertionPos.clone().add(new THREE.Vector3(0, 0, 0).addScaledVector(insertion.inward, -3.2));
+  const home = insertionPos.clone().addScaledVector(insertion.inward, 5);
 
   // ---------- vegetation (overgrowth) ----------
   const trees = [];
@@ -1470,7 +1456,7 @@ export function createArena(ctx, opts = {}) {
     if (inCity(x, z) && !isReserved(x, z, 3) && !city.occupied(x, z) && r() < 0.15 + veg * 0.2) trees.push({ x, z, s: 0.55 + r() * 0.4, y: 0, city: true });
   }
   const nCity = Math.round(buildings.length * 1.3 * veg);
-  for (let i = 0; i < nCity; i++) { const p = streetPoint(); if (p && !machineRoad(p.x, p.z) && Math.hypot(p.x - humveePos.x, p.z - humveePos.z) > 12) trees.push({ x: p.x, z: p.z, s: 0.6 + r() * 0.7, y: 0, city: true }); }
+  for (let i = 0; i < nCity; i++) { const p = streetPoint(); if (p && !machineRoad(p.x, p.z) && Math.hypot(p.x - insertionPos.x, p.z - insertionPos.z) > 12) trees.push({ x: p.x, z: p.z, s: 0.6 + r() * 0.7, y: 0, city: true }); }
   for (const lot of lotProps) for (let i = 0; i < Math.round(3 * veg); i++) { const p = lotPt(lot, (r() - 0.5) * lot.w * 0.7, (r() - 0.5) * lot.d * 0.7); trees.push({ x: p.x, z: p.z, s: 0.8 + r() * 0.9, y: 0, city: true }); }
   const roofTrees = [];
   if (greenwood) {
@@ -1479,7 +1465,7 @@ export function createArena(ctx, opts = {}) {
       if (r() < 0.35) continue;
       const side = r() < 0.5 ? -1 : 1, q = b.toWorld(side * (b.hx + 2.2), (r() - 0.5) * b.d * 0.8);
       if (!inCity(q.x, q.z) || inCityBlock(q.x, q.z) || machineRoad(q.x, q.z) || isReserved(q.x, q.z, 2) || deepAt(q.x, q.z)) continue;
-      if (Math.hypot(q.x - humveePos.x, q.z - humveePos.z) < 12) continue;
+      if (Math.hypot(q.x - insertionPos.x, q.z - insertionPos.z) < 12) continue;
       trees.push({ x: q.x, z: q.z, s: 1.5 + r() * 1.1, y: heightAt(q.x, q.z), city: true });
     }
     // Trees rooted in the towers: on the roofs of the buildings that will not fall. Roof heights vary
@@ -1550,7 +1536,7 @@ export function createArena(ctx, opts = {}) {
       if (b && r() < 0.6) { const side = r() < 0.5 ? -1 : 1, q = b.toWorld(side * (b.hx + 0.8), (r() - 0.5) * b.d); p.x = q.x; p.z = q.z; }
     }
     p.y = heightAt(p.x, p.z);
-    if (pondD(p.x, p.z) < 1.02 || Math.hypot(p.x - humveePos.x, p.z - humveePos.z) < 10 || machineRoad(p.x, p.z)) continue;
+    if (pondD(p.x, p.z) < 1.02 || Math.hypot(p.x - insertionPos.x, p.z - insertionPos.z) < 10 || machineRoad(p.x, p.z)) continue;
     bushes.push({ pos: p, s: 0.6 + r() * 1.1, alive: true });
   }
   const bushMesh = new THREE.InstancedMesh(foliage(2.2, 1.8, 0.2), leafMat, Math.max(1, bushes.length));
@@ -1969,7 +1955,7 @@ export function createArena(ctx, opts = {}) {
     addProp(r() < 0.3 ? 'bin' : r() < 0.6 ? 'crate' : 'barrel', p.x, p.z);
   }
   for (const lot of lotProps) if (!isReserved(lot.x, lot.z)) for (let i = 0; i < 5; i++) { const p = lotPt(lot, (r() - 0.5) * lot.w * 0.6, (r() - 0.5) * lot.d * 0.6); addProp(r() < 0.5 ? 'crate' : 'barrel', p.x, p.z, (i % 2) * 1); }
-  for (let i = 0; i < 8; i++) addProp(r() < 0.5 ? 'crate' : 'barrel', humveePos.x + (r() - 0.5) * 16 + insertion.inward.x * 8, humveePos.z + (r() - 0.5) * 16 + insertion.inward.z * 8);
+  for (let i = 0; i < 8; i++) addProp(r() < 0.5 ? 'crate' : 'barrel', insertionPos.x + (r() - 0.5) * 16 + insertion.inward.x * 8, insertionPos.z + (r() - 0.5) * 16 + insertion.inward.z * 8);
   buildPropMeshes();
 
   // ---------- fires (night) ----------
@@ -2012,7 +1998,7 @@ export function createArena(ctx, opts = {}) {
     // Helipads on downtown towers: drone charging pads.
     pads: helipads.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: 'helipad' })),
     interiorSpots, overgrowth,
-    gates, insertion, payphones, rings, npcDoors, ladders, vines, blocks, humvee: { pos: humveePos, group: humvee, doors, inward: insertion.inward.clone() },
+    gates, insertion, payphones, rings, npcDoors, ladders, vines, blocks, basePos: insertionPos,
     time: 'day',
     setTime(kind, dark = 'dark') {
       const t = kind === 'night' ? { ...TIMES.night, ...(NIGHTS[dark] || NIGHTS.dark) } : TIMES[kind] || TIMES.day;
@@ -2127,7 +2113,7 @@ export function createArena(ctx, opts = {}) {
     },
     humanSpawn(i = 0) {
       const side = new THREE.Vector3(insertion.inward.z, 0, -insertion.inward.x);
-      const p = humveePos.clone().addScaledVector(side, (i % 2 ? -1 : 1) * 2.2).addScaledVector(insertion.inward, -0.4 + Math.floor(i / 2) * 1.2);
+      const p = insertionPos.clone().addScaledVector(side, (i % 2 ? -1 : 1) * 2.2).addScaledVector(insertion.inward, -0.4 + Math.floor(i / 2) * 1.2);
       p.y = heightAt(p.x, p.z) + 0.1;
       return { pos: p, yaw: Math.atan2(-insertion.inward.x, -insertion.inward.z) };
     },

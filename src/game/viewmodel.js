@@ -40,6 +40,7 @@ export const SIGHT = {
   shotgun: { y: 0.034, adsZ: -0.2, hip: new THREE.Vector3(0.15, -0.16, -0.3) },
   crossbow: { y: 0.05, adsZ: -0.24, hip: new THREE.Vector3(0.15, -0.16, -0.32) },
   hack: { y: 0.11, adsZ: -0.3, hip: new THREE.Vector3(0.25, -0.2, -0.46) }, // held low at bottom right; Fire raises it
+  hammer: { y: 0.05, adsZ: -0.3, hip: new THREE.Vector3(0.17, -0.17, -0.34) },
 };
 
 /* Wrist watch: one shared LCD canvas, drawn by setWatch() and shown on every view model's left wrist. */
@@ -305,7 +306,21 @@ function buildCrossbow() {
   return g;
 }
 
-export function buildViewModel(kind) { if (kind === 'wyrmfire' || kind === 'hailgun') { const v = buildPlasma(); if (kind === 'hailgun') v.scale.set(1.15, 1.15, 0.9); return v; } return kind === 'crossbow' ? buildCrossbow() : kind === 'plasma' ? buildPlasma() : kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : kind === 'hack' ? buildHack() : buildPistol(); }
+// Claw hammer: wooden haft, steel head with a striking face and a curved claw.
+function buildHammer() {
+  const g = new THREE.Group();
+  const wood = mat('haft', '#8a6a42', { metalness: 0.05, roughness: 0.75 });
+  add(g, cyl(0.016, 0.34, 10), wood, 0, 0.02, -0.08, 1.15);            // haft, tilted up-forward
+  add(g, box(0.035, 0.045, 0.16), M.metal(), 0, 0.155, -0.155, 0.35);  // head block
+  add(g, cyl(0.024, 0.03, 12), M.slide(), 0, 0.135, -0.225, 0.35);     // striking face
+  add(g, box(0.03, 0.02, 0.09), M.metal(), 0, 0.185, -0.075, -0.5);    // claw, curving back
+  hands(g, new THREE.Vector3(0, -0.09, 0.02), null);
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.14, -0.24); g.add(muzzle);
+  g.userData.muzzle = muzzle;
+  return g;
+}
+
+export function buildViewModel(kind) { if (kind === 'hammer') return buildHammer(); if (kind === 'wyrmfire' || kind === 'hailgun') { const v = buildPlasma(); if (kind === 'hailgun') v.scale.set(1.15, 1.15, 0.9); return v; } return kind === 'crossbow' ? buildCrossbow() : kind === 'plasma' ? buildPlasma() : kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : kind === 'hack' ? buildHack() : buildPistol(); }
 
 // Critically damped-ish spring on a scalar.
 class Spring {
@@ -322,6 +337,7 @@ const RECOIL = {
   hack: { back: 0, up: 0, side: 0, roll: 0, cam: 0 },
   crossbow: { back: 0.6, up: 4, side: 1, roll: 1, cam: 0.6 },
   plasma: { back: 0.7, up: 6, side: 2.5, roll: 3, cam: 1.1 },
+  hammer: { back: 0, up: 0, side: 0, roll: 0, cam: 0 },
 };
 
 SIGHT.plasma = SIGHT.rifle;

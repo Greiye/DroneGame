@@ -55,13 +55,13 @@ const FeedShader = {
       if (bodycam > 0.5) {
         // Equidistant fisheye: angle off-axis grows evenly with distance from centre, so straight
         // door frames bow at the rim and the middle reads closer than a rectilinear camera.
-        // Displayed half-angle at the side edge is 58 deg; the source camera is widened to match
-        // (see updateCamera: bodycam fov 100, i.e. ~65 deg half-angle horizontally at 16:9).
+        // Displayed half-angle at the side edge is 62 deg; the source camera is widened to match
+        // (see updateCamera: bodycam fov 108, i.e. ~69 deg half-angle horizontally at 16:9).
         float aspect = res.x / res.y;
         vec2 p = vec2((uv.x - 0.5) * 2.0 * aspect, (uv.y - 0.5) * 2.0);
         bcR = length(p) / aspect; // 1.0 at the side edge, ~1.15 in the corners (16:9)
-        float theta = bcR * 1.012; // 58 deg in radians
-        float scale = bcR > 0.001 ? tan(theta) / (2.145 * bcR) : 0.472; // tan(65 deg) = 2.145
+        float theta = bcR * 1.082; // 62 deg in radians
+        float scale = bcR > 0.001 ? tan(theta) / (2.605 * bcR) : 0.416; // tan(69 deg) = 2.605
         vec2 sp = p * scale;
         uv = 0.5 + vec2(sp.x / aspect, sp.y) * 0.5;
       }
@@ -113,7 +113,7 @@ const FeedShader = {
           col = mix(col, acc / 7.0, smoothstep(0.25, 1.0, bcR));
         }
         // Red is thrown wider than blue.
-        float ca = 0.012 * bcR * bcR;
+        float ca = 0.02 * bcR * bcR;
         col.r = texture2D(tDiffuse, 0.5 + (uv - 0.5) * (1.0 + ca)).r;
         col.b = texture2D(tDiffuse, 0.5 + (uv - 0.5) * (1.0 - ca)).b;
         // Crude in-camera sharpening: scale by brightness over the mean of 4 neighbours.
@@ -125,6 +125,17 @@ const FeedShader = {
                            + dot(texture2D(tDiffuse, uv - vec2(0.0, e.y)).rgb, vec3(0.333)));
           float lum0 = dot(col, vec3(0.333));
           col *= clamp(pow(lum0 / max(nb, 1e-4), 0.9), 0.55, 1.8);
+        }
+        // Glow from clipped light only: bright taps spill a halo, pale walls do not.
+        if (bcQuality > 0.5) {
+          vec3 glow = vec3(0.0);
+          for (int i = 0; i < 8; i++) {
+            float a = float(i) * 0.785398;
+            vec2 o = vec2(cos(a), sin(a)) * 14.0 / res;
+            vec3 s = texture2D(tDiffuse, uv + o).rgb;
+            glow += max(s - vec3(0.75), vec3(0.0));
+          }
+          col += glow / 8.0 * 0.9;
         }
         // Auto-exposure (metered on the CPU, see Feed.meter) then a small sensor's soft clip:
         // straight for most of the range, short knee, highlights roll off instead of blowing flat.
@@ -139,7 +150,7 @@ const FeedShader = {
         // Coarse sensor grain: 1.6 px cells, re-rolled 30x/sec, strongest in the dark.
         float frame30 = floor(time * 30.0);
         vec2 cell = floor(gl_FragCoord.xy / 1.6);
-        float grain = (hash(cell + frame30 * 17.0) - 0.5) * mix(0.07, 0.06, night) * mix(1.0, 0.35, clamp(lum, 0.0, 1.0));
+        float grain = (hash(cell + frame30 * 17.0) - 0.5) * mix(0.09, 0.08, night) * mix(1.0, 0.35, clamp(lum, 0.0, 1.0));
         col += vec3(grain, grain * 0.9, grain * 1.1);
         // Rolling read-out rows, and 8 px recorder blocks that only show in the darks.
         col += (hash(vec2(floor(gl_FragCoord.y / 2.0), frame30)) - 0.5) * 0.018;
@@ -333,14 +344,14 @@ export class Feed {
           lums.push(Math.pow(2, logL));
         }
         const avg = Math.pow(2, sum / Math.max(wsum, 1e-6));
-        let want = Math.min(2.2, Math.max(0.65, 0.35 / Math.max(avg, 1e-4)));
+        let want = Math.min(2.8, Math.max(0.5, 0.35 / Math.max(avg, 1e-4)));
         if (this.u.night.value > 0.5) {
           // Protect the torch spot at night: hold the brightest samples just past white instead
           // of opening up until the lit pool burns out.
           lums.sort((a, b) => b - a);
           const hi = lums.slice(0, 10).reduce((a, b) => a + b, 0) / 10;
           want = Math.min(want, 1.5 / Math.max(hi, 1e-4));
-          want = Math.min(2.2, Math.max(0.9, want)); // floor: never crush the whole night for one lamp
+          want = Math.min(2.8, Math.max(0.9, want)); // floor: never crush the whole night for one lamp
         }
         this.exposureWant = want;
       })

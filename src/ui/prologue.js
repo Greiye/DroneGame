@@ -1,7 +1,7 @@
 import { mountSpin } from './asciiSpin.js';
 /* Two short text sequences in the green-phosphor terminal style.
    - Prologue: the facts of the Burgh, shown once before the first menu (replayable from the menu).
-   - Recall: at the start of a new run, the Falconer sits in the humvee and remembers what they are for.
+   - Recall: at the start of a new run, the Falconer sits at the insertion point and remembers what they are for.
    Typed a character at a time; any key, click or tap finishes the line, then skips. */
 const $ = (s) => document.querySelector(s);
 

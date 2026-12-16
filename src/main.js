@@ -77,6 +77,10 @@ try { settings = JSON.parse(store.get('skydrone.settings')) || {}; } catch (e) {
 if (!settings.gradeOff) { settings.grade = 0; settings.gradeOff = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 // Missions default to day (was random). One-off move for players who never picked a time.
 if (!settings.dayDefault) { if (!settings.timeOfDay || settings.timeOfDay === 'random') { settings.timeOfDay = settings.nightRun ? 'night' : 'day'; delete settings.nightRun; } settings.dayDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
+// Distance blur off by default, once (Settings can turn it back on).
+if (!settings.blurDefault) { settings.blur = false; settings.blurDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
+// Bodycam sensor chain is the Falconer view now: on by default, once (Settings can turn it off).
+if (!settings.bodycamDefault) { settings.bodycam = true; settings.bodycamDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 const saveSettings = () => store.set('skydrone.settings', JSON.stringify(settings));
 
 // ---------- renderer ----------
@@ -1392,9 +1396,10 @@ function interactions(dt, hin) {
     }
   } else if (bench) {
     const rk = glyph('human', 'reload', input.device);
-    prompt = `${key} Workbench: gunsmith & Mews · hold ${key} build a Sparrow (${BUILD_PARTS.bench} parts, you have ${h.spareParts}) · ${hg.status(true)}${game.benches.mine(bench) ? ` · ${rk} pack it up` : ''}`;
+    const hammer = h.weapon === 'hammer';
+    prompt = `${key} Workbench: gunsmith & Mews${hammer ? ` · hold ${key} build a Sparrow (${BUILD_PARTS.bench} parts, you have ${h.spareParts})` : ''} · ${hg.status(true)}${game.benches.mine(bench) ? ` · ${rk} pack it up` : ''}`;
     if (tap) openGunsmith();
-    else if (holdStart && !hg.busy) hg.startBuild(true, h);
+    else if (hammer && holdStart && !hg.busy) hg.startBuild(true, h);
     if (hin.reload && game.benches.pack(bench)) hud.toast('Workbench folded and shouldered', 1200);
   } else if (game.cables?.near(h)) {
     const cb = game.cables, c = cb.near(h);
@@ -1429,21 +1434,21 @@ function interactions(dt, hin) {
     } else door.keyT = 0;
   } else if (door) {
     prompt = door.looted ? 'Smallfolk door · their cache is already empty' : 'Smallfolk door · barred from inside. Only scavengers know the knock (or a Skeleton Key).';
-  } else if (hg && !hg.count && !game.bot && !hg.busy) {
+  } else if (h.weapon === 'hammer' && hg && !hg.count && !game.bot && !hg.busy) {
     prompt = `Hold ${key} assemble a Sparrow in the field (${BUILD_PARTS.field} scrap, slow)${game.benches?.kit ? ` · ${key} deploy your workbench` : ''}`;
     if (holdStart) hg.startBuild(false, h);
     else if (tap && game.benches?.deploy(h)) hud.toast('Workbench deployed', 1200);
-  } else if (game.blinds?.canBar(h)) {
+  } else if (h.weapon === 'hammer' && game.blinds?.canBar(h)) {
     const bl = game.blinds, enough = (h.spareParts || 0) >= 2;
     prompt = enough ? `Hold ${key} raise a barricade where you look (2 scrap · ${bl.blind.bars.length}/2)${bl.barT > 0 ? ` · ${Math.round((bl.barT / 2.5) * 100)}%` : ''}` : `Barricade: needs 2 scrap (you have ${h.spareParts || 0})`;
     if (hold && enough) bl.barricade(dt, h); else bl.barT = 0;
-  } else if (game.blinds?.canRig(h)) {
+  } else if (h.weapon === 'hammer' && game.blinds?.canRig(h)) {
     const bl = game.blinds, kit = game.benches?.kit;
     if ((bl.roostT = (bl.roostT || 0) - dt) <= 0) { bl.roostT = 0.5; bl.here = bl.roost(h.pos, h.body); }
     prompt = `Hold ${key} rig a Field-Blind (${bl.here.label})${bl.rigT > 0 ? ` · ${Math.round((bl.rigT / 4) * 100)}%` : bl.blind ? ' (strikes the old one)' : ''}${kit ? ` · ${key} deploy workbench` : ''}`;
     if (hold) bl.rig(dt, h); else bl.rigT = 0;
     if (tap && kit && game.benches.deploy(h)) hud.toast('Workbench deployed', 1200);
-  } else if (game.benches?.kit && h.weapon !== 'hack' && (h.moved || 0) < 0.3 && h.stance !== 'prone' && !h.swimNow && !(h.wetT > 5.5)) {
+  } else if (game.benches?.kit && h.weapon === 'hammer' && (h.moved || 0) < 0.3 && h.stance !== 'prone' && !h.swimNow && !(h.wetT > 5.5)) {
     prompt = `${key} Deploy workbench`;
     if (tap && game.benches.deploy(h)) hud.toast('Workbench deployed', 1200);
   }
@@ -1459,7 +1464,7 @@ function repairDrone(dt, bot = game.bot) {
   if (Math.random() < 0.5) game.combat.sparks(bot.pos.clone(), new THREE.Vector3(0, 1, 0), 3);
   const i = bot.parts.motors.findIndex((v) => v <= 0);
   if (i >= 0) {
-    if (h.spareParts <= 0) { hud.toast('No scrap — call a supply drop or visit the humvee', 1500); return; }
+    if (h.spareParts <= 0) { hud.toast('No scrap — call a supply drop', 1500); return; }
     if (game.repairT > 1.2) { game.repairT = 0; h.spareParts--; bot.parts.motors[i] = 100; bot.partFixed(i); hud.toast('Part replaced', 800); }
     return;
   }
@@ -2078,10 +2083,38 @@ function updateCamera(dt) {
   }
   // Bodycam: render wider than the lens shows (100 deg vertical) so the equidistant fisheye in
   // the feed shader has real peripheral image to bend, instead of stretching the edges.
-  const baseFov = settings.bodycam && !game.thirdPerson ? 100 : 75;
+  const baseFov = settings.bodycam && !game.thirdPerson ? 108 : 75;
   const fov = h.weapon === 'hack' ? 75 : baseFov - (baseFov - 45) * h.ads; // raising the slate is not a scope
   if (Math.abs(camera.fov - fov) > 0.1) { camera.fov = fov; camera.updateProjectionMatrix(); }
   h.applyCamera(camera);
+  if (settings.bodycam && !game.thirdPerson) {
+    // Chest rig: the camera is strapped to a torso, not bolted to the eyes. It lags the look,
+    // overshoots on stops, dips at every footfall and rolls foot to foot. This motion, more
+    // than the grade, is what reads as "bodycam". ADS steadies it toward the eye.
+    const rig = game._rig ||= { yaw: h.yaw, pitch: h.pitch, vy: 0, vp: 0 };
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    const stiff = 55, damp = 9; // underdamped: overshoot is the point
+    rig.vy += (wrap(h.yaw - rig.yaw) * stiff - rig.vy * damp) * dt;
+    rig.vp += ((h.pitch - rig.pitch) * stiff - rig.vp * damp) * dt;
+    rig.yaw += rig.vy * dt;
+    rig.pitch += rig.vp * dt;
+    const k = (1 - h.ads * 0.85) * (h.weapon === 'hack' ? 0.3 : 1);
+    const sp = Math.hypot(h.vel.x, h.vel.z);
+    const moving = h.grounded ? Math.min(1, sp / 4.6) : 0;
+    const step = h.headBob || 0;
+    const dip = -Math.abs(Math.sin(step)) * 0.045 * moving * (h.sprinting ? 1.5 : 1);
+    const roll = Math.sin(step) * 0.038 * moving * (h.sprinting ? 1.4 : 1);
+    const sway = Math.sin(step) * 0.03 * moving;
+    const breathe = Math.sin(performance.now() / 1000 * 1.4) * 0.004 * (1 - moving);
+    camera.position.y += (dip + breathe) * k;
+    camera.position.x += Math.cos(h.yaw) * sway * k;
+    camera.position.z += -Math.sin(h.yaw) * sway * k;
+    const off = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+      wrap(rig.pitch - h.pitch) * 0.55 * k,
+      wrap(rig.yaw - h.yaw) * 0.55 * k,
+      roll * k, 'YXZ'));
+    camera.quaternion.multiply(off);
+  }
   if (game.thirdPerson) {
     const back = h.forward.multiplyScalar(-3.2);
     const right = new THREE.Vector3(Math.cos(h.yaw), 0, -Math.sin(h.yaw)).multiplyScalar(0.7);
@@ -2116,7 +2149,7 @@ function updateFeed(now) {
   const bodycam = !!settings.bodycam && game.controlMode !== 'drone';
   u.bodycam.value = bodycam ? 1 : 0;
   u.night.value = game.missionCfg?.time === 'night' ? 1 : 0; // meter protects the torch spot at night
-  u.dof.value = settings.blur !== false ? 1 : 0; // distance blur: far machines are hard to read
+  u.dof.value = settings.blur === true ? 1 : 0; // distance blur: far machines are hard to read
   u.camDamage.value = game.controlMode === 'drone' && bot ? 1 - bot.parts.camera / 100 : 0;
   document.body.classList.toggle('bodycam', bodycam);
   const ts = $('#bodycam-ts');
@@ -2546,7 +2579,7 @@ function syncMenu() {
   $('#opt-bodycam').checked = !!settings.bodycam;
   $('#opt-telemetry').checked = settings.telemetry !== false;
   $('#opt-hints').checked = settings.hints !== false;
-  $('#opt-dof').checked = settings.blur !== false;
+  $('#opt-dof').checked = settings.blur === true;
   $('#opt-crouch').value = settings.crouchMode || 'toggle';
   $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
   $('#opt-adsmode').value = settings.adsMode || 'hold';
@@ -2844,8 +2877,8 @@ window.__renderer = renderer; window.__phys = phys; window.__input = input;
 // A function (hoisted): menu code runs before this part of the module does.
 function perfPresets() { return {
   low: { scale: '0.5', dist: 300, shadows: false, shadowQ: 1024, pixel: true, detail: false, grow: false, grass: false, grassD: 0.3, fx: false, fires: false, pip: false, dof: false },
-  medium: { scale: 'auto', dist: 700, shadows: true, shadowQ: 1024, pixel: true, detail: true, grow: true, grass: true, grassD: 0.6, fx: true, fires: true, pip: true, dof: true },
-  high: { scale: 'auto', dist: 4000, shadows: true, shadowQ: 2048, pixel: true, detail: true, grow: true, grass: true, grassD: 1, fx: true, fires: true, pip: true, dof: true },
+  medium: { scale: 'auto', dist: 700, shadows: true, shadowQ: 1024, pixel: true, detail: true, grow: true, grass: true, grassD: 0.6, fx: true, fires: true, pip: true, dof: false },
+  high: { scale: 'auto', dist: 4000, shadows: true, shadowQ: 2048, pixel: true, detail: true, grow: true, grass: true, grassD: 1, fx: true, fires: true, pip: true, dof: false },
 }; }
 // Phones start on Medium the first time, everything else on High.
 // Phones with little memory or few cores start on Low (navigator.deviceMemory is Chrome-only; absent = unknown).
@@ -2857,7 +2890,7 @@ function writePerfUI() {
   $('#perf-shadowq').value = String(p.shadowQ); $('#perf-pixel').checked = p.pixel; $('#perf-detail').checked = p.detail; $('#perf-grow').checked = p.grow;
   $('#perf-grass').checked = p.grass; $('#perf-grassd').value = String(p.grassD); $('#perf-fx').checked = p.fx; $('#perf-fires').checked = p.fires;
   $('#perf-pip').checked = p.pip; $('#perf-fps').checked = !!p.fps;
-  $('#opt-shadows').checked = settings.shadows !== false; $('#opt-dof').checked = settings.blur !== false;
+  $('#opt-shadows').checked = settings.shadows !== false; $('#opt-dof').checked = settings.blur === true;
 }
 function readPerf() {
   const p = perf();
