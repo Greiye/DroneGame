@@ -131,7 +131,7 @@ export function inputsOf(e) {
   return {
     health: e.hp / e.maxHp,
     ammo,
-    range: Math.min(1, d / Math.max(1, e.T.keep[1] * 2)),
+    range: Math.min(1, d / Math.max(1, (e.keep || e.T.keep)[1] * 2)),
     exposure: inCover ? (e.phase === 'peek' ? 0.35 : 0) : e.visible ? 1 : 0.6,
     support: mates / 3,
     lost: e.visible ? 0 : Math.min(1, (e.seenT ?? 99) / Math.max(1, Number.isFinite(e.memory) ? e.memory : 30)),

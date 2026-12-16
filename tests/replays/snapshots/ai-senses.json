@@ -1,0 +1,62 @@
+{
+  "name": "ai-senses",
+  "seed": 6620,
+  "seconds": 50,
+  "ticks": 1500,
+  "outcome": "standoff",
+  "player": {
+    "hp": 400,
+    "shots": 0,
+    "hits": 0,
+    "hitsTaken": 0,
+    "damageTaken": 0
+  },
+  "kills": [],
+  "machines": {
+    "crawler#101": {
+      "alive": true,
+      "hp": 180,
+      "role": null,
+      "broken": 0,
+      "action": "Engaging",
+      "sawPlayerAt": 38.27,
+      "shots": 18,
+      "coverSpots": 0,
+      "lastSeen": [
+        40,
+        12
+      ],
+      "at": [
+        -9.75,
+        15.72
+      ],
+      "actions": [
+        "0 Patrolling",
+        "31.27 Investigating",
+        "38.27 Engaging",
+        "47.33 Calling for help",
+        "48.87 Engaging"
+      ]
+    },
+    "walker#102": {
+      "alive": true,
+      "hp": 100,
+      "role": null,
+      "broken": 0,
+      "action": "Investigating",
+      "sawPlayerAt": null,
+      "shots": 0,
+      "coverSpots": 0,
+      "lastSeen": null,
+      "at": [
+        19.55,
+        28.73
+      ],
+      "actions": [
+        "0 Idle",
+        "0.03 Patrolling",
+        "48.83 Investigating"
+      ]
+    }
+  }
+}

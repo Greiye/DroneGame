@@ -6,7 +6,7 @@
    Script: {
      name, kind: 'ai', seed, seconds, difficulty?, behavior?,
      walls: [{ x, z, hx, hz, h? }],                 // boxes the machines can hide behind (and nav around)
-     machines: [{ type, at: [x, z], weapons?, behavior? }],
+     machines: [{ type, at: [x, z], weapons?, behavior?, facing?, broken?, post? }],
      player: { hp?, path: [{ t, at: [x, z], crouch?, sprint? }], shots: [{ t, at: <machine index> | 'nearest', dmg, part?, loud? }] }
    }
    The player is scripted: it walks its path and lands the listed hits (if it can see the machine).
@@ -108,6 +108,9 @@ function simulate(script) {
   const rec = new Map();
   (script.machines || []).forEach((m, i) => {
     const e = mgr.spawn(m.type, new THREE.Vector3(m.at[0], 0.2, m.at[1]), { id: 101 + i, weapons: m.weapons, behavior: m.behavior });
+    if (Number.isFinite(m.facing)) e.yaw = (m.facing * Math.PI) / 180; // degrees; 0 faces -z
+    for (const part of m.broken || []) mgr.breakPart(e, part); // start with parts already shot off
+    if (m.post) e.holdPost = true; // a sentry: stands at its spawn point instead of wandering
     const r = { name: `${m.type}#${e.id}`, e, actions: [], shots: 0, covers: new Set(), lostTrack: 0, sawPlayerAt: null };
     const fire = e.fire.bind(e);
     e.fire = (...a) => { r.shots++; return fire(...a); };

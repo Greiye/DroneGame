@@ -1,0 +1,130 @@
+{
+  "name": "ai-injury",
+  "seed": 9045,
+  "seconds": 40,
+  "ticks": 1200,
+  "outcome": "standoff",
+  "player": {
+    "hp": 2544,
+    "shots": 0,
+    "hits": 0,
+    "hitsTaken": 23,
+    "damageTaken": 456
+  },
+  "kills": [],
+  "machines": {
+    "walker#101": {
+      "alive": true,
+      "hp": 100,
+      "role": "leader",
+      "broken": 8,
+      "action": "Engaging",
+      "sawPlayerAt": 0.93,
+      "shots": 24,
+      "coverSpots": 0,
+      "lastSeen": [
+        0,
+        0
+      ],
+      "at": [
+        -10.55,
+        33.82
+      ],
+      "actions": [
+        "0 Patrolling",
+        "0.93 Engaging",
+        "19.6 Suppressing",
+        "22.13 Engaging",
+        "31.47 Rearming",
+        "31.53 Engaging",
+        "34 Calling for help",
+        "35.53 Engaging"
+      ]
+    },
+    "walker#102": {
+      "alive": true,
+      "hp": 100,
+      "role": "flanker",
+      "broken": 1,
+      "action": "Engaging",
+      "sawPlayerAt": 3.5,
+      "shots": 18,
+      "coverSpots": 0,
+      "lastSeen": [
+        0,
+        0
+      ],
+      "at": [
+        5.09,
+        19.36
+      ],
+      "actions": [
+        "0 Idle",
+        "0.03 Patrolling",
+        "0.97 Investigating",
+        "3.5 Engaging",
+        "9.5 Suppressing",
+        "22.17 Engaging",
+        "34.43 Calling for help",
+        "35.97 Engaging"
+      ]
+    },
+    "walker#103": {
+      "alive": true,
+      "hp": 100,
+      "role": "support",
+      "broken": 2,
+      "action": "Engaging",
+      "sawPlayerAt": 11.87,
+      "shots": 18,
+      "coverSpots": 0,
+      "lastSeen": [
+        0,
+        0
+      ],
+      "at": [
+        -0.27,
+        0.7
+      ],
+      "actions": [
+        "0 Patrolling",
+        "0.93 Investigating",
+        "11.87 Engaging",
+        "20.4 Calling for help",
+        "21.93 Engaging"
+      ]
+    },
+    "walker#104": {
+      "alive": true,
+      "hp": 100,
+      "role": "support",
+      "broken": 0,
+      "action": "Engaging",
+      "sawPlayerAt": 3.3,
+      "shots": 22,
+      "coverSpots": 0,
+      "lastSeen": [
+        0,
+        0
+      ],
+      "at": [
+        15.99,
+        28.85
+      ],
+      "actions": [
+        "0 Idle",
+        "0.03 Patrolling",
+        "0.97 Investigating",
+        "3.3 Engaging",
+        "4.97 Suppressing",
+        "25.23 Engaging",
+        "34.23 Calling for help",
+        "35.77 Engaging",
+        "36.17 Rearming",
+        "36.23 Engaging",
+        "39.3 Suppressing",
+        "39.97 Engaging"
+      ]
+    }
+  }
+}

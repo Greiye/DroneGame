@@ -51,3 +51,9 @@ test('label shows a machine closing ranks, and the footer shows the pacing phase
   assert.equal(pacing({ phase: 'relax', level: 0.42 }), ' · pacing relax · stress 42%');
   assert.equal(pacing(null), '');
 });
+
+test('label shows a machine\'s senses and injuries', () => {
+  const label = describe(machine({ sense: '200° · ground 22 m', inj: { blind: false, lame: true, desperate: true, clawsOnly: false, bare: false } })).find((s) => s.kind === 'label');
+  assert.ok(label.lines.includes('senses 200° · ground 22 m'));
+  assert.ok(label.lines.includes('hurt: lame, desperate'));
+});
