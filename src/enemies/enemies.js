@@ -1115,6 +1115,8 @@ class Enemy {
     if (ctl.computedGrounded()) {
       if (this.vy < -10 && this.mgr.isHost) this.mgr.damage(this, (-this.vy - 8) * 12, new THREE.Vector3(0, 2, 0), this.position.clone(), this.droppedBy || null);
       this.vy = 0;
+      // A hard landing can kill it right here; its body is gone, so touching it would panic Rapier.
+      if (!this.alive) return;
     }
     const tr = this.body.translation();
     const next = { x: tr.x + mv.x, y: tr.y + mv.y, z: tr.z + mv.z };

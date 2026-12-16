@@ -440,6 +440,8 @@ export class Bot {
       if (this.wetT > 1.2) { this.damage(14 * dt, 'Flooded'); this.empT = Math.max(this.empT, mine0 && game.upg?.has('hardened') ? 0.1 : 0.2); if (Math.random() < dt * 3) sfx.short(); }
       if (this.wetT > 1.2 && !this.wetWarned) { this.wetWarned = true; game.hud?.toast('Water in the electronics — surface or lose it (Sealed Hull dives safely)', 2200); }
     } else { this.wetT = 0; this.wetWarned = false; }
+    // Flooding can destroy it above; its body is already removed, so stop before touching it again.
+    if (!this.alive) return;
     const cda = (this.P.loco.cda || 0.06) * this.P.frame.scale;
     if (sp > 0.1) b.applyImpulse(v.clone().multiplyScalar(-0.5 * RHO_AIR * cda * sp * dt), true);
 

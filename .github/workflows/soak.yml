@@ -1,0 +1,70 @@
+name: Nightly soak
+
+# Plays the built game headless, crossing wards along the way. A CPU-only runner draws about 1-2 FPS,
+# so game time runs at roughly a third of wall time: the nightly 75 minutes covers about 20-25 minutes
+# of play, past where the old freeze showed up. PRs run 30 minutes. Fails if the Rapier world faults (exit 4, first stack in the log) or the frame
+# loop stalls (exit 3). Runs nightly, on demand, and on PRs that change the soak tooling itself.
+on:
+  schedule:
+    - cron: '0 11 * * *' # 3 AM Pacific
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Soak length in minutes (wall time; game time is about a third of it)
+        default: '75'
+  pull_request:
+    paths:
+      - .github/workflows/soak.yml
+      - tools/soak.cjs
+      - tools/hang.cjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soak-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  soak:
+    name: Soak and ward-crossing hang hunt
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright@1.66.0
+          npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Serve the build
+        run: |
+          npx vite preview --port 4173 --strictPort > preview.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done; cat preview.log; exit 1
+      - name: Soak
+        env:
+          MIN: ${{ inputs.minutes || (github.event_name == 'pull_request' && '30' || '75') }}
+          OUT: late.json
+        run: set -o pipefail; npm run soak 2>&1 | tee soak.log
+      - name: Hang hunt (cross a ward every 3 loops)
+        if: ${{ !cancelled() }}
+        env:
+          LOOPS: '18'
+          EVERY: '3'
+        run: set -o pipefail; npm run hang 2>&1 | tee hang.log
+      - name: Keep the logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: soak-logs
+          path: |
+            soak.log
+            hang.log
+            late.json
+            preview.log
+          if-no-files-found: ignore
