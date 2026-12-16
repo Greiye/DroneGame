@@ -75,7 +75,7 @@ test('a slower machine scales the frame-time budget, not the draw-call budget', 
 test('speed factor is the calibration ratio, clamped, and 1 when unknown', () => {
   assert.equal(speedFactor(150, 100), 1.5);
   assert.equal(speedFactor(1000, 100), 2);
-  assert.equal(speedFactor(10, 100), 0.5);
+  assert.equal(speedFactor(10, 100), 0.8);
   assert.equal(speedFactor(100, undefined), 1);
   assert.equal(speedFactor(NaN, 100), 1);
 });

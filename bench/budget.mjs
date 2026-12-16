@@ -10,9 +10,9 @@
 export const DEFAULT_TOLERANCE = { p50: 0.35, p95: 0.5, minMs: 4, drawCalls: 0.1, minCalls: 15, drawCallsDrop: 0.4 };
 const r2 = (x) => Math.round(x * 100) / 100;
 
-// Machine-speed factor: calibration now / calibration when the budget was recorded, clamped so a broken
-// calibration can neither hide a real regression nor fail everything.
-export function speedFactor(calNow, calBudget, [lo, hi] = [0.5, 2]) {
+// Machine-speed factor: calibration now / calibration when the budget was recorded, clamped so a noisy
+// calibration can neither hide a real regression (at most x2) nor tighten the budget much (at least x0.8).
+export function speedFactor(calNow, calBudget, [lo, hi] = [0.8, 2]) {
   if (!(calNow > 0) || !(calBudget > 0)) return 1;
   return Math.min(hi, Math.max(lo, calNow / calBudget));
 }

@@ -108,6 +108,22 @@ async function bootWard(browser, url, ward, cfg, errors) {
     };
     window.cancelAnimationFrame = (id) => { if (!B.queue.delete(id)) realCancel(id); };
     B.step = (t) => { const q = [...B.queue.values()]; B.queue.clear(); for (const cb of q) cb(t); };
+    // Manual frames start the moment the ward starts (game.running turns true), so no real-time frames
+    // run the simulation and every run steps the same ward from the same state.
+    let game;
+    Object.defineProperty(window, '__game', {
+      configurable: true,
+      get: () => game,
+      set: (g) => {
+        game = g;
+        let running = g.running;
+        Object.defineProperty(g, 'running', {
+          configurable: true, enumerable: true,
+          get: () => running,
+          set: (v) => { if (v && !running && !B.manual) { B.manual = true; B.clock = performance.now(); } running = v; },
+        });
+      },
+    });
   }, { seed: ward.seed, size: ward.size, perf: PERF, hints: HINTS_SEEN });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${ward.id}: ${e.message}`));
@@ -118,19 +134,17 @@ async function bootWard(browser, url, ward, cfg, errors) {
   await page.waitForFunction(() => window.__game && document.querySelector('#loading').hidden, null, { timeout: 300_000, polling: 500 });
   await page.evaluate(() => document.querySelector('#btn-play').click());
   await page.waitForFunction(() => window.__game?.running, null, { timeout: 300_000, polling: 500 });
-  for (let i = 0; i < 8; i++) {
-    if (await page.evaluate(() => !window.__game.intro)) break;
-    await page.keyboard.press('Space'); await page.waitForTimeout(500);
-  }
-  await page.waitForFunction(() => window.__game && !window.__game.intro, null, { timeout: 120_000 });
-  await page.addStyleTag({ content: '#briefing{display:none !important} #poster{display:none !important}' });
-  await page.waitForTimeout(1000);
+  if (!(await page.evaluate(() => window.__bench.manual))) throw new Error('manual frames did not start with the ward (game.running trap)');
+  // Dismiss the run's opening recall card (DOM), then skip the walk-in: at a second a frame in software
+  // rendering, walking it frame by frame would take minutes.
+  for (let i = 0; i < 4; i++) { await page.keyboard.press('Space'); await page.waitForTimeout(400); }
+  await page.evaluate(() => { window.__game.intro = null; });
+  await page.addStyleTag({ content: '#briefing{display:none !important} #poster{display:none !important} #recall{display:none !important}' });
+  await page.waitForTimeout(500);
   const bootMs = Date.now() - t0;
 
   const info = await page.evaluate(() => {
     const g = window.__game, r = window.__renderer, gl = r.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    window.__bench.manual = true;
-    window.__bench.clock = performance.now() + 1000;
     return {
       renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
       worldSeed: g.world?.seed ?? null,
