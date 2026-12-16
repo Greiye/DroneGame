@@ -1,0 +1,96 @@
+{
+  "name": "ai-spotters",
+  "seed": 5150,
+  "seconds": 40,
+  "ticks": 1200,
+  "outcome": "standoff",
+  "player": {
+    "hp": 2936.19,
+    "shots": 2,
+    "hits": 2,
+    "hitsTaken": 3,
+    "damageTaken": 63.81
+  },
+  "kills": [
+    {
+      "t": 2.5,
+      "victim": "scout#102",
+      "by": "player"
+    },
+    {
+      "t": 22,
+      "victim": "scout#103",
+      "by": "player"
+    }
+  ],
+  "machines": {
+    "artillery#101": {
+      "alive": true,
+      "hp": 300,
+      "role": null,
+      "broken": 0,
+      "action": "Patrolling",
+      "sawPlayerAt": null,
+      "shots": 3,
+      "coverSpots": 0,
+      "lastSeen": null,
+      "at": [
+        0,
+        125
+      ],
+      "actions": [
+        "0 Patrolling",
+        "0.67 Shelling",
+        "22 Patrolling"
+      ]
+    },
+    "scout#102": {
+      "alive": false,
+      "hp": 0,
+      "role": null,
+      "broken": 0,
+      "action": "Destroyed",
+      "sawPlayerAt": 0.57,
+      "shots": 0,
+      "coverSpots": 0,
+      "lastSeen": [
+        0,
+        0
+      ],
+      "at": [
+        -20.3,
+        44.66
+      ],
+      "actions": [
+        "0 Idle",
+        "0.03 Patrolling",
+        "0.57 Engaging"
+      ]
+    },
+    "scout#103": {
+      "alive": false,
+      "hp": 0,
+      "role": null,
+      "broken": 0,
+      "action": "Destroyed",
+      "sawPlayerAt": 0.6,
+      "shots": 0,
+      "coverSpots": 0,
+      "lastSeen": [
+        0,
+        0
+      ],
+      "at": [
+        20.66,
+        45.45
+      ],
+      "actions": [
+        "0 Patrolling",
+        "0.6 Engaging"
+      ],
+      "calledAt": 3.7
+    }
+  },
+  "scoutCalls": 1,
+  "alertHere": 1.35
+}

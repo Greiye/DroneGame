@@ -4,6 +4,7 @@
    the node's chest height is blocked, so every result is checked against the real geometry. */
 import * as THREE from 'three';
 import { raycast, groups, GROUP } from '../core/physics.js';
+import { terms, score as scoreSpot } from './tactics.js';
 
 export const COVER_GROUPS = groups(0xffff, GROUP.STATIC | GROUP.PROP);
 const CELL = 16;
@@ -85,29 +86,26 @@ export class CoverMap {
 
   /* Best cover for an agent at `from` against `threat` (eye position).
      opts: searchR, minD/maxD (distance to threat), ideal, away (prefer far from threat),
-     flankFrom (prefer spots at a wide angle to this direction), claimed(key), needPeek, rays. */
+     flankFrom (prefer spots at a wide angle to this direction), claimed(key), needPeek, rays,
+     profile (tactics.js: cover, advance, flank, retreat, overwatch), crowd (positions to keep clear of).
+     Candidates are ranked by their cheap tactical terms; the best few are checked with rays for cover
+     and, when the profile values it, for a clear sight line from the peek spot. */
   find(from, threat, opts = {}) {
     const searchR = opts.searchR || 25, minD = opts.minD ?? 6, maxD = opts.maxD ?? 120;
     const world = this.world;
+    const profile = opts.profile || (opts.away ? 'retreat' : opts.flankFrom ? 'flank' : 'cover');
+    const q = { from, threat, ideal: opts.ideal, flankFrom: opts.flankFrom, crowd: opts.crowd };
     const cands = [];
     const consider = (n) => {
       const c = this.resolve(n, threat);
       if (!c) return;
-      const dAgent = Math.hypot(c.pos.x - from.x, c.pos.z - from.z);
-      if (dAgent > searchR) return;
-      const dThreat = Math.hypot(c.pos.x - threat.x, c.pos.z - threat.z);
-      if (dThreat < minD || dThreat > maxD) return;
+      if (Math.hypot(c.pos.x - from.x, c.pos.z - from.z) > searchR) return;
+      const t = terms(c.pos, q);
+      if (t.dThreat < minD || t.dThreat > maxD) return;
       if (opts.needPeek && !c.peek) return;
       if (opts.claimed?.(c.key)) return;
       if (world.deepAt ? world.deepAt(c.pos.x, c.pos.z) : world.waterLevelAt(c.pos.x, c.pos.z) > -Infinity) return;
-      let score = dAgent + Math.abs(dThreat - (opts.ideal ?? dThreat)) * 0.6;
-      if (opts.away) score -= dThreat * 0.8;
-      if (opts.flankFrom) {
-        const a = new THREE.Vector2(c.pos.x - threat.x, c.pos.z - threat.z).normalize();
-        const b = new THREE.Vector2(opts.flankFrom.x - threat.x, opts.flankFrom.z - threat.z).normalize();
-        score += (a.dot(b) + 0.2) * 25; // reward spots 70°+ around the target
-      }
-      c.score = score; c.dThreat = dThreat;
+      c.terms = t; c.score = scoreSpot(t, profile); c.dThreat = t.dThreat;
       cands.push(c);
     };
     this.near(from.x, from.z, searchR, consider);
@@ -115,14 +113,35 @@ export class CoverMap {
       if (Math.abs(p.x - from.x) > searchR || Math.abs(p.z - from.z) > searchR) continue;
       consider({ key: `p${i}`, post: true, x: p.x, z: p.z, r: p.r, low: p.low });
     }
-    cands.sort((a, b) => a.score - b.score);
-    let rays = opts.rays ?? 4;
+    cands.sort((a, b) => b.score - a.score);
+    let rays = opts.rays ?? 4, peeks = rays; // cover rays and sight-line rays have separate budgets
+    const wantPeek = profile !== 'retreat';
+    let pick = null;
     for (const c of cands) {
-      if (rays-- <= 0) break;
+      if (rays <= 0) break;
+      // A spot that could not beat the pick even with a clear peek is not worth a ray.
+      if (pick && c.score + (wantPeek ? 14 : 0) <= pick.score) break;
+      rays--;
       c.pos.y = world.groundAt(c.pos.x, c.pos.z);
-      if (this.covered(c.pos, c.low, threat)) return c;
+      if (!this.covered(c.pos, c.low, threat)) continue;
+      if (wantPeek && c.peek && peeks > 0) {
+        peeks--;
+        c.terms.peek = this.peekClear(c, threat) ? 1 : 0;
+        c.score = scoreSpot(c.terms, profile);
+      }
+      if (!pick || c.score > pick.score) pick = c;
     }
-    return null;
+    return pick;
+  }
+
+  // Can a machine standing at the node's peek spot see the threat?
+  peekClear(c, threat) {
+    const from = new THREE.Vector3(c.peek.x, c.pos.y + 1.6, c.peek.y);
+    const dir = threat.clone().sub(from);
+    const d = dir.length();
+    if (d < 0.5) return true;
+    const hit = raycast(from, dir.divideScalar(d), d, { groups: COVER_GROUPS });
+    return !hit || hit.distance > d - 1;
   }
 
   // Is a body crouched (low) or standing at `pos` hidden from `threat`?

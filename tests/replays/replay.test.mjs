@@ -32,6 +32,20 @@ test('a different seed gives a different fight (the seed is really used)', () =>
   assert.notDeepEqual(runReplay(s), runReplay({ ...s, seed: s.seed + 1 }));
 });
 
+test('machine-AI replays: the seed drives the squad decisions', () => {
+  const s = scripts.find((x) => x.kind === 'ai');
+  assert.ok(s, 'no kind "ai" replay script');
+  const a = runReplay(s), b = runReplay({ ...s, seed: s.seed + 1 });
+  assert.notDeepEqual(a.machines, b.machines);
+});
+
+test('machine-AI replays: the AI random stream is handed back after a run', async () => {
+  const { rand } = await import('../../src/ai/rng.js');
+  runReplay(scripts.find((x) => x.kind === 'ai'));
+  const v = rand(); // back on Math.random: no throw, and a fresh value each call
+  assert.ok(v >= 0 && v < 1 && rand() !== v);
+});
+
 test('the sim refuses to read the clock or Math.random', async () => {
   const { runSkirmish } = await import('../../src/sim/skirmish.js');
   assert.equal(typeof runSkirmish, 'function');

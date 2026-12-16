@@ -1,0 +1,207 @@
+{
+  "name": "rebel-rout",
+  "seed": 7311,
+  "outcome": "timeout",
+  "seconds": 90,
+  "ticks": 5400,
+  "kills": [
+    {
+      "t": 3.42,
+      "victim": "volleyer",
+      "by": "heavy",
+      "ttk": 0
+    },
+    {
+      "t": 11.48,
+      "victim": "sapper",
+      "by": "heavy",
+      "ttk": 0
+    },
+    {
+      "t": 14,
+      "victim": "yeoman",
+      "by": "longeye",
+      "ttk": 0,
+      "broke": true
+    }
+  ],
+  "actors": {
+    "yeoman": {
+      "kind": "rebel",
+      "alive": false,
+      "hp": 0,
+      "shots": 28,
+      "hits": 7,
+      "headshots": 1,
+      "damageDealt": 86.8,
+      "damageTaken": 80,
+      "kills": 0,
+      "reloads": 0,
+      "kit": "rifle",
+      "ammo": 62,
+      "ammoUsed": 28
+    },
+    "volleyer": {
+      "kind": "rebel",
+      "alive": false,
+      "hp": 0,
+      "shots": 15,
+      "hits": 2,
+      "headshots": 0,
+      "damageDealt": 12.6,
+      "damageTaken": 80,
+      "kills": 0,
+      "reloads": 0,
+      "kit": "gunner",
+      "ammo": 75,
+      "ammoUsed": 15
+    },
+    "arbalester": {
+      "kind": "rebel",
+      "alive": true,
+      "hp": 80,
+      "shots": 0,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 0,
+      "kills": 0,
+      "reloads": 0,
+      "kit": "crossbow",
+      "ammo": 90,
+      "ammoUsed": 0,
+      "fledS": 39.97
+    },
+    "sapper": {
+      "kind": "rebel",
+      "alive": false,
+      "hp": 0,
+      "shots": 0,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 80,
+      "kills": 0,
+      "reloads": 0,
+      "kit": "breacher",
+      "ammo": 90,
+      "ammoUsed": 0
+    },
+    "ironclad-1": {
+      "kind": "machine",
+      "alive": true,
+      "hp": 100,
+      "shots": 18,
+      "hits": 1,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 0,
+      "kills": 0,
+      "reloads": 0,
+      "type": "walker",
+      "ammo": {
+        "plasma": 2,
+        "melee": "inf"
+      },
+      "at": [
+        60,
+        6
+      ]
+    },
+    "ironclad-2": {
+      "kind": "machine",
+      "alive": true,
+      "hp": 100,
+      "shots": 18,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 0,
+      "kills": 0,
+      "reloads": 0,
+      "type": "walker",
+      "ammo": {
+        "plasma": 2,
+        "melee": "inf"
+      },
+      "at": [
+        62,
+        -8
+      ]
+    },
+    "ironclad-3": {
+      "kind": "machine",
+      "alive": true,
+      "hp": 0.6,
+      "shots": 16,
+      "hits": 1,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 99.4,
+      "kills": 0,
+      "reloads": 0,
+      "type": "walker",
+      "ammo": {
+        "plasma": 4,
+        "melee": "inf"
+      },
+      "at": [
+        58,
+        14
+      ],
+      "knocked": [
+        "chest @ 13.15 s"
+      ]
+    },
+    "heavy": {
+      "kind": "machine",
+      "alive": true,
+      "hp": 420,
+      "shots": 3,
+      "hits": 2,
+      "headshots": 0,
+      "damageDealt": 160,
+      "damageTaken": 0,
+      "kills": 2,
+      "reloads": 0,
+      "type": "heavy",
+      "ammo": {
+        "rocket": 0,
+        "melee": "inf"
+      },
+      "at": [
+        70,
+        0
+      ]
+    },
+    "longeye": {
+      "kind": "machine",
+      "alive": true,
+      "hp": 80,
+      "shots": 5,
+      "hits": 1,
+      "headshots": 0,
+      "damageDealt": 80,
+      "damageTaken": 0,
+      "kills": 1,
+      "reloads": 0,
+      "type": "sniper",
+      "ammo": {
+        "railgun": 0,
+        "melee": "inf"
+      },
+      "at": [
+        110,
+        10
+      ]
+    }
+  },
+  "rebelMorale": {
+    "value": 1,
+    "broken": false,
+    "breaks": 1,
+    "rallies": [
+      53.98
+    ]
+  }
+}

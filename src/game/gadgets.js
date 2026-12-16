@@ -16,17 +16,9 @@ import { R, phys, GROUPS, own, removeBody, raycast } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
 import { tierOf, catechism, learn } from './song.js';
 
-export const KIT = {
-  smoke: { name: 'Smoke pot', icon: '☁', cost: 1, start: 2 },
-  rattler: { name: 'Rattler', icon: '♪', cost: 1, start: 1 },
-  snapjaw: { name: 'Snap-jaw', icon: '⋀', cost: 2, start: 1 },
-  pavise: { name: 'Pavise', icon: '▮', cost: 3, start: 1 },
-  grapnel: { name: 'Grapnel', icon: '⚓', cost: 2, start: 2 },
-  mimic: { name: 'Mimic-Beacon', icon: '⌁', cost: 2, start: 1 },
-  fibre: { name: 'Fibre spool', icon: '∿', cost: 1, start: 1 },
-  coffin: { name: 'Signal Coffin', icon: '⚰', cost: 3, start: 1 },
-};
-export const KIT_MAX = 3;
+// The kit's items and carry limit live in kit.js (pure, shared with the stash).
+import { KIT, KIT_MAX } from './kit.js';
+export { KIT, KIT_MAX };
 const HOOK_RANGE = 34, ZIP_LIFE = 120;
 const SMOKE_R = 5.5, SMOKE_LIFE = 18, RATTLE_LIFE = 14, RATTLE_R = 45, MIMIC_LIFE = 30, MIMIC_R = 70, CRAFT_T = 1.6, HOLD_CYCLE = 0.35;
 const tmp = new THREE.Vector3();
