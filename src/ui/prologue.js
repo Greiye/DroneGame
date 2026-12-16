@@ -22,15 +22,12 @@ export const PROLOGUE = [
 
 export function recallLines(eyrie) {
   return [
-    `> FALCONER OF ${eyrie.toUpperCase()}`,
+    `> KNEEL,FALCONER.',
+    ' OPERATOR OF ${eyrie.toUpperCase()}`,
     '',
-    'You took the Vow: the Sparrow holds the wind, comes home, cries the alarm.',
-    'It never chooses. You choose. That is the whole of the oath.',
+    'You are summoned. You must now travel to the Unending Burgh.',
     '',
-    'The Eyrie paid for your bird in silver it did not have.',
-    'One Falconer and a Sparrow are worth a squad of sellswords.',
-    '',
-    'Bring back the salvage. Bring back the bird. Bring back yourself.',
+    'Bring back precious salvage. Let not the wastes change you, nor thine Sparrow Drone.',
   ];
 }
 
