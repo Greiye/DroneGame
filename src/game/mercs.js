@@ -12,6 +12,7 @@ import { freeTree } from '../core/dispose.js';
 import { npcHackPlan } from './hacking.js';
 import { navSteer } from '../ai/nav.js';
 import { Morale } from '../ai/morale.js';
+import { approachPoint } from '../ai/noise.js';
 
 const DEG = Math.PI / 180;
 const LOS = groups(0xffff, GROUP.STATIC);
@@ -455,6 +456,15 @@ export class Mercs {
       return;
     }
     if (sq.alarmT > 0) return; // running and hiding: the job waits
+    // Shared noise (ai/noise.js): a loud fight 30 m or more off means salvage soon. The crew drops what it
+    // was after and works its way to 25 m short of the fight, then waits there for it to end.
+    const heard = !sq.routed && g.noise?.heard(lead.pos, g.enemies?.time || 0, 1, { skipSide: 'folk', minD: 30 });
+    if (heard && heard.n.id !== sq.noiseId && !sq.target?.door) {
+      sq.noiseId = heard.n.id;
+      const p = approachPoint(lead.pos, heard.n, 25);
+      sq.target = { noise: true, pos: new THREE.Vector3(p.x, g.world.groundAt(p.x, p.z), p.z) }; sq.gatherT = 0; sq.goal = sq.target.pos.clone();
+      return;
+    }
     const T = sq.target;
     if (T?.item && !g.loot?.items.has(T.item.id)) sq.target = null;
     if (!sq.target) { sq.target = this.pickTarget(sq, lead.pos); sq.gatherT = 0; sq.goal = sq.target ? sq.target.pos.clone() : g.world.randomGroundPoint(); if (!sq.target) sq.haul = (sq.haul || 0) + 0.5; return; }
@@ -466,6 +476,11 @@ export class Mercs {
         if (dd < 1.4 && d.open > 0.8) m.goInside(d, 12 + Math.random() * 18 + m.id % 3 * 2);
       }
       if (!outside.length) { d.usedT = 120; sq.target = null; }
+      return;
+    }
+    if (sq.target.noise) {
+      // At the edge of the fight: wait while it is still loud, then go back to work.
+      if (Math.hypot(lead.pos.x - sq.target.pos.x, lead.pos.z - sq.target.pos.z) < 4 && (sq.gatherT += dt) > 3 && !g.noise?.heard(lead.pos, g.enemies?.time || 0, 1, { skipSide: 'folk', maxAge: 2 })) sq.target = null;
       return;
     }
     if (Math.hypot(lead.pos.x - sq.target.pos.x, lead.pos.z - sq.target.pos.z) < 2.6) {

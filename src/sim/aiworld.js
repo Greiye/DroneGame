@@ -18,6 +18,7 @@ import { CoverMap } from '../ai/cover.js';
 import { NavGrid } from '../ai/nav.js';
 import { AlertMap } from '../ai/alert.js';
 import { setAiRand } from '../ai/rng.js';
+import { NoiseBoard } from '../ai/noise.js';
 import { stream } from './rng.js';
 
 export const AI_HZ = 30;
@@ -100,6 +101,7 @@ function simulate(script) {
   };
   game.cover = new CoverMap(world);
   game.nav = new NavGrid(world);
+  game.noise = new NoiseBoard();
   game.alert = new AlertMap(game); // levels rise and spread; reinforcement waves are left out of AI replays
   const mgr = game.enemies = new Enemies(game, true, { difficulty: script.difficulty || 'veteran', behavior: script.behavior || 'patrol', weapons: {}, types: {}, maxCount: 40 });
   mgr.targetCount = 0; // no respawns: only the scripted machines
@@ -178,6 +180,7 @@ function simulate(script) {
       action: e.alive ? e.action : 'Destroyed', sawPlayerAt: r.sawPlayerAt, shots: r.shots, coverSpots: r.covers.size,
       lastSeen: e.lastSeen ? [r2(e.lastSeen.x), r2(e.lastSeen.z)] : null, at: [r2(e.position.x), r2(e.position.z)],
       actions: r.actions.slice(0, 40).map(([t, a]) => `${t} ${a}`),
+      ...(e.calledAt !== undefined ? { calledAt: r2(e.calledAt) } : {}), // a scout that got its call out
     };
   }
   const left = [...rec.values()].filter((r) => r.e.alive).length;
@@ -186,6 +189,7 @@ function simulate(script) {
     outcome: !player.alive ? 'player-down' : left === 0 ? 'machines-down' : 'standoff',
     player: { hp: r2(player.hp), shots: player.shots, hits: player.hits, hitsTaken: player.hitsTaken, damageTaken: r2(player.damageTaken) },
     kills, machines,
+    ...(game.alert.calls ? { scoutCalls: game.alert.calls, alertHere: r2(game.alert.level(player.pos)) } : {}),
   };
   mgr.clear?.();
   return out;

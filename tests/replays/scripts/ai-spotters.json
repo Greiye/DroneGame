@@ -1,0 +1,74 @@
+{
+  "name": "ai-spotters",
+  "kind": "ai",
+  "seed": 5150,
+  "seconds": 40,
+  "difficulty": "veteran",
+  "behavior": "patrol",
+  "note": "A Mangonel sits behind a tall wall it can't see over, with two Magpie scouts over the open ground. The player downs one scout before its call goes out; the other calls in a wave and marks the player, and stones fall until the player downs it too. After that the Mangonel is blind and holds its fire.",
+  "walls": [
+    {
+      "x": 0,
+      "z": 105,
+      "hx": 25,
+      "hz": 1.5,
+      "h": 8
+    }
+  ],
+  "machines": [
+    {
+      "type": "artillery",
+      "at": [
+        0,
+        125
+      ],
+      "facing": 180,
+      "post": true
+    },
+    {
+      "type": "scout",
+      "at": [
+        -25,
+        55
+      ]
+    },
+    {
+      "type": "scout",
+      "at": [
+        25,
+        55
+      ]
+    }
+  ],
+  "player": {
+    "hp": 3000,
+    "path": [
+      {
+        "t": 0,
+        "at": [
+          0,
+          0
+        ]
+      },
+      {
+        "t": 40,
+        "at": [
+          0,
+          0
+        ]
+      }
+    ],
+    "shots": [
+      {
+        "t": 2.5,
+        "at": 1,
+        "dmg": 40
+      },
+      {
+        "t": 22,
+        "at": 2,
+        "dmg": 40
+      }
+    ]
+  }
+}

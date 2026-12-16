@@ -190,7 +190,7 @@ class Lasso extends Tool {
       const c = e.center, to = c.clone().sub(bot.pos), d = to.length();
       // Rope tension pulls the drone toward heavy machines.
       if (d > this.len) {
-        const m = { diver: 2, swarmer: 1, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 }[e.type] || 10;
+        const m = { diver: 2, swarmer: 1, scout: 1, artillery: 30, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 }[e.type] || 10;
         const share = m / (m + bot.mass * 3);
         bot.body.applyImpulse(to.normalize().multiplyScalar((d - this.len) * 40 * share * dt * bot.mass), true);
       }

@@ -5,7 +5,7 @@
   "seconds": 50,
   "difficulty": "veteran",
   "behavior": "patrol",
-  "note": "A long wall hides the player from a Testudo and an Ironclad. The player creeps past the Testudo slowly and crouched (too soft to feel), then walks briskly past the Ironclad (too far for it to hear a walk). The Testudo should feel the brisk footsteps through the ground and come looking; the Ironclad should only learn of it from the Testudo.",
+  "note": "A long wall hides the player from a Testudo and an Ironclad. The player creeps past the Testudo slowly and crouched (too soft to feel), then walks briskly past the Ironclad (too far for it to hear a walk). The Testudo should feel the brisk footsteps through the ground and come looking; the Ironclad should only come once it hears the Testudo's guns.",
   "walls": [
     {
       "x": 0,

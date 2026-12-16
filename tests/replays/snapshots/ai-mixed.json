@@ -5,11 +5,11 @@
   "ticks": 900,
   "outcome": "standoff",
   "player": {
-    "hp": 1256.97,
+    "hp": 1045.59,
     "shots": 7,
     "hits": 7,
     "hitsTaken": 13,
-    "damageTaken": 243.03
+    "damageTaken": 454.41
   },
   "kills": [
     {
@@ -26,7 +26,7 @@
       "broken": 0,
       "action": "Engaging",
       "sawPlayerAt": 0.47,
-      "shots": 26,
+      "shots": 24,
       "coverSpots": 0,
       "lastSeen": [
         -10,
@@ -39,8 +39,8 @@
       "actions": [
         "0 Patrolling",
         "0.47 Engaging",
-        "27.13 Rearming",
-        "27.2 Engaging"
+        "27.93 Rearming",
+        "28 Engaging"
       ]
     },
     "crawler#102": {
@@ -57,7 +57,7 @@
         15
       ],
       "at": [
-        -10.36,
+        -10.73,
         32.9
       ],
       "actions": [
@@ -65,9 +65,9 @@
         "0.03 Patrolling",
         "0.5 Investigating",
         "1.5 Moving to cover",
-        "7.97 In cover",
         "8.03 Calling for help",
-        "9.57 In cover"
+        "9.57 Moving to cover",
+        "9.7 In cover"
       ]
     },
     "runner#103": {
@@ -107,8 +107,8 @@
         15
       ],
       "at": [
-        27.83,
-        73.92
+        33.6,
+        69.78
       ],
       "actions": [
         "0 Idle",

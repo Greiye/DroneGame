@@ -57,3 +57,10 @@ test('label shows a machine\'s senses and injuries', () => {
   assert.ok(label.lines.includes('senses 200° · ground 22 m'));
   assert.ok(label.lines.includes('hurt: lame, desperate'));
 });
+
+test('label shows a scout calling and a Mangonel without marks', () => {
+  const scout = describe(machine({ call: { calling: true, t: 2.2 } })).find((s) => s.kind === 'label');
+  assert.ok(scout.lines.includes('calling a wave in 3s'));
+  const gun = describe(machine({ T: { name: 'Mangonel', kind: 'humanoid', detect: 90, scale: 1.25, artillery: true }, action: 'Patrolling' })).find((s) => s.kind === 'label');
+  assert.ok(gun.lines.includes('no fresh mark: blind'));
+});

@@ -17,6 +17,8 @@ import { MemoryBook, FORGET_BELOW } from '../ai/memory.js';
 import { PART_BIT } from './parts-bits.js';
 import { sensesOf, senseLabel, coneFactor, vibrationRate, sonarRate } from '../ai/senses.js';
 import { injuries, bias as injuryBias, hearK } from '../ai/injury.js';
+import { loudness } from '../ai/noise.js';
+import { ScoutCall, MarkBoard, MARK_EVERY, scatterOf, shellVelocity } from '../ai/spotters.js';
 
 /* Sense tables: a host builds its eyes and ears from what its forge salvages (bible §3.3, parts culture).
    sight scales sight range, hear scales gunfire and footstep radii, night is the exponent on darkness,
@@ -42,15 +44,19 @@ export const ENEMY_TYPES = {
   crawler: { name: 'Testudo', kind: 'crawler', hp: 180, walk: 3, run: 4.5, detect: 120, scale: 1, weapons: ['minigun', 'plasma'], tint: '#4b5058', keep: [12, 50], weight: 12, cover: 0.6, amphib: 'swim' },
   hk: { name: 'Wyvern', kind: 'flyer', hp: 220, speed: 16, detect: 220, weapons: ['plasma', 'rocket'], all: true, alt: [22, 40], keep: [30, 70], radius: 1.1, weight: 6 },
   diver: { name: 'Kingfisher', kind: 'flyer', hp: 45, speed: 24, detect: 150, weapons: ['talon'], alt: [6, 14], keep: [0, 0], radius: 0.5, small: true, weight: 4, cap: 0.12, diver: true },
+  // Spotters (ai/spotters.js): Magpie scouts call in hunt waves and mark targets; Mangonels can only shell marks.
+  scout: { name: 'Magpie', kind: 'flyer', hp: 30, speed: 18, detect: 240, weapons: [], alt: [18, 32], keep: [40, 80], radius: 0.45, small: true, weight: 3, cap: 0.08, scout: true },
+  artillery: { name: 'Mangonel', kind: 'humanoid', style: 'heavy', hp: 300, walk: 0.8, run: 1.2, detect: 90, scale: 1.25, weapons: ['stone'], tint: '#6b6253', keep: [70, 230], weight: 2, cap: 0.04, cover: 0.2, artillery: true },
   swarmer: { name: 'Hornet', kind: 'flyer', hp: 12, speed: 30, detect: 200, weapons: ['kamikaze'], alt: [8, 25], keep: [0, 0], radius: 0.35, small: true, weight: 5, group: [3, 5], cap: 0.25 },
 };
 export const TYPE_IDS = Object.keys(ENEMY_TYPES);
-export const TETHER_MASS = { diver: 2, swarmer: 1, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 };
+export const TETHER_MASS = { diver: 2, swarmer: 1, scout: 1, artillery: 30, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 };
 
 export const ENEMY_WEAPONS = {
   plasma: { name: 'Wyrmfire', range: 120, gap: 0.18, burst: 2, pause: 2.6, dmg: 12, speed: 75, proj: 'bolt' },
   minigun: { name: 'Hailguns', range: 95, gap: 0.11, burst: 6, pause: 3.2, dmg: 7, proj: 'hitscan', spread: 2.6 },
   rocket: { name: 'Fire-arrows', range: 170, gap: 0, burst: 1, pause: 4, dmg: 70, splash: 5, speed: 32, proj: 'rocket', homing: 1.1 },
+  stone: { name: 'Mangonel stones', range: 230, gap: 0, burst: 1, pause: 7, dmg: 55, splash: 7, proj: 'shell', always: true },
   railgun: { name: 'Ballistae', range: 280, gap: 0, burst: 1, pause: 4.5, charge: 1.4, dmg: 80, proj: 'rail' },
   emp: { name: 'Hex-bursts', range: 30, gap: 0, burst: 1, pause: 7, splash: 7, speed: 17, proj: 'emp' },
   melee: { name: 'Claws', range: 1.9, gap: 0, burst: 1, pause: 1.0, dmg: 22, proj: 'melee' },
@@ -313,6 +319,8 @@ function buildTree() {
   const hasTarget = (x) => !!x.target?.alive;
   return sel('root', [
     seq('Rearm', [cond((x) => x.needAmmo), act('Rearming', (x) => x.rearm())]),
+    // A Mangonel fires only on a scout's fresh mark, whatever it sees itself.
+    seq('Shell', [cond((x) => x.T.artillery && !!x.freshMark()), act('Shelling', (x) => x.shell())]),
     seq('Combat', [cond(hasTarget), sel('fight', [
       // Utility scores (ai/utility.js) pick between the branches that could run: a badly hurt machine
       // always falls back; a wounded one under fire does when retreat outscores the rest.
@@ -474,8 +482,48 @@ class Enemy {
       if (bestVisible || beh === 'swarm') { this.lastSeen = best.pos.clone(); this.seenT = 0; this.searchPts = null; this.mind.note(key, best.pos, best.vel, mgr.time || 0, 'seen'); }
       else if (near) { this.lastSeen = shared.pos.clone(); this.lastVel = shared.vel; this.seenT = Math.min(this.seenT, 1.5); this.searchPts = null; this.mind.note(key, shared.pos, shared.vel, (mgr.time || 0) - 1.5, 'radio'); }
       // Otherwise: no peeking at where the player really is. They search from the last sighting.
-    } else this.visible = false;
+    } else { this.visible = false; this.hearFight(TS.hear * hk); }
     this.wasVisible = this.visible;
+  }
+
+  // Shared noise (ai/noise.js): an idle machine goes to look at a loud fight it hears, anyone's.
+  hearFight(hear) {
+    const mgr = this.mgr, board = mgr.game.noise;
+    if (!board || mgr.staleWrit || this.standT > 0) return;
+    const got = board.heard(this.position, mgr.time || 0, hear * mgr.senseOf(this).hear, { minD: 6 });
+    if (!got || (got.n.id === this.noiseId && this.heard && this.heardT < 4)) return;
+    const err = got.d * 0.12;
+    this.noiseId = got.n.id;
+    this.heard = new THREE.Vector3(got.n.x + (rand() - 0.5) * err, got.n.y, got.n.z + (rand() - 0.5) * err);
+    this.heardT = 0;
+  }
+
+  // Magpie scout: calls in a wave on what it sees, and marks it for Mangonels.
+  spot(dt) {
+    const mgr = this.mgr, g = mgr.game, t = this.target, now = mgr.time || 0;
+    const sees = !!(this.visible && t?.alive && t.kind !== 'enemy' && t.kind !== 'lantern');
+    this.call ||= new ScoutCall();
+    const r = this.call.update(dt, sees);
+    if (r === 'start') {
+      if (g.human?.alive && g.human.pos.distanceTo(this.position) < 200) { g.hud?.toast(`${this.T.name} scout is calling you in: down it within 3 s`, 2600); sfx.alarm?.(); }
+    } else if (r === 'sent') {
+      this.calledAt = now;
+      g.alert?.call(this.position);
+      if (g.human?.alive && g.human.pos.distanceTo(this.position) < 200) g.hud?.toast(`${this.T.name} got its call out: a hunt wave is coming`, 2400);
+    }
+    if (sees && (this.markT = (this.markT || 0) - dt) <= 0) { this.markT = MARK_EVERY; (mgr.marks ||= new MarkBoard()).put(t.pos, now, this); }
+  }
+
+  freshMark() { return this.mgr.marks?.fresh(this.mgr.time || 0, this.position, this.range) || null; }
+
+  // Mangonel: turn to the newest mark and lob a stone at it.
+  shell() {
+    const o = this.out, m = this.freshMark();
+    if (!m) return FAILURE;
+    const pos = new THREE.Vector3(m.x, m.y, m.z);
+    o.goal = null; o.face = pos; o.shoot = false;
+    this.engage({ pos, vel: new THREE.Vector3(), kind: 'point', alive: true, mark: true, age: m.age }, this.flat(this.position, pos), this.dt);
+    return RUNNING;
   }
 
   canSee(from, to, d, thermal = false) {
@@ -498,6 +546,7 @@ class Enemy {
     if (this.lameT > 0) this.lameT -= dt;
     if (this.unbalT > 0) this.unbalT -= dt;
     if (this.sunderT > 0) this.sunderT -= dt;
+    if (this.T.scout) this.spot(dt);
     if (this.skewT > 0) this.skewT -= dt;
     if (this.driftT > 0) this.driftT -= dt;
     if (this.wakeT > 0) { this.wakeT -= dt; if (this.feverT > 0) this.feverT += dt * 0.5; } // Wakefulness: no cool-down, fever runs long
@@ -963,6 +1012,7 @@ class Enemy {
       w.cd -= dt;
       if (d > W.range * (W.proj === 'melee' || W.proj === 'kamikaze' ? 1 : 1.05) || !facing) { w.charge = 0; continue; }
       if (w.cd > 0 || w.ammo <= 0) continue;
+      if (W.proj === 'shell' && !t.mark) continue; // a Mangonel is blind without a spotter's mark
       if (t.kind === 'point' && (W.proj === 'melee' || W.proj === 'kamikaze' || W.proj === 'emp')) continue; // suppressing fire: guns only
       if (W.proj === 'rail' && w.charge < W.charge) {
         w.charge += dt;
@@ -970,6 +1020,7 @@ class Enemy {
         continue;
       }
       this.fire(w, t, d, diff);
+      mgr.game.noise?.emit(this.position, loudness(W), mgr.time || 0, 'machine'); // other machines and crews hear the fight
       w.charge = 0;
       w.left--;
       if (--w.ammo <= 0 && this.weapons.every((x) => x.ammo <= 0 || x.W.proj === 'melee' || x.W.proj === 'kamikaze')) this.needAmmo = true;
@@ -1011,6 +1062,14 @@ class Enemy {
       case 'hitscan': fire.hitscan(muzzle, dir, W.range, dmg, 'line'); break;
       case 'rail': fire.hitscan(muzzle, dir, W.range, dmg, 'rail'); break;
       case 'melee': this.anim.swing = 1.2; mgr.game.damageTarget(t, dmg, 'Torn apart', { part: ['torso', 'torso', 'armL', 'armR', 'head'][Math.floor(rand() * 5)], from: this.position }); break;
+      case 'shell': {
+        // Lobbed over walls onto the mark, scattered by the mark's age and the range.
+        const sc = scatterOf(t.age || 0, d), land = t.pos.clone().add(new THREE.Vector3((rand() - 0.5) * 2 * sc, 0, (rand() - 0.5) * 2 * sc));
+        land.y = mgr.game.world.groundAt(land.x, land.z);
+        const v = shellVelocity(muzzle, land);
+        fire.spawn('rocket', muzzle, new THREE.Vector3(v.x, v.y, v.z), { dmg, splash: W.splash, ballistic: true, life: v.T + 0.5 });
+        break;
+      }
       case 'kamikaze': mgr.game.enemyBlast(this.position.clone(), W.splash, dmg, 'Hornet'); mgr.kill(this, null, null, true, true); break;
       default: break;
     }
@@ -1121,7 +1180,7 @@ class Enemy {
       target = p.clone(); target.y = floodY - 0.9;
     } else if (this.target && face) {
       if (this.type === 'swarmer') target = this.target.pos.clone();
-      else { target = this.target.pos.clone(); target.y += 10; const off = p.clone().sub(this.target.pos).setY(0).setLength(this.T.keep[0] + 10); target.add(off); }
+      else { target = this.target.pos.clone(); target.y += this.T.scout ? 22 : 10; const off = p.clone().sub(this.target.pos).setY(0).setLength(this.T.keep[0] + 10); target.add(off); }
     } else target.y = ground + this.alt;
     target.y = Math.max(target.y, ground + ((this.type === 'swarmer' || this.T.diver) && this.target ? 0.5 : this.T.diver && wet ? 0.4 : 4));
     this.submerged = this.T.diver && p.y < floodY - 0.4 && wet;
@@ -1206,7 +1265,7 @@ function paintOf(e, game) {
   if (r < 25) c.lerp(FLECK[r % 2], 0.2);
   return c;
 }
-const TIER_OF = { diver: 0, swarmer: 0, hk: 0, runner: 0, crawler: 0 };
+const TIER_OF = { diver: 0, swarmer: 0, scout: 0, hk: 0, runner: 0, crawler: 0 };
 export class Enemies {
   constructor(game, isHost, cfg) {
     this.game = game;
