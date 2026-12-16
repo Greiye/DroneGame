@@ -38,3 +38,9 @@ jobs:
           name: menu-shots
           path: shots/
           if-no-files-found: warn
+      - name: Print screenshots (base64, for reviewers without artifact access)
+        if: always()
+        run: |
+          for f in $(find shots -name '*.png' | sort); do
+            echo "=== $f"; base64 -w0 "$f"; echo; echo "=== end"
+          done
