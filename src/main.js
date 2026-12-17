@@ -1511,8 +1511,8 @@ function interactions(dt, hin) {
     if (hold && enough) bl.barricade(dt, h); else bl.barT = 0;
   } else if (h.weapon === 'hammer' && game.blinds?.canRig(h)) {
     const bl = game.blinds, kit = game.benches?.kit;
-    if ((bl.roostT = (bl.roostT || 0) - dt) <= 0) { bl.roostT = 0.5; bl.here = bl.roost(h.pos, h.body); }
-    prompt = `Hold ${key} rig a Field-Blind (${bl.here.label})${bl.rigT > 0 ? ` · ${Math.round((bl.rigT / 4) * 100)}%` : bl.blind ? ' (strikes the old one)' : ''}${kit ? ` · ${key} deploy workbench` : ''}`;
+    if (!bl.here || (bl.roostT = (bl.roostT || 0) - dt) <= 0) { bl.roostT = 0.5; bl.here = bl.roost(h.pos, h.body); }
+    prompt = `Hold ${key} rig a Field-Blind (${bl.here?.label || 'roost'})${bl.rigT > 0 ? ` · ${Math.round((bl.rigT / 4) * 100)}%` : bl.blind ? ' (strikes the old one)' : ''}${kit ? ` · ${key} deploy workbench` : ''}`;
     if (hold) bl.rig(dt, h); else bl.rigT = 0;
     if (tap && kit && game.benches.deploy(h)) hud.toast('Workbench deployed', 1200);
   } else if (game.benches?.kit && h.weapon === 'hammer' && (h.moved || 0) < 0.3 && h.stance !== 'prone' && !h.swimNow && !(h.wetT > 5.5)) {

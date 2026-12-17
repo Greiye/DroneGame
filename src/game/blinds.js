@@ -15,7 +15,7 @@ import { raycast, R, phys, GROUPS, own, disown } from '../core/physics.js';
 export const RIG_TIME = 4, SHROUD_R = 2.6, STAKE_R = 9, STAKES = 4, BAR_TIME = 2.5, BAR_COST = 2, BAR_MAX = 2;
 
 export class Blinds {
-  constructor(game, hud) { this.game = game; this.hud = hud; this.blind = null; this.rigT = 0; this.alarmT = 0; this.t = 0; }
+  constructor(game, hud) { this.game = game; this.hud = hud; this.blind = null; this.rigT = 0; this.alarmT = 0; this.t = 0; this.roostT = 0; this.here = null; }
 
   // Can the human rig one here?
   canRig(h) {
