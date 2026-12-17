@@ -11,7 +11,13 @@ module.exports = async (t) => {
   const shot = async (page, name) => { if (shots) { await page.waitForTimeout(500); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
   const tap = async (page, key) => { await page.keyboard.down(key); await page.waitForTimeout(200); await page.keyboard.up(key); };
   const stage = (page) => page.evaluate(() => window.__coldOpen.stage);
-  const waitStage = (page, want, ms) => page.waitForFunction((w) => window.__coldOpen.stage === w, want, { timeout: ms });
+  // Wait until the intro has entered a stage (it may already be past it on a slow frame), and on a
+  // timeout say where it actually is.
+  const state = (page) => page.evaluate(() => { const g = window.__game, h = g.human, co = window.__coldOpen; return { stage: co.stage, last: co.last, log: co.log.join('>'), mode: g.controlMode, bot: !!g.bot, paused: !!g.paused, intro: !!g.intro, next: !!g._coldOpenNext, alive: h?.alive, hp: h?.hp, bleed: h?.wounds?.armL?.bleed, t: g.coldOpen?.s.t }; });
+  const waitStage = async (page, want, ms) => {
+    try { await page.waitForFunction((w) => window.__coldOpen.log.includes(w), want, { timeout: ms }); }
+    catch (e) { throw new Error(`cold open never reached "${want}": ${JSON.stringify(await state(page))}`); }
+  };
   const panel = (page) => page.evaluate(() => { const el = document.querySelector('#coldopen'); return { shown: !el.hidden, title: el.querySelector('.co-t').textContent }; });
   const fast = () => Object.assign(window.__coldOpen.CO, { flightMax: 3, markedS: 1.5, downedS: 0.5 });
 

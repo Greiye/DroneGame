@@ -2881,7 +2881,7 @@ function coldOpenAct(a) {
   const co = game.coldOpen, h = game.human;
   if (!co) return;
   switch (a.type) {
-    case 'stage': coldOpenPanel(a.stage); menuUI?.sync(); break;
+    case 'stage': coldOpenDebug.log.push(a.stage); coldOpenPanel(a.stage); menuUI?.sync(); break;
     case 'launch':
       launchDrone();
       co.bot = game.bot;
@@ -2980,6 +2980,7 @@ const coldOpenDebug = {
   CO,
   get stage() { return game.coldOpen?.s.stage ?? (game._coldOpenNext ? 'pending' : 'none'); },
   last: null, // how the last cold open ended: 'done', 'skipped' or 'down'
+  log: [], // every stage the cold opens of this page have entered, in order (for tests)
   warp(to) {
     const co = game.coldOpen, h = game.human;
     if (!co || !h) return false;
