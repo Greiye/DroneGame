@@ -14,10 +14,14 @@ module.exports = async (t) => {
   // Input is polled once a frame, so a key must stay down until the game has run a frame with it.
   const frames = (page, n = 2) => page.evaluate((k) => new Promise((r) => { const f = (i) => (i <= 0 ? r() : requestAnimationFrame(() => f(i - 1))); f(k); }), n);
   const tap = async (page, key) => { await page.keyboard.down(key); await page.waitForTimeout(200); await frames(page); await page.keyboard.up(key); await frames(page, 1); };
+  // A short press for R and H: down for exactly one game frame. The game's own frame callback was
+  // queued before ours, so it polls the key first. R held past 0.3 s of game time (three frames here)
+  // would be a magazine check, not a reload.
+  const press = async (page, key) => { await frames(page, 1); await page.keyboard.down(key); await frames(page, 1); await page.keyboard.up(key); await frames(page, 2); };
   const stage = (page) => page.evaluate(() => window.__coldOpen.stage);
   // Wait until the intro has entered a stage (it may already be past it on a slow frame), and on a
   // timeout say where it actually is.
-  const state = (page) => page.evaluate(() => { const g = window.__game, h = g.human, co = window.__coldOpen; return { stage: co.stage, last: co.last, log: co.log.join('>'), mode: g.controlMode, bot: !!g.bot, paused: !!g.paused, intro: !!g.intro, next: !!g._coldOpenNext, alive: h?.alive, hp: h?.hp, bleed: h?.wounds?.armL?.bleed, t: g.coldOpen?.s.t }; });
+  const state = (page) => page.evaluate(() => { const g = window.__game, h = g.human, co = window.__coldOpen; return { stage: co.stage, last: co.last, log: co.log.join('>'), mode: g.controlMode, bot: !!g.bot, paused: !!g.paused, intro: !!g.intro, next: !!g._coldOpenNext, alive: h?.alive, hp: h?.hp, bleed: h?.wounds?.armL?.bleed, t: g.coldOpen?.s.t, weapon: h?.weapon, coWeapon: g.coldOpen?.weapon, ammo: h && h.ammo[h.weapon] && { mag: h.ammo[h.weapon].mag, reserve: h.ammo[h.weapon].reserve, mags: h.ammo[h.weapon].mags }, reloading: h?.reloading, plan: h?.plan?.kind }; });
   const waitStage = async (page, want, ms) => {
     try { await page.waitForFunction((w) => window.__coldOpen.log.includes(w), want, { timeout: ms }); }
     catch (e) { throw new Error(`cold open never reached "${want}": ${JSON.stringify(await state(page))}`); }
@@ -53,7 +57,7 @@ module.exports = async (t) => {
     await page.waitForFunction(() => document.querySelector('#menu').hidden, null, { timeout: 30000 });
 
     // A light bleed clots on its own after 30 s; dressing it ends the step well before that.
-    await tap(page, 'KeyH');
+    await press(page, 'KeyH');
     await waitStage(page, 'wreck', 60000);
     t.check(await page.evaluate(() => window.__game.human.wounds.armL.bleed === 0), 'H dressed the arm');
     await shot(page, 'wreck');
@@ -65,7 +69,9 @@ module.exports = async (t) => {
     await shot(page, 'reload');
     // Three loose bolts instead of a full box, so the bolt-by-bolt load takes a few frames.
     await page.evaluate(() => { const h = window.__game.human; h.ammo[h.weapon].reserve = 3; });
-    for (let i = 0; i < 6 && (await stage(page)) === 'reload'; i++) { await tap(page, 'KeyR'); await page.waitForTimeout(8000); }
+    // One press starts the bolt-by-bolt load, which then runs on its own; press again only if it stopped.
+    const loading = () => page.evaluate(() => window.__game.human.reloading > 0);
+    for (let i = 0; i < 6 && (await stage(page)) === 'reload'; i++) { if (!(await loading())) await press(page, 'KeyR'); await page.waitForTimeout(10000); }
     await waitStage(page, 'fight', 90000);
     const foes = await page.evaluate(() => window.__game.coldOpen.foes.map((e) => ({ type: e.type, alive: e.alive })));
     t.check(foes.length === 1 && foes[0].type === 'walker' && foes[0].alive, 'one Ironclad comes for the Falconer', foes);
