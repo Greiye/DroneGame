@@ -5,7 +5,7 @@ module.exports = async (t) => {
   await t.startGame(page);
   const shove = (type) => page.evaluate(async (type) => {
     const g = window.__game, E = g.enemies;
-    const e = E.list.find((x) => x.alive && x.type === type && !x.proxy) || E.spawn(type, g.human.position.clone().setX(g.human.position.x + 12).setY(g.human.position.y + 0.3));
+    const e = E.spawn(type, g.human.pos.clone().setX(g.human.pos.x + 12).setY(g.human.pos.y + 0.3)); // fresh: not asleep, stunned or tethered
     if (!e) return null;
     e.staggerT = 6; // freeze its own stride so only the shove moves it
     await new Promise((r) => setTimeout(r, 1500)); // settle onto the ground
@@ -17,13 +17,15 @@ module.exports = async (t) => {
     const moved = e.position.x - p0.x;
     e.staggerT = 0; e.reactT = 0; e.hp = Math.max(e.hp, 500); // survive the heavy hit so the stagger can be read
     E.damage(e, 60, dir.clone(), e.center.clone());
-    return { moved: +moved.toFixed(2), flinched, stagger: +e.staggerT.toFixed(2), hpLost: hp0 - e.hp, alive: e.alive };
+    return { dormant: !!e.dormant, stun: e.stunT || 0, moved: +moved.toFixed(2), flinched, stagger: +e.staggerT.toFixed(2), hpLost: hp0 - e.hp, alive: e.alive };
   }, type);
   const w = await shove('walker');
   t.log('walker', w);
   t.check(w && w.flinched, 'a hit flinches the torso', w);
   t.check(w.moved > 0.15, 'four rifle hits shove an Ironclad back', w);
   t.check(w.alive && w.stagger > 0.2, 'a 60-damage hit staggers an Ironclad', w);
+  const woke = await page.evaluate(() => { const E = window.__game.enemies; const e = E.list.find((x) => x.alive && !x.proxy && x.T.kind !== 'flyer'); if (!e) return null; e.dormant = true; E.damage(e, 5, e.position.clone().set(1, 0, 0), e.center.clone()); return !e.dormant; });
+  t.check(woke === true, 'a shot wakes a sleeping machine', woke);
   const h = await shove('heavy');
   t.log('heavy', h);
   t.check(h && h.moved < w.moved * 0.6, 'a Siegebreaker gives far less ground', { heavy: h?.moved, walker: w.moved });
