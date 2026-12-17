@@ -77,12 +77,16 @@ module.exports = async (t) => {
     t.check(foes.length === 1 && foes[0].type === 'walker' && foes[0].alive, 'one Ironclad comes for the Falconer', foes);
     await shot(page, 'fight');
 
-    await page.evaluate(() => window.__coldOpen.clearFoes());
+    // The ward's own machines roam during the minutes this takes at CI's frame rate; keep the Falconer up.
+    await page.evaluate(() => { const h = window.__game.human; h.hp = h.maxHp; window.__coldOpen.clearFoes(); });
     await waitStage(page, 'extract', 60000);
     p = await panel(page);
     t.check(p.title === 'Fall back to the safehouse', 'the panel points to the safehouse', p);
-    t.check(await page.evaluate(() => window.__coldOpen.warp('safehouse')), 'moved the Falconer to the safehouse');
-    await page.waitForFunction(() => window.__coldOpen.last === 'done', null, { timeout: 60000 });
+    // On a slow frame the intro can already have ended here (the Falconer reached the walls or fell).
+    const home = await page.evaluate(() => window.__coldOpen.stage !== 'extract' || window.__coldOpen.warp('safehouse'));
+    t.check(home, 'moved the Falconer to the safehouse', await state(page));
+    try { await page.waitForFunction(() => window.__coldOpen.last === 'done', null, { timeout: 60000 }); }
+    catch (e) { throw new Error(`cold open did not finish: ${JSON.stringify(await state(page))}`); }
     const end = await page.evaluate(() => ({ panel: !document.querySelector('#coldopen').hidden, mews: window.__game.hangar?.count, seen: localStorage.getItem('skydrone.coldopen'), stage: window.__coldOpen.stage }));
     t.check(!end.panel && end.stage === 'none', 'the intro is over and its panel is gone', end);
     t.check(end.mews >= 2, 'the lost Sparrow was replaced at the safehouse', end);
