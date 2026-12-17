@@ -5,6 +5,7 @@ import SOLDIER from '../assets/soldierModel.js';
 import PROPS from '../assets/propModels.js';
 import KIT from '../assets/kitModels.js';
 import ROBOT from '../assets/robotModel.js';
+import KORI from '../assets/koriModel.js';
 
 const BASE = import.meta.env?.BASE_URL ?? '/';
 const raw = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
@@ -86,6 +87,16 @@ export const soldierJoint = (pivot) => SOLDIER[pivot].at;
 const robotGeos = {};
 export const robotGeo = (pivot) => (robotGeos[pivot] ||= decodeGeo(ROBOT[pivot].g));
 export const robotJoint = (pivot) => ROBOT[pivot].at;
+
+// ---------- KORI, the player's operator (tools/cut-kori.py; made in Tripo, own 512 px texture) ----------
+const koriGeos = {};
+export const koriGeo = (pivot) => (koriGeos[pivot] ||= decodeGeo(KORI[pivot].g));
+export const koriJoint = (pivot) => KORI[pivot].at;
+let koriMat = null;
+export function koriMaterial() {
+  if (!koriMat) { koriMat = new THREE.MeshStandardMaterial({ map: modelTexture('kori.webp'), roughness: 0.85, metalness: 0 }); koriMat.userData.heat = 0.9; }
+  return koriMat;
+}
 
 // ---------- props (palette atlas) ----------
 let paletteMat = null;

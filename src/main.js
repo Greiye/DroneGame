@@ -24,7 +24,7 @@ import { Human, AURA_RADIUS, partAt, HUMAN_WEAPONS } from './game/human.js';
 import { halveAmmo, spareBolts } from './game/magazine.js';
 import { createColdOpen, stepColdOpen, skipColdOpen, isActive as coldOpenOn, OBJECTIVES as CO_OBJ, STEPS as CO_STEPS, CO, pickMark, seeded, shouldPlay as coldOpenWanted } from './game/coldOpen.js';
 import { LOADOUT_WEAPONS, ARMOR, CYBER, CUNNING, POWER_OK, RUST_HEAL, TIER_NAMES, tierOpen, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
-import { Mission, generateMission } from './game/missions.js';
+import { Mission, generateMission, MODIFIERS } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS, SENSE_TABLES } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
 import { Session } from './net/session.js';
@@ -49,6 +49,7 @@ import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
 import { Hints } from './ui/hints.js';
 import { pickRoad, roadById } from './game/roads.js';
+import { makeRoute, pickNode, take, nextCol, roadOf, isValidRoute } from './game/route.js';
 import { RunLog } from './game/runlog.js';
 import { ROLES, ROLE_K, role as roleOf, normalizeRole } from './game/roles.js';
 import { COUNTER_HEXES, SLOTS, SLOT_NAMES, counterHex, normalizeCounterHexes, getStanding, addStanding, standingName, blackBoxLines, isUnbound } from './game/counterhex.js';
@@ -227,10 +228,11 @@ $('#btn-fire1').addEventListener('pointerup', () => input.touch.held.delete('fir
 $('#btn-fire2').addEventListener('pointerdown', () => input.touch.held.add('grenade'));
 $('#btn-fire2').addEventListener('pointerup', () => input.touch.held.delete('grenade'));
 input.bindButton($('#btn-kit'), 'kit');
-if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+// Two flags: .phone = a touch device (never cleared), .touch = the touch HUD is on (a gamepad can turn it off).
+if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch', 'phone');
 // Share of buildings with walk-in interiors (the host's value is used by everyone in multiplayer).
 const INTERIORS = matchMedia('(pointer: coarse)').matches ? 0.25 : 0.5;
-addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
+addEventListener('touchstart', () => { document.body.classList.add('touch', 'phone'); applyPadUI(); }, { once: true, passive: true });
 
 const hud = new Hud();
 // F8 (or ?aidebug): what every nearby machine is thinking, drawn over the game.
@@ -238,7 +240,29 @@ const aiDebug = new AiDebug();
 aiDebug.onToggle = (on) => hud.toast(on ? 'AI debug overlay on (F8)' : 'AI debug overlay off', 1400);
 let builder = null;
 const ensureBuilder = async () => builder ||= new (await import('./ui/builder.js')).Builder();
-input.onDevice = () => { if (game.bot) hud.setupDrone(game.bot); };
+input.onDevice = () => { applyPadUI(); if (game.bot) hud.setupDrone(game.bot); };
+
+/* Phone with a gamepad (Settings → Game). On a touch device the sticks and buttons cover the screen;
+   with a pad in hand they only get in the way. settings.padTouch: 'auto' hides them while the pad is the
+   last thing used (touch the screen and they come back), 'connected' whenever a pad is plugged in, 'show'
+   never hides them. settings.padLayout 'full' drops the thumb-room phone layout for the desktop one while
+   the pad drives; padNav keeps Menu and Full-screen; padScale sizes the HUD for a phone held at arm's length. */
+function applyPadUI() {
+  const b = document.body;
+  const phone = b.classList.contains('phone');
+  const padUsed = input.device === 'pad', padIn = !!input.pad.connected || padUsed;
+  const mode = settings.padTouch || 'auto';
+  const padDrives = phone && (mode === 'connected' ? padIn : mode === 'auto' && padUsed);
+  b.classList.toggle('pad-notouch', padDrives);
+  const full = padDrives && settings.padLayout === 'full';
+  b.classList.toggle('touch', phone && !full);
+  b.classList.toggle('pad-full', full); // desktop placement, but still sized for a phone screen
+  b.classList.toggle('pad-nonav', padDrives && settings.padNav === false);
+  b.style.setProperty('--pad-hud', padDrives ? String((settings.padScale ?? 100) / 100) : '1');
+  if (padDrives && !store.get('skydrone.padhint')) { store.set('skydrone.padhint', '1'); hud.toast('Gamepad: touch controls hidden. Settings → Game → Phone with a gamepad', 4000); }
+}
+addEventListener('gamepadconnected', () => { input.poll?.(); applyPadUI(); });
+addEventListener('gamepaddisconnected', () => setTimeout(() => { input.setDevice(document.body.classList.contains('phone') ? 'touch' : 'kbm'); applyPadUI(); }, 0));
 
 // ---------- game state ----------
 const game = {
@@ -1721,7 +1745,7 @@ const RUN_KEY = 'skydrone.run';
 function saveRun() {
   if (game.net || game.side === 'machine' || game.world?.kind === 'google' || game.runOver) return;
   const st = { ...game.stats, start: performance.now() - game.stats.start }; // elapsed ms, rebased on resume
-  try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, pack: currentPack(), runId: game.runlog.run?.id || null, mode: game.mode, size: normalizeWardSize(settings.citySize), at: Date.now() })); } catch { /* storage full / private mode: no save */ }
+  try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, pack: currentPack(), runId: game.runlog.run?.id || null, mode: game.mode, size: game.wardMode?.key || normalizeWardSize(settings.citySize), route: game.route || null, at: Date.now() })); } catch { /* storage full / private mode: no save */ }
   syncContinue();
 }
 function loadRun(anyWard = false) { try { const r = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return r?.v === 1 && (r.ward > 0 || anyWard) ? r : null; } catch { return null; } }
@@ -1805,10 +1829,18 @@ async function roadTravel(side) {
   if (game.roadOpen || game.traveling) return;
   if (game.side === 'machine') { travel(Math.floor(Math.random() * 1e9), OPPOSITE[side]); return; }
   game.roadOpen = true; input.enabled = false; document.exitPointerLock?.();
-  const r = await pickRoad((game.mapIndex || 0) + 2);
+  let r, size = settings.citySize;
+  const route = game.route;
+  if (isValidRoute(route) && route.path.length === (game.mapIndex || 0) + 1 && nextCol(route)) {
+    const st = getStanding();
+    const j = await pickNode(route, { standing: st, unbound: isUnbound(st), mods: MODIFIERS });
+    const node = take(route, j);
+    r = roadOf(node); size = node.size;
+  } else r = await pickRoad((game.mapIndex || 0) + 2); // past the chalked route (or a save from before it)
+  game.nextSize = normalizeWardSize(size);
   // Bake the next ward in a worker while the stash is open (src/world/bake).
   const nextSeed = Math.floor(Math.random() * 1e9);
-  prebake(arenaBakeCfg({ seed: nextSeed, size: normalizeWardSize(settings.citySize), layout: settings.cityLayout || 'grid' }));
+  prebake(arenaBakeCfg({ seed: nextSeed, size: game.nextSize, layout: settings.cityLayout || 'grid' }));
   await stashBetweenWards((game.mapIndex || 0) + 2);
   game.roadOpen = false; input.enabled = true;
   game.road = r;
@@ -1923,7 +1955,7 @@ async function warmShaders() {
   const t0 = performance.now();
   const hidden = [];
   // Phones: compile only what is visible (keeps peak GPU memory and the stall down).
-  const lite = document.body.classList.contains('touch') || perf().preset === 'low';
+  const lite = document.body.classList.contains('phone') || perf().preset === 'low';
   if (!lite) scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
   const extra = new THREE.Scene();
   for (const m of [feed.pass.material, hackCam.mat, droneCam.quad.material]) extra.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
@@ -1958,7 +1990,7 @@ async function travel(seed, entry, remoteCfg) {
   game.traveling = true;
   loading('Crossing into the next zone…');
   await new Promise((r) => setTimeout(r, 50));
-  const cfg = remoteCfg || { kind: 'arena', seed, size: normalizeWardSize(settings.citySize), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
+  const cfg = remoteCfg || { kind: 'arena', seed, size: normalizeWardSize(game.nextSize || settings.citySize), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
   if (!remoteCfg) game.net?.send({ t: 'mapnext', cfg });
   game.exitOpen = false; game.huntOn = false; // the hunt must not tick against a torn-down zone
   if (game.side !== 'machine' && !game.packReady && game.human?.alive && !game.human.machine) { game.pack = surplus(game.human, packCtx(game.human)); game.packReady = true; } // what you carry comes with you
@@ -1985,7 +2017,7 @@ async function travel(seed, entry, remoteCfg) {
   await warmShaders(); // the mission's own props (forge, junctions, cable pods) compile here, not mid-play
   loading(null);
   game.traveling = false;
-  if (!pend) hud.poster({ ascii: 'lion', k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${wardMode(settings.citySize).name} · seed ${String(seed).slice(-6)}`, ms: 2600 });
+  if (!pend) hud.poster({ ascii: 'lion', k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${(game.wardMode || wardMode(settings.citySize)).name} · seed ${String(seed).slice(-6)}`, ms: 2600 });
 }
 
 // Collect every GPU resource the scene graph references (geometry, materials, their textures).
@@ -2534,8 +2566,10 @@ async function startGame() {
     game.money = 0;
     game.stats = { kills: 0, operatorDowns: 0, dronesLost: 0, start: performance.now(), damage: 0, ff: 0, style: 0, droneTime: 0, mercKills: 0 };
     game.bb = { seen: 0, traced: 0, intrusions: 0, hijacks: 0, lost: 0, drops: 0, trace: 0 };
-    game.road = null;
+    game.road = null; game.nextSize = null;
+    game.route = !game.net || game.net.isHost ? makeRoute(Math.floor(Math.random() * 2 ** 31), { standing: getStanding(), startSize: settings.citySize, wards: RUN_WARDS }) : null;
     if (resume) {
+      game.route = isValidRoute(resume.route) ? resume.route : null;
       game.mode = resume.mode || game.mode;
       worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: normalizeWardSize(resume.size), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: resume.ward, mode: game.mode };
       game.money = resume.money || 0;
@@ -2740,6 +2774,11 @@ function syncMenu() {
   $('#opt-intro').checked = !store.get(CO_SEEN) || !!settings.replayIntro;
   $('#opt-dof').checked = settings.blur === true;
   $('#opt-crouch').value = settings.crouchMode || 'toggle';
+  $('#opt-padtouch').value = settings.padTouch || 'auto';
+  $('#opt-padlayout').value = settings.padLayout || 'phone';
+  $('#opt-padnav').checked = settings.padNav !== false;
+  $('#opt-padscale').value = settings.padScale ?? 100; $('#padscale-label').textContent = `${$('#opt-padscale').value}%`;
+  applyPadUI();
   $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
   $('#opt-adsmode').value = settings.adsMode || 'hold';
   $('#opt-aimstyle').value = settings.aimStyle || 'bodycam';
@@ -2779,6 +2818,9 @@ function readMenu() {
   { const want = $('#opt-intro').checked; if (!want && !store.get(CO_SEEN)) store.set(CO_SEEN, '1'); settings.replayIntro = want && !!store.get(CO_SEEN); }
   settings.blur = $('#opt-dof').checked;
   settings.crouchMode = $('#opt-crouch').value; game.crouchMode = settings.crouchMode;
+  settings.padTouch = $('#opt-padtouch').value; settings.padLayout = $('#opt-padlayout').value; settings.padNav = $('#opt-padnav').checked;
+  settings.padScale = +$('#opt-padscale').value; $('#padscale-label').textContent = `${settings.padScale}%`;
+  applyPadUI();
   settings.adsSens = +$('#opt-adssens').value; game.adsSens = settings.adsSens; $('#adssens-label').textContent = `${Math.round(settings.adsSens * 100)}%`;
   settings.adsMode = $('#opt-adsmode').value; game.adsMode = settings.adsMode;
   settings.aimStyle = $('#opt-aimstyle').value; game.aimStyle = settings.aimStyle;
@@ -2830,7 +2872,8 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens', '#opt-padtouch', '#opt-padlayout', '#opt-padnav', '#opt-padscale'].forEach((q) => $(q).addEventListener('change', readMenu));
+$('#opt-padscale').addEventListener('input', readMenu);
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 // ---------- cold open (src/game/coldOpen.js) ----------
@@ -3200,7 +3243,7 @@ $('#btn-fs-menu').addEventListener('click', () => setFullscreen(!isFullscreen())
 // (iPhone Safari has no full-screen API: skip quietly here; the full-screen buttons explain Add to Home Screen.)
 for (const id of ['#btn-play', '#btn-resume']) $(id).addEventListener('click', () => { if ($('#opt-fs').checked && canFullscreen) setFullscreen(true); });
 if (!canFullscreen && navigator.standalone) { $('#btn-fs').hidden = true; $('#btn-fs-menu').hidden = true; } // already full screen from the home screen
-$('#btn-next').addEventListener('click', () => { clearRun(); game.runOver = false; game.pack = game.side === 'machine' ? {} : takeOutbound(); game.packReady = true; $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; game.runlog.begin(game); travel(Math.floor(Math.random() * 1e9), null); });
+$('#btn-next').addEventListener('click', () => { clearRun(); game.runOver = false; game.pack = game.side === 'machine' ? {} : takeOutbound(); game.packReady = true; $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; game.runlog.begin(game); game.route = makeRoute(Math.floor(Math.random() * 2 ** 31), { standing: getStanding(), startSize: settings.citySize, wards: RUN_WARDS }); game.nextSize = game.route.cols[0][0].size; travel(Math.floor(Math.random() * 1e9), null); });
 $('#btn-end-menu').addEventListener('click', () => { $('#mission-end').hidden = true; openMenu(); });
 
 buildEnemyChecks();

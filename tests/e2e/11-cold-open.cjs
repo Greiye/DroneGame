@@ -27,7 +27,9 @@ module.exports = async (t) => {
     catch (e) { throw new Error(`cold open never reached "${want}": ${JSON.stringify(await state(page))}`); }
   };
   const panel = (page) => page.evaluate(() => { const el = document.querySelector('#coldopen'); return { shown: !el.hidden, title: el.querySelector('.co-t').textContent }; });
-  const fast = () => Object.assign(window.__coldOpen.CO, { flightMax: 0.3, markedS: 0.2, downedS: 0.2, fightMin: 0.3 });
+  // Short timers so the run fits CI. The flight step stays at its full length until the test has looked
+  // at it, else a fast browser is already past it by the first check.
+  const fast = () => Object.assign(window.__coldOpen.CO, { markedS: 0.2, downedS: 0.2, fightMin: 0.3 });
 
   // ---- 1. Play it through ----
   {
@@ -39,6 +41,7 @@ module.exports = async (t) => {
     t.check(p.shown && p.title === 'Fly the Sparrow', 'the intro opens on the flight step', p);
     t.check(await page.evaluate(() => window.__game.controlMode === 'drone' && !!window.__game.bot), 'the Sparrow is launched and on the feed');
     await shot(page, 'flight');
+    await page.evaluate(() => { window.__coldOpen.CO.flightMax = 0.3; });
 
     await waitStage(page, 'wound', 120000);
     const hurt = await page.evaluate(() => ({ bot: !!window.__game.bot, mode: window.__game.controlMode, bleed: window.__game.human.wounds.armL.bleed, left: window.__game.hangar?.count }));

@@ -31,7 +31,7 @@ export class RunLog {
     if (!this.run) return;
     if (this.ward && !this.ward.result) this.wardEnd(g, 'replaced');
     this.ward = {
-      ward: (g.mapIndex || 0) + 1, road: g.road?.id || null, k: g.road?.k || 1, mission: cfg?.type, mods: [...(cfg?.mods || [])], time: cfg?.time,
+      ward: (g.mapIndex || 0) + 1, road: g.road?.id || null, wmode: g.wardMode?.key || null, k: g.road?.k || 1, mission: cfg?.type, mods: [...(cfg?.mods || [])], time: cfg?.time,
       t0: performance.now(), money0: g.money, spent: 0,
       s0: { kills: g.stats?.kills || 0, downs: g.stats?.operatorDowns || 0, drones: g.stats?.dronesLost || 0, handoffs: g.stats?.handoffs || 0 },
       bb0: { ...(g.bb || {}) }, result: null,
@@ -72,7 +72,7 @@ export class RunLog {
 
   // One row per ward attempt, run fields repeated: opens straight into a spreadsheet.
   static csv() {
-    const cols = ['run', 'at', 'side', 'mode', 'coop', 'players', 'role', 'upg', 'primary', 'gadget', 'perf', 'end', 'ward', 'road', 'k', 'mission', 'mods', 'time', 'result', 'secs', 'kills', 'downs', 'dronesLost', 'handoffs', 'silverIn', 'silverOut', 'silverEnd', 'seen', 'traced', 'intrusions', 'hijacks', 'drops', 'traceMax', 'shepLearned', 'standing', 'fps'];
+    const cols = ['run', 'at', 'side', 'mode', 'coop', 'players', 'role', 'upg', 'primary', 'gadget', 'perf', 'end', 'ward', 'road', 'wmode', 'k', 'mission', 'mods', 'time', 'result', 'secs', 'kills', 'downs', 'dronesLost', 'handoffs', 'silverIn', 'silverOut', 'silverEnd', 'seen', 'traced', 'intrusions', 'hijacks', 'drops', 'traceMax', 'shepLearned', 'standing', 'fps'];
     const esc = (v) => { const s = Array.isArray(v) ? v.join(' ') : v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const rows = [cols.join(',')];
     for (const r of load()) for (const w of r.wards || []) rows.push(cols.map((c) => esc(c === 'run' ? r.id : c in w ? w[c] : r[c])).join(','));
