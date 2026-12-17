@@ -59,3 +59,35 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Smoke test
         run: npm run test:quick
+
+  perf-budget:
+    # Draw calls and frame time on fixed-seed wards (bench/run.mjs) against bench/perf-budget.json.
+    # Fails when a scene goes over budget. For an intended change, refresh the budget: download the
+    # perf-budget-results artifact and copy suggested-budget.json over bench/perf-budget.json.
+    name: Draw-call and frame-time budget
+    if: ${{ !inputs.skip_e2e }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright@1.66.0
+          npx playwright install --with-deps chromium
+      - name: Frame budget
+        run: npm run bench
+      - name: Upload budget results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-budget-results
+          path: bench-results/
+          if-no-files-found: warn
+          retention-days: 30
