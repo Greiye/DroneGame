@@ -378,7 +378,7 @@ export class Hud {
     if (game.human) $('#hh-parts').textContent = `Scrap: ${game.human.spareParts} · ✚ ${game.human.medkits || 0}`;
     if (!show) return;
     const name = { wheels: 'W', moto: 'W', quad: 'M', treads: 'T', avian: 'WG' }[bot.type] || (bot.mesh.legs?.length ? 'L' : 'P');
-    const cls = (v) => (v <= 0 ? 'bad' : v < 50 ? 'warn' : '');
+    const cls = (v) => (v <= 0 ? 'bad' : v < 50 ? 'warn' : v >= 99.5 ? 'ok' : '');
     const html = `<span class="${cls((bot.hp / bot.maxHp) * 100)}">FRAME ${Math.max(0, Math.round((bot.hp / bot.maxHp) * 100))}%</span>`
       + bot.parts.motors.map((v, i) => `<span class="${cls(v)}">${name}${bot.parts.motors.length > 1 ? i + 1 : ''} ${v <= 0 ? '✗' : Math.round(v) + '%'}</span>`).join('')
       + `<span class="${cls(bot.parts.camera)}">CAM ${Math.round(bot.parts.camera)}%</span>`;

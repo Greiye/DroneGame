@@ -697,3 +697,58 @@ body.pad-full #telemetry { top: 100px; width: 30vw; font-size: 9px; min-height: 
 body.pad-full #objectives { max-width: 34vw; font-size: .7rem; }
 .pad-opts { border: 1px solid #2f7a4566; padding: 6px 10px 10px; margin: 10px 0 4px; display: grid; gap: 4px; }
 .pad-opts legend { padding: 0 6px; opacity: .85; }
+
+/* ===== Minimal phone HUD (html body.hud-min; Settings → Game). Shooter-style: no boxes, small text on a
+   shadow, thin bars, only what changes. Later rules here win over the body.touch layout above. ===== */
+body.hud-min { --mshadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.6); }
+html body.hud-min #hud #objectives, html body.hud-min #hud #drone-chip, html body.hud-min #hud #alert-chip, html body.hud-min #hud .readout,
+html body.hud-min #hud #human-hud, html body.hud-min #hud #parts-hud span, html body.hud-min #hud #money, html body.hud-min #hud #tools-panel,
+html body.hud-min #hud #exit-chip, html body.hud-min #hud #prompt, html body.hud-min #hud #coldopen { background: none !important; border: 0 !important; box-shadow: none !important; text-shadow: var(--mshadow) !important; backdrop-filter: none !important; }
+/* Objective: the writ's name and its first line; the rest shows in the pause menu / briefing. */
+html body.hud-min #hud #objectives { padding: 0 !important; gap: 0 !important; font-size: .8rem !important; max-width: 30vw !important; border-left: 2px solid var(--accent) !important; padding-left: 6px !important; }
+html body.hud-min #hud #objectives b { font-size: .85rem !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+html body.hud-min #hud #objectives > div:nth-of-type(n+2), html body.hud-min #hud #objectives .ob-meta { display: none !important; }
+html body.hud-min #hud #objectives .ob-exit { display: block !important; color: var(--accent) !important; }
+/* Area alert: coloured word under the top strip, not a box over the objectives. */
+html body.hud-min #hud #alert-chip { left: 50% !important; top: 28px !important; transform: translateX(-50%) !important; font-size: .72rem !important; padding: 0 !important; animation: none !important; }
+html body.hud-min #hud #alert-chip.l3 { color: #ff4d5e !important; }
+/* Drone readouts: one thin line of label/value pairs. */
+html body.hud-min #hud .hud-top { top: 6px !important; gap: 10px !important; transform: translateX(-50%) !important; }
+html body.hud-min #hud .readout { padding: 0 !important; display: flex !important; align-items: baseline !important; gap: 3px !important; min-width: 0 !important; }
+html body.hud-min #hud .readout .lbl { font-size: .62rem !important; letter-spacing: .1em !important; }
+html body.hud-min #hud .readout .val { font-size: 1.05rem !important; }
+html body.hud-min #hud .readout .unit { display: none !important; }
+html body.hud-min #hud #drone-chip { top: auto !important; bottom: 4px !important; font-size: .68rem !important; padding: 0 !important; opacity: .75 !important; max-width: 40vw !important; }
+/* Drone parts: only the damaged ones. */
+html body.hud-min #hud #parts-hud { font-size: .7rem !important; gap: 6px !important; }
+html body.hud-min #hud #parts-hud span { padding: 0 !important; }
+html body.hud-min #hud #parts-hud span.ok { display: none !important; }
+/* Health / battery: two thin bars with the label beside them. */
+html body.hud-min #hud #bars { width: 110px !important; gap: 4px !important; }
+html body.hud-min #hud .bar { height: 4px !important; border: 0 !important; border-radius: 0 !important; background: rgba(255,255,255,.18) !important; overflow: visible !important; }
+html body.hud-min #hud .bar b { position: absolute !important; right: calc(100% + 5px) !important; top: -6px !important; padding: 0 !important; font-size: .62rem !important; line-height: 1 !important; text-shadow: var(--mshadow) !important; }
+html body.hud-min #hud .bar[hidden] { display: none !important; }
+html body.hud-min.pad-notouch #hud #bars, html body.hud-min:not(.touch) #hud #bars { left: calc(30px + env(safe-area-inset-left)) !important; bottom: 12px !important; top: auto !important; transform: none !important; }
+/* Ammo: a big number, no card. */
+html body.hud-min #hud #human-hud { padding: 0 !important; }
+html body.hud-min #hud #hh-ammo { font-size: 1.5rem !important; }
+html body.hud-min #hud #hh-weapon, html body.hud-min #hud #hh-parts { font-size: .62rem !important; }
+html body.hud-min.pad-notouch #hud #human-hud { top: auto !important; bottom: 10px !important; right: calc(16px + env(safe-area-inset-right)) !important; }
+/* Intro card: a slim line under the top strip. */
+html body.hud-min #hud #coldopen { top: 46px !important; width: min(360px, 44vw) !important; padding: 2px 8px !important; font-size: .72rem !important; background: rgba(0,0,0,.35) !important; border-left: 2px solid var(--accent) !important; }
+html body.hud-min #hud #coldopen .co-step { font-size: .6rem !important; }
+html body.hud-min #hud #coldopen .co-t { font-size: .9rem !important; margin: 0 !important; }
+html body.hud-min #hud #coldopen .co-s { display: none !important; }
+html body.hud-min #hud #coldopen .co-k { font-size: .6rem !important; opacity: .7 !important; }
+/* Terminal feed: a narrow, faint column. */
+html body.hud-min #hud #telemetry { top: 64px !important; width: 26vw !important; font-size: 8px !important; min-height: 0 !important; max-height: 30vh !important; background: none !important; opacity: .7 !important; padding: 2px 4px !important; }
+html body.hud-min #hud #prompt { font-size: .8rem !important; padding: 0 !important; }
+html body.hud-min .hud-btn { background: rgba(10,16,24,.3) !important; border-color: rgba(255,255,255,.15) !important; }
+html body.hud-min #hud .bar i { inset: 0 auto 0 0 !important; -webkit-mask: none !important; mask: none !important; }
+html body.hud-min #hud .bar b::after { content: none !important; }
+html body.hud-min #hud #toast { font-size: .8rem !important; padding: 3px 10px !important; top: 22% !important; max-width: 60vw !important; background: rgba(0,0,0,.45) !important; border: 0 !important; }
+html body.hud-min #hud #coldopen { background: linear-gradient(90deg, rgba(0,0,0,.45), transparent) !important; }
+html body.hud-min #hud #toast { height: auto !important; min-height: 0 !important; bottom: auto !important; width: auto !important; line-height: 1.2 !important; }
+html body.hud-min #hud #objectives > div { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+html body.hud-min #hud #toast { top: auto !important; bottom: 22% !important; }
+html body.hud-min #hud #coldopen { width: auto !important; max-width: 44vw !important; padding-right: 40px !important; }

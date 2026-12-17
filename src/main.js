@@ -253,6 +253,7 @@ function applyPadUI() {
   const padUsed = input.device === 'pad', padIn = !!input.pad.connected || padUsed;
   const mode = settings.padTouch || 'auto';
   const padDrives = phone && (mode === 'connected' ? padIn : mode === 'auto' && padUsed);
+  b.classList.toggle('hud-min', phone && settings.hudMin !== false);
   b.classList.toggle('pad-notouch', padDrives);
   const full = padDrives && settings.padLayout === 'full';
   b.classList.toggle('touch', phone && !full);
@@ -2777,6 +2778,7 @@ function syncMenu() {
   $('#opt-padtouch').value = settings.padTouch || 'auto';
   $('#opt-padlayout').value = settings.padLayout || 'phone';
   $('#opt-padnav').checked = settings.padNav !== false;
+  $('#opt-hudmin').checked = settings.hudMin !== false;
   $('#opt-padscale').value = settings.padScale ?? 100; $('#padscale-label').textContent = `${$('#opt-padscale').value}%`;
   applyPadUI();
   $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
@@ -2818,7 +2820,7 @@ function readMenu() {
   { const want = $('#opt-intro').checked; if (!want && !store.get(CO_SEEN)) store.set(CO_SEEN, '1'); settings.replayIntro = want && !!store.get(CO_SEEN); }
   settings.blur = $('#opt-dof').checked;
   settings.crouchMode = $('#opt-crouch').value; game.crouchMode = settings.crouchMode;
-  settings.padTouch = $('#opt-padtouch').value; settings.padLayout = $('#opt-padlayout').value; settings.padNav = $('#opt-padnav').checked;
+  settings.padTouch = $('#opt-padtouch').value; settings.padLayout = $('#opt-padlayout').value; settings.padNav = $('#opt-padnav').checked; settings.hudMin = $('#opt-hudmin').checked;
   settings.padScale = +$('#opt-padscale').value; $('#padscale-label').textContent = `${settings.padScale}%`;
   applyPadUI();
   settings.adsSens = +$('#opt-adssens').value; game.adsSens = settings.adsSens; $('#adssens-label').textContent = `${Math.round(settings.adsSens * 100)}%`;
@@ -2872,7 +2874,7 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens', '#opt-padtouch', '#opt-padlayout', '#opt-padnav', '#opt-padscale'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens', '#opt-padtouch', '#opt-padlayout', '#opt-padnav', '#opt-padscale', '#opt-hudmin'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-padscale').addEventListener('input', readMenu);
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });

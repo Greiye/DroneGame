@@ -20,8 +20,15 @@ module.exports = async (t) => {
   const touchScreen = async () => { await page.evaluate(() => window.dispatchEvent(new Event('touchstart'))); await page.waitForTimeout(200); };
   const set = (id, v) => page.evaluate(([id, v]) => { const el = document.getElementById(id); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change')); }, [id, v]);
 
+  const mini = await page.evaluate(() => ({ on: document.body.classList.contains('hud-min'), bg: getComputedStyle(document.querySelector('#objectives')).backgroundImage + getComputedStyle(document.querySelector('#objectives')).backgroundColor }));
+  t.check(mini.on && /none.*rgba\(0, 0, 0, 0\)/.test(mini.bg), 'phones get the minimal HUD: no boxes', mini);
   const s0 = await state();
   t.check(s0.phone && s0.touch && s0.stick, 'a phone starts with the touch controls', s0);
+  if (process.env.SHOT_MIN) {
+    await page.evaluate(() => { const h = window.__game.human; if (h) { h.hp = 1e6; h.maxHp = 1e6; } window.__launch?.(); }); await page.waitForTimeout(2500); await usePad();
+    await page.evaluate(() => { const g = window.__game; if (g.alert) g.alert.level = () => 2; const c = document.querySelector('#coldopen'); c.hidden = false; c.querySelector('.co-step').textContent = 'Intro · step 3 of 5'; c.querySelector('.co-t').textContent = 'Reach the wreck'; c.querySelector('.co-k').textContent = 'Skip from the pause menu'; });
+    await page.waitForTimeout(800); await page.screenshot({ path: process.env.SHOT_MIN }); await page.evaluate(() => { document.querySelector('#coldopen').hidden = true; });
+  }
 
   await usePad();
   const s1 = await state();
