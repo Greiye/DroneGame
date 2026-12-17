@@ -1,0 +1,229 @@
+{
+  "name": "falconer-skirmish",
+  "about": "A standing Falconer (Rattler repeater, crossbow, helmet, vest, kneepads) holds a street on Iron Saint difficulty against a Hornet flight, a Reaver, an Ironclad, a Testudo and a Siegebreaker. With the trigger held the Falconer swings to the nearest live machine when a target drops; a flare bolt and the repeater finish on the Siegebreaker.",
+  "kind": "skirmish",
+  "seed": 20261216,
+  "difficulty": "terminator",
+  "duration": 90,
+  "falconer": {
+    "at": [
+      0,
+      0
+    ],
+    "stance": "stand",
+    "loadout": {
+      "primary": "rifle",
+      "secondary": "crossbow",
+      "gadget": "hack",
+      "armor": {
+        "head": [
+          "helmet"
+        ],
+        "torso": [
+          "vest"
+        ],
+        "arms": [],
+        "legs": [
+          "kneepads"
+        ]
+      }
+    }
+  },
+  "machines": [
+    {
+      "id": "ironclad",
+      "type": "walker",
+      "at": [
+        48,
+        12
+      ]
+    },
+    {
+      "id": "reaver",
+      "type": "runner",
+      "at": [
+        62,
+        -18
+      ]
+    },
+    {
+      "id": "hornet-1",
+      "type": "swarmer",
+      "at": [
+        85,
+        30
+      ]
+    },
+    {
+      "id": "hornet-2",
+      "type": "swarmer",
+      "at": [
+        90,
+        36
+      ]
+    },
+    {
+      "id": "hornet-3",
+      "type": "swarmer",
+      "at": [
+        80,
+        26
+      ]
+    },
+    {
+      "id": "testudo",
+      "type": "crawler",
+      "at": [
+        70,
+        -30
+      ]
+    },
+    {
+      "id": "siegebreaker",
+      "type": "heavy",
+      "at": [
+        105,
+        5
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "t": 0.2,
+      "do": "ads",
+      "on": true
+    },
+    {
+      "t": 0.4,
+      "do": "target",
+      "id": "hornet-3"
+    },
+    {
+      "t": 0.5,
+      "do": "fire",
+      "hold": 0.6
+    },
+    {
+      "t": 1.5,
+      "do": "target",
+      "id": "hornet-1"
+    },
+    {
+      "t": 1.6,
+      "do": "fire",
+      "hold": 0.6
+    },
+    {
+      "t": 2.6,
+      "do": "target",
+      "id": "hornet-2"
+    },
+    {
+      "t": 2.7,
+      "do": "fire",
+      "hold": 0.6
+    },
+    {
+      "t": 3.8,
+      "do": "target",
+      "id": "reaver"
+    },
+    {
+      "t": 3.9,
+      "do": "fire",
+      "hold": 1.5
+    },
+    {
+      "t": 5.6,
+      "do": "target",
+      "id": "ironclad"
+    },
+    {
+      "t": 5.7,
+      "do": "aim",
+      "at": "head"
+    },
+    {
+      "t": 5.8,
+      "do": "fire",
+      "hold": 1.2
+    },
+    {
+      "t": 7.2,
+      "do": "reload"
+    },
+    {
+      "t": 10,
+      "do": "target",
+      "id": "testudo"
+    },
+    {
+      "t": 10.1,
+      "do": "aim",
+      "at": "body"
+    },
+    {
+      "t": 10.2,
+      "do": "fire",
+      "hold": 2.5
+    },
+    {
+      "t": 13,
+      "do": "weapon",
+      "slot": "secondary"
+    },
+    {
+      "t": 13.1,
+      "do": "tip",
+      "tip": "flare"
+    },
+    {
+      "t": 13.2,
+      "do": "target",
+      "id": "siegebreaker"
+    },
+    {
+      "t": 13.6,
+      "do": "fire"
+    },
+    {
+      "t": 15.5,
+      "do": "weapon",
+      "slot": "primary"
+    },
+    {
+      "t": 16,
+      "do": "fire",
+      "hold": 3
+    },
+    {
+      "t": 19.5,
+      "do": "fire",
+      "hold": 3
+    },
+    {
+      "t": 23,
+      "do": "reload"
+    },
+    {
+      "t": 26,
+      "do": "fire",
+      "hold": 3
+    },
+    {
+      "t": 30,
+      "do": "fire",
+      "hold": 3
+    },
+    {
+      "t": 34,
+      "do": "fire",
+      "hold": 3
+    },
+    {
+      "t": 38,
+      "do": "fire",
+      "hold": 3
+    }
+  ]
+}

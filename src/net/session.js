@@ -5,6 +5,9 @@ import { buildBotMesh } from '../bots/meshes.js';
 import { animateLoco } from '../bots/locomeshes.js';
 import { RemoteHuman } from '../game/human.js';
 import { sfx } from '../core/audio.js';
+import { BOLT_TRACER } from '../game/magazine.js';
+
+const CUES = new Set(['magOut', 'magIn', 'rack', 'boltLoad', 'magCheck', 'magDrop', 'bandage']);
 
 class RemoteBot {
   constructor(game, id, name, design) {
@@ -155,7 +158,7 @@ export class Session {
       case 'hit':
         if (this.isHost) {
           const e = g.enemies.byId(m.id);
-          if (e && this.humans.get(from)?.side !== 'machine') g.enemies.damage(e, m.d, new THREE.Vector3(...m.i), new THREE.Vector3(...m.p), from);
+          if (e && this.humans.get(from)?.side !== 'machine') g.enemies.damage(e, m.d, new THREE.Vector3(...m.i), new THREE.Vector3(...m.p), from, { aimed: !!m.a, pry: +m.y || 0 });
         }
         break;
       case 'hitc': if (this.isHost && g.mission?.cores?.[m.i]) g.mission.hitCore(g.mission.cores[m.i], m.d); break;
@@ -211,9 +214,12 @@ export class Session {
     if (!f) return;
     if (f.t === 'shot') {
       const a = new THREE.Vector3(...f.a), b = new THREE.Vector3(...f.b);
-      c.tracer(a, b); c.muzzleFlash(a, false); sfx.shot(false, a);
+      if (f.x) { c.tracer(a, b, BOLT_TRACER); sfx.bolt(false, a); } // a crossbow: no flash
+      else { c.tracer(a, b); c.muzzleFlash(a, false); sfx.shot(false, a); }
       this.game.enemies?.suppress(a, b); this.game.enemies?.noise(a, 70); // host: remote gunfire alerts machines too
     }
+    // Another player's reload or dressing, heard from where they stand (audio.js places it).
+    else if (f.t === 'snd' && CUES.has(f.k) && Array.isArray(f.p)) sfx[f.k](new THREE.Vector3(+f.p[0], +f.p[1] + 1.1, +f.p[2]));
     else if (f.t === 'boom') c.explode(new THREE.Vector3(...f.p), f.r, f.d, f.s, true);
     else if (f.t === 'bomb') c.dropBomb(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, true);
     else if (f.t === 'rkt') c.fireRocket(new THREE.Vector3(...f.p), new THREE.Vector3(...f.v), null, f.d, f.r, true);

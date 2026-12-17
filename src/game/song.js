@@ -17,7 +17,7 @@ import { sfx } from '../core/audio.js';
 import { phys, R, GROUPS, own, disown } from '../core/physics.js';
 import { rng } from '../world/arena.js';
 
-export const TIER = { diver: 0, swarmer: 0, hk: 0, runner: 0, crawler: 0, walker: 1, sniper: 1, heavy: 2, infiltrator: 2, commander: 3 };
+export const TIER = { diver: 0, swarmer: 0, scout: 0, artillery: 2, hk: 0, runner: 0, crawler: 0, walker: 1, sniper: 1, heavy: 2, infiltrator: 2, commander: 3 };
 export const tierOf = (e) => (e.rollback && (TIER[e.type] ?? 1) <= 1 ? 0 : TIER[e.type] ?? 1);
 export const catechism = (e) => { const t = tierOf(e); return t === 3 ? 'none (air-gap)' : `${[2, 4, 6][t]}.${(e.id * 7) % 9}.${(e.id * 3) % 5}`; };
 const ROTATE_T = 360;
@@ -112,7 +112,9 @@ export class Song {
   }
 
   // Seconds a hop: a Shepherd ward relays twice as fast.
-  get hopT() { return this.game.shepherd?.active ? HOP_T / 2 : HOP_T; }
+  // Song density dial: Close Ward ratifies fast, The Long Dark barely carries. Held = 1.
+  get density() { return this.game.wardMode?.song || 1; }
+  get hopT() { return (this.game.shepherd?.active ? HOP_T / 2 : HOP_T) / this.density; }
 
   // Cut Host cables (cables.js): the block around the cut is deaf to the Song for the rest of the ward.
   cutAt(p) { if (!p) return false; for (const c of this.cuts || []) if (Math.hypot(p.x - c.pos.x, p.z - c.pos.z) < c.r) return true; return false; }
@@ -124,7 +126,7 @@ export class Song {
     const src = (from.position || from).clone();
     if (this.jammed(src) || this.cutAt(src)) return; // its Last Word stays with it (or the wire is cut)
     this.game.shepherd?.hear(pos, 'gossip');
-    this.waves.push({ at: this.t + this.hopT, pos: pos.clone(), nodes: [src], seen: new Set([from]), origin: src, r: radius * 1.6 });
+    this.waves.push({ at: this.t + this.hopT, pos: pos.clone(), nodes: [src], seen: new Set([from]), origin: src, r: radius * 1.6 * (0.55 + 0.45 * this.density) });
   }
 
   // Trace news travels to the mast; it only counts when it gets there.
@@ -185,6 +187,7 @@ export class Song {
           if (Math.hypot(p.x - w.origin.x, p.z - w.origin.z) > w.r || this.jammed(p)) continue;
           if (!w.nodes.some((n) => Math.hypot(p.x - n.x, p.z - n.z) < HOP)) continue;
           w.seen.add(e); next.push(p.clone());
+          mgr.wake?.(e, w.pos); // the Song reaching a sleeper wakes it
           if (!e.target && !(e.standT > 0)) { e.heard = w.pos.clone(); e.heardT = 0; }
         }
         if (!next.length) this.waves.splice(i, 1); else { w.nodes = next; w.at = this.t + this.hopT; }

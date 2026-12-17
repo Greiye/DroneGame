@@ -6,6 +6,7 @@
    Bolts that miss stick where they land and can be picked up again. */
 import * as THREE from 'three';
 import { sfx } from '../core/audio.js';
+import { EXPOSED_K, exposed } from '../enemies/weakpoints.js';
 
 export const TIPS = {
   broad: { name: 'Broadhead', n: Infinity },
@@ -14,7 +15,21 @@ export const TIPS = {
   mimic: { name: 'Mimic-Beacon', n: 2 },
 };
 // How much a bolt does to each machine, before tip and placement.
-export const ARMOUR = { walker: 0.15, heavy: 0.08, commander: 0.04, sniper: 0.5, infiltrator: 0.5, runner: 0.7, crawler: 0.35, hk: 2.5, swarmer: 3, diver: 2 };
+export const ARMOUR = { walker: 0.15, heavy: 0.08, commander: 0.04, sniper: 0.5, infiltrator: 0.5, runner: 0.7, crawler: 0.35, hk: 2.5, swarmer: 3, diver: 2, scout: 2.5, artillery: 0.1 };
+
+/* What a bolt does to a machine: the damage multiplier, and whether it blinds (sense-table) or lames
+   (joint seal). Pure, so the replays use the same rule as Crossbow.onEnemy.
+   hpFrac: machine HP / max; speed: its speed (m/s); dist: metres from the shooter; flyer: T.kind === 'flyer';
+   bare: the bolt lands on a bare power core or where a plate was pried off (weakpoints.js exposed). */
+export function boltEffect(type, { hpFrac = 1, speed = 0, headshot = false, dist = 0, flyer = false, bare = false } = {}) {
+  let k = ARMOUR[type] ?? 0.4, blind = false, lame = false;
+  if (type === 'crawler' && hpFrac < 0.5) k = 1.4; // exposed internals
+  if (bare) k = Math.max(k, EXPOSED_K[type] ?? k);
+  if ((type === 'hk' || type === 'swarmer') && speed < 1.5) k *= 1.5; // perched
+  if (headshot && dist < 35) { blind = true; k = Math.max(k, 0.3); }
+  else if (dist < 25 && !flyer) lame = true;
+  return { k, blind, lame };
+}
 
 export class Crossbow {
   constructor(game, hud) {
@@ -37,11 +52,11 @@ export class Crossbow {
   // Called by combat.hitscan for an enemy hit: returns the damage multiplier and applies effects.
   onEnemy(e, hit, headshot, from) {
     const d = hit.point.distanceTo(from);
-    let k = ARMOUR[e.type] ?? 0.4;
-    if (e.type === 'crawler' && e.hp < e.maxHp * 0.5) k = 1.4; // exposed internals
-    if ((e.type === 'hk' || e.type === 'swarmer') && (e.vel?.length?.() || 0) < 1.5) k *= 1.5; // perched
-    if (headshot && d < 35) { e.blindT = 8; this.hud?.toast(`${e.T.name}: sense-table pierced · blind`, 1100); k = Math.max(k, 0.3); }
-    else if (d < 25 && e.T.kind !== 'flyer') { e.lameT = 8; this.hud?.toast(`${e.T.name}: joint seal cut · lamed`, 1100); }
+    const zone = this.game.enemies?.weakZone?.(e, hit.point);
+    const bare = !!zone && exposed(e.type, zone, e.plates);
+    const { k, blind, lame } = boltEffect(e.type, { hpFrac: e.hp / e.maxHp, speed: e.vel?.length?.() || 0, headshot, dist: d, flyer: e.T.kind === 'flyer', bare });
+    if (blind) { e.blindT = 8; this.hud?.toast(`${e.T.name}: sense-table pierced · blind`, 1100); }
+    else if (lame) { e.lameT = 8; this.hud?.toast(`${e.T.name}: joint seal cut · lamed`, 1100); }
     const tip = this.firedTip;
     if (tip === 'flare') e.beaconT = Math.max(e.beaconT || 0, 40);
     return k;

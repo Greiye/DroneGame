@@ -1,6 +1,7 @@
 /* Bot tools: target identifier, bomb bay, guns, chainsaw, C4. */
 import * as THREE from 'three';
 import { sfx } from '../core/audio.js';
+import { BOLT_TRACER, loadMagazine, looseBolt, magReadout } from '../game/magazine.js';
 
 
 class Tool {
@@ -35,6 +36,7 @@ class BombBay extends Tool {
   hud() { return `${this.ammo}/${this.max}`; }
 }
 
+/* The Sparrow's crossbows (kind 'gun' kept as the internal id): a magazine of bolts, a reload when it runs dry. */
 class Gun extends Tool {
   constructor(...a) { super(...a); this.ammo = this.part.ammo; this.cool = 0; this.reloading = 0; this.flash = 0; }
   update(dt) {
@@ -42,7 +44,7 @@ class Gun extends Tool {
     this.flash = Math.max(0, this.flash - dt);
     if (this.reloading > 0) {
       this.reloading -= dt;
-      if (this.reloading <= 0) this.ammo = this.part.ammo;
+      if (this.reloading <= 0) { this.ammo = loadMagazine(this.ammo, this.part.ammo, Infinity).mag; sfx.magIn(); }
       return 0;
     }
     if (this.input.held(this.key) && this.cool <= 0 && this.bot.alive && this.bot.powered) {
@@ -53,24 +55,25 @@ class Gun extends Tool {
   }
   fire(aim = null) {
     const bot = this.bot, p = this.part;
-    this.ammo--;
+    const shot = looseBolt(this.ammo);
+    if (!shot.fired) return;
+    this.ammo = shot.mag;
     this.cool = 1 / p.rate;
-    if (this.ammo === 0) this.reloading = p.reload;
+    if (shot.reload) this.reloading = p.reload;
     const origin = this.info.muzzle.getWorldPosition(new THREE.Vector3());
     const dir = aim ? aim.clone() : this.game.aimDirection(bot);
     dir.x += (Math.random() - 0.5) * p.spread * 2;
     dir.y += (Math.random() - 0.5) * p.spread * 2;
     dir.z += (Math.random() - 0.5) * p.spread * 2;
     dir.normalize();
-    this.game.combat.hitscan(origin, dir, 220, p.damage, bot);
+    this.game.combat.hitscan(origin, dir, 220, p.damage, bot, false, BOLT_TRACER, 70, null, true);
     bot.body.applyImpulse(dir.clone().multiplyScalar(-p.recoil), true);
-    this.game.combat.muzzleFlash(origin, p.id === 'tool-revolver');
-    sfx.shot(p.id === 'tool-revolver');
+    sfx.bolt(p.id === 'tool-revolver');
     if (!aim) this.game.input.rumble(p.id === 'tool-revolver' ? 0.6 : 0.25, 80);
   }
   muzzle() { return this.info.muzzle.getWorldPosition(new THREE.Vector3()); }
   refill() { if (this.reloading <= 0) this.ammo = this.part.ammo; }
-  hud() { return this.reloading > 0 ? 'RELOAD' : `${this.ammo}/${this.part.ammo}`; }
+  hud() { return magReadout(this.ammo, this.part.ammo, this.reloading > 0); }
 }
 
 class Saw extends Tool {
@@ -187,7 +190,7 @@ class Lasso extends Tool {
       const c = e.center, to = c.clone().sub(bot.pos), d = to.length();
       // Rope tension pulls the drone toward heavy machines.
       if (d > this.len) {
-        const m = { diver: 2, swarmer: 1, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 }[e.type] || 10;
+        const m = { diver: 2, swarmer: 1, scout: 1, artillery: 30, runner: 5, walker: 7, sniper: 7, crawler: 12, hk: 20, heavy: 35, commander: 200 }[e.type] || 10;
         const share = m / (m + bot.mass * 3);
         bot.body.applyImpulse(to.normalize().multiplyScalar((d - this.len) * 40 * share * dt * bot.mass), true);
       }

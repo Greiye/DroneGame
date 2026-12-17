@@ -22,7 +22,22 @@ export class Warfront {
       if (d > bd) { bd = d; best = p; }
     }
     this.factory = best || world.randomGroundPoint(r);
+    this.forges = [this.factory];
+    this.forgeDoors = [];
     this.buildFactory(this.factory, world);
+    // Forge-count dial: a Sundered Ward's second Demon Forge stands as far from the first as
+    // the ward allows; the dead ground between them is where writs go stale.
+    const wantForges = game.wardMode?.forges || 1;
+    for (let k = 1; k < wantForges; k++) {
+      let fb = null, fd = -1;
+      for (let i = 0; i < 60; i++) {
+        const p = world.randomGroundPoint(r);
+        if (!p || world.buildings?.some((b) => p.x > b.ax - 14 && p.x < b.bx + 14 && p.z > b.az - 14 && p.z < b.bz + 14)) continue;
+        const d = Math.min(...this.forges.map((f) => f.distanceTo(p)));
+        if (d > fd) { fd = d; fb = p; }
+      }
+      if (fb) { this.forges.push(fb); this.buildFactory(fb, world); }
+    }
     this.camps = [];
     // Rebel camps sit inside the gates the squads come through (same rule as Mercs.spawnSquads),
     // built here so every peer has them.
@@ -50,6 +65,7 @@ export class Warfront {
     this.colliders.push(own(phys.world.createCollider(R.ColliderDesc.cylinder(8, 1.6).setTranslation(p.x + 3, p.y + 8, p.z).setCollisionGroups(GROUPS.static)), 'building', null));
     // Spawn / rearm point in front of the bay door.
     this.factoryDoor = p.clone().add(new THREE.Vector3(0, 0, 9));
+    (this.forgeDoors ||= []).push(this.factoryDoor);
   }
 
   addCamp(p, world) {
@@ -62,7 +78,9 @@ export class Warfront {
 
   markers(pos) {
     const out = [];
-    if (this.factory.distanceTo(pos) < 400) out.push({ pos: this.factory.clone().setY(this.factory.y + 24), label: `MACHINE FACTORY ${Math.round(this.factory.distanceTo(pos))}m`, color: '#ff4d5e', edge: false });
+    for (const f of this.forges || [this.factory]) {
+      if (f.distanceTo(pos) < 400) out.push({ pos: f.clone().setY(f.y + 24), label: `DEMON FORGE ${Math.round(f.distanceTo(pos))}m`, color: '#ff4d5e', edge: false });
+    }
     return out;
   }
 

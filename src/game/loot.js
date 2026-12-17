@@ -9,9 +9,11 @@ import { sfx } from '../core/audio.js';
 import { rng } from '../world/arena.js';
 import { buildHumanoid, poseHumanoid } from './humanoid.js';
 import { HUMAN_WEAPONS } from './human.js';
+import { MEDS, MEDKIT_MAX } from './wounds.js';
+import { GRENADE_MAX } from './stash.js';
 import { freeTree } from '../core/dispose.js';
 
-export const MEDKIT_MAX = 3;
+export { MEDKIT_MAX };
 const mat = (c, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, metalness: 0.1, ...extra });
 const MATS = {
   bag: mat('#4a4f36'), strap: mat('#2a2c22'), box: mat('#3d4a33'), red: mat('#b3262e'), white: mat('#e9e6df'),
@@ -83,7 +85,7 @@ export class Loot {
     this.root = new THREE.Group();
     world.root.add(this.root);
     const r = rng(((world.seed ?? 1) | 0) * 13 + 5);
-    const n = Math.round(14 * Math.sqrt((world.bounds || 330) / 330));
+    const n = Math.round(14 * Math.sqrt((world.bounds || 330) / 330) * (game.wardMode?.loot || 1)); // quiet ward, rich ward
     for (let i = 0; i < n; i++) {
       const p = world.randomGroundPoint(r);
       if (!p) continue;
@@ -200,16 +202,20 @@ export class Loot {
   take(it, h) {
     const rr = rng(it.seed);
     const got = [];
-    const ammo = (k, n) => { const a = h.ammo[k]; if (!a) return; a.reserve = Math.min(HUMAN_WEAPONS[k].reserve * 2, a.reserve + n); got.push(`${HUMAN_WEAPONS[k].name} ammo`); };
+    const ammo = (k, n) => { const a = h.ammo[k]; if (!a) return; a.reserve = Math.min(HUMAN_WEAPONS[k].reserve * 2, a.reserve + n); got.push(`${HUMAN_WEAPONS[k].name} ${HUMAN_WEAPONS[k].xbow ? 'bolts' : 'ammo'}`); };
     if (it.kind === 'medkit') { if (h.medkits >= MEDKIT_MAX) { this.game.hud.toast(`Physick kits full (${MEDKIT_MAX})`, 1200); return false; } h.medkits++; got.push('medkit'); }
     if (it.kind === 'body' || it.kind === 'gear') {
       ammo('rifle', 30 + Math.floor(rr() * 60));
       if (rr() < 0.6) ammo('shotgun', 6 + Math.floor(rr() * 10));
       if (rr() < 0.6) ammo('pistol', 12 + Math.floor(rr() * 24));
-      if (rr() < 0.5) { h.grenades = Math.min(6, h.grenades + 1); got.push('grenade'); }
+      if (rr() < 0.5) { h.grenades = Math.min(GRENADE_MAX, h.grenades + 1); got.push('grenade'); }
       if (rr() < 0.4 && h.medkits < MEDKIT_MAX) { h.medkits++; got.push('medkit'); }
       if (rr() < 0.5) { const n = 1 + Math.floor(rr() * 2); h.spareParts += n; got.push(`${n} scrap`); }
       if (it.kind === 'body' && rr() < 0.5) { const m = 20 + Math.floor(rr() * 60); this.game.money += m; got.push(`${m} silver`); }
+      // Field dressings: bandages, tourniquets and splints, up to what you can carry.
+      for (const [k, p] of [['bandage', 0.45], ['tourniquet', 0.2], ['splint', 0.15]]) {
+        if (rr() < p && h.meds && h.meds[k] < MEDS[k].max) { h.meds[k]++; got.push(MEDS[k].name.toLowerCase()); }
+      }
     }
     if (it.kind === 'book' && this.game.relics) got.push(this.game.relics.recover(it));
     // Salvage Rite (Counter-Hex): reflashed Host parts give more, and sometimes still report home.

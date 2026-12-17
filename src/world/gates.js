@@ -120,7 +120,7 @@ export class Gates {
 
   // ---------- base perimeter ----------
   buildPerimeter() {
-    const w = this.world, ins = w.insertion, hv = w.humvee?.pos;
+    const w = this.world, ins = w.insertion, hv = w.basePos;
     if (!ins || !hv) return;
     const inward = ins.inward.clone().setY(0).normalize();
     const side = new THREE.Vector3(inward.z, 0, -inward.x);

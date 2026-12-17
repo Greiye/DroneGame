@@ -1,12 +1,12 @@
 // Usage: serve a build on :4173 (npm run build && npx vite preview --port 4173), then  [LOOPS=60] [EVERY=3] node tools/hang.cjs
 // Hang hunter: play like the soak, cross wards often; if the page stops answering, pause it in the
-// debugger and print the JS stack.
+// debugger and print the JS stack. Exits 4 if the physics world faults (prints the first stack), 5 if a ward crossing never finishes.
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:4173/', LOOPS = +(process.env.LOOPS || 60), EVERY = +(process.env.EVERY || 3);
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--enable-unsafe-swiftshader'] });
   const ctx = await b.newContext({ viewport: { width: 960, height: 540 } }); const p = await ctx.newPage();
-  const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 1500)); if (m.type() === 'warning' && /physics|rapier|Rapier/.test(m.text())) console.log('WARN', m.text().slice(0, 300)); });
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 1500)); if (m.type() === 'error' && m.text().includes('[physics] world poisoned')) { console.log('FAULT', m.text().slice(0, 2000)); process.exit(4); } if (m.type() === 'warning' && /physics|rapier|Rapier/.test(m.text())) console.log('WARN', m.text().slice(0, 300)); });
   const cdp = await ctx.newCDPSession(p); await cdp.send('Debugger.enable');
   let paused = null; cdp.on('Debugger.paused', (e) => { paused = e.callFrames.slice(0, 14).map((f) => `${f.functionName || '(anon)'} @${f.url.split('/').pop()}:${f.location.lineNumber + 1}`); });
   const guard = async (label, fn, ms = 120000) => {
@@ -41,9 +41,12 @@ const URL = process.env.URL || 'http://localhost:4173/', LOOPS = +(process.env.L
       await guard(`roadTravel ${i}`, () => p.evaluate(() => { window.__game.roadTravel?.('north'); }));
       await p.waitForTimeout(1500);
       await guard(`pick ${i}`, () => p.keyboard.press('Digit1'));
+      // Between wards the stash screen opens after the road pick: keep the pack as it is and go through.
+      await p.waitForSelector('.st-done', { timeout: 30000 }).then((el) => el.click()).catch(() => {});
       await guard(`travel-wait ${i}`, () => p.waitForFunction(() => !window.__game.traveling && !window.__game.roadOpen, null, { timeout: 400000, polling: 1000 }), 420000);
       const st = await p.evaluate(() => ({ ward: window.__game.mapIndex, geo: window.__renderer.info.memory.geometries, tex: window.__renderer.info.memory.textures, wasm: (window.__wasmMems || []).map((m) => Math.round(m.buffer.byteLength / 1048576)), bodies: window.__phys.world.bodies.len(), colliders: window.__phys.world.colliders.len() }));
       travels++; console.log(' ->', JSON.stringify(st), 'errs', errs.length);
+      if (st.ward !== travels) { console.log(`STUCK: expected ward ${travels} after ${travels} crossings, still on ${st.ward}`); process.exit(5); }
     }
   }
   console.log('DONE travels', travels); for (const e of errs.slice(0, 3)) console.log('ERR', e);

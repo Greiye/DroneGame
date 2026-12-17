@@ -1,17 +1,34 @@
-# Iron Sparrow — *Sword of the Sky*
+# Iron Sparrow
+Swords of the Sky
 
-Falconers on foot, their drones (Sparrows) in the air, and the Iron Host in the streets of the Unending Burgh, a city with no outer wall. Build your Sparrow from parts, then fight the machines solo or in multiplayer. Set in **Artheria**, on Southern Emeris in the Era of the Iron Sparrows, where robots have taken over and rogue machine swarms roam the Burgh. Setting and terminology: [docs/LORE.md](docs/LORE.md).
+This is a game by Michael P Go.
 
-**Play:** https://greiye.github.io/DroneGame/
+
+## Premise
+In a fictional world where the modern world has fallen, human scavengers roam the wastes in a vast megalopolis known as the Unending Burgh.
+
+Human drone operators are called Falconers; Their drone rigs are referred to as Sparrows.
+The machine collective once known as the Iron Host roam the streets of the Unending Burgh.
+
+Falconers must get to the demon forge and slay it to end the robotic rogue cells.
+
+---------
+
+## Game Direction
+
+Nov 30 or so:
+I wanted to create a drone game and fly around my city, but I got sidetracked. Inspired by FPV and Ukraine drone sim, The project is what it is now.
+
 
 ## Features
+- **Back to Artheria** — opened from a game portal in Tales of Artheria (`?from=artheria&return=…`), the menu shows a link back to the hub. Only an https return address on greiye.github.io is accepted (`src/ui/hubReturn.js`).
 - **Bot Builder** — mix and match parts; each part changes weight, thrust, speed, endurance, handling, armor and range.
   - Controller: Basic 2.4 GHz (400 m) · Long Range 900 MHz (1.5 km)
   - Frame: Light · Heavy
   - Battery: 10 mAh · 20 mAh
   - Locomotion: Quad Drone · 4 Wheels · Boat Propeller · Fixed Wing + Propeller
   - Camera: Analog / Digital, with or without thermal
-  - Tools (up to 2): Target Identifier · Undercarriage Cam + Bomb · Pistol · Revolver · Chainsaw · Adhered C4 Proximity Charge
+  - Tools (up to 2): Target Identifier · Undercarriage Cam + Bomb · Repeater crossbow · Heavy crossbow · Chainsaw · Adhered C4 Proximity Charge
 - **Physics** (Rapier): thrust, drag, lift, buoyancy, water drag, raycast-vehicle wheels, ramming, explosions, debris, pushable props.
 - **Quad flight modes**: Beginner (self-level + altitude hold), Level (angle), Acro (rate, Betaflight-style rates), 3D (reversible motors).
 - **Arena**: city with tight alleys, park with trees, pond (boats float, heavy trucks drive along the bottom), runway, charging pads.
@@ -30,10 +47,10 @@ Falconers on foot, their drones (Sparrows) in the air, and the Iron Host in the 
   An intrusion-detection trace meter rises while you're connected. If you're traced, you take a feedback shock and nearby machines learn where you are.
 - **Rebel hackers**: one per mercenary squad. They run the same steps on machines and usually turn them.
 - **T-Infiltrator**: a machine that breaks into your drone's control link. Frequency-hop (J) before it finishes, or it hijacks the drone and flies it at you.
-- **Weapons**: rifle (red dot), pistol (iron sights), pump shotgun (bead sight).
+- **Weapons**: no guns. Every Free Folk weapon is a crossbow fed from a magazine or clip: the Rattler repeater (30-bolt box magazine, full auto, peep sight), the Hand-bow (12-bolt clip in the grip, iron sights) and the Fanbow volley crossbow (9 darts a loose, 6-volley clip, bead sight), plus the silent single-shot crossbow with special tips. The Sparrow mounts a Repeater (15-bolt magazine) or a Heavy (6-bolt drum). Stats match the old rifle, pistol, shotgun and drone guns.
 - **Organic city layout** (`src/world/citygen.js`): no fixed grid. A downtown of slim towers (helipads on top double as drone charging pads), 2–4 satellite clusters and old quarters with narrow, irregular streets, each district with its own rotated, bending street grid; curving arterials link them and the gates, and some carry overpasses. Buildings vary in width, depth, height and orientation, face their street, and step back asymmetrically. Lamp posts and boulevard trees line the streets. The city rises out of the ground, from downtown outward, as a match starts. Static geometry is merged per 128 m tile so off-screen blocks are culled.
 - **Walk-in buildings**: half of the low and mid-rise buildings (a quarter on phones; the host's setting is used in multiplayer) are hollow. They have real window and door openings, floor slabs, a scissor stair with railed wells up to the roof, and a partition per storey. Window spacing and wall/slab thickness follow the Random3Dcity rules. Supplies are left inside, upstairs too. Machines don't follow you in: they fight you through the doors and windows. Solid buildings have their doors boarded up.
-- **Menu**: a vertical list of sections (Operator, Drone, Mission, World, Machines, Multiplayer, Settings, Graphics, Controls), each showing a one-line summary of its current choices. A ▶ pointer follows the item you hover. Hovering or clicking flies that section's options out on the right. Keyboard: ↑/↓ choose a section, → or Enter goes into it, ← comes back. Gamepad: the D-pad moves through sections. On narrow screens it drills down: the list, then the section with a Back button.
+- **Menu**: a title screen with a few big choices: *Continue* (when a run is saved), *New run*, *Options*, *Codex*, and *Back to Artheria* for portal arrivals. *New run* opens **Prepare the run** (Falconer, Sparrow, Mission, World, Machines, Co-op, each tab showing a one-line summary) and ends in **Deploy**. *Options* holds Game, Graphics and Controls; *Codex* holds the Codex, the Scrying-slate and the Prologue. Esc during a run opens the same title as a pause menu (Resume, Options, Codex, Leave run). Keyboard: ↑/↓ choose, Enter selects, Esc or Backspace goes back, Q/E switch tabs. Gamepad: D-pad or left stick moves, A selects, ◀/▶ adjust sliders and dropdowns, B goes back, LB/RB switch tabs, Start takes the highlighted choice. Each screen reopens on the tab you left. Code: `src/ui/menuNav.js` (structure, unit tested) and `src/ui/menuView.js`; a fresh solo run can play an intro first through `game.newRunIntro`.
 - **Time of day** (menu → Mission): *Mission decides* (random), or force *Day*, *Dusk*, *Night* or *Fog* for every mission. In multiplayer the host's choice applies.
 - **The run**: five wards. Each ward has one writ (mission) with a posted silver bounty. Fulfil it and the far postern opens for 90 seconds. Miss the window and the Host sends hunting waves until you leave. The fifth ward's writ is always Regicide: bring down the Iron Margrave to free the Burgh.
 - **Scrying-slate** (hack deck): an ASCII radar, nearest machines, a live Wireshark-style packet capture, a hex dump and the breach terminal. A machine turned with the IFF payload opens a pixel-dithered POV window until it stops fighting for you.
@@ -49,18 +66,23 @@ Falconers on foot, their drones (Sparrows) in the air, and the Iron Host in the 
 - **War-torn streets**: checkpoints on the arterials (jersey-barrier chicanes, Czech-hedgehog lines, shipping-container roadblocks, sandbag nests), loose containers in yards, rubble piles where facades came down, and dead traffic lights at junctions. Containers are high cover and the rest low cover for the AI; all of it blocks pathfinding.
 - **Overgrown pixel city**: nearest-neighbour pixel-art textures (facades with four window variants, concrete, riveted metal, mossy roofs, cobbled streets), 2D quad grass, vines and foliage. Buildings are stacks of primitives — a podium of up to three storeys, then an inset box tower (sometimes two tiers or a gable roof) or a cylinder (sometimes cone-capped), with pipes, vents and water tanks.
 - **Everything climbable to 3 levels**: every building has outside stairs, catwalks and ladders on its street face up to the podium roof. Ladders: walk into one facing the wall to grab it, W/S climbs, jump pushes off, strafe or crouch lets go, S at the bottom steps off; walk from a landing toward the ladder to climb down.
-- **Rebel kits**: Rifleman, Gunner (LMG), Marksman, Breacher (shotgun), and rarely (5%) a Hacker — names shown over nearby rebels. T-Infiltrator hacker machines are ~5% of spawns.
+- **Rebel kits**: Yeoman (repeater), Volleyer (drum-fed heavy crossbow), Longshot (long-rail crossbow), Sapper (fanbow), Arbalester (silent crossbow), and rarely (5%) a Hacker — names shown over nearby rebels. T-Infiltrator hacker machines are ~5% of spawns.
 - **Hack terminal on gamepad**: X / Y / B pick options 1 / 2 / 3 while the terminal is open.
 - **War loop**: rebel squads hunt machines from their camps; both sides have limited ammo, ~75% max accuracy against each other, use cover, and fall back to resupply (rebels at camp, machines at the factory). Respawns never run out. Toggle rebels in the menu.
 - **Smarter machines**: A* pathfinding, hearing (sprinting is loud, prone is silent, drones whine), squads with leader / overwatch / support / flanker roles, frag grenades to flush you out of cover, morale breaks and regrouping, and machines that forget you after a while. Area alert levels (CALM → LOCKDOWN) make machines sharper and bring reinforcements. Rarely, a machine traces your drone link back to you, and the machine mix slowly adapts to how you play.
 - **Real world mode** (menu → World → Real world): play in Google Photorealistic 3D Tiles anywhere Google has 3D coverage. Pick a preset city, search a place, or paste `lat, lng`. Needs your own Google Maps Platform key with the **Map Tiles API** enabled and billing on (restrict it to your site's referrer); the key is stored only in your browser, and in multiplayer every player needs one. A ±300 m area is scanned with physics rays: reachable street level becomes the nav grid, everything else becomes cover, rebels camp at the far edges, and a safety heightfield sits under the streets. No zone gates, ladders or day/night in this mode. Google attribution is shown at the bottom.
-- **Performance tab** (menu → Settings → Performance): presets Low / Medium / High / Custom (phones default to Medium), render resolution (auto or fixed), draw distance, shadows + quality, pixel textures, building detail, vines, grass + density, sparks/debris, fire lights, drone-cam viewport, distance blur and an FPS counter. All apply live and are saved.
-- **Play as the machines**: pick *Machines* as your side. Armored endoskeleton (300 HP), plasma rifle and shotgun, spawn and rearm at the factory, machines ignore you, rebels always shoot you, players on the resistance side can fight you. Mission: *Purge* (terminate N rebels). Flashlight key (L / N / D-pad ▲) toggles red machine vision with target boxes.
+- **Performance tab** (menu → Options → Graphics): presets Low / Medium / High / Custom (phones default to Medium), render resolution (auto or fixed), draw distance, shadows + quality, pixel textures, building detail, vines, grass + density, sparks/debris, fire lights, drone-cam viewport, distance blur and an FPS counter. All apply live and are saved.
+- **Play as the machines**: pick *Machines* as your side. Armored endoskeleton (300 HP), plasma rifle and fanbow, spawn and rearm at the factory, machines ignore you, rebels always shoot you, players on the resistance side can fight you. Mission: *Purge* (terminate N rebels). Flashlight key (L / N / D-pad ▲) toggles red machine vision with target boxes.
 - **Gates**: a fenced base compound around the insertion point with sliding gates that open for operators, drones, mercenaries and survivors. Machines have to bash or blast them down, and the gates repair themselves after 45 s. City alleys and empty lots have chain-link gates that anyone can break. A 10-gate drone race course has a lap timer and keeps your best time per map.
 - **Redesign in the field**: hold the deploy button (T / Tab / View / ⇄) to open the Bot Builder mid-game. If you change the design, the deployed drone is recalled.
 - **Camera feed**: optional analog radio static (gets worse toward the edge of controller range), digital breakup/freeze, toggleable white-hot / black-hot heat vision.
 - **Multiplayer**: P2P rooms (PeerJS, no server). Host simulates enemies; everyone sees each other, kills are shared.
-- **Characters & rifle**: mercenaries, survivors, other players and loot bodies use a rigged soldier model, with a different suit colour for each NPC weapon type (rifle, gunner, marksman, breacher, hacker, survivor). The first-person rifle is a detailed model painted black/grey; the magazine drops out and a fresh one goes in on reload, and the trigger moves when you fire.
+- **Wounds and field dressing**: hits can start a light or heavy bleed on any body part and break an arm or a leg (falls break legs). Bleeds drain HP and stop you healing until dressed (a light one clots after 30 s); a broken leg stops sprinting and slows you, a broken arm shakes your aim and slows reloads. Press H (hold Y on a pad) to treat the worst problem first: a tourniquet for a heavy bleed, a bandage for a light one, a splint for a break, or a physick kit for any of them plus health. You start with 1 tourniquet, 2 bandages and 1 splint; bodies and gear piles hold more, and the ammo crate patches everything. The body diagram shows a red rim for a bleed and a dashed rim for a break, with your dressings listed beside it.
+- **Magazines** (repeater, hand-bow, fanbow): each spare magazine is its own item with its own bolt count, plus loose bolts in a bag. Tap reload to swap in your fullest spare (the part-used one goes back in its pouch), double-tap to drop the old magazine for a faster reload (walk over it to pick it back up), and hold reload to check the magazine: a rough feel at once, the exact count after a second, and, held on, you pack loose bolts into your spares. With no loaded spare you thumb loose bolts in one at a time, and pulling the trigger stops to fire what is already in. Hurt arms make all of it slower.
+- **Heavy movement**: sprinting (14/s), jumping (12) and vaulting (8) spend stamina (100 with a light kit). Run it out and you're winded, with no sprint and no jump until it's back to 30. It returns after a 0.9 s pause, faster standing still than walking. Weight over the 8 kg comfort load shrinks your stamina (down to 55%), slows its return (down to 45%), and makes you slower to get going and to stop (ground acceleration down to 45%). It also makes your steps carry further to the machines (up to +50%). Breathing sways your sights in a slow figure-eight: slight when rested, wide when spent, steadier crouched or prone. You hear yourself breathe hard once you're tired. The classic HUD shows a stamina bar; the diegetic HUD (the default, with no minimap) leaves it to your breathing and the sway.
+- **Sound you can read**: world sounds play through the browser's HRTF panner (best on headphones), so you can tell left from right, front from behind, and above from below. Walls between you and a sound muffle it and cut its range (a ray each way through the level), so a step behind a wall sounds close but blocked rather than far off. Machines, rebels and other players make footfalls you can place: a Siegebreaker's thud carries about 90 m, an Ironclad's clank 60 m, a Testudo's skitter 40 m and a person's step 35 m. Sprinting is loud, crouching soft and prone silent, and the load you carry adds weight to each step. Other players' magazine changes, mag checks, thumbed bolts, dropped magazines and dressings are sent to everyone and heard from where they stand.
+- **Weak points and plates**: where a bolt lands on a machine matters. Knee joints take 1.5× (a Testudo's leg joints too). A humanoid's power core sits on its back and takes extra from behind (Ironclad 1.6×, Siegebreaker 2.5× once its back plate is off). Plates soak a share of each hit until enough hits pry them off: the Ironclad's chest plate (45 HP, soaks 60%), the Siegebreaker's and Iron Margrave's back plates, and the Testudo's shell (its rear vent is always bare). The silent crossbow pries plates with its full bolt, so two bolts strip an Ironclad's chest and later bolts bite there. A machine that loses a plate looks for cover. Shooting out a Wyvern's rotor (1.4×) keeps it low and slow.
+- **Characters & crossbows**: mercenaries, survivors, other players and loot bodies use a rigged soldier model, with a different suit colour for each NPC kit (rifle, gunner, marksman, breacher, hacker, survivor). The first-person crossbows are built from blocks (wooden tiller, steel prod, string); the magazine or clip drops out and a fresh one goes in on reload, and the trigger moves when you loose. The detailed CC0 rifle model now dresses only the machines' plasma rifle.
 - Keyboard, mouse, gamepad (Mode 2) and touch controls.
 
 ## Develop
@@ -71,7 +93,62 @@ npm run build     # outputs dist/
 ```
 Models: source FBX/textures live in `assets-src/`; `node tools/convert-models.mjs` bakes them into quantized, embedded JS modules in `src/assets/` (no loaders at runtime). Textures are served from `public/models/`.
 
-Pushes to `main` or the working branch are built and published to the `gh-pages` branch by `.github/workflows/deploy.yml`.
+Pushes to `main` are built and published to the `gh-pages` branch by `.github/workflows/deploy.yml`, which runs the unit tests and the build first (`.github/workflows/ci.yml`) and only publishes when they pass. Pull requests run the same checks plus a browser smoke test that does not block merging.
+
+### Tests
+```bash
+npm run test:unit   # fast unit tests for the game logic (tests/unit/, node:test, no extra packages)
+npm test            # browser tests (tests/e2e/), needs: npm i -D playwright && npx playwright install chromium
+npm run test:quick  # browser smoke test only
+npm run test:replay # deterministic replays against stored snapshots (also runs in CI)
+```
+
+### Replays
+Balance and AI changes are checked by deterministic replays. Each script in `tests/replays/scripts/` is a recorded fight, dive or machine-AI scenario:
+
+- `falconer-skirmish`: a Falconer with the Rattler repeater and crossbow against Hornets, a Reaver, an Ironclad, a Testudo and a Siegebreaker.
+- `falconer-wounded`: an unarmoured Falconer caught in the open by a Siegebreaker, an Ironclad and a Reaver; checks bleeds and broken limbs.
+- `crossbow-pry`: a Falconer with only the silent crossbow against an Ironclad from the front; checks that bolts pry the chest plate off and then bite.
+- `rebel-fight`: a full rebel squad and a Bolt-ship Sparrow against a machine squad.
+- `sub-dive`: a heavy Sparrow on Sub Thrusters, driven by recorded gamepad and keyboard input through the real `Input` class.
+
+`src/sim/` replays them headlessly at a fixed 60 Hz step with seeded random streams (one per actor) and no wall clock: `Math.random`, `Date.now` and `performance.now` throw during a replay. The sims use the game's own stat tables and rules (weapons, machine types and difficulty, rebel kits, Sparrow parts, armour, bolt tips, ballast), several of which live in pure modules (`src/game/wounds.js`, `src/game/weapons.js`, `src/bots/ballast.js`) that the game itself runs. They measure balance numbers, not AI pathing, line of sight or physics.
+
+#### Machine-AI replays
+The `ai-*` scripts check how the machines think. `src/sim/aiworld.js` runs the real machine brains (behaviour trees, cover search, nav grid, squad radio, alert levels) with Rapier physics on a small flat test yard of walls, at a fixed 30 Hz step, with the AI's random rolls drawn from one seeded stream (`src/ai/rng.js`). A scripted player walks a path and lands listed hits. The snapshot is the decision log: each machine's action changes with their times (`12.27 In cover`), its role, when it first saw the player, shots fired, cover spots used, where it last saw the player and how the fight ended. Same seed, same squad decisions.
+
+- `ai-ambush`: a walker squad and a Siegebreaker meet a player who shoots, then breaks line of sight.
+- `ai-search`: a pair sees the player for a moment, searches from the last sighting, then gives up.
+- `ai-mixed`: a Wyvern, a Testudo, a Reaver and a Longeye hunt a player in the open.
+- `ai-senses`: a player creeps past a Testudo behind a wall unnoticed, then walks briskly; the Testudo feels the footsteps through the ground and the Ironclad only hears of it by radio.
+- `ai-spotters`: a Mangonel behind a tall wall and two Magpie scouts. The player downs one scout before its call; the other calls in a wave and marks the player for stones until it is downed, then the Mangonel holds its fire.
+- `ai-injury`: four Ironclads with knees, sense-table, gun arm or nothing shot off hunt a tough player; the clawed one closes in to tear.
+
+Script format: `{ kind: 'ai', seed, seconds, difficulty, behavior, walls: [{ x, z, hx, hz, h }], machines: [{ type, at: [x, z], facing, broken: ['head' | 'armR' | 'armL' | 'legs'], post }], player: { hp, path: [{ t, at, crouch, sprint }], shots: [{ t, at: index | 'nearest', dmg, part }] } }`. Three.js object names (random UUIDs) and Rapier's profiler clock are the only random or clock reads let through, with fixed values. `facing` is a heading in degrees (0 faces -z), `broken` starts the machine with those parts shot off, and `post: true` makes it stand at its spawn point instead of wandering.
+
+#### AI debug overlay
+Press **F8** in game (or open the game with `?aidebug`) to see what every machine within 120 m is thinking: its action, target and how long it has searched against its memory, its sight range, where it last saw you (fading as it forgets), and the cover, peek, flank and retreat spots it picked.
+
+#### How machines decide
+- **Utility scores** (`src/ai/utility.js`): every 0.5 s each machine rates retreat, cover, flank, suppress, push and call-for-help from 0 to 1 with fuzzy rules over its health, ammo, range, exposure, squad support, how long the target has been lost and incoming fire ([Yuka](https://github.com/Mugen87/yuka)'s fuzzy module, MIT). Type and role tilt the scores (heavies suppress, runners push, leaders call for help). The behaviour tree still decides what can run; the scores pick among the branches that can.
+- **Fading memory** (`src/ai/memory.js`): sightings, radio reports and sounds are stored with a confidence that fades over the machine's memory span. The search point drifts along the target's last heading and the search radius widens with time; a machine gives up once confidence drops below 8%.
+- **Position scoring** (`src/ai/tactics.js`): cover spots are ranked by travel, range, flank angle, distance from the threat and crowding next to squadmates, with profiles for cover, advance, flank, retreat and overwatch; the best few are checked with rays for real cover and a clear sight line from the peek spot.
+- **Morale** (`src/ai/morale.js`): Free Folk crews and squads break when their leader falls or they lose too many (a crew of three: the leader or two of them; a squad of five: the leader or three). A broken crew drops its salvage run and runs for the nearest exit; a broken skirmish squad runs from the machines and rallies after a quiet spell. Machines never break: a squad that loses half its members in 30 s closes ranks, a new leader radios for help at once and the rest press the attack.
+- **Pacing director** (`src/ai/director.js`): tracks the Falconer's stress (damage taken, machines hunting them, kills, low health or bolts). Hunt waves come only in the build phase; after a peak it holds them back until you've recovered, sends sooner and bigger waves to a player who has been left alone, and smaller ones to a strained one. The F8 overlay's footer shows the phase and stress.
+- **Senses by type** (`src/ai/senses.js`): each machine has a field of view (a Longeye's narrow 50° scope, an Ironclad's 130°, all round for Wyverns and swarmers) and sees only 40% as far outside it. Commanders, Infiltrators and Wyverns see heat through smoke and darkness. Testudos feel footsteps through the ground within 22 m, walls or not, unless you move at a crouched creep. Sub hunters, Testudos and Siegebreakers ping sonar through water. The F8 overlay draws the cone and lists the senses.
+- **Noise is shared** (`src/ai/noise.js`): machine gunfire, rockets and blasts go on one board every faction listens to. Idle machines go to look at a loud fight they hear, anyone's; Free Folk crews 30 m or more off work their way to 25 m short of it and wait for the salvage. Crossbows and claws make no noise, so a quiet kill stays quiet and a loud fight covers your footsteps.
+- **Scouts and spotter-bound artillery** (`src/ai/spotters.js`): a Magpie scout drone that sees you starts a 3 s call (toast and alarm). Down it in time, or the sector's alert rises a whole step and a hunt wave heads for where it called from. While it watches it marks you for Mangonels, heavy machines that lob stones over walls but can only fire on a scout's fresh mark: kill the scouts and the Mangonels go blind.
+- **Damage changes behaviour** (`src/ai/injury.js`): a machine with its sense-table shot off stops advancing, rakes the last place it sensed you, listens harder and calls for help. Shot-out knees stop it flanking or falling back; it digs in and shoots, and pushes when badly hurt. A gunner left with only claws closes in to tear. With the weak-points work, a machine that has lost an armour plate favours cover and falling back.
+
+Each replay's outcome summary (damage dealt and taken, time to kill, shots and hits, ammo used, final state; depth, sink rate and battery for the dive) is compared with `tests/replays/snapshots/<name>.json`. An unexpected change fails CI with a diff such as `actors.falconer.ammoUsed.rifle: 50 -> 46`.
+
+After an intended balance change:
+```bash
+npm run replay                 # show which replays changed and how
+npm run replay:update          # rewrite the snapshots
+npm run replay -- --only sub-dive --print   # print one summary in full
+```
+Review the snapshot diff and commit it with the change. To add a replay, drop a new script in `tests/replays/scripts/` (see the existing ones for the format) and run `npm run replay:update`.
 
 ## Multiplayer backends
 The game talks to `src/net/transport.js`. Implementations live in `src/net/transports/`:

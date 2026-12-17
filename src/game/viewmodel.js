@@ -33,13 +33,14 @@ function add(g, geo, m, x, y, z, rx = 0, ry = 0, rz = 0) {
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const cyl = (r, len, seg = 12, r2 = r) => { const c = new THREE.CylinderGeometry(r, r2, len, seg); c.rotateX(Math.PI / 2); return c; };
 
-// Where each gun's sight line is, and how far in front of the eye it sits when aiming.
+// Where each weapon's sight line is, and how far in front of the eye it sits when aiming.
 export const SIGHT = {
   rifle: { y: 0.087, adsZ: -0.25, hip: new THREE.Vector3(0.15, -0.165, -0.3) },
   pistol: { y: 0.0255, adsZ: -0.3, hip: new THREE.Vector3(0.14, -0.15, -0.36) },
   shotgun: { y: 0.034, adsZ: -0.2, hip: new THREE.Vector3(0.15, -0.16, -0.3) },
   crossbow: { y: 0.05, adsZ: -0.24, hip: new THREE.Vector3(0.15, -0.16, -0.32) },
   hack: { y: 0.11, adsZ: -0.3, hip: new THREE.Vector3(0.25, -0.2, -0.46) }, // held low at bottom right; Fire raises it
+  hammer: { y: 0.05, adsZ: -0.3, hip: new THREE.Vector3(0.17, -0.17, -0.34) },
 };
 
 /* Wrist watch: one shared LCD canvas, drawn by setWatch() and shown on every view model's left wrist. */
@@ -172,63 +173,6 @@ function attachRifleModel(root, proc, parts, tint) {
   root.userData.muzzle.position.set(0, 0.071 + RIFLE_OFFSET.y, -0.434 + RIFLE_OFFSET.z); // barrel tip
 }
 
-function buildPistol() {
-  const g = new THREE.Group();
-  const s = SIGHT.pistol.y;
-  add(g, box(0.03, 0.032, 0.19), M.slide(), 0, 0.0, -0.06);           // slide
-  for (let i = 0; i < 6; i++) add(g, box(0.032, 0.024, 0.003), M.dark(), 0, 0.0, 0.015 - i * 0.008); // serrations
-  add(g, box(0.012, 0.004, 0.035), M.dark(), 0.015, 0.006, -0.06);      // ejection port
-  add(g, box(0.028, 0.022, 0.16), M.poly(), 0, -0.026, -0.065);        // frame
-  add(g, cyl(0.007, 0.02, 10), M.dark(), 0, -0.002, -0.158);           // barrel tip
-  add(g, box(0.029, 0.115, 0.047), M.poly(), 0, -0.085, 0.012, -0.28); // grip
-  add(g, box(0.006, 0.005, 0.05), M.poly(), 0, -0.05, -0.04);          // trigger guard
-  add(g, box(0.004, 0.018, 0.005), M.metal(), 0, -0.04, -0.035, 0.25);
-  // Iron sights: rear notch (two posts) and front post with a tritium dot, tops on the sight line.
-  for (const x of [-0.0065, 0.0065]) add(g, box(0.006, 0.0095, 0.008), M.dark(), x, s - 0.0047, 0.025);
-  add(g, box(0.026, 0.004, 0.008), M.dark(), 0, s - 0.0075, 0.025);
-  add(g, box(0.003, 0.009, 0.006), M.dark(), 0, s - 0.0045, -0.145);
-  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0013, 8, 6), new THREE.MeshBasicMaterial({ color: '#7dff9a' }));
-  dot.position.set(0, s - 0.0018, -0.1415);
-  g.add(dot);
-  hands(g, new THREE.Vector3(0.0, -0.08, 0.03), new THREE.Vector3(-0.022, -0.09, 0.02));
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0, -0.002, -0.17); g.add(muzzle);
-  g.userData.muzzle = muzzle;
-  return g;
-}
-
-// Pump-action shotgun: rear ghost ring and a brass front bead on the sight line.
-function buildShotgun() {
-  const g = new THREE.Group();
-  const s = SIGHT.shotgun.y;
-  const wood = mat('wood', '#6b4527', { metalness: 0.05, roughness: 0.7 });
-  add(g, box(0.05, 0.06, 0.24), M.metal(), 0, 0.0, -0.02);              // receiver
-  add(g, cyl(0.014, 0.5, 12), M.dark(), 0, 0.016, -0.38);              // barrel
-  add(g, cyl(0.012, 0.38, 10), M.dark(), 0, -0.018, -0.33);            // magazine tube
-  add(g, box(0.008, 0.005, 0.44), M.dark(), 0, 0.0285, -0.36);         // vent rib (top sits just under the bead)
-  const pump = new THREE.Group();
-  add(pump, cyl(0.024, 0.16, 10), wood, 0, -0.016, 0);                  // forend
-  for (let i = 0; i < 4; i++) add(pump, box(0.05, 0.004, 0.012), M.dark(), 0, -0.016, -0.06 + i * 0.04);
-  pump.position.z = -0.32;
-  g.add(pump);
-  g.userData.pump = pump;
-  add(g, box(0.034, 0.09, 0.045), wood, 0, -0.07, 0.11, -0.4);          // grip
-  add(g, box(0.042, 0.075, 0.2), wood, 0, -0.03, 0.24, 0.08);           // stock
-  add(g, box(0.044, 0.085, 0.02), M.dark(), 0, -0.04, 0.345, 0.08);     // butt pad
-  add(g, box(0.008, 0.005, 0.06), M.metal(), 0, -0.045, 0.04);          // trigger guard
-  // Ghost ring rear sight (ring centred on the sight line) and brass bead at the muzzle.
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0075, 0.0018, 8, 20), M.dark());
-  ring.position.set(0, s, 0.06); g.add(ring);
-  add(g, box(0.004, s - 0.03, 0.006), M.dark(), 0.0085, 0.03 + (s - 0.03) / 2 - 0.0075, 0.06);
-  add(g, box(0.004, s - 0.03, 0.006), M.dark(), -0.0085, 0.03 + (s - 0.03) / 2 - 0.0075, 0.06);
-  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 10, 8), new THREE.MeshStandardMaterial({ color: '#f2c14e', emissive: '#a87b10', emissiveIntensity: 0.6, metalness: 0.9, roughness: 0.25 }));
-  bead.position.set(0, s - 0.0015, -0.62); g.add(bead);
-  add(g, box(0.003, s - 0.031, 0.004), M.dark(), 0, 0.031 + (s - 0.031) / 2 - 0.002, -0.62);
-  hands(g, new THREE.Vector3(0.0, -0.08, 0.1), new THREE.Vector3(-0.02, -0.05, -0.32));
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.016, -0.64); g.add(muzzle);
-  g.userData.muzzle = muzzle;
-  return g;
-}
-
 // Two hands gripping the slate's sides like a tablet: palms and fingers behind it, a thumb on the front
 // bezel, wrists and forearms angling back and down toward the elbows outside the view. Hand parts
 // live in the tablet's frame (x across, y = out of the screen, z = down the screen) so they follow
@@ -305,7 +249,129 @@ function buildCrossbow() {
   return g;
 }
 
-export function buildViewModel(kind) { if (kind === 'wyrmfire' || kind === 'hailgun') { const v = buildPlasma(); if (kind === 'hailgun') v.scale.set(1.15, 1.15, 0.9); return v; } return kind === 'crossbow' ? buildCrossbow() : kind === 'plasma' ? buildPlasma() : kind === 'rifle' ? buildRifle() : kind === 'shotgun' ? buildShotgun() : kind === 'hack' ? buildHack() : buildPistol(); }
+/* Magazine crossbows (the Free Folk carry no guns): a prod and string over a tiller, fed from a box
+   magazine, a clip or a cocking fore-grip. Shared parts below; U.mag drops out on reload, U.trigger pulls. */
+const xbWood = () => mat('wood', '#6b4527', { metalness: 0.05, roughness: 0.7 });
+const xbBolt = () => mat('bolt', '#5a4530', { roughness: 0.8 });
+// Prod (two limbs swept slightly back) and a drawn string from the tips to the nut. Returns the limb tips.
+function prod(g, span, y, z, thick = 0.02) {
+  const half = span / 2;
+  for (const sd of [-1, 1]) {
+    add(g, box(half, thick, 0.028), M.metal(), sd * half / 2, y, z, 0, sd * -0.12, 0);
+    const len = Math.hypot(half, 0.11);
+    add(g, box(0.003, 0.003, len), M.dark(), sd * half / 2, y + 0.002, z + 0.055 + half * 0.06, 0, sd * Math.atan2(half, 0.11), 0);
+  }
+  return [new THREE.Vector3(-half, y, z + half * 0.06), new THREE.Vector3(half, y, z + half * 0.06)];
+}
+function trigger(g, x, y, z) {
+  const piv = new THREE.Group(); piv.position.set(x, y, z); g.add(piv);
+  add(piv, box(0.004, 0.02, 0.006), M.metal(), 0, -0.01, 0, 0.3);
+  g.userData.trigger = piv;
+}
+function magGroup(g) { const mg = new THREE.Group(); g.add(mg); g.userData.mag = mg; return mg; }
+
+// Rattler repeater (rifle slot): 30-bolt box magazine under the tiller, peep and post on the sight line.
+function buildRepeater() {
+  const g = new THREE.Group();
+  const s = SIGHT.rifle.y, wood = xbWood();
+  add(g, box(0.046, 0.05, 0.5), wood, 0, 0.0, -0.17);                 // tiller
+  add(g, box(0.03, 0.012, 0.44), M.dark(), 0, 0.03, -0.2);           // bolt rail
+  add(g, box(0.05, 0.04, 0.12), M.metal(), 0, 0.015, -0.02);         // lock housing
+  add(g, box(0.008, 0.03, 0.05), M.metal(), 0.03, 0.02, 0.0, 0, 0, 0.3); // cocking lever
+  add(g, cyl(0.0035, 0.32, 6), xbBolt(), 0, 0.04, -0.25);            // bolt in the groove
+  g.userData.limbTips = prod(g, 0.56, 0.02, -0.42);
+  const mg = magGroup(g);
+  add(mg, box(0.03, 0.13, 0.075), M.dark(), 0, -0.085, -0.12, 0.1);  // box magazine
+  for (let i = 0; i < 3; i++) add(mg, box(0.032, 0.004, 0.077), M.metal(), 0, -0.04 - i * 0.04, -0.12 + i * 0.004, 0.1);
+  add(g, box(0.032, 0.1, 0.045), wood, 0, -0.09, 0.07, -0.35);       // grip
+  add(g, box(0.008, 0.006, 0.07), M.metal(), 0, -0.05, 0.02);        // trigger guard
+  trigger(g, 0, -0.03, 0.02);
+  add(g, box(0.042, 0.075, 0.16), wood, 0, -0.012, 0.24);            // stock
+  add(g, box(0.044, 0.09, 0.02), M.dark(), 0, -0.02, 0.325);         // butt plate
+  // Peep (a ring on posts) at the back, a post at the front, both on the sight line.
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.007, 0.0018, 8, 18), M.dark()); ring.position.set(0, s, 0.05); g.add(ring);
+  add(g, box(0.004, s - 0.04, 0.006), M.dark(), 0, 0.04 + (s - 0.04) / 2 - 0.007, 0.05);
+  add(g, box(0.003, s - 0.035, 0.004), M.dark(), 0, 0.035 + (s - 0.035) / 2, -0.4);
+  hands(g, new THREE.Vector3(0.0, -0.085, 0.085), new THREE.Vector3(-0.02, -0.035, -0.3));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.035, -0.46); g.add(muzzle);
+  g.userData.muzzle = muzzle; g.userData.xbow = true;
+  return g;
+}
+
+// Hand-bow (pistol slot): a small prod over a pistol frame, 12-bolt clip in the grip, notch and post.
+function buildHandbow() {
+  const g = new THREE.Group();
+  const s = SIGHT.pistol.y, wood = xbWood();
+  add(g, box(0.03, 0.03, 0.2), M.slide(), 0, 0.0, -0.06);            // tiller
+  add(g, box(0.012, 0.006, 0.18), M.dark(), 0, 0.017, -0.07);        // bolt groove
+  add(g, cyl(0.0025, 0.14, 6), xbBolt(), 0, 0.022, -0.08);
+  g.userData.limbTips = prod(g, 0.22, 0.006, -0.15, 0.012);
+  add(g, box(0.029, 0.03, 0.05), wood, 0, -0.03, 0.0);               // lock and frame
+  const mg = magGroup(g);
+  add(mg, box(0.024, 0.1, 0.038), M.dark(), 0, -0.088, 0.016, -0.28); // clip in the grip
+  add(g, box(0.031, 0.11, 0.05), wood, 0, -0.082, 0.014, -0.28);     // grip shell (clip shows at the base)
+  add(g, box(0.006, 0.005, 0.05), M.dark(), 0, -0.05, -0.04);        // trigger guard
+  trigger(g, 0, -0.033, -0.035);
+  for (const x of [-0.0065, 0.0065]) add(g, box(0.006, 0.0095, 0.008), M.dark(), x, s - 0.0047, 0.025);
+  add(g, box(0.026, 0.004, 0.008), M.dark(), 0, s - 0.0075, 0.025);
+  add(g, box(0.003, 0.009, 0.006), M.dark(), 0, s - 0.0045, -0.145);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0013, 8, 6), new THREE.MeshBasicMaterial({ color: '#7dff9a' }));
+  dot.position.set(0, s - 0.0018, -0.1415); g.add(dot);
+  hands(g, new THREE.Vector3(0.0, -0.08, 0.03), new THREE.Vector3(-0.022, -0.09, 0.02));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.01, -0.17); g.add(muzzle);
+  g.userData.muzzle = muzzle; g.userData.xbow = true;
+  return g;
+}
+
+// Fanbow (shotgun slot): a wide heavy prod over three grooves, a cocking fore-grip that racks like a pump,
+// a 6-volley clip under the lock, ghost ring and brass bead on the sight line.
+function buildFanbow() {
+  const g = new THREE.Group();
+  const s = SIGHT.shotgun.y, wood = xbWood();
+  add(g, box(0.05, 0.055, 0.56), wood, 0, -0.005, -0.2);             // tiller
+  add(g, box(0.05, 0.05, 0.14), M.metal(), 0, 0.005, -0.02);         // lock housing
+  for (const x of [-0.012, 0, 0.012]) add(g, cyl(0.0028, 0.3, 6), xbBolt(), x, 0.026, -0.3); // three darts of the fan
+  add(g, box(0.008, 0.005, 0.44), M.dark(), 0, 0.0285, -0.36);       // rib under the bead
+  g.userData.limbTips = prod(g, 0.66, 0.012, -0.5, 0.026);
+  const pump = new THREE.Group();
+  add(pump, box(0.05, 0.04, 0.16), wood, 0, -0.04, 0);               // cocking fore-grip
+  for (let i = 0; i < 4; i++) add(pump, box(0.054, 0.004, 0.012), M.dark(), 0, -0.04, -0.06 + i * 0.04);
+  pump.position.z = -0.32; g.add(pump); g.userData.pump = pump;
+  const mg = magGroup(g);
+  add(mg, box(0.06, 0.05, 0.09), M.dark(), 0, -0.055, -0.06);        // clip
+  add(g, box(0.034, 0.09, 0.045), wood, 0, -0.07, 0.11, -0.4);        // grip
+  add(g, box(0.042, 0.075, 0.2), wood, 0, -0.03, 0.24, 0.08);         // stock
+  add(g, box(0.044, 0.085, 0.02), M.dark(), 0, -0.04, 0.345, 0.08);   // butt pad
+  add(g, box(0.008, 0.005, 0.06), M.metal(), 0, -0.045, 0.04);        // trigger guard
+  trigger(g, 0, -0.028, 0.04);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0075, 0.0018, 8, 20), M.dark());
+  ring.position.set(0, s, 0.06); g.add(ring);
+  add(g, box(0.004, s - 0.03, 0.006), M.dark(), 0.0085, 0.03 + (s - 0.03) / 2 - 0.0075, 0.06);
+  add(g, box(0.004, s - 0.03, 0.006), M.dark(), -0.0085, 0.03 + (s - 0.03) / 2 - 0.0075, 0.06);
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 10, 8), new THREE.MeshStandardMaterial({ color: '#f2c14e', emissive: '#a87b10', emissiveIntensity: 0.6, metalness: 0.9, roughness: 0.25 }));
+  bead.position.set(0, s - 0.0015, -0.6); g.add(bead);
+  add(g, box(0.003, s - 0.031, 0.004), M.dark(), 0, 0.031 + (s - 0.031) / 2 - 0.002, -0.6);
+  hands(g, new THREE.Vector3(0.0, -0.08, 0.1), new THREE.Vector3(-0.02, -0.06, -0.32));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.026, -0.62); g.add(muzzle);
+  g.userData.muzzle = muzzle; g.userData.xbow = true;
+  return g;
+}
+
+// Claw hammer: wooden haft, steel head with a striking face and a curved claw.
+function buildHammer() {
+  const g = new THREE.Group();
+  const wood = mat('haft', '#8a6a42', { metalness: 0.05, roughness: 0.75 });
+  add(g, cyl(0.016, 0.34, 10), wood, 0, 0.02, -0.08, 1.15);            // haft, tilted up-forward
+  add(g, box(0.035, 0.045, 0.16), M.metal(), 0, 0.155, -0.155, 0.35);  // head block
+  add(g, cyl(0.024, 0.03, 12), M.slide(), 0, 0.135, -0.225, 0.35);     // striking face
+  add(g, box(0.03, 0.02, 0.09), M.metal(), 0, 0.185, -0.075, -0.5);    // claw, curving back
+  hands(g, new THREE.Vector3(0, -0.09, 0.02), null);
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.14, -0.24); g.add(muzzle);
+  g.userData.muzzle = muzzle;
+  return g;
+}
+
+export function buildViewModel(kind) { if (kind === 'hammer') return buildHammer(); if (kind === 'wyrmfire' || kind === 'hailgun') { const v = buildPlasma(); if (kind === 'hailgun') v.scale.set(1.15, 1.15, 0.9); return v; } return kind === 'crossbow' ? buildCrossbow() : kind === 'plasma' ? buildPlasma() : kind === 'rifle' ? buildRepeater() : kind === 'shotgun' ? buildFanbow() : kind === 'hack' ? buildHack() : buildHandbow(); }
 
 // Critically damped-ish spring on a scalar.
 class Spring {
@@ -322,6 +388,7 @@ const RECOIL = {
   hack: { back: 0, up: 0, side: 0, roll: 0, cam: 0 },
   crossbow: { back: 0.6, up: 4, side: 1, roll: 1, cam: 0.6 },
   plasma: { back: 0.7, up: 6, side: 2.5, roll: 3, cam: 1.1 },
+  hammer: { back: 0, up: 0, side: 0, roll: 0, cam: 0 },
 };
 
 SIGHT.plasma = SIGHT.rifle;
@@ -334,7 +401,7 @@ export class ViewModelAnimator {
     this.camX = new Spring(90, 14); this.camY = new Spring(90, 14);
     this.dip = new Spring(110, 12);
     this.swayX = 0; this.swayY = 0;
-    this.bob = 0; this.breath = 0; this.sprint = 0; this.crouch = 0; this.checkK = 0; this.healK = 0;
+    this.bob = 0; this.breath = 0; this.sprint = 0; this.crouch = 0; this.checkK = 0; this.healK = 0; this.tipK = 0;
   }
 
   fire(kind, scale = 1) {
@@ -386,7 +453,10 @@ export class ViewModelAnimator {
     let rotY = ry * DEG + this.swayX * 2 * free + this.sprint * 0.55;
     let rotZ = rz * DEG + br + this.sprint * 0.25 + this.crouch * 0.12 * free;
     // Reload: tip the gun down and roll it over.
-    if (s.reload >= 0) {
+    // Thumbing bolts in, or checking the magazine: the gun stays tipped while the hands work.
+    this.tipK += ((s.thumb || s.magCheck ? 1 : 0) - this.tipK) * Math.min(1, 9 * dt);
+    if (this.tipK > 0.001) { const t = this.tipK; vm.position.y -= 0.06 * t; rotX -= 0.3 * t; rotZ += 0.6 * t; }
+    if (s.reload >= 0 && !s.thumb) {
       const p = Math.sin(Math.PI * s.reload);
       vm.position.y -= 0.07 * p; vm.position.x -= 0.02 * p;
       rotX -= 0.45 * p; rotZ += 0.8 * p;
@@ -410,8 +480,8 @@ export class ViewModelAnimator {
     this.triggerT = Math.max(0, (this.triggerT || 0) - dt);
     if (U.trigger) U.trigger.rotation.x = this.triggerT > 0 ? -0.35 : 0;
     if (U.mag) {
-      const r = s.reload;
-      let drop = 0;
+      const r = s.thumb ? -1 : s.reload;
+      let drop = s.magCheck ? 0.35 : 0;
       if (r >= 0.12 && r < 0.42) drop = ((r - 0.12) / 0.3) ** 2;      // falls away, accelerating
       else if (r >= 0.42 && r < 0.62) drop = 1;                         // out of view
       else if (r >= 0.62 && r < 0.85) drop = 1 - (r - 0.62) / 0.23;     // pushed back up into the well

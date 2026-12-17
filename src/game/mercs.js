@@ -6,16 +6,20 @@ import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HMATS } from './humanoid.js';
 import { sfx } from '../core/audio.js';
+import { stepIndex, stepLoudness } from '../core/audiomath.js';
+import { BOLT_TRACER } from './magazine.js';
 import { ARMOUR } from './crossbow.js';
 import { freeTree } from '../core/dispose.js';
 import { npcHackPlan } from './hacking.js';
 import { navSteer } from '../ai/nav.js';
+import { Morale } from '../ai/morale.js';
+import { approachPoint } from '../ai/noise.js';
 
 const DEG = Math.PI / 180;
 const LOS = groups(0xffff, GROUP.STATIC);
 export const MERC_BOUNTY = 60;
 export const MERC_AMMO = 90;   // rounds carried; resupply at camp
-const MAX_HIT = 0.75;          // NPC-vs-machine fights: never better than 75% accuracy
+export const MAX_HIT = 0.75;   // NPC-vs-machine fights: never better than 75% accuracy
 const RESPAWN_S = 20;
 
 // A hacker's kit: a rugged laptop held open in front, with a directional antenna.
@@ -29,16 +33,23 @@ function hackKit() {
   return g;
 }
 
-// Rebel kits. Names come from the weapon: Rifleman, Gunner, Marksman, Breacher, Hacker.
+// Rebel kits. Names come from the weapon; every one but the hacker carries a crossbow (no guns among
+// the Free Folk): repeater, drum-fed heavy, long-rail, fanbow, or the silent single-shot.
+// Kit ids (rifle, gunner, …) are kept for saves and the net.
 export const MERC_KITS = {
-  rifle: { name: 'Yeoman', model: 'rifle', burst: 4, gap: 0.13, rest: 1.1, dmgE: 14, dmgP: 9, acc: 0, range: 100, ideal: 30 },
-  gunner: { name: 'Handgunner', model: 'lmg', burst: 10, gap: 0.09, rest: 1.8, dmgE: 9, dmgP: 6, acc: -0.08, range: 95, ideal: 30 },
-  marksman: { name: 'Longshot', model: 'marksman', burst: 1, gap: 0, rest: 2.0, dmgE: 42, dmgP: 22, acc: 0.1, range: 150, ideal: 55 },
-  breacher: { name: 'Sapper', model: 'shotgun', burst: 1, gap: 0, rest: 1.0, dmgE: 34, dmgP: 18, acc: 0.05, range: 50, ideal: 12, falloff: 40 },
+  rifle: { name: 'Yeoman', model: 'xb-repeater', burst: 4, gap: 0.13, rest: 1.1, dmgE: 14, dmgP: 9, acc: 0, range: 100, ideal: 30 },
+  gunner: { name: 'Volleyer', model: 'xb-heavy', burst: 10, gap: 0.09, rest: 1.8, dmgE: 9, dmgP: 6, acc: -0.08, range: 95, ideal: 30 },
+  marksman: { name: 'Longshot', model: 'xb-long', burst: 1, gap: 0, rest: 2.0, dmgE: 42, dmgP: 22, acc: 0.1, range: 150, ideal: 55 },
+  breacher: { name: 'Sapper', model: 'xb-fan', burst: 1, gap: 0, rest: 1.0, dmgE: 34, dmgP: 18, acc: 0.05, range: 50, ideal: 12, falloff: 40 },
   crossbow: { name: 'Arbalester', model: 'crossbow', burst: 1, gap: 0, rest: 2.6, dmgE: 60, dmgP: 20, acc: 0.12, range: 60, ideal: 25, silent: true },
   hacker: { name: 'Hacker', range: 100 },
 };
 const ROLES = Object.keys(MERC_KITS);
+// A rebel's chance to put a bolt on target at `d` metres (the rest go wide).
+export const mercHitChance = (K, d) => Math.min(MAX_HIT, 0.9 - d / 260 + K.acc);
+/* A rebel bolt on a machine. The silent crossbow is armour-limited like the Falconer's (it does
+   real harm only to vermin, flyers and a Testudo with its plates gone); magazine kits do their full dmgE. */
+export const mercBoltDamage = (K, type, hpFrac = 1) => (K.silent ? K.dmgE * (ARMOUR[type] ?? 0.4) * (type === 'crawler' && hpFrac < 0.5 ? 3.5 : 1) : K.dmgE);
 export function rollRole() {
   const r = Math.random();
   return r < 0.05 ? 'hacker' : r < 0.42 ? 'rifle' : r < 0.58 ? 'gunner' : r < 0.72 ? 'marksman' : r < 0.86 ? 'crossbow' : 'breacher';
@@ -116,7 +127,11 @@ class Merc {
     const spot = this.spotter;
     this.swims = sq.alarmT > 0; // they take to the water only to get away
     if (spot?.alive) { sq.alarmT = 10; sq.fleeFrom = spot.position.clone(); }
-    if (sq.alarmT > 0) {
+    if (sq.routed && !(sq.alarmT > 0)) {
+      // Routed: run for the exit, firing back only at a machine right on top of them.
+      run = true;
+      if (spot?.alive && this.spotD < 8 && this.role !== 'hacker') { face = spot.center; this.anim.aim = 1; this.shoot(spot, dt); }
+    } else if (sq.alarmT > 0) {
       // Spotted: run away from the machine, then hide until it gives up.
       if (!this.fleeTo || (this.fleeReT -= dt) <= 0) {
         this.fleeReT = 3;
@@ -168,7 +183,7 @@ class Merc {
     this.burst--; this.cd = this.burst > 0 ? K.gap : K.rest + Math.random(); if (this.burst <= 0) this.burst = K.burst;
     this.ammo--; this.firedT = 1;
     const tp = t.center, d = tp.distanceTo(this.pos);
-    const hitP = Math.min(MAX_HIT, 0.9 - d / 260 + K.acc);
+    const hitP = mercHitChance(K, d);
     const wide = Math.random() > hitP ? 0.14 : 0.03;
     const dir = tp.clone().sub(this.eye).normalize().add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(wide)).normalize();
     const hit = raycast(this.eye, dir, 200, { excludeBody: this.body });
@@ -181,13 +196,14 @@ class Merc {
       if (e) {
         const head = e.T.kind === 'humanoid' && hit.point.y > e.headY;
         if (head) e.blindT = Math.max(e.blindT || 0, 8); else if (e.T.kind !== 'flyer' && d < 25) e.lameT = Math.max(e.lameT || 0, 8);
-        g.enemies.damage(e, K.dmgE * (ARMOUR[e.type] ?? 0.4) * (e.type === 'crawler' && e.hp < e.maxHp * 0.5 ? 3.5 : 1), null, hit.point, 'merc');
+        g.enemies.damage(e, mercBoltDamage(K, e.type, e.hp / e.maxHp), null, hit.point, 'merc');
       }
       return;
     }
-    g.combat.tracer(this.eye, end);
-    g.net?.fx({ t: 'shot', a: this.eye.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)) });
-    if (Math.random() < 0.5) sfx.shot(false, this.eye);
+    // A magazine crossbow: a pale bolt streak and the clack of the lock (loud enough for machines, unlike the silent kit).
+    g.combat.tracer(this.eye, end, BOLT_TRACER);
+    g.net?.fx({ t: 'shot', a: this.eye.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)), x: 1 });
+    if (Math.random() < 0.5) sfx.bolt(false, this.eye);
     if (hit?.owner?.type === 'enemy') g.enemies.damage(hit.owner.ref, K.dmgE, dir, hit.point, 'merc');
   }
 
@@ -302,6 +318,8 @@ class Merc {
     const a = this.anim;
     a.move = Math.min(1, sp / 2); a.run = run || sp > 4;
     a.phase += dt * Math.min(sp, 6) * (a.run ? 2.2 : 3.2);
+    const n = stepIndex(a.phase);
+    if (n !== this.stepN) { this.stepN = n; sfx.footfall('soldier', this.pos, stepLoudness({ speed: sp, stance: a.prone ? 'prone' : 'stand', sprint: a.run, kg: 14 })); }
     const m = this.model;
     m.root.position.copy(this.pos);
     m.root.rotation.set(a.prone ? -1.45 : 0, this.yaw, 0, 'YXZ');
@@ -384,8 +402,9 @@ export class Mercs {
     const E = this.exits(); if (!E.length) return;
     const gate = E[Math.floor(Math.random() * E.length)];
     const base = gate.pos.clone().addScaledVector(gate.inward, 14); base.y = this.game.world.groundAt(base.x, base.z);
-    Object.assign(sq, { state: 'scavenge', goal: base.clone(), target: null, haul: 0, alarmT: 0, t: 0, gatherT: 0, camp: base.clone() });
+    Object.assign(sq, { state: 'scavenge', goal: base.clone(), target: null, haul: 0, alarmT: 0, t: 0, gatherT: 0, camp: base.clone(), morale: new Morale(3), routed: false });
     for (let i = 0; i < 3; i++) this.list.push(new Merc(this, base.clone().add(new THREE.Vector3((i - 1) * 1.4, 0.3, (Math.random() - 0.5) * 2)), sq, undefined, false, rollRole()));
+    sq.leaderId = this.list.at(-3).id;
   }
 
   // Next job: the nearest salvage worth stripping, or a Smallfolk door to slip into.
@@ -418,7 +437,16 @@ export class Mercs {
     }
     if (!members.length) { sq.state = 'away'; sq.awayT = 35 + Math.random() * 40; return; }
     sq.t = (sq.t || 0) + dt;
-    const lead = outside[0] || members[0];
+    sq.morale?.tick(sq.t, dt);
+    const lead = outside.find((m) => m.id === sq.leaderId) || outside[0] || members[0];
+    // Broken (leader down, or two of three lost): drop the job and run for the nearest exit.
+    if (sq.morale?.broken && sq.state === 'scavenge') {
+      sq.state = 'leave'; sq.routed = true; sq.target = null;
+      const E = this.exits(); let best = null, bd = Infinity;
+      for (const e of E) { const d = e.pos.distanceTo(lead.pos); if (d < bd) { bd = d; best = e; } }
+      sq.goal = best ? best.pos.clone() : lead.pos.clone();
+      for (const m of outside) m.fleeTo = null;
+    }
     if (sq.state === 'scavenge' && ((sq.haul || 0) >= 4 || sq.t > 240)) {
       sq.state = 'leave'; sq.target = null;
       const E = this.exits(); let best = null, bd = Infinity;
@@ -431,6 +459,15 @@ export class Mercs {
       return;
     }
     if (sq.alarmT > 0) return; // running and hiding: the job waits
+    // Shared noise (ai/noise.js): a loud fight 30 m or more off means salvage soon. The crew drops what it
+    // was after and works its way to 25 m short of the fight, then waits there for it to end.
+    const heard = !sq.routed && g.noise?.heard(lead.pos, g.enemies?.time || 0, 1, { skipSide: 'folk', minD: 30 });
+    if (heard && heard.n.id !== sq.noiseId && !sq.target?.door) {
+      sq.noiseId = heard.n.id;
+      const p = approachPoint(lead.pos, heard.n, 25);
+      sq.target = { noise: true, pos: new THREE.Vector3(p.x, g.world.groundAt(p.x, p.z), p.z) }; sq.gatherT = 0; sq.goal = sq.target.pos.clone();
+      return;
+    }
     const T = sq.target;
     if (T?.item && !g.loot?.items.has(T.item.id)) sq.target = null;
     if (!sq.target) { sq.target = this.pickTarget(sq, lead.pos); sq.gatherT = 0; sq.goal = sq.target ? sq.target.pos.clone() : g.world.randomGroundPoint(); if (!sq.target) sq.haul = (sq.haul || 0) + 0.5; return; }
@@ -442,6 +479,11 @@ export class Mercs {
         if (dd < 1.4 && d.open > 0.8) m.goInside(d, 12 + Math.random() * 18 + m.id % 3 * 2);
       }
       if (!outside.length) { d.usedT = 120; sq.target = null; }
+      return;
+    }
+    if (sq.target.noise) {
+      // At the edge of the fight: wait while it is still loud, then go back to work.
+      if (Math.hypot(lead.pos.x - sq.target.pos.x, lead.pos.z - sq.target.pos.z) < 4 && (sq.gatherT += dt) > 3 && !g.noise?.heard(lead.pos, g.enemies?.time || 0, 1, { skipSide: 'folk', maxAge: 2 })) sq.target = null;
       return;
     }
     if (Math.hypot(lead.pos.x - sq.target.pos.x, lead.pos.z - sq.target.pos.z) < 2.6) {
@@ -489,6 +531,11 @@ export class Mercs {
     m.remove();
     this.list = this.list.filter((x) => x !== m);
     if (this.isHost && m.squad?.respawn) m.squad.respawn.push({ role: m.role, t: RESPAWN_S });
+    const sq = m.squad;
+    if (this.isHost && sq?.morale) {
+      sq.morale.loss(sq.t || 0, { leader: m.id === sq.leaderId });
+      if (m.id === sq.leaderId) sq.leaderId = this.list.find((o) => o.squad === sq && o.alive)?.id ?? null; // the next one takes charge
+    }
     if (this.isHost) {
       this.game.net?.send({ t: 'mkill', id: m.id, by: byId });
       if (byId && byId !== 'merc' && byId !== 'machine') this.game.payBounty(byId, MERC_BOUNTY);

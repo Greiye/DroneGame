@@ -24,7 +24,7 @@ The tests need Playwright with Chromium installed. To install it: `npm i -D play
 | `07-shaders` | Fewer than 30 shader programs compile after the loading screen, including drone launch and the PiP |
 | `08-roads` | The picker offers three roads including the Eyrie; the pick sets the trials and the bounty; entering a ward saves the run |
 | `09-physics-fault` | A poisoned physics world (the state left by a Rapier panic) saves the run, reloads and continues the same ward with the same silver |
-| `10-hit-react` | Four rifle hits shove an Ironclad back and flinch its torso; a 60-damage hit staggers it; a Siegebreaker gives far less ground |
+| `11-hit-react` | Four rifle hits shove an Ironclad back and flinch its torso; a 60-damage hit staggers it; a Siegebreaker gives far less ground |
 
 Each test starts from a clean `localStorage`. The first-time hints are marked as seen, so the hint cards stay out of the way.
 
@@ -97,6 +97,14 @@ It ran 60 wards across two runs:
 - Once, after 19 wards, Rapier panicked in the middle of play (`RuntimeError: unreachable` in the physics wasm). After that, every physics call failed ("recursive use of an object … unsafe aliasing"): a frozen game.
 - Rapier's wasm memory stayed at 14–20 MB, so it was not memory exhaustion. The panic did not repeat in the second 40-ward run.
 
-Because the cause can't be reproduced on demand, `loopError` and `travel` recognise the poisoned-world errors. They save the run, reload, and continue the same ward.
+The cause (found Dec 16, 2026): code that removed a Rapier body and then used the handle again in the same update. Two paths did it: an enemy killed by its own hard landing (`Enemy.update` read `this.body.translation()` after fall damage), and a drone destroyed by flooding (`Bot.step` kept applying drag and running the loco after `damage()` disposed it). Both now return as soon as the object is dead, and `removeBody` ignores a handle that is already gone. `tests/unit/stale-bodies.test.mjs` reproduces each case and checks the world still steps. The write-up is in [postmortem-20-minute-freeze.md](postmortem-20-minute-freeze.md).
+
+`loopError` and `travel` still recognise the poisoned-world errors as a safety net: they save the run, reload, and continue the same ward. The first fault's message and stack are kept in `window.__physFault` and `sessionStorage['skydrone.physfault']`, and logged as `[physics] world poisoned, reloading: …`.
+
+## Nightly soak
+
+`.github/workflows/soak.yml` builds the game, serves it, runs `npm run soak` for 75 minutes (30 on PRs) and then `npm run hang` for 18 loops with a ward crossing every 3. It runs every night at 3 AM Pacific, on demand (Actions → Nightly soak → Run workflow, with a length in minutes), and on PRs that change the soak tooling. Both tools exit 4 on a physics fault (with the first stack in the log) and 5 if a ward crossing never finishes, and the soak exits 3 if no frames are drawn for about a minute. They click through the between-wards stash screen, keeping the pack as it is. Logs and `late.json` are kept as the `soak-logs` artifact.
+
+A GitHub runner has no GPU, so SwiftShader draws about 1–2 FPS and game time runs at roughly a third of wall time (the first PR run: 30 minutes of wall time, about 10 minutes of play over 2 wards). The 75-minute nightly therefore covers about 20–25 minutes of play. The soak prints `played` (game seconds across wards) in each sample and the total in its `PASS` line.
 
 Still open: GPU textures grow by about 4 per ward crossing. That is small for a 5-ward run, but it adds up when runs are played back to back without reloading the page.

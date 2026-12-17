@@ -47,7 +47,7 @@ export const PARTS = {
     { id: 'loco-spider', name: 'Weaver · eight legs', type: 'spider', ground: true, wall: true, mass: 0.7, speed: 4.5, turn: 3.2, accel: 10, ride: 0.2, power: 24, parts: 8, desc: 'Crawls up walls and across ceilings: walk into a wall to climb it.' },
     { id: 'loco-scorpion', name: 'Manticore · scorpion', type: 'scorpion', ground: true, mass: 0.85, speed: 5, turn: 3, accel: 10, ride: 0.2, sting: 70, power: 24, parts: 8, desc: 'Eight legs and a stinger: action stabs whatever is in front.' },
     { id: 'loco-centipede', name: 'Hundredfoot · centipede', type: 'centipede', ground: true, wall: true, mass: 0.75, speed: 5.5, turn: 2.6, accel: 9, ride: 0.11, power: 22, parts: 8, desc: 'Long, low and creepy. Climbs walls, slips under gaps.' },
-    { id: 'loco-sub', name: 'Sub Thrusters', type: 'sub', sealed: true, mass: 0.55, thrust: 26, parts: 2, desc: 'True submarine: ballast holds depth, Space rises, C/Ctrl dives. Useless on land.' },
+    { id: 'loco-sub', name: 'Sub Thrusters', type: 'sub', sealed: true, mass: 0.55, thrust: 26, parts: 2, desc: 'True submarine: ballast holds depth. Space rises, C/Ctrl dives (pad: A or D-pad up rises, D-pad down dives). Useless on land.' },
     { id: 'loco-cable', name: 'Cable-crawler', type: 'cable', ground: true, wall: true, wallSpeed: 1, quiet: true, mass: 0.45, speed: 9, turn: 2.8, accel: 12, ride: 0.1, power: 18, parts: 8, desc: 'Gripper feet for cables, pipes and walls: full speed up a wall, almost silent.' },
     { id: 'loco-avian', name: 'Raven · flapping wings', type: 'avian', air: true, mass: 0.4, thrust: 30, wingArea: 0.45, float: 0.5, parts: 2, desc: 'Flapping wings: quiet, glides, weaker than props.' },
     { id: 'loco-hover', name: 'Wherry · hover skirt', type: 'hover', ground: true, hover: true, mass: 0.6, speed: 18, turn: 2, accel: 8, grip: 0.12, ride: 0.32, stiff: 40, power: 34, float: 3, parts: 1, desc: 'Floats on an air cushion over land and water. Drifts like ice.' },
@@ -66,8 +66,9 @@ export const PARTS = {
   tools: [
     { id: 'tool-target', name: 'Target Identifier', mass: 0.08, kind: 'target', special: true, desc: 'Special: marks enemies through walls, warns of incoming fire, locks on and gives aim assist.' },
     { id: 'tool-bomb', name: 'Undercarriage Cam + Bomb', mass: 0.5, kind: 'bomb', ammo: 3, desc: 'Down-looking camera and 3 drop bombs.' },
-    { id: 'tool-pistol', name: 'Gun, Pistol', mass: 0.6, kind: 'gun', damage: 25, rate: 4, ammo: 15, reload: 1.5, recoil: 0.5, spread: 0.012, desc: 'Quick semi-auto, 15 rounds.' },
-    { id: 'tool-revolver', name: 'Gun, Revolver', mass: 0.9, kind: 'gun', damage: 80, rate: 1.1, ammo: 6, reload: 2.5, recoil: 2.2, spread: 0.004, desc: 'Big hits, big recoil, 6 rounds.' },
+    // The Sparrow's crossbows (ids kept from the old guns so saved designs still load).
+    { id: 'tool-pistol', name: 'Crossbow, Repeater', mass: 0.6, kind: 'gun', feed: 'box', damage: 25, rate: 4, ammo: 15, reload: 1.5, recoil: 0.5, spread: 0.012, desc: 'Quick repeating crossbow: 15-bolt box magazine.' },
+    { id: 'tool-revolver', name: 'Crossbow, Heavy', mass: 0.9, kind: 'gun', feed: 'drum', damage: 80, rate: 1.1, ammo: 6, reload: 2.5, recoil: 2.2, spread: 0.004, desc: 'Heavy prod, big bolts, big kick: 6-bolt drum.' },
     { id: 'tool-chainsaw', name: 'Chainsaw', mass: 1.0, kind: 'saw', dps: 140, desc: 'Hold to rev. Shreds on contact.' },
     { id: 'tool-rocket', name: 'Rocket Pod', mass: 0.8, kind: 'rocket', ammo: 4, damage: 220, radius: 6, recoil: 9, desc: '4 rockets. Huge blast — and the kick sends your Sparrow reeling.' },
     { id: 'tool-emp', name: 'EMP Emitter', mass: 0.55, kind: 'emp', radius: 13, stun: 5, cooldown: 12, drain: 0.12, desc: 'Pulse stuns machines for 5 s and fries Hornets. Costs 12% battery.' },
@@ -85,7 +86,7 @@ export const part = (id) => byId.get(id);
 export const PRESETS = [
   { id: 'preset-racer', name: 'Iron Sparrow', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-10', locomotion: 'loco-sparrow', camera: 'cam-analog', tools: [] } },
   { id: 'preset-bomber', name: 'Bomber Quad', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-analog-th', tools: ['tool-bomb'] } },
-  { id: 'preset-gunship', name: 'Gunship Quad', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-digital-th', tools: ['tool-pistol'] } },
+  { id: 'preset-gunship', name: 'Bolt-ship Quad', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-digital-th', tools: ['tool-pistol'] } },
   { id: 'preset-spotter', name: 'Spotter (Target ID)', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-light', battery: 'bat-20', locomotion: 'loco-quad', camera: 'cam-digital-th', tools: ['tool-target', 'tool-pistol'] } },
   { id: 'preset-rammer', name: 'Heavy Rammer', builtin: true, parts: { controller: 'ctl-basic', frame: 'frame-heavy', battery: 'bat-10', locomotion: 'loco-quad', camera: 'cam-analog', tools: ['tool-chainsaw'] } },
   { id: 'preset-subtruck', name: 'Sub Truck', builtin: true, parts: { controller: 'ctl-lr', frame: 'frame-heavy', battery: 'bat-20', locomotion: 'loco-wheels', camera: 'cam-digital-th', tools: ['tool-revolver'] } },
@@ -163,7 +164,7 @@ export function computeStats(design, activeLoco) {
   } else if (t === 'sub') {
     out.topSpeed = Math.sqrt(r.loco.thrust / (mass * 0.12)) * 1.8;
     out.endurance = energy / (r.loco.thrust * 2.2 + 4) / 60;
-    out.notes = 'Holds depth on ballast. Space rises, C dives.';
+    out.notes = 'Holds depth on ballast. Space rises, C dives (pad: D-pad up/down).';
   } else if (t === 'avian') {
     out.twr = r.loco.thrust / W;
     out.topSpeed = 18 * Math.min(1.2, out.twr / 2);
@@ -194,4 +195,12 @@ export function computeStats(design, activeLoco) {
 
 export function newDesignId() {
   return 'd-' + Math.random().toString(36).slice(2, 9);
+}
+
+// Saved designs (presets + the player's own). Lives here, not in the Builder UI module,
+// so the menu/game can list designs without loading the builder chunk.
+export function loadDesigns() {
+  let custom = [];
+  try { custom = JSON.parse(localStorage.getItem('skydrone.designs')) || []; } catch (e) { custom = []; }
+  return [...PRESETS, ...custom.filter((d) => d && d.parts)];
 }

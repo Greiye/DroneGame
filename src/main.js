@@ -1,31 +1,38 @@
 import './styles.css';
 import './ui/theme.css';
+import './ui/menu.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP, R, GROUPS, own, disown } from './core/physics.js';
 import { Input } from './core/input.js';
 import { Feed, Thermal } from './core/effects.js';
 import { SLATE_SCREEN } from './game/viewmodel.js';
-import { initAudio, sfx, motorSound, silenceMotor, setListener, setUnderwater } from './core/audio.js';
+import { initAudio, sfx, motorSound, silenceMotor, setListener, setUnderwater, setOcclusion, updateListener } from './core/audio.js';
+import { wallsBetween } from './core/audiomath.js';
+import { stepNoiseR } from './game/stamina.js';
 import { createArena, rng } from './world/arena.js';
-import { createGoogleWorld, PLACES } from './world/google.js';
+import { prebake, takeBake, hasBake } from './world/bake/prebake.js';
+import { PLACES } from './world/places.js'; // google.js (3d-tiles) loads on demand, only for Real world
 import { Mercs } from './game/mercs.js';
 import { glyph } from './core/input.js';
+import { wardMode, normalizeWardSize } from './game/wardmodes.js';
 import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
-import { resolve, computeStats } from './bots/parts.js';
+import { resolve, computeStats, loadDesigns } from './bots/parts.js';
 import { Combat } from './game/combat.js';
 import { Human, AURA_RADIUS, partAt, HUMAN_WEAPONS } from './game/human.js';
+import { halveAmmo } from './game/magazine.js';
 import { LOADOUT_WEAPONS, ARMOR, CYBER, CUNNING, POWER_OK, RUST_HEAL, TIER_NAMES, tierOpen, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
 import { Mission, generateMission } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS, SENSE_TABLES } from './enemies/enemies.js';
 import { createTransport, randomRoomCode } from './net/transport.js';
 import { Session } from './net/session.js';
-import { Builder, loadDesigns } from './ui/builder.js';
-import { OperatorView } from './ui/operatorView.js';
+// Builder and OperatorView are lazy chunks: menu-only 3D previews, not needed to play.
 import { Ambient } from './world/ambient.js';
 import { CoverMap } from './ai/cover.js';
 import { NavGrid } from './ai/nav.js';
 import { AlertMap, ALERT_NAMES } from './ai/alert.js';
+import { Director, playerStress } from './ai/director.js';
+import { NoiseBoard } from './ai/noise.js';
 import { Gates } from './world/gates.js';
 import { Hangar, Workbenches, MAX_DRONES, BUILD_PARTS } from './game/hangar.js';
 import { MOD_SLOTS, MODDABLE, loadMods, saveMods } from './game/gunsmith.js';
@@ -34,6 +41,8 @@ import { Lampreys } from './game/lampreys.js';
 import { Blinds } from './game/blinds.js';
 import { Shepherd } from './game/shepherd.js';
 import { Rites } from './game/rites.js';
+import { mountHubReturn } from './ui/hubReturn.js';
+import { mountMenu } from './ui/menuView.js';
 import { Relics } from './game/relics.js';
 import { Loom } from './game/loom.js';
 import { Hints } from './ui/hints.js';
@@ -59,6 +68,10 @@ import { Warfront } from './game/warfront.js';
 import { HackDeck } from './game/hacking.js';
 import { Vehicles } from './game/vehicles.js';
 import { Hud } from './ui/hud.js';
+import { AiDebug } from './ui/aiDebug.js';
+import { ISSUE, surplus, apply as applyPack, fit as fitPack, deposit, loadStash, saveStash, takeOutbound, clean as cleanPack, add as addPack, isEmpty, describe as describePack, total as packTotal } from './game/stash.js';
+import { openStash } from './ui/stashScreen.js';
+import { modStats } from './game/gunsmith.js';
 import { initMenuBg } from './ui/menuBg.js';
 
 const $ = (s) => document.querySelector(s);
@@ -77,7 +90,12 @@ try { settings = JSON.parse(store.get('skydrone.settings')) || {}; } catch (e) {
 if (!settings.gradeOff) { settings.grade = 0; settings.gradeOff = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 // Missions default to day (was random). One-off move for players who never picked a time.
 if (!settings.dayDefault) { if (!settings.timeOfDay || settings.timeOfDay === 'random') { settings.timeOfDay = settings.nightRun ? 'night' : 'day'; delete settings.nightRun; } settings.dayDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
+// Distance blur off by default, once (Settings can turn it back on).
+if (!settings.blurDefault) { settings.blur = false; settings.blurDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
+// Bodycam sensor chain is the Falconer view now: on by default, once (Settings can turn it off).
+if (!settings.bodycamDefault) { settings.bodycam = true; settings.bodycamDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 const saveSettings = () => store.set('skydrone.settings', JSON.stringify(settings));
+let menuUI = null; // the main menu (src/ui/menuView.js), mounted once the menu's controls are wired
 
 // ---------- renderer ----------
 const canvas = $('#view');
@@ -87,16 +105,31 @@ renderer.debug.checkShaderErrors = !!import.meta.env.DEV;
 // If the GPU drops the context (phones under memory pressure), say so instead of freezing silently.
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.getElementById('loading').hidden = false; document.getElementById('loading-msg').textContent = 'Graphics context lost — restoring… (try a lower Graphics preset)'; });
 canvas.addEventListener('webglcontextrestored', () => { location.reload(); });
-const BASE_PR = Math.min(1.75, devicePixelRatio);
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const BASE_PR = Math.min(COARSE ? 1.5 : 1.75, devicePixelRatio); // bodycam grain masks the softness
 renderer.setPixelRatio(BASE_PR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = settings.shadows !== false;
 renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft is gone in r187: the renderer swapped it on the first shadow pass and every program recompiled
+renderer.shadowMap.autoUpdate = false; // re-rendered on demand in frame(): the city is static, casters mostly are too
 const scene = new THREE.Scene();
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const envTex = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = envTex;
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.03, 4000);
 setListener(camera);
+// Sound through walls: a ray each way between the ear and the source, against the level only.
+setOcclusion((from, to) => {
+  if (!phys.world) return 0;
+  const dir = new THREE.Vector3(to.x - from.x, to.y - from.y, to.z - from.z), d = dir.length();
+  if (d < 1) return 0;
+  dir.divideScalar(d);
+  const opt = { groups: pgroups(0xffff, GROUP.STATIC) };
+  const a = raycast(from, dir, d - 0.3, opt);
+  if (!a) return 0;
+  const b = raycast(to, dir.clone().negate(), d - 0.3, opt);
+  return wallsBetween(d, a.distance, b ? b.distance : null);
+});
 scene.add(camera); // the operator's view model and flashlight hang off the camera
 const pipCam = new THREE.PerspectiveCamera(60, 4 / 3, 0.05, 600);
 // Drone-cam viewport shown while on foot: rendered small into a texture a few times a second,
@@ -141,7 +174,10 @@ hackCam.mat = new THREE.ShaderMaterial({
 hackCam.quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), hackCam.mat));
 const feed = new Feed(renderer, scene, camera);
 feed.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+const rectCache = new Map();
+const cachedRect = (el) => { let r = rectCache.get(el); if (!r) { r = el.getBoundingClientRect(); rectCache.set(el, r); } return r; };
 function applySize() {
+  rectCache.clear();
   renderer.setSize(innerWidth, innerHeight);
   feed.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
   camera.aspect = innerWidth / innerHeight;
@@ -168,7 +204,7 @@ function updateDynamicResolution(dt) {
   dynRes.high = fpsAvg > 58 ? dynRes.high + dt : 0;
   if ((dynRes.cool -= dt) > 0) return;
   let pr = dynRes.pr;
-  if (dynRes.low > 3) pr = Math.max(BASE_PR * 0.55, pr - 0.2);
+  if (dynRes.low > 1.5) pr = Math.max(BASE_PR * 0.45, pr - 0.2);
   else if (dynRes.high > 10 && pr < BASE_PR) pr = Math.min(BASE_PR, pr + 0.1);
   if (Math.abs(pr - dynRes.pr) < 0.01) return;
   dynRes.cool = 6; dynRes.low = 0; dynRes.high = 0;
@@ -194,7 +230,11 @@ const INTERIORS = matchMedia('(pointer: coarse)').matches ? 0.25 : 0.5;
 addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 
 const hud = new Hud();
-const builder = new Builder();
+// F8 (or ?aidebug): what every nearby machine is thinking, drawn over the game.
+const aiDebug = new AiDebug();
+aiDebug.onToggle = (on) => hud.toast(on ? 'AI debug overlay on (F8)' : 'AI debug overlay off', 1400);
+let builder = null;
+const ensureBuilder = async () => builder ||= new (await import('./ui/builder.js')).Builder();
 input.onDevice = () => { if (game.bot) hud.setupDrone(game.bot); };
 
 // ---------- game state ----------
@@ -303,9 +343,9 @@ const game = {
     const h = game.human, b = game.bot;
     // vis: how conspicuous the target is (stance, motion, cover); noise: recent gunfire; lit: own light source.
     // noiseR: how far your movement can be heard (sprinting is loud, prone is silent; drones whine).
-    const stepNoise = (sp, stance, sprint) => (sprint ? 24 : sp < 0.5 ? 0 : stance === 'prone' ? 1.5 : stance === 'crouch' ? 5 : 10);
+    const stepNoise = (sp, stance, sprint, kg) => stepNoiseR(sp, stance, sprint, kg); // stamina.js: weight makes each step louder
     const cv = h?.alive && game.blinds ? game.blinds.cover(h.pos) : { vis: 1, noise: 1 }, shroud = cv.vis;
-    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility() * shroud, noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : (h.weapon === 'hack' ? (h.scent || 0) * 5 : 0) + stepNoise(h.moved || 0, h.stance, h.sprinting) * (h.swimNow ? 0.3 : h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1) * cv.noise + (cv.hot ? 14 : 0), side: game.side });
+    if (h?.alive) T.push({ id: game.selfId, kind: 'human', local: true, alive: true, pos: h.center, vel: h.vel, vis: h.visibility() * shroud, noise: h.noiseT > 0, lit: !!h.flashlight, noiseR: h.vehicle ? 40 : (h.weapon === 'hack' ? (h.scent || 0) * 5 : 0) + stepNoise(h.moved || 0, h.stance, h.sprinting, h.machine ? 0 : h.loadKg) * (h.swimNow ? 0.3 : h.wetT > 0 && (h.moved || 0) > 0.3 ? 1.6 : 1) * cv.noise + (cv.hot ? 14 : 0), side: game.side });
     if (b?.alive) {
       const sp = b.preVel.length(), lvl = b.loco.level || 0;
       // Cold frames are seen late; cable-crawlers are near silent; fibre has no radio to hack.
@@ -367,12 +407,13 @@ const game = {
   },
 
   // ---------- damage routing ----------
-  hitEnemy(e, dmg, impulse, point) {
+  // opt.aimed: an aimed shot (weak points and plates apply); opt.pry: a silent crossbow bolt's plate damage.
+  hitEnemy(e, dmg, impulse, point, opt = {}) {
     if (!e?.alive || game.side === 'machine') return;
     if (e.spottedT > 0) dmg *= SPOT_BONUS * (game.role === 'sapper' ? ROLE_K.sapper.markedDmg : 1); // marked by a Sparrow: you know where to hit (a sapper knows best)
     game.stats.damage += dmg;
-    if (!game.net || game.net.isHost) game.enemies.damage(e, dmg, impulse, point, game.selfId);
-    else { game.net.send({ t: 'hit', id: e.id, d: dmg, i: impulse.toArray(), p: point.toArray() }); game.enemies.flinch(e, dmg, new THREE.Vector3(impulse.x, 0, impulse.z).normalize()); }
+    if (!game.net || game.net.isHost) game.enemies.damage(e, dmg, impulse, point, game.selfId, opt);
+    else { game.net.send({ t: 'hit', id: e.id, d: dmg, i: impulse.toArray(), p: point.toArray(), a: opt.aimed ? 1 : 0, y: opt.pry || 0 }); game.enemies.flinch(e, dmg, new THREE.Vector3(impulse.x, 0, impulse.z).normalize()); }
     $('#reticle').classList.add('hit');
     clearTimeout(game._hm);
     game._hm = setTimeout(() => $('#reticle').classList.remove('hit'), 120);
@@ -554,12 +595,13 @@ const game = {
     const f = game.enemies?.fire;
     if (!f) return;
     if (m.k === 'line' || m.k === 'rail') f.beam(new THREE.Vector3(...m.a), new THREE.Vector3(...m.b), m.k);
-    else f.spawn(m.k, new THREE.Vector3(...m.p), new THREE.Vector3(...m.v), { visual: true });
+    else f.spawn(m.k, new THREE.Vector3(...m.p), new THREE.Vector3(...m.v), { visual: true, ballistic: !!m.b, life: m.l });
   },
   announce(text) { hud.toast(text, 1800); game.net?.send({ t: 'ann', text }); },
 
   onEnemyKilled(e, by) {
     game.mission?.onEnemyKilled(e, by);
+    if (by === game.selfId) game.dirKills = (game.dirKills || 0) + 1;
     if (by === game.selfId) game.killLog?.push({ drone: game.controlMode === 'drone', far: game.human ? game.human.pos.distanceTo(e.position) > 80 : false });
     if (!by || by === 'merc' || by === 'hack') return;
     const name = by === game.selfId ? game.pilotName : game.net?.remotes.get(by)?.name || 'Pilot';
@@ -626,6 +668,8 @@ const game = {
 
   onHumanDown(h, cause) {
     if (h.vehicle) game.vehicles?.exit(h);
+    // No gear loss: what you carried above the issue goes onto the operator you respawn as.
+    if (h === game.human && !h.machine) { game.pack = surplus(h, packCtx(h)); game.packReady = true; }
     game.stats.operatorDowns++;
     game.lastPos.copy(h.pos);
     if (game.bot) game.bot.destroy('Falconer down — link lost');
@@ -651,7 +695,9 @@ const game = {
       game.openExit(EXIT_TIME * 1000);
       return;
     }
-    // Ward 5 won: the run is over.
+    // Ward 5 won: the run is over. The pack goes into the stash.
+    bankPack('The run is over: your pack goes into the Eyrie stash');
+    game.runOver = true;
     clearRun(); game.runlog.end(game, 'freed');
     game.exitOpen = false; game.huntOn = false;
     const el = $('#mission-end');
@@ -701,7 +747,7 @@ const game = {
     game.stats.start = performance.now();
     if (game.human) {
       game.human.flashlight = cfg.time === 'night' && !game.human.machine;
-      if (mods.includes('lowammo')) { for (const a of Object.values(game.human.ammo)) a.reserve = Math.floor(a.reserve / 2); game.human.grenades = 2; }
+      if (mods.includes('lowammo')) { for (const a of Object.values(game.human.ammo)) halveAmmo(a); game.human.grenades = 2; }
     }
     const todName = { day: 'Lauds', dusk: 'Vespers', night: 'Compline', fog: 'The Murk' }[cfg.time] || '';
     clearInterval(game._posterWait);
@@ -793,6 +839,7 @@ function spawnHuman(intro = false) {
   if (fd) { const p = fd.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, 2 + Math.random() * 3)); p.y = game.world.groundAt(p.x, p.z) + 0.1; sp = { pos: p, yaw: Math.atan2(game.world.home.x - p.x, game.world.home.z - p.z) + Math.PI }; intro = false; }
   game.human = new Human(game, sp.pos, sp.yaw);
   game.human.money = game.money;
+  putOnPack(game.human, intro);
   if (game.missionCfg?.time === 'night' && !game.human.machine) game.human.flashlight = true;
   if (game.human.machine && game.redVision === undefined) game.redVision = true;
   game.gogglesOn = false;
@@ -843,7 +890,7 @@ function launchDrone(swap = false) {
       const wl = game.world.waterLevelAt(p.x, p.z);
       if (wl > -Infinity && game.world.groundAt(p.x, p.z) < wl - 0.3) { pos = p.setY(wl + 0.3); break; }
     }
-    if (!pos) { hud.toast('Boats launch from the water: walk to the pond edge and face it', 2500); return; }
+    if (!pos) { hud.toast('Boats launch from the water: walk to the water\'s edge and face it', 2500); return; }
   } else {
     pos = h.pos.clone().addScaledVector(fwd, 1.6);
     const hit = raycast(pos.clone().setY(pos.y + 2), new THREE.Vector3(0, -1, 0), 6);
@@ -890,7 +937,7 @@ function openGunsmith() {
   const h = game.human;
   const carried = (h?.weapons || []).filter((w) => MODDABLE.includes(w));
   gsWeapon = carried.includes(h?.weapon) ? h.weapon : carried[0] || null;
-  $('#gs-msg').textContent = carried.length ? '' : 'No moddable firearm carried.';
+  $('#gs-msg').textContent = carried.length ? '' : 'No moddable crossbow carried.';
   $('#gunsmith').hidden = false;
   renderGunsmith();
 }
@@ -927,7 +974,7 @@ game.openGunsmith = openGunsmith;
 $('#gs-close').addEventListener('click', () => closeGunsmith());
 $('#gs-mews').addEventListener('click', () => { closeGunsmith(false); openRedesign(true); });
 
-function openRedesign(atBench = false) {
+async function openRedesign(atBench = false) {
   if (!game.running || !$('#builder').hidden) return;
   const before = JSON.stringify(currentDesign());
   game.paused = !game.net;
@@ -935,7 +982,7 @@ function openRedesign(atBench = false) {
   document.exitPointerLock?.();
   silenceMotor();
   void before;
-  builder.open(currentDesign(), {
+  (await ensureBuilder()).open(currentDesign(), {
     onSave: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); hud.toast(`Saved “${d.name}” — new Sparrows use it; Retrofit rebuilds the ones you carry`, 2200); },
     // Retrofit: rebuild the carried drones to this design (quick at a forge, slow in the field).
     // A drone already out keeps flying as it is; Launch sends out a refitted one.
@@ -968,11 +1015,13 @@ function frame(now) {
   if (!game.running) return;
   if (!game.enemies) return; // between wards: the zone is torn down and the loading screen is up
   try { simStep(dt); } catch (e) { loopError('update', e); }
+  updateListener();
   // Rendering runs even if a system above threw, so one bad update can't freeze the picture.
   try {
     updateCamera(dt);
     if (!game.paused) updateDynamicResolution(dt);
     game.enemies.render(camera.position);
+    aiDebug.draw(game, camera);
     updateFeed(now);
     goggleFx(dt);
     hud.update(game);
@@ -986,11 +1035,19 @@ function frame(now) {
     }
     game.telAt = telNow;
     hideEmptyInstances(game.scene);
+    // Shadow map on demand: when the focus has moved 2 m (sun follows it) or twice a second
+    // for moving machines, instead of a 2048px pass every frame.
+    const focus = game.getFocus?.();
+    if (renderer.shadowMap.enabled && (!game._shadowAt || now - game._shadowAt > 500 || (focus && game._shadowPos?.distanceToSquared(focus) > 4))) {
+      renderer.shadowMap.needsUpdate = true;
+      game._shadowAt = now;
+      game._shadowPos = focus?.clone();
+    }
     if (!game.loom?.render(renderer, now / 1000)) feed.render(now / 1000, camera);
     mapSlate();
     if (!game.paused) animateWorld(dt);
     cullProps(dt);
-    renderPip();
+    renderPip(dt);
     renderDroneCam(dt);
     renderHackCam(dt);
     renderSlateFeed(dt);
@@ -1108,7 +1165,11 @@ const PHYS_FAULT = /unreachable|unsafe aliasing|while it was borrowed|null point
 let physFaulted = false;
 function physicsFault(e) {
   if (physFaulted) return; physFaulted = true;
-  console.error('[physics] world poisoned, reloading', e);
+  // Keep the first stack: it names the code that touched a removed body. Later errors only say "recursive use".
+  const fault = { msg: `${e?.message || e}`, stack: `${e?.stack || ''}`.split('\n').slice(0, 12).join('\n'), t: Math.round(game.elapsed || 0), ward: game.mapIndex };
+  window.__physFault = fault;
+  try { sessionStorage.setItem('skydrone.physfault', JSON.stringify(fault)); } catch { /* ignore */ }
+  console.error(`[physics] world poisoned, reloading: ${fault.msg}\n${fault.stack}`);
   try { if (game.running && !game.net) saveRun(); } catch { /* best effort */ }
   try { sessionStorage.setItem('skydrone.autoresume', game.running && !game.net && loadRun(true) ? '1' : '0'); } catch { /* ignore */ }
   try { loading('The physics engine faulted — rebuilding the ward…'); } catch { /* ignore */ }
@@ -1164,18 +1225,23 @@ function simStep(dt) {
     if (game.net && (game.statT = (game.statT || 0) - dt) <= 0) { game.statT = 2; game.net.send({ t: 'st', s: myStats(), u: [...game.upg] }); } // u: Counter-Hexes, so the host hacks/traces this bird as fitted
     acc += dt;
     let steps = 0;
-    while (acc >= FIXED && steps < 4) {
+    const maxSteps = COARSE ? 2 : 4; // a slow frame must not multiply the sim work (spiral)
+    while (acc >= FIXED && steps < maxSteps) {
       game.bot?.step(FIXED, droneCtl && !game.bot.deadBattery ? axes : null);
       for (const s of game.strays) s.step(FIXED, null);
       game.vehicles?.update(FIXED, { throttle: hin.moveY || 0, steer: hin.moveX || 0, handbrake: !!hin.jumpHeld, boost: !!hin.sprint });
-      game.enemies.update(FIXED);
       phys.world.step(phys.events);
       phys.events.drainCollisionEvents(onCollision);
       game.bot?.postStep();
       for (const s of game.strays) s.postStep();
       acc -= FIXED; steps++;
     }
-    if (steps === 4) acc = 0;
+    if (steps === maxSteps) acc = 0;
+    // Enemy AI ticks at 30 Hz, separate from the 60 Hz physics step.
+    game.aiAcc = (game.aiAcc || 0) + dt;
+    let aiSteps = 0;
+    while (game.aiAcc >= 1 / 30 && aiSteps < 2) { game.enemies.update(1 / 30); game.aiAcc -= 1 / 30; aiSteps++; }
+    if (aiSteps === 2) game.aiAcc = 0;
     game.mission?.update(dt);
     if (game.mission && h) {
       const obs = [];
@@ -1193,8 +1259,14 @@ function simStep(dt) {
       game.hangar.update(dt, game.atBench, inBase, game.controlMode !== 'drone');
     }
     game.combat.update(dt);
-    game.world.update(dt, game.getFocus());
+    game.world.update(dt, game.getFocus(), camera.position);
     game.gates?.update(dt);
+    if (game.director) {
+      // Pacing: how hard the Falconer is being pushed decides when the next hunt wave may come.
+      const hh = game.human;
+      game.director.update(dt, playerStress(hh, game.dirHp ?? hh?.hp, game.hunted || 0, game.dirKills || 0, HUMAN_WEAPONS));
+      game.dirHp = hh?.hp; game.dirKills = 0;
+    }
     game.alert?.update(dt);
     // Tell the player when the machines have lost their trail.
     if ((game.huntT = (game.huntT || 0) - dt) <= 0 && game.enemies) {
@@ -1392,9 +1464,10 @@ function interactions(dt, hin) {
     }
   } else if (bench) {
     const rk = glyph('human', 'reload', input.device);
-    prompt = `${key} Workbench: gunsmith & Mews · hold ${key} build a Sparrow (${BUILD_PARTS.bench} parts, you have ${h.spareParts}) · ${hg.status(true)}${game.benches.mine(bench) ? ` · ${rk} pack it up` : ''}`;
+    const hammer = h.weapon === 'hammer';
+    prompt = `${key} Workbench: gunsmith & Mews${hammer ? ` · hold ${key} build a Sparrow (${BUILD_PARTS.bench} parts, you have ${h.spareParts})` : ''} · ${hg.status(true)}${game.benches.mine(bench) ? ` · ${rk} pack it up` : ''}`;
     if (tap) openGunsmith();
-    else if (holdStart && !hg.busy) hg.startBuild(true, h);
+    else if (hammer && holdStart && !hg.busy) hg.startBuild(true, h);
     if (hin.reload && game.benches.pack(bench)) hud.toast('Workbench folded and shouldered', 1200);
   } else if (game.cables?.near(h)) {
     const cb = game.cables, c = cb.near(h);
@@ -1429,21 +1502,21 @@ function interactions(dt, hin) {
     } else door.keyT = 0;
   } else if (door) {
     prompt = door.looted ? 'Smallfolk door · their cache is already empty' : 'Smallfolk door · barred from inside. Only scavengers know the knock (or a Skeleton Key).';
-  } else if (hg && !hg.count && !game.bot && !hg.busy) {
+  } else if (h.weapon === 'hammer' && hg && !hg.count && !game.bot && !hg.busy) {
     prompt = `Hold ${key} assemble a Sparrow in the field (${BUILD_PARTS.field} scrap, slow)${game.benches?.kit ? ` · ${key} deploy your workbench` : ''}`;
     if (holdStart) hg.startBuild(false, h);
     else if (tap && game.benches?.deploy(h)) hud.toast('Workbench deployed', 1200);
-  } else if (game.blinds?.canBar(h)) {
+  } else if (h.weapon === 'hammer' && game.blinds?.canBar(h)) {
     const bl = game.blinds, enough = (h.spareParts || 0) >= 2;
     prompt = enough ? `Hold ${key} raise a barricade where you look (2 scrap · ${bl.blind.bars.length}/2)${bl.barT > 0 ? ` · ${Math.round((bl.barT / 2.5) * 100)}%` : ''}` : `Barricade: needs 2 scrap (you have ${h.spareParts || 0})`;
     if (hold && enough) bl.barricade(dt, h); else bl.barT = 0;
-  } else if (game.blinds?.canRig(h)) {
+  } else if (h.weapon === 'hammer' && game.blinds?.canRig(h)) {
     const bl = game.blinds, kit = game.benches?.kit;
-    if ((bl.roostT = (bl.roostT || 0) - dt) <= 0) { bl.roostT = 0.5; bl.here = bl.roost(h.pos, h.body); }
-    prompt = `Hold ${key} rig a Field-Blind (${bl.here.label})${bl.rigT > 0 ? ` · ${Math.round((bl.rigT / 4) * 100)}%` : bl.blind ? ' (strikes the old one)' : ''}${kit ? ` · ${key} deploy workbench` : ''}`;
+    if (!bl.here || (bl.roostT = (bl.roostT || 0) - dt) <= 0) { bl.roostT = 0.5; bl.here = bl.roost(h.pos, h.body); }
+    prompt = `Hold ${key} rig a Field-Blind (${bl.here?.label || 'roost'})${bl.rigT > 0 ? ` · ${Math.round((bl.rigT / 4) * 100)}%` : bl.blind ? ' (strikes the old one)' : ''}${kit ? ` · ${key} deploy workbench` : ''}`;
     if (hold) bl.rig(dt, h); else bl.rigT = 0;
     if (tap && kit && game.benches.deploy(h)) hud.toast('Workbench deployed', 1200);
-  } else if (game.benches?.kit && h.weapon !== 'hack' && (h.moved || 0) < 0.3 && h.stance !== 'prone' && !h.swimNow && !(h.wetT > 5.5)) {
+  } else if (game.benches?.kit && h.weapon === 'hammer' && (h.moved || 0) < 0.3 && h.stance !== 'prone' && !h.swimNow && !(h.wetT > 5.5)) {
     prompt = `${key} Deploy workbench`;
     if (tap && game.benches.deploy(h)) hud.toast('Workbench deployed', 1200);
   }
@@ -1459,7 +1532,7 @@ function repairDrone(dt, bot = game.bot) {
   if (Math.random() < 0.5) game.combat.sparks(bot.pos.clone(), new THREE.Vector3(0, 1, 0), 3);
   const i = bot.parts.motors.findIndex((v) => v <= 0);
   if (i >= 0) {
-    if (h.spareParts <= 0) { hud.toast('No scrap — call a supply drop or visit the humvee', 1500); return; }
+    if (h.spareParts <= 0) { hud.toast('No scrap — call a supply drop', 1500); return; }
     if (game.repairT > 1.2) { game.repairT = 0; h.spareParts--; bot.parts.motors[i] = 100; bot.partFixed(i); hud.toast('Part replaced', 800); }
     return;
   }
@@ -1638,18 +1711,67 @@ const EXIT_TIME = 90;  // seconds the postern stays open before the hunt begins
 // entered, cleared when the run ends. Standing, loadout and Counter-Hexes already live in settings.
 const RUN_KEY = 'skydrone.run';
 function saveRun() {
-  if (game.net || game.side === 'machine' || game.world?.kind === 'google') return;
+  if (game.net || game.side === 'machine' || game.world?.kind === 'google' || game.runOver) return;
   const st = { ...game.stats, start: performance.now() - game.stats.start }; // elapsed ms, rebased on resume
-  try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, runId: game.runlog.run?.id || null, mode: game.mode, size: settings.citySize || 'medium', at: Date.now() })); } catch { /* storage full / private mode: no save */ }
+  try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, pack: currentPack(), runId: game.runlog.run?.id || null, mode: game.mode, size: normalizeWardSize(settings.citySize), at: Date.now() })); } catch { /* storage full / private mode: no save */ }
   syncContinue();
 }
 function loadRun(anyWard = false) { try { const r = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return r?.v === 1 && (r.ward > 0 || anyWard) ? r : null; } catch { return null; } }
-function clearRun() { try { localStorage.removeItem(RUN_KEY); } catch { /* ignore */ } syncContinue(); }
+function clearRun(bank = false) {
+  // An abandoned run's pack is not lost: it goes into the stash.
+  if (bank) { const r = loadRun(true), p = cleanPack(r?.pack); if (!isEmpty(p)) deposit(p); }
+  try { localStorage.removeItem(RUN_KEY); } catch { /* ignore */ }
+  syncContinue();
+}
+
+/* ---------- the pack and the Eyrie stash (stash.js) ----------
+   game.pack: items above the standard issue waiting to go onto the next operator (set at the postern,
+   on a fall, on resume and at the start of a run from what was packed in the menu). game.packReady
+   says it is already decided; otherwise travel takes it from the operator as it stands. */
+function packCtx(h) {
+  if (h?.W) return { magOf: (k) => h.W(k).mag, maxGrenades: h.maxGrenades };
+  return { magOf: (k) => modStats(k, game.mods?.[k]).mag, maxGrenades: ISSUE.grenades + (normalizeRole(game.loadout?.role) === 'sapper' ? ROLE_K.sapper.grenades : 0) };
+}
+function currentPack() {
+  if (game.side === 'machine') return {};
+  if (game.packReady || !game.human?.alive || game.human.machine) return cleanPack(game.pack);
+  return surplus(game.human, packCtx(game.human));
+}
+function putOnPack(h, entering) {
+  const pack = cleanPack(game.pack);
+  game.pack = {}; game.packReady = false;
+  if (h.machine || isEmpty(pack)) return;
+  const left = applyPack(h, pack, packCtx(h));
+  if (!isEmpty(left)) deposit(left);
+  const carried = describePack(addPack({}, Object.fromEntries(Object.entries(pack).map(([id, n]) => [id, n - (left[id] || 0)]))));
+  if (carried) setTimeout(() => hud.toast(`${entering ? 'Your pack comes with you' : 'Your pack is still on you'}: ${carried}${isEmpty(left) ? '' : ' (the rest went to the stash)'}`, 3000), entering ? 3000 : 400);
+}
+function bankPack(why) {
+  const p = currentPack();
+  game.pack = {}; game.packReady = true;
+  if (isEmpty(p)) return;
+  deposit(p);
+  hud.toast(`${why}: ${describePack(p)}`, 3500);
+}
+// Between wards, after the road: move what you carry into the stash, or take from it.
+async function stashBetweenWards(nextWard) {
+  const h = game.human;
+  if (game.side === 'machine' || !h || h.machine) return;
+  const ctx = packCtx(h), { pack, over } = fitPack(currentPack(), ctx), s = loadStash();
+  const r = await openStash({ title: `Before Ward ${nextWard}`, sub: `The Eyrie stash · ${packTotal(s.items)} kept · carry goes through the postern with you`, pack, items: addPack(s.items, over), ctx, doneLabel: 'Through the postern' });
+  s.items = r.items; saveStash(s);
+  game.pack = r.pack; game.packReady = true;
+  saveRun();
+}
+
 function syncContinue() {
   runLogCount();
   const b = document.getElementById('btn-continue'); if (!b) return;
   const r = loadRun(); b.hidden = !r || game.running;
-  if (r) b.textContent = `Continue run · Ward ${r.ward + 1} of ${RUN_WARDS} · ${r.money} silver`;
+  if (r) document.getElementById('continue-sub').textContent = `Ward ${r.ward + 1} of ${RUN_WARDS} · ${r.money} silver`;
+  const ns = document.getElementById('new-sub');
+  if (ns) ns.textContent = r ? 'Start over. Your saved run ends and its pack goes to the stash' : 'Kit your Falconer and Sparrow, pick the ward, deploy';
+  menuUI?.sync();
 }
 function missionReward() { const w = game.mapIndex || 0; return Math.round((w >= RUN_WARDS - 1 ? 1200 : 200 + w * 100) * (game.road?.k || 1)); }
 game.missionReward = missionReward;
@@ -1676,13 +1798,19 @@ async function roadTravel(side) {
   if (game.side === 'machine') { travel(Math.floor(Math.random() * 1e9), OPPOSITE[side]); return; }
   game.roadOpen = true; input.enabled = false; document.exitPointerLock?.();
   const r = await pickRoad((game.mapIndex || 0) + 2);
+  // Bake the next ward in a worker while the stash is open (src/world/bake).
+  const nextSeed = Math.floor(Math.random() * 1e9);
+  prebake(arenaBakeCfg({ seed: nextSeed, size: normalizeWardSize(settings.citySize), layout: settings.cityLayout || 'grid' }));
+  await stashBetweenWards((game.mapIndex || 0) + 2);
   game.roadOpen = false; input.enabled = true;
   game.road = r;
   if (r.st) addStanding(r.st);
   game.net?.send({ t: 'ann', text: `The party takes ${r.name}` });
-  travel(Math.floor(Math.random() * 1e9), OPPOSITE[side]);
+  travel(nextSeed, OPPOSITE[side]);
 }
 game.roadTravel = roadTravel;
+// What the ward bake depends on: the ward (seed, size, layout) and the Low graphics preset (lite boxes).
+function arenaBakeCfg(cfg) { return { seed: cfg.seed, size: cfg.size || 'medium', layout: cfg.layout || 'organic', lite: perf().preset === 'low' }; }
 
 function campaignTypes(i) {
   const types = {};
@@ -1693,19 +1821,25 @@ function campaignTypes(i) {
 
 async function buildZone(cfg) {
   createWorld();
+  cfg.size = normalizeWardSize(cfg.size);
+  game.wardMode = wardMode(cfg.size);
   game.worldConfig = cfg;
   game.mapIndex = cfg.mapIndex || 0;
   if (cfg.kind === 'google') {
     const key = (settings.gkey || '').trim();
     if (!key) throw new Error('Real world needs your Google Maps API key (Map Tiles API) — enter it under World.');
     loading('Connecting to Google 3D tiles…');
+    const { createGoogleWorld } = await import('./world/google.js');
     game.world = await createGoogleWorld({ scene, camera, renderer }, { key, lat: cfg.lat, lng: cfg.lng, seed: cfg.seed });
     applyPerf();
     await game.world.prepare((p) => loading(`Streaming ${cfg.place || 'the city'} — ${Math.round(p * 100)}%`));
     loading('Building world…');
   } else {
     await step('Raising the ward · streets, halls, water');
-    game.world = createArena(game, { seed: cfg.seed, size: cfg.size, vegetation: cfg.vegetation, entry: cfg.entry, interiors: cfg.interiors ?? INTERIORS });
+    const bc = arenaBakeCfg(cfg);
+    const pb = hasBake(bc) ? await takeBake(bc) : null; // baked ahead in a worker, else the arena bakes it here
+    game.world = createArena(game, { seed: cfg.seed, size: cfg.size, layout: cfg.layout || 'organic', vegetation: cfg.vegetation, entry: cfg.entry, interiors: cfg.interiors ?? INTERIORS, lite: bc.lite, bake: pb?.bake, bakeSource: pb && `${pb.source}, ${Math.round(pb.ms)} ms` });
+    if (game.world.stats) console.info('[ward]', JSON.stringify(game.world.stats));
   }
   applyPerf();
   await step(`Charting cover and paths · ${game.world.buildings?.length || 0} buildings`);
@@ -1714,6 +1848,8 @@ async function buildZone(cfg) {
   game.nav = new NavGrid(game.world, game.gates);
   game.warfront = new Warfront(game, game.world);
   game.alert = new AlertMap(game);
+  game.director = new Director();
+  game.noise = new NoiseBoard(); // shared fight noise every faction hears (ai/noise.js)
   game.killLog = [];
   await step('Laying salvage, books and the Crown-Web');
   game.loot = new Loot(game, game.world);
@@ -1748,7 +1884,7 @@ async function buildZone(cfg) {
     const r = rng(((game.world.seed ?? 1) | 0) * 17 + 3), rival = r() < 0.3, stale = !rival && r() < 0.3;
     const kinds = ['plain', 'ember', 'deaf', 'glass'], s0 = kinds[Math.floor(r() * 4)], s1 = kinds[Math.floor(r() * 4)];
     game.enemies.setWard(rival, stale, [s0, s1]);
-    game.wardLore = rival ? 'Two hosts contest this ward: where their patrols meet, they fight.' : stale ? 'This ward keeps a stale writ: fixed posts, deaf to noise, until a Falconer is seen.' : '';
+    game.wardLore = [`${game.wardMode.name}: ${game.wardMode.blurb}`, rival ? 'Two hosts contest this ward: where their patrols meet, they fight.' : stale ? 'This ward keeps a stale writ: fixed posts, deaf to noise, until a Falconer is seen.' : ''].filter(Boolean).join(' ');
     if (s0 !== 'plain' || (rival && s1 !== s0)) game.wardLore = [game.wardLore, `Sense-tables: ${SENSE_TABLES[s0].name}${rival && s1 !== s0 ? `; the rival host: ${SENSE_TABLES[s1].name}` : ''}.`].filter(Boolean).join(' ');
     if (game.world.greenwood) game.wardLore = (game.wardLore ? game.wardLore + ' ' : '') + 'Greenwood: the forest has taken this ward. Roads under soil, trees in the towers.';
   }
@@ -1761,7 +1897,7 @@ async function buildZone(cfg) {
   spawnHuman(true);
   game.enemies.targets = game.machineTargets();
   if (isAuthority) {
-    game.enemies.populate(game.enemyCfg.count);
+    game.enemies.populate(Math.round(game.enemyCfg.count * game.wardMode.patrols)); // Close Ward fields dense patrols
     const npc = game.enemyCfg.npc || { on: true, squads: 2 };
     if (npc.on || game.side === 'machine') game.mercs.spawnSquads(npc.squads);
   }
@@ -1814,9 +1950,10 @@ async function travel(seed, entry, remoteCfg) {
   game.traveling = true;
   loading('Crossing into the next zone…');
   await new Promise((r) => setTimeout(r, 50));
-  const cfg = remoteCfg || { kind: 'arena', seed, size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
+  const cfg = remoteCfg || { kind: 'arena', seed, size: normalizeWardSize(settings.citySize), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
   if (!remoteCfg) game.net?.send({ t: 'mapnext', cfg });
   game.exitOpen = false; game.huntOn = false; // the hunt must not tick against a torn-down zone
+  if (game.side !== 'machine' && !game.packReady && game.human?.alive && !game.human.machine) { game.pack = surplus(game.human, packCtx(game.human)); game.packReady = true; } // what you carry comes with you
   try {
     teardownZone();
     await buildZone(cfg);
@@ -1840,7 +1977,7 @@ async function travel(seed, entry, remoteCfg) {
   await warmShaders(); // the mission's own props (forge, junctions, cable pods) compile here, not mid-play
   loading(null);
   game.traveling = false;
-  if (!pend) hud.poster({ ascii: 'lion', k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${settings.citySize || 'medium'} ward  ·  seed ${String(seed).slice(-6)}`, ms: 2600 });
+  if (!pend) hud.poster({ ascii: 'lion', k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${wardMode(settings.citySize).name} · seed ${String(seed).slice(-6)}`, ms: 2600 });
 }
 
 // Collect every GPU resource the scene graph references (geometry, materials, their textures).
@@ -1949,16 +2086,11 @@ function showScoreboard(title, sub) {
 }
 requestAnimationFrame(frame);
 
-// Gamepad on the menu: A / Start = play or resume, B = resume, D-pad up/down = menu sections.
+// Gamepad on the menu: D-pad / left stick move, A selects, B backs out, LB / RB switch tabs (src/ui/menuView.js).
+// Start while a game runs is the input action "menu", handled in handleActions.
 function menuPad() {
-  if ($('#menu').hidden || !$('#builder').hidden || !input.pad.connected) { game._padA = input.padPressed(0); return; }
-  const up = input.padPressed(12), dn = input.padPressed(13);
-  if ((up || dn) && !game._padUD) menuMD.step(up ? -1 : 1);
-  game._padUD = up || dn;
-  const a = input.padPressed(0) && !game._padA;
-  game._padA = input.padPressed(0);
-  if (game.running && input.padPressed(1)) resume();
-  else if (a || (!game.running && input.pressed('menu'))) { if (game.running) resume(); else startGame(); }
+  if ($('#menu').hidden || !$('#builder').hidden || !$('#loadout').hidden || !input.pad.connected) return;
+  menuUI?.pad(input.pad.buttons, input.pad.lx, input.pad.ly);
 }
 
 function onCollision(h1, h2, started) {
@@ -1983,9 +2115,9 @@ function pair(a, b) {
 
 const HOLD_REDESIGN = 0.5; // seconds the deploy button must be held to open the Bot Builder
 function handleActions(dt) {
-  if (!$('#builder').hidden) { if (input.pressed('menu')) builder.close(); return; }
+  if (!$('#builder').hidden) { if (input.pressed('menu')) builder?.close(); return; }
   if (input.pressed('menu') && !$('#gunsmith').hidden) closeGunsmith();
-  else if (input.pressed('menu')) { $('#menu').hidden ? openMenu() : resume(); }
+  else if (input.pressed('menu')) { if ($('#menu').hidden) openMenu(); else if (!menuUI?.back()) resume(); }
   if (game.paused || !$('#mission-end').hidden) { game.deployHold = 0; return; }
   if (input.pressed('redeploy') || input.pressed('launch')) launchDrone(true);
   if (input.pressed('hop')) frequencyHop();
@@ -2017,8 +2149,10 @@ function handleActions(dt) {
     }
     const w = input.takeWheel();
     if (w) game.gimbal = clamp(game.gimbal - w * 0.0006, -80 * DEG, 40 * DEG);
-    if (input.held('tiltUp')) game.gimbal = clamp(game.gimbal + 0.02, -80 * DEG, 40 * DEG);
-    if (input.held('tiltDown')) game.gimbal = clamp(game.gimbal - 0.02, -80 * DEG, 40 * DEG);
+    // On a pad the sub uses D-pad up/down to rise and dive (input.axes), so they don't tilt the camera there.
+    const subPad = game.bot.type === 'sub' && input.device === 'pad';
+    if (input.held('tiltUp') && !subPad) game.gimbal = clamp(game.gimbal + 0.02, -80 * DEG, 40 * DEG);
+    if (input.held('tiltDown') && !subPad) game.gimbal = clamp(game.gimbal - 0.02, -80 * DEG, 40 * DEG);
   } else {
     if (input.pressed('view')) game.thirdPerson = !game.thirdPerson;
     if (input.pressed('sentry') && game.bot) { game.bot.sentry = game.bot.sentry === false; hud.toast(game.bot.sentry ? 'Sentry-Sparrow: it will guard you while parked (armed builds)' : 'Sentry-Sparrow: holding fire', 1600); }
@@ -2076,9 +2210,40 @@ function updateCamera(dt) {
     camera.lookAt(target.clone().addScaledVector(look, 4));
     return;
   }
-  const fov = h.weapon === 'hack' ? 75 : 75 - 30 * h.ads; // raising the slate is not a scope
+  // Bodycam: render wider than the lens shows (100 deg vertical) so the equidistant fisheye in
+  // the feed shader has real peripheral image to bend, instead of stretching the edges.
+  const baseFov = settings.bodycam && !game.thirdPerson ? 108 : 75;
+  const fov = h.weapon === 'hack' ? 75 : baseFov - (baseFov - 45) * h.ads; // raising the slate is not a scope
   if (Math.abs(camera.fov - fov) > 0.1) { camera.fov = fov; camera.updateProjectionMatrix(); }
   h.applyCamera(camera);
+  if (settings.bodycam && !game.thirdPerson) {
+    // Chest rig: the camera is strapped to a torso, not bolted to the eyes. It lags the look,
+    // overshoots on stops, dips at every footfall and rolls foot to foot. This motion, more
+    // than the grade, is what reads as "bodycam". ADS steadies it toward the eye.
+    const rig = game._rig ||= { yaw: h.yaw, pitch: h.pitch, vy: 0, vp: 0 };
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    const stiff = 55, damp = 9; // underdamped: overshoot is the point
+    rig.vy += (wrap(h.yaw - rig.yaw) * stiff - rig.vy * damp) * dt;
+    rig.vp += ((h.pitch - rig.pitch) * stiff - rig.vp * damp) * dt;
+    rig.yaw += rig.vy * dt;
+    rig.pitch += rig.vp * dt;
+    const k = (1 - h.ads * 0.85) * (h.weapon === 'hack' ? 0.3 : 1);
+    const sp = Math.hypot(h.vel.x, h.vel.z);
+    const moving = h.grounded ? Math.min(1, sp / 4.6) : 0;
+    const step = h.headBob || 0;
+    const dip = -Math.abs(Math.sin(step)) * 0.045 * moving * (h.sprinting ? 1.5 : 1);
+    const roll = Math.sin(step) * 0.038 * moving * (h.sprinting ? 1.4 : 1);
+    const sway = Math.sin(step) * 0.03 * moving;
+    const breathe = Math.sin(performance.now() / 1000 * 1.4) * 0.004 * (1 - moving);
+    camera.position.y += (dip + breathe) * k;
+    camera.position.x += Math.cos(h.yaw) * sway * k;
+    camera.position.z += -Math.sin(h.yaw) * sway * k;
+    const off = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+      wrap(rig.pitch - h.pitch) * 0.55 * k,
+      wrap(rig.yaw - h.yaw) * 0.55 * k,
+      roll * k, 'YXZ'));
+    camera.quaternion.multiply(off);
+  }
   if (game.thirdPerson) {
     const back = h.forward.multiplyScalar(-3.2);
     const right = new THREE.Vector3(Math.cos(h.yaw), 0, -Math.sin(h.yaw)).multiplyScalar(0.7);
@@ -2111,8 +2276,10 @@ function updateFeed(now) {
   game.diegetic = (settings.hudStyle || 'diegetic') === 'diegetic';
   document.body.classList.toggle('diegetic', game.diegetic);
   const bodycam = !!settings.bodycam && game.controlMode !== 'drone';
+  feed.setSamples(COARSE ? 0 : bodycam ? 2 : 4);
   u.bodycam.value = bodycam ? 1 : 0;
-  u.dof.value = settings.blur !== false ? 1 : 0; // distance blur: far machines are hard to read
+  u.night.value = game.missionCfg?.time === 'night' ? 1 : 0; // meter protects the torch spot at night
+  u.dof.value = settings.blur === true ? 1 : 0; // distance blur: far machines are hard to read
   u.camDamage.value = game.controlMode === 'drone' && bot ? 1 - bot.parts.camera / 100 : 0;
   document.body.classList.toggle('bodycam', bodycam);
   const ts = $('#bodycam-ts');
@@ -2120,7 +2287,7 @@ function updateFeed(now) {
   if (bodycam && Math.floor(now / 1000) !== game._tsSec) {
     game._tsSec = Math.floor(now / 1000);
     const d = new Date();
-    ts.textContent = `BODYCAM 0${(game.pilotName.length % 7) + 1} · ${game.pilotName.toUpperCase()}\n${d.toISOString().slice(0, 10)} ${d.toTimeString().slice(0, 8)}`;
+    ts.textContent = `● REC  CAM 0${(game.pilotName.length % 7) + 1} · ${game.pilotName.toUpperCase()}\n${d.toISOString().slice(0, 10)} ${d.toTimeString().slice(0, 8)}`;
   }
   const drone = game.controlMode === 'drone' && bot;
   const fpv = drone && game.camMode === 'fpv';
@@ -2168,7 +2335,7 @@ function renderDroneCam(dt) {
   const show = perf().pip && game.running && game.controlMode !== 'drone' && h?.alive && bot?.alive && !bot.deadBattery && !game.paused;
   if (el.hidden === !!show) el.hidden = !show;
   if (!show) return;
-  const r = el.getBoundingClientRect();
+  const r = cachedRect(el);
   if (r.width < 10) return;
   // Signal: static grows toward the edge of radio range; past it, the picture is gone.
   const lost = bot.lost;
@@ -2207,7 +2374,7 @@ function renderHackCam(dt) {
   const show = turned && game.running && h?.alive && game.controlMode !== 'drone' && !game.paused;
   if (el.hidden === !!show) el.hidden = !show;
   if (!show) return;
-  const r = el.getBoundingClientRect();
+  const r = cachedRect(el);
   if (r.width < 10) return;
   const label = `TURNED · ${e.T.name.toUpperCase()} · ${Math.round(e.position.distanceTo(h.pos))} m · IFF ${Math.max(0, Math.ceil((hc.until - performance.now()) / 1000))}s`;
   if (el.firstChild.textContent !== label) el.firstChild.textContent = label;
@@ -2265,35 +2432,47 @@ function renderSlateFeed(dt) {
   F.lab.textContent = `CAM ${String(e.id).padStart(3, '0')} · ${e.T.name.toUpperCase()} · ${deck.s?.e === e ? 'LOCKED' : 'TAPPED'} · ${d} m · REC ●`;
 }
 
-function renderPip() {
+// PiP scene render throttled to 15 Hz into a small target (like the drone/hack cams),
+// blitted into its frame every frame. It used to re-render the whole scene per frame.
+const pipRt = new THREE.WebGLRenderTarget(384, 288);
+const pipQuadScene = new THREE.Scene();
+pipQuadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: pipRt.texture })));
+let pipT = 0;
+function renderPip(dt) {
   const bot = game.bot;
   const frameEl = $('#pip-frame');
   const toolCam = bot?.mesh.tools.find((t) => t.cam);
   if (!bot || (!bot.mesh.pipMount && !toolCam) || frameEl.hidden) return;
-  const r = frameEl.getBoundingClientRect();
-  if (toolCam) {
-    // Tool-mounted FPV camera.
-    toolCam.cam.getWorldPosition(pipCam.position);
-    toolCam.cam.getWorldQuaternion(pipCam.quaternion);
-    frameEl.firstChild.textContent = `${toolCam.tool.name.toUpperCase()} CAM`;
-  } else {
-    bot.mesh.pipMount.getWorldPosition(pipCam.position);
-    const fwd = bot.forward; fwd.y = 0; fwd.normalize();
-    pipCam.up.copy(fwd);
-    pipCam.lookAt(pipCam.position.x, pipCam.position.y - 1, pipCam.position.z);
-    frameEl.firstChild.textContent = 'UNDERCARRIAGE';
+  const r = cachedRect(frameEl);
+  if ((pipT -= dt) <= 0) {
+    pipT = 1 / 15;
+    if (toolCam) {
+      // Tool-mounted FPV camera.
+      toolCam.cam.getWorldPosition(pipCam.position);
+      toolCam.cam.getWorldQuaternion(pipCam.quaternion);
+      frameEl.firstChild.textContent = `${toolCam.tool.name.toUpperCase()} CAM`;
+    } else {
+      bot.mesh.pipMount.getWorldPosition(pipCam.position);
+      const fwd = bot.forward; fwd.y = 0; fwd.normalize();
+      pipCam.up.copy(fwd);
+      pipCam.lookAt(pipCam.position.x, pipCam.position.y - 1, pipCam.position.z);
+      frameEl.firstChild.textContent = 'UNDERCARRIAGE';
+    }
+    pipCam.aspect = r.width / r.height;
+    pipCam.updateProjectionMatrix();
+    const wasVis = bot.mesh.group.visible;
+    bot.mesh.group.visible = false;
+    renderer.setRenderTarget(pipRt);
+    renderer.render(scene, pipCam);
+    renderer.setRenderTarget(null);
+    bot.mesh.group.visible = wasVis;
   }
-  pipCam.aspect = r.width / r.height;
-  pipCam.updateProjectionMatrix();
-  const wasVis = bot.mesh.group.visible;
-  bot.mesh.group.visible = false;
   renderer.setScissorTest(true);
   renderer.setViewport(r.left, innerHeight - r.bottom, r.width, r.height);
   renderer.setScissor(r.left, innerHeight - r.bottom, r.width, r.height);
-  renderer.render(scene, pipCam);
+  renderer.render(pipQuadScene, droneCam.quadCam);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
-  bot.mesh.group.visible = wasVis;
 }
 
 // ---------- start / stop ----------
@@ -2341,7 +2520,7 @@ async function startGame() {
       game.mode = settings.mode || 'skirmish';
       worldConfig = settings.world === 'google'
         ? { kind: 'google', seed: Math.floor(Math.random() * 1e9), lat: settings.glat ?? PLACES[0].lat, lng: settings.glng ?? PLACES[0].lng, place: settings.gplace || '', mapIndex: 0, mode: game.mode }
-        : { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: settings.citySize || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
+        : { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: normalizeWardSize(settings.citySize), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
     } else game.mode = worldConfig.mode || 'skirmish';
     const resume = mode === 'solo' && game.side !== 'machine' ? game._resume : null; game._resume = null;
     game.money = 0;
@@ -2350,12 +2529,14 @@ async function startGame() {
     game.road = null;
     if (resume) {
       game.mode = resume.mode || game.mode;
-      worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: resume.size || 'medium', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: resume.ward, mode: game.mode };
+      worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: normalizeWardSize(resume.size), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: resume.ward, mode: game.mode };
       game.money = resume.money || 0;
       Object.assign(game.stats, resume.stats || {}, { start: performance.now() - (resume.stats?.start || 0) });
       Object.assign(game.bb, resume.bb || {});
       game.road = roadById(resume.road);
-    } else if (mode === 'solo') clearRun(); // a fresh run replaces the old save
+    } else if (mode === 'solo') clearRun(true); // a fresh run replaces the old save (its pack goes to the stash)
+    game.runOver = false;
+    game.pack = game.side === 'machine' ? {} : resume ? cleanPack(resume.pack) : takeOutbound(); game.packReady = true;
     applyCounterHexes(false);
     await buildZone(worldConfig);
     for (const i of game._wrecks || []) game.wreckBuilding(i, true); // late join: buildings already down
@@ -2380,7 +2561,7 @@ async function startGame() {
     $('#btn-resume').hidden = false;
     $('#btn-leave').hidden = false;
     $('#btn-play').hidden = true;
-    if (game.net) $('#room-info').innerHTML = `Room code: <b>${game.net.code}</b>`;
+    if (game.net) { $('#room-info').innerHTML = `Room code: <b>${game.net.code}</b>`; $('#ms-room').textContent = ` · Room ${game.net.code}`; }
     if (game.net?.isHost) setTimeout(() => hud.toast(`Room ${game.net.code} — share this code`, 4000), 9500);
     msg('');
   } catch (err) {
@@ -2415,6 +2596,8 @@ function leaveGame() {
   $('#btn-leave').hidden = true;
   $('#btn-play').hidden = false;
   $('#room-info').textContent = '';
+  $('#ms-room').textContent = '';
+  menuUI?.home({ focus: false });
   syncMenu();
 }
 
@@ -2423,6 +2606,7 @@ function openMenu() {
   game.paused = true;
   input.enabled = false;
   document.exitPointerLock?.();
+  menuUI?.home({ focus: false });
   $('#menu').hidden = false;
   silenceMotor();
 }
@@ -2527,7 +2711,8 @@ function syncMenu() {
   $('#mode-hint').textContent = (settings.mode || 'skirmish') === 'campaign'
     ? `Campaign: a run of ${RUN_WARDS} wards. Fulfil each writ, then reach the postern before the hunt. New machine types join each ward; the Iron Margrave waits in the last.`
     : `Skirmish: a run of ${RUN_WARDS} wards with every machine type. Fulfil each writ, then reach the postern before the hunt. The Iron Margrave waits in the last.`;
-  $('#city-size').value = settings.citySize || 'medium';
+  $('#city-size').value = normalizeWardSize(settings.citySize);
+  $('#city-layout').value = settings.cityLayout || 'grid';
   $('#side').value = settings.side || 'human';
   applySide($('#side').value);
   $('#veg').value = settings.veg ?? 60; $('#veg-label').textContent = `${$('#veg').value}%`;
@@ -2543,7 +2728,7 @@ function syncMenu() {
   $('#opt-bodycam').checked = !!settings.bodycam;
   $('#opt-telemetry').checked = settings.telemetry !== false;
   $('#opt-hints').checked = settings.hints !== false;
-  $('#opt-dof').checked = settings.blur !== false;
+  $('#opt-dof').checked = settings.blur === true;
   $('#opt-crouch').value = settings.crouchMode || 'toggle';
   $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
   $('#opt-adsmode').value = settings.adsMode || 'hold';
@@ -2567,6 +2752,7 @@ function readMenu() {
   settings.mission = $('#mission-select').value;
   game.side = $('#side').value; settings.side = game.side;
   settings.citySize = $('#city-size').value;
+  settings.cityLayout = $('#city-layout').value;
   settings.veg = +$('#veg').value;
   settings.timeOfDay = $('#opt-time').value; delete settings.nightRun;
   settings.nightDark = $('#opt-dark').value;
@@ -2598,10 +2784,10 @@ $('#design-select').addEventListener('change', (e) => {
   if (game.running) game.hangar?.startRefit(game.design, !!game.atBench);
   if (game.running) game.net?.announce();
 });
-$('#btn-builder').addEventListener('click', () => {
+$('#btn-builder').addEventListener('click', async () => {
   game._menuDesign = JSON.stringify(game.design);
   $('#menu').hidden = true;
-  builder.open(currentDesign(), {
+  (await ensureBuilder()).open(currentDesign(), {
     onSave: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); msg(`Saved “${d.name}”.`); },
     retrofit: game.running ? { label: game.atBench ? 'Retrofit (forge, quick)' : 'Retrofit (field, slow)', run: (d) => { settings.designId = d.id; saveSettings(); syncDesigns(); game.hangar?.startRefit(game.design, !!game.atBench); } } : null,
     onClose: () => {
@@ -2633,10 +2819,20 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
-$('#btn-play').addEventListener('click', startGame);
+// Hook for a playable cold open (not built yet): set game.newRunIntro to an async function and it runs
+// before a fresh solo run, right after Deploy. It is skipped for Continue and for multiplayer.
+game.newRunIntro = null;
+async function deploy() {
+  if (game.running) return;
+  if (typeof game.newRunIntro === 'function' && (settings.mp || 'solo') === 'solo' && !game._resume) {
+    try { await game.newRunIntro(); } catch (e) { console.error('[intro]', e); }
+  }
+  return startGame();
+}
+$('#btn-play').addEventListener('click', deploy);
 $('#btn-continue').addEventListener('click', () => { const r = loadRun(); if (!r) { syncContinue(); return; } game._resume = r; startGame(); });
 syncContinue();
 // Back from a physics-fault reload: continue the saved run as soon as the menu is ready.
@@ -2646,6 +2842,7 @@ try {
   else if (ar === '0') msg('The physics engine faulted and the game was reloaded.', true);
 } catch { /* storage blocked */ }
 $('#btn-prologue')?.addEventListener('click', () => showPrologue());
+mountHubReturn();   // Mike 2026-12-16: "Back to Artheria" when the hub's game portal sent us here
 // The prologue plays once, the first time the menu comes up.
 {
   const w = setInterval(() => {
@@ -2683,10 +2880,10 @@ for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEv
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button, .card, summary, select, input[type=checkbox]');
   if (!b) return;
-  sfx.ui(b.classList.contains('md-item') ? 'open' : b.classList.contains('md-back') || b.id === 'lo-close' ? 'close' : 'click');
+  sfx.ui(b.matches('.ms-item, .ms-tab') ? 'open' : b.classList.contains('ms-back') || b.id === 'lo-close' ? 'close' : 'click');
 }, true);
 document.addEventListener('pointerover', (e) => {
-  const b = e.target.closest('.md-item, .card, .md-foot button, .tfchip');
+  const b = e.target.closest('.ms-item, .ms-tab, .ms-deploy button, .card, .tfchip');
   if (b && b !== document._hov) { document._hov = b; sfx.ui('hover'); }
 }, true);
 
@@ -2718,8 +2915,9 @@ function renderLoadout() {
   for (const [slot, title] of [['primary', 'Primary'], ['secondary', 'Secondary'], ['gadget', 'Gadget']]) {
     const c = section(title);
     for (const w of LOADOUT_WEAPONS[slot]) {
-      const taken = slot === 'secondary' && w.id === l.primary;
-      c.appendChild(card(w.name, taken ? 'Already your primary.' : w.desc, `${w.kg} kg`, l[slot] === w.id, () => { if (!taken) { l[slot] = w.id; if (slot === 'primary' && l.secondary === w.id) l.secondary = 'none'; saveLoadout(); } }));
+      const taken = w.id !== 'none' && ((slot === 'secondary' && w.id === l.primary) || (slot === 'gadget' && w.id === l.secondary));
+      const why = slot === 'gadget' ? 'Already your secondary.' : 'Already your primary.';
+      c.appendChild(card(w.name, taken ? why : w.desc, `${w.kg} kg`, l[slot] === w.id, () => { if (!taken) { l[slot] = w.id; if (slot === 'primary' && l.secondary === w.id) l.secondary = 'none'; if (slot === 'secondary' && l.gadget === w.id) l.gadget = 'none'; saveLoadout(); } }));
     }
   }
   for (const [sec, items] of Object.entries(ARMOR)) {
@@ -2769,7 +2967,7 @@ function renderLoadout() {
     }
   }
   const L = loadoutStats(l);
-  opView.set(l);
+  opView?.set(l);
   const pct = (p) => Math.round((L.parts[p]?.protect || 0) * 100);
   $('#lo-weight').textContent = `${L.kg.toFixed(1)} kg carried`;
   $('#lo-stats').innerHTML = `<div class="stat"><span>Weight</span><div class="track"><i style="width:${Math.min(100, (L.kg / 20) * 100)}%"></i></div><span class="v">${L.kg.toFixed(1)} kg</span></div>`
@@ -2780,8 +2978,18 @@ function renderLoadout() {
     + `<p class="note">Over ${8} kg you slow down. Over ${POWER_OK} W the deck recharges slower; scent widens how far machines notice you while the slate is up. Armor soaks part of each hit on its section until its durability runs out; refill at the ammo crate. Smith-grafts never wear out, but each point of Rust makes physick and natural healing ${Math.round(RUST_HEAL * 100)}% weaker.</p>`;
 }
 function saveLoadout() { game.loadout = normalizeLoadout(game.loadout); settings.loadout = game.loadout; saveSettings(); renderLoadout(); loadoutSummary(); }
-const opView = new OperatorView($('#lo-view'));
-$('#btn-loadout').addEventListener('click', () => { $('#menu').hidden = true; $('#loadout').hidden = false; renderLoadout(); opView.open(); });
+let opView = null;
+$('#btn-stash').addEventListener('click', async () => {
+  if (game.running) { hud.toast('The stash opens between wards, at the postern', 2000); return; }
+  const s = loadStash();
+  $('#menu').hidden = true;
+  const r = await openStash({ title: 'The Eyrie stash', sub: 'Pack for your next sortie: what you carry goes into the first ward on top of the issue', pack: s.pack, items: s.items, ctx: packCtx(null), doneLabel: 'Back' });
+  s.pack = r.pack; s.items = r.items; saveStash(s);
+  $('#menu').hidden = false; stashSummary();
+});
+function stashSummary() { const el = $('#stash-summary'); if (!el) return; const s = loadStash(); el.textContent = `${packTotal(s.items)} kept${isEmpty(s.pack) ? '' : ` · packed for the next sortie: ${describePack(s.pack, 3)}`}`; }
+stashSummary();
+$('#btn-loadout').addEventListener('click', async () => { $('#menu').hidden = true; $('#loadout').hidden = false; renderLoadout(); opView ||= new (await import('./ui/operatorView.js')).OperatorView($('#lo-view')); opView.set(game.loadout); opView.open(); });
 $('#lo-close').addEventListener('click', () => { $('#loadout').hidden = true; $('#menu').hidden = false; if (game.running) hud.toast('New loadout applies when you respawn', 2200); });
 loadoutSummary();
 function runLogCount() { const r = RunLog.all(); const el = document.getElementById('runlog-n'); if (el) el.textContent = `${r.length} run${r.length === 1 ? '' : 's'} · ${r.reduce((a, x) => a + (x.wards?.length || 0), 0)} wards`; }
@@ -2815,7 +3023,7 @@ $('#btn-fs-menu').addEventListener('click', () => setFullscreen(!isFullscreen())
 // (iPhone Safari has no full-screen API: skip quietly here; the full-screen buttons explain Add to Home Screen.)
 for (const id of ['#btn-play', '#btn-resume']) $(id).addEventListener('click', () => { if ($('#opt-fs').checked && canFullscreen) setFullscreen(true); });
 if (!canFullscreen && navigator.standalone) { $('#btn-fs').hidden = true; $('#btn-fs-menu').hidden = true; } // already full screen from the home screen
-$('#btn-next').addEventListener('click', () => { clearRun(); $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; game.runlog.begin(game); travel(Math.floor(Math.random() * 1e9), null); });
+$('#btn-next').addEventListener('click', () => { clearRun(); game.runOver = false; game.pack = game.side === 'machine' ? {} : takeOutbound(); game.packReady = true; $('#mission-end').hidden = true; input.enabled = true; game.mapIndex = -1; game.money = 0; game.runlog.begin(game); travel(Math.floor(Math.random() * 1e9), null); });
 $('#btn-end-menu').addEventListener('click', () => { $('#mission-end').hidden = true; openMenu(); });
 
 buildEnemyChecks();
@@ -2841,8 +3049,8 @@ window.__renderer = renderer; window.__phys = phys; window.__input = input;
 // A function (hoisted): menu code runs before this part of the module does.
 function perfPresets() { return {
   low: { scale: '0.5', dist: 300, shadows: false, shadowQ: 1024, pixel: true, detail: false, grow: false, grass: false, grassD: 0.3, fx: false, fires: false, pip: false, dof: false },
-  medium: { scale: 'auto', dist: 700, shadows: true, shadowQ: 1024, pixel: true, detail: true, grow: true, grass: true, grassD: 0.6, fx: true, fires: true, pip: true, dof: true },
-  high: { scale: 'auto', dist: 4000, shadows: true, shadowQ: 2048, pixel: true, detail: true, grow: true, grass: true, grassD: 1, fx: true, fires: true, pip: true, dof: true },
+  medium: { scale: 'auto', dist: 700, shadows: true, shadowQ: 1024, pixel: true, detail: true, grow: true, grass: true, grassD: 0.6, fx: true, fires: true, pip: true, dof: false },
+  high: { scale: 'auto', dist: 4000, shadows: true, shadowQ: 2048, pixel: true, detail: true, grow: true, grass: true, grassD: 1, fx: true, fires: true, pip: true, dof: false },
 }; }
 // Phones start on Medium the first time, everything else on High.
 // Phones with little memory or few cores start on Low (navigator.deviceMemory is Chrome-only; absent = unknown).
@@ -2854,7 +3062,7 @@ function writePerfUI() {
   $('#perf-shadowq').value = String(p.shadowQ); $('#perf-pixel').checked = p.pixel; $('#perf-detail').checked = p.detail; $('#perf-grow').checked = p.grow;
   $('#perf-grass').checked = p.grass; $('#perf-grassd').value = String(p.grassD); $('#perf-fx').checked = p.fx; $('#perf-fires').checked = p.fires;
   $('#perf-pip').checked = p.pip; $('#perf-fps').checked = !!p.fps;
-  $('#opt-shadows').checked = settings.shadows !== false; $('#opt-dof').checked = settings.blur !== false;
+  $('#opt-shadows').checked = settings.shadows !== false; $('#opt-dof').checked = settings.blur === true;
 }
 function readPerf() {
   const p = perf();
@@ -2873,7 +3081,9 @@ function applyPerf() {
   const real = game.world?.kind === 'google';
   camera.far = real ? { 300: 1500, 700: 3000 }[p.dist] || 6000 : p.dist; camera.updateProjectionMatrix();
   game.fxOn = p.fx; game.perfLow = p.preset === 'low';
-  game.world?.setPerf?.({ pixel: p.pixel, detail: p.detail, overgrowth: p.grow, grass: p.grass, grassDensity: p.grassD, fireLights: p.fires, shadowSize: p.shadowQ, tileError: { 300: 32, 700: 18 }[p.dist] || 10 });
+  scene.environment = (p.preset === 'low' || p.preset === 'medium') ? null : envTex; // IBL fragment cost; hemi carries Low/Medium
+  renderer.shadowMap.needsUpdate = true;
+  game.world?.setPerf?.({ pixel: p.pixel, detail: p.detail, overgrowth: p.grow, grass: p.grass, grassDensity: p.grassD, fireLights: p.fires, shadowSize: p.shadowQ, dist: p.dist, tileError: { 300: 32, 700: 18 }[p.dist] || 10 });
   $('#fps-chip').hidden = !p.fps;
 }
 $('#perf-preset').addEventListener('change', () => {
@@ -2940,75 +3150,42 @@ setInterval(() => {
   if (!el.hidden) el.textContent = `Google${w.attributions() ? ' · ' + w.attributions() : ''}`;
 }, 1000);
 
-// ---------- main menu: vertical master-detail list with a fly-out pane and a sliding pointer ----------
-// Desktop: hovering a section (with a short intent delay) or clicking it flies its options out to the
-// right; the ▶ pointer follows the hovered item. Narrow screens: drill-down (list, then the section
-// with a back button). Keyboard: ↑/↓ choose, → / Enter go into the section, ← (or Back) returns.
-const menuMD = (() => {
-  const panel = document.querySelector('.menu-md'), nav = panel.querySelector('.md-nav'), ptr = panel.querySelector('.md-ptr');
-  const items = [...panel.querySelectorAll('.md-item')], panes = [...panel.querySelectorAll('.md-pane')];
-  const narrow = matchMedia('(max-width: 720px)');
-  let sel = items.some((i) => i.dataset.pane === settings.menuPane) ? settings.menuPane : 'mission', hoverT = 0;
-  const item = (k) => items.find((i) => i.dataset.pane === k);
-  const point = (it) => { if (it?.offsetParent) ptr.style.transform = `translateY(${it.offsetTop + it.offsetHeight / 2 - ptr.offsetHeight / 2}px)`; };
-  function show(k, drill = false) {
-    clearTimeout(hoverT);
-    sel = k; settings.menuPane = k;
-    for (const it of items) { const on = it.dataset.pane === k; it.setAttribute('aria-selected', String(on)); it.tabIndex = on ? 0 : -1; }
-    for (const p of panes) p.hidden = p.dataset.pane !== k;
-    if (drill && narrow.matches) { panel.classList.add('drill'); panel.querySelector('.md-detail').scrollTop = 0; }
-    requestAnimationFrame(() => point(item(k)));
-  }
-  const back = () => { panel.classList.remove('drill'); requestAnimationFrame(() => { point(item(sel)); item(sel).focus(); }); };
-  const enter = () => { show(sel, true); const f = panel.querySelector(`.md-pane[data-pane="${sel}"]`).querySelectorAll('input, select, button:not(.md-back), summary'); [...f].find((e) => e.offsetParent && !e.disabled)?.focus(); };
-  const step = (d) => { const i = (items.findIndex((x) => x.dataset.pane === sel) + d + items.length) % items.length; show(items[i].dataset.pane); items[i].focus(); };
-  for (const it of items) {
-    it.addEventListener('click', () => show(it.dataset.pane, true));
-    it.addEventListener('focus', () => point(it));
-    it.addEventListener('mouseenter', () => {
-      if (narrow.matches) return;
-      point(it);
-      clearTimeout(hoverT);
-      hoverT = setTimeout(() => show(it.dataset.pane), 160); // fly-out after a short hover intent
-    });
-    it.addEventListener('keydown', (e) => {
-      clearTimeout(hoverT);
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); }
-      else if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(); }
-      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); step(0); show(items[e.key === 'Home' ? 0 : items.length - 1].dataset.pane); item(sel).focus(); }
-    });
-  }
-  nav.addEventListener('mouseleave', () => { clearTimeout(hoverT); point(item(sel)); });
-  panel.querySelectorAll('.md-back').forEach((b) => b.addEventListener('click', back));
-  panel.querySelector('.md-detail').addEventListener('keydown', (e) => {
-    const t = e.target;
-    const typing = t.matches('input[type=text], input[type=password], input[type=range], select, textarea');
-    if (e.key === 'ArrowLeft' && !typing) { e.preventDefault(); back(); }
-  });
-  addEventListener('resize', () => point(item(sel)));
-  // One-line summaries under each section name.
+// ---------- main menu: title screen, then Prepare / Options / Codex (src/ui/menuNav.js, menuView.js) ----------
+// Mike 2026-12-16: the old eleven-item list "feels outdated now and doesn't seem to flow well".
+// New run -> Prepare (Falconer, Sparrow, Mission, World, Machines, Co-op) -> Deploy. Continue goes straight in.
+{
   const opt = (q) => { const el = $(q); return el?.selectedOptions?.[0]?.textContent.split(' — ')[0] || ''; };
   const pressed = (q) => document.querySelector(`${q} button[aria-pressed=true]`)?.textContent || '';
+  const set = (id, t) => { const el = document.getElementById(id); if (el && el.textContent !== t) el.textContent = t; };
+  // One-line summaries under each Prepare tab, the Options choice and the Deploy bar.
   function summaries() {
-    const set = (k, t) => { const el = document.getElementById('sum-' + k); if (el && el.textContent !== t) el.textContent = t; };
-    set('operator', `${$('#pilot').value || 'Pilot'} · ${$('#side').value === 'machine' ? 'Iron Host' : 'Free Folk'}`);
-    set('drone', opt('#design-select') || 'Mews');
-    set('mission', `${pressed('#mode-seg')} · ${opt('#mission-select').replace('Random every game', 'Random')} · ${opt('#opt-time').replace(' missions', '').replace('Mission decides (random)', 'Any time')}`);
-    set('world', settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')} · overgrowth ${$('#veg').value}%`);
-    set('machines', `${$('#enemy-count').value} · ${opt('#enemy-difficulty')} · ${opt('#enemy-behavior')}`);
-    set('mp', pressed('#mp-seg'));
-    set('settings', `${opt('#opt-hud')} HUD · ${opt('#flight-mode')}`);
-    set('graphics', opt('#perf-preset'));
-    set('controls', 'Keyboard · mouse · gamepad · touch');
+    const mission = opt('#mission-select').replace('Random every game', 'Random mission');
+    const world = settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')} · ${opt('#city-layout')}`;
+    set('sum-operator', `${$('#pilot').value || 'Pilot'} · ${$('#side').value === 'machine' ? 'Iron Host' : 'Free Folk'}`);
+    set('sum-drone', opt('#design-select') || 'Mews');
+    set('sum-mission', `${pressed('#mode-seg')} · ${mission} · ${opt('#opt-time').replace(' missions', '').replace('Mission decides (random)', 'Any time')}`);
+    set('sum-world', settings.world === 'google' ? world : `${world} · overgrowth ${$('#veg').value}%`);
+    set('sum-machines', `${$('#enemy-count').value} · ${opt('#enemy-difficulty')} · ${opt('#enemy-behavior')}`);
+    set('sum-mp', pressed('#mp-seg'));
+    set('sum-options', `${opt('#opt-hud')} HUD · ${opt('#flight-mode')} flight · ${opt('#perf-preset')} graphics`);
+    set('ms-ready', `${pressed('#mode-seg')} · ${mission} · ${world} · ${$('#enemy-count').value} machines · ${pressed('#mp-seg')}`);
   }
+  menuUI = mountMenu({
+    state: () => ({ running: game.running, hasRun: !game.running && !!loadRun(), hub: !!document.getElementById('hub-back') }),
+    actions: { resume: () => resume() },
+    remembered: settings.menuTabs,
+    remember: (tabs) => { settings.menuTabs = tabs; saveSettings(); },
+    onChange: () => summaries(),
+  });
+  const panel = $('#menu');
   panel.addEventListener('input', () => queueMicrotask(summaries));
   panel.addEventListener('change', () => queueMicrotask(summaries));
   panel.addEventListener('click', () => setTimeout(summaries, 0));
-  show(sel);
   summaries();
-  new MutationObserver(() => { if (!$('#menu').hidden) { summaries(); point(item(sel)); } }).observe($('#menu'), { attributes: true, attributeFilter: ['hidden'] });
-  return { show, step, summaries };
-})();
+  // The menu reopens after the loadout, stash and Mews screens close: refresh, but stay on the same screen.
+  new MutationObserver(() => { if (!$('#menu').hidden) { summaries(); menuUI.sync(); menuUI.focusDefault(); } }).observe($('#menu'), { attributes: true, attributeFilter: ['hidden'] });
+  menuUI.focusDefault();
+}
 initMenuBg(() => !$('#menu').hidden && !game.running);
 
 // ---- faction theme: Free Folk (slate/steel/blue-green) vs Iron Host (black/crimson/bone pixel terminal)

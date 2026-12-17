@@ -1,5 +1,5 @@
 /* Overgrowth dressing after docs/ref/overgrown-*.webp:
-   - derelict train cars on a weed-choked siding between the city and the park (hollow: walk in through
+   - derelict train cars on a weed-choked siding between the city and the park, in the old layout only (hollow: walk in through
      the doors; vines over the roofs, grass on the floor, god rays through the windows by day);
    - power lines along the arterials, poles leaning, some wires down, vines hanging off the spans;
    - rain puddles pooled in the dips of the streets, reflecting the city through a cube camera that
@@ -34,7 +34,7 @@ function rayTexture() {
 }
 
 export function buildOvergrowth(A) {
-  const { root, r, H, heightAt, city, inCity, isReserved, reserved, addStatic, R, blocks, obbRect, frame, highCover, PT, areaK, veg } = A;
+  const { root, r, H, heightAt, city, inCity, isReserved, reserved, addStatic, R, blocks, obbRect, frame, highCover, PT, areaK, veg, siding = true } = A;
   const bodyGeos = [], darkGeos = [], vineGeos = [], tuftGeos = [], rayGeos = [], woodGeos = [];
   const interiorSpots = [];
 
@@ -53,7 +53,7 @@ export function buildOvergrowth(A) {
 
   // ---------------- derelict train cars ----------------
   const XR = 8, L = 16, W = 3.0;
-  const ranges = [[-(H - 52), -18], [18, H - 52]];
+  const ranges = siding ? [[-(H - 52), -18], [18, H - 52]] : []; // no siding when the city fills the ward
   const cars = [];
   // Rails + sleepers along the siding, following the ground.
   for (const [z0, z1] of ranges) {
@@ -123,7 +123,7 @@ export function buildOvergrowth(A) {
     interiorSpots.push(new THREE.Vector3(0, 1.25, 3).applyMatrix4(M));
     cars.push({ x: cx, z: cz, yaw, y: y0 });
   }
-  const nTrains = Math.max(2, Math.round(3 * Math.sqrt(areaK)));
+  const nTrains = ranges.length ? Math.max(2, Math.round(3 * Math.sqrt(areaK))) : 0;
   for (let t = 0; t < nTrains; t++) {
     const [z0, z1] = ranges[t % 2];
     const n = 2 + Math.floor(r() * 3), span = n * (L + 1.2);

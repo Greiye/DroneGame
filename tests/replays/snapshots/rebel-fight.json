@@ -1,0 +1,252 @@
+{
+  "name": "rebel-fight",
+  "seed": 4242,
+  "outcome": "folk-won",
+  "seconds": 20.02,
+  "ticks": 1201,
+  "kills": [
+    {
+      "t": 2.87,
+      "victim": "testudo",
+      "by": "sparrow",
+      "ttk": 1.87
+    },
+    {
+      "t": 3.13,
+      "victim": "ironclad-1",
+      "by": "sparrow",
+      "ttk": 2.37
+    },
+    {
+      "t": 4.47,
+      "victim": "ironclad-2",
+      "by": "sparrow",
+      "ttk": 0.53
+    },
+    {
+      "t": 4.97,
+      "victim": "sapper",
+      "by": "wyvern",
+      "ttk": 0
+    },
+    {
+      "t": 7.33,
+      "victim": "wyvern",
+      "by": "sparrow",
+      "ttk": 2.87
+    },
+    {
+      "t": 20,
+      "victim": "longeye",
+      "by": "sparrow",
+      "ttk": 7.4
+    }
+  ],
+  "actors": {
+    "sparrow": {
+      "kind": "sparrow",
+      "alive": true,
+      "hp": 60,
+      "shots": 54,
+      "hits": 18,
+      "headshots": 1,
+      "damageDealt": 464.4,
+      "damageTaken": 0,
+      "kills": 5,
+      "reloads": 3,
+      "gun": "tool-pistol",
+      "ammo": "6/15"
+    },
+    "yeoman": {
+      "kind": "rebel",
+      "alive": true,
+      "hp": 80,
+      "shots": 16,
+      "hits": 5,
+      "headshots": 1,
+      "damageDealt": 78.4,
+      "damageTaken": 0,
+      "kills": 0,
+      "reloads": 0,
+      "kit": "rifle",
+      "ammo": 74,
+      "ammoUsed": 16
+    },
+    "volleyer": {
+      "kind": "rebel",
+      "alive": true,
+      "hp": 80,
+      "shots": 16,
+      "hits": 3,
+      "headshots": 1,
+      "damageDealt": 21.6,
+      "damageTaken": 0,
+      "kills": 0,
+      "reloads": 0,
+      "kit": "gunner",
+      "ammo": 74,
+      "ammoUsed": 16
+    },
+    "longshot": {
+      "kind": "rebel",
+      "alive": true,
+      "hp": 80,
+      "shots": 4,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 0,
+      "kills": 0,
+      "reloads": 0,
+      "kit": "marksman",
+      "ammo": 86,
+      "ammoUsed": 4
+    },
+    "sapper": {
+      "kind": "rebel",
+      "alive": false,
+      "hp": 0,
+      "shots": 4,
+      "hits": 3,
+      "headshots": 0,
+      "damageDealt": 115.6,
+      "damageTaken": 80,
+      "kills": 0,
+      "reloads": 0,
+      "kit": "breacher",
+      "ammo": 86,
+      "ammoUsed": 4
+    },
+    "arbalester": {
+      "kind": "rebel",
+      "alive": true,
+      "hp": 41.92,
+      "shots": 2,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 38.08,
+      "kills": 0,
+      "reloads": 0,
+      "kit": "crossbow",
+      "ammo": 88,
+      "ammoUsed": 2
+    },
+    "ironclad-1": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 2,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 100,
+      "kills": 0,
+      "reloads": 0,
+      "type": "walker",
+      "ammo": {
+        "plasma": 18,
+        "melee": "inf"
+      },
+      "at": [
+        55,
+        8
+      ],
+      "knocked": [
+        "chest @ 1.55 s"
+      ]
+    },
+    "ironclad-2": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 4,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 100,
+      "kills": 0,
+      "reloads": 0,
+      "type": "walker",
+      "ammo": {
+        "plasma": 16,
+        "melee": "inf"
+      },
+      "at": [
+        58,
+        -10
+      ]
+    },
+    "testudo": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 2,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 180,
+      "kills": 0,
+      "reloads": 0,
+      "type": "crawler",
+      "ammo": {
+        "plasma": 18
+      },
+      "at": [
+        70,
+        0
+      ]
+    },
+    "longeye": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 3,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 80,
+      "kills": 0,
+      "reloads": 0,
+      "type": "sniper",
+      "ammo": {
+        "railgun": 2,
+        "melee": "inf"
+      },
+      "at": [
+        140,
+        20
+      ]
+    },
+    "wyvern": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 6,
+      "hits": 2,
+      "headshots": 0,
+      "damageDealt": 118.08,
+      "damageTaken": 220,
+      "kills": 1,
+      "reloads": 0,
+      "type": "hk",
+      "ammo": {
+        "plasma": 16,
+        "rocket": 1
+      },
+      "at": [
+        95,
+        -30
+      ],
+      "knocked": [
+        "rotor @ 6.53 s"
+      ]
+    }
+  },
+  "rebelMorale": {
+    "value": 0.92,
+    "broken": false,
+    "breaks": 0,
+    "rallies": []
+  }
+}

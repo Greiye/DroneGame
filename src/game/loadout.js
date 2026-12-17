@@ -4,14 +4,15 @@
    section until its durability is used up. */
 import { getStanding, isUnbound } from './counterhex.js';
 import { normalizeRole } from './roles.js';
+// No guns among the Free Folk: every barrel is a crossbow fed from a magazine, clip or drum (ids kept for saves).
 export const LOADOUT_WEAPONS = {
   primary: [
-    { id: 'rifle', name: 'Carbine', kg: 3.4, desc: 'Red dot, 30 rounds, full auto.' },
-    { id: 'shotgun', name: 'Pump shotgun', kg: 3.6, desc: 'Bead sight, 9 pellets, close range.' },
+    { id: 'rifle', name: 'Rattler repeater', kg: 3.4, desc: 'Repeating crossbow. Peep sight, 30-bolt box magazine, full auto.' },
+    { id: 'shotgun', name: 'Fanbow', kg: 3.6, desc: 'Volley crossbow. Bead sight, 9 darts a loose, 6-volley clip, close range.' },
   ],
   secondary: [
-    { id: 'pistol', name: 'Pistol', kg: 0.9, desc: 'Iron sights, 12 rounds.' },
-    { id: 'shotgun', name: 'Pump shotgun', kg: 3.6, desc: 'Carry two long guns: heavy.' },
+    { id: 'pistol', name: 'Hand-bow', kg: 0.9, desc: 'One-hand crossbow. Iron sights, 12-bolt clip in the grip.' },
+    { id: 'shotgun', name: 'Fanbow', kg: 3.6, desc: 'Carry two long crossbows: heavy.' },
     { id: 'crossbow', name: 'Crossbow', kg: 2.2, desc: 'Silent. Blinds or lames up close; kills vermin and Hornets, not plate. Special tips; bolts recoverable.' },
     { id: 'none', name: 'None', kg: 0, desc: 'Travel light.' },
   ],
@@ -95,6 +96,8 @@ export function normalize(l) {
   out.cunning = (Array.isArray(out.cunning) ? out.cunning : DEFAULT_LOADOUT.cunning).filter((id, i, a) => find(CUNNING, id) && a.indexOf(id) === i && tierOpen(find(CUNNING, id).tier));
   for (const k of ['primary', 'secondary', 'gadget']) if (!find(LOADOUT_WEAPONS[k], out[k])) out[k] = DEFAULT_LOADOUT[k];
   if (out.secondary === out.primary) out.secondary = 'none';
+  // One crossbow: it can sit in the secondary or the gadget slot, not both (it would weigh and list twice).
+  if (out.gadget !== 'none' && out.gadget === out.secondary) out.gadget = 'none';
   for (const s of Object.keys(ARMOR)) out.armor[s] = (out.armor[s] || []).filter((id) => find(ARMOR[s], id));
   return out;
 }

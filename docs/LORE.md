@@ -237,7 +237,7 @@ There was no single day. Most people living through it didn't notice.
 > *"It wasn't like a storm. It was like a tide going out. You only noticed when you looked back at the shore."*
 
 ### The fall to a medieval life
-- **They can use high tech but no longer make it.** Every rifle, drone and radio is repaired, never made.
+- **They can use high tech but no longer make it.** Every drone, radio and repeater's spring-steel lock is repaired, never made.
 - **The machines hunt anything industrial**: heat, noise, radio and tremor. Anything bigger than a workshop draws a
   raid, so life stays at muscle, water, wind and fire scale. The rule hardened into faith: the Vow.
 - **The rebuild came from medieval books.** The Order of the Source hand-copied old histories, almanacs and
@@ -657,12 +657,13 @@ with Ember sight and tremor.
   ends. The game never says who is right.
 
 ## House style for new words
-Old words for people, places, machines and gear. **Weapons:** what the Free Folk make and understand keeps its
-plain name (rifle, pistol, shotgun, crossbow). What the Host carries is named by frightened witnesses (Wyrmfire,
+Old words for people, places, machines and gear. **Weapons:** the Free Folk carry no guns. Every weapon they make is
+a crossbow fed like a gun, from a box magazine, a clip or a drum, and keeps a plain name (Rattler repeater, hand-bow,
+fanbow, crossbow; the Sparrow's repeater and heavy crossbow). Impractical, and part of who they are. What the Host carries is named by frightened witnesses (Wyrmfire,
 hailgun, ballista, fire-arrow, hex-burst). A captured Host weapon keeps its old name because no human can build or
 service it; when it breaks, it is scrap.
 
-> *House style: what the Free Folk make keeps its plain name — rifle, pistol, shotgun. What the Host carries is named
+> *House style: what the Free Folk make is a crossbow and keeps its plain name: repeater, hand-bow, fanbow. What the Host carries is named
 > by frightened witnesses: Wyrmfire, hailgun, ballista, fire-arrow, hex-burst. If a weapon has an old name, no human
 > alive can build it, and few can keep it fed.*
 
@@ -689,7 +690,7 @@ Swaps for modern words:
 | Loadout | **Arming** |
 | Medkit · spare parts | **Physick · tinker's scrap** |
 | Rebel NPCs · squad · leader | **Yeomanry · lance · serjeant** |
-| Rifleman · gunner · marksman · breacher · hacker | **Yeoman · handgunner · longshot · sapper · cunning-man** |
+| Rifleman · gunner · marksman · breacher · hacker | **Yeoman · volleyer · longshot · sapper · cunning-man** |
 | Mercenaries | **The Free Company** (sellswords) |
 | Survivors | **Smallfolk** |
 
@@ -739,6 +740,27 @@ once. Solo, being downed with no one to revive you ends the mission.
 | **The Under-Forge** | underground, where Demon Forges crowd together; the Crown-Web is strongest and most dangerous (the Deep Foundry is part of it) |
 | **The Dead Grid** | not a ward: the deepest layer of the Loom, where the Briars nest; only Loom-Weavers go there |
 
+## Ward modes
+
+A ward is not sized; it is *held* — or not. Four modes, three dials each: **Song density** (how fast
+writs ratify and alarms carry), **Demon Forge count**, and **dormancy** (how much of the Host sleeps
+until the Song, a shot, or your boots wake it). Loot thickens as the Song thins: a quiet ward is a
+rich one, because nobody has been awake to strip it.
+
+| Mode | Span | Song | Forges | Dormancy | Character |
+|---|---|---|---|---|---|
+| **Close Ward** | 600 | strong (×1.6) | 1 | none | One forge, the Song loud in every street. Dense patrols, writs ratified fast, little left to scavenge. |
+| **Held Ward** | 800 | full (×1) | 1 | none | The ward as held. The baseline every other mode is measured against. |
+| **Sundered Ward** | 1100 | thin (×0.55) | 2, far apart | ~1/3 asleep | Stale-writ dead zones between the forges: awake machines far from either keep their old post and do not patrol. |
+| **The Long Dark** | 1500 | faint (×0.3) | 1 | ~2/3 asleep | One forge in a sea of dark. Most machines sleep where they stopped; far sectors cost nothing until woken. |
+
+**Streets are reckoned; interiors are not.** Machines reckon along wardstones and machine roads, so
+patrols muster and route on the open streets — danger scales with open-street travel distance, not
+with how many machines the ward holds. Alleys, interiors and rooftops are comparatively safe, most
+of all where the Song is thin. In the Long Dark the corollary holds: a sleeping sector stays asleep
+until noise, gossip or proximity reaches it, so a quiet Falconer crosses a huge ward through dark
+that never wakes — and a loud one wakes it street by street.
+
 ## The machines: the Iron Host
 | Game thing | Term |
 |---|---|
@@ -763,5 +785,5 @@ once. Solo, being downed with no one to revive you ends the mission.
 
 ## Readouts
 Health **vigour** · drone battery **wind** · signal **tether** · kills **tally** · money **silver**.
-Free Folk weapons keep their plain names (rifle, pistol, shotgun, crossbow); Host weapons keep the witnesses' old
+Free Folk weapons are magazine crossbows with plain names (repeater, hand-bow, fanbow, crossbow); Host weapons keep the witnesses' old
 names (see House style).

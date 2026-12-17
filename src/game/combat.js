@@ -2,7 +2,12 @@
 import * as THREE from 'three';
 import { R, phys, GROUPS, own, removeBody, raycast, v3 } from '../core/physics.js';
 import { sfx } from '../core/audio.js';
+import { PRY } from '../enemies/weakpoints.js';
 import { freeTree } from '../core/dispose.js';
+import { BLAST_R } from '../ai/noise.js';
+
+// A bolt or round in a humanoid machine's head (above its headY) does this much more.
+export const HEADSHOT_MULT = 2.5;
 
 function radialTexture(inner, outer) {
   const c = document.createElement('canvas');
@@ -151,7 +156,8 @@ export class Combat {
   get scene() { return this.game.scene; }
 
   // ---------- guns ----------
-  hitscan(origin, dir, range, damage, shooter, remote = false, color, noiseR = 70, onEnemy = null) {
+  // bolt: a crossbow shot (bolt-coloured streak; remote players hear a crossbow, see no muzzle flash).
+  hitscan(origin, dir, range, damage, shooter, remote = false, color, noiseR = 70, onEnemy = null, bolt = false) {
     const hit = raycast(origin, dir, range, {
       excludeBody: shooter?.body,
       filter: (c) => { const o = this.game.ownerOf(c); return !o || (o.type !== 'bomb' && o.type !== 'grenade' && o.type !== 'fence'); },
@@ -170,7 +176,8 @@ export class Combat {
         const e = o.ref;
         headshot = e.T.kind === 'humanoid' && hit.point.y > e.headY;
         const k = onEnemy ? onEnemy(e, hit, headshot) : 1;
-        this.game.hitEnemy(e, damage * k * (headshot ? 2.5 : 1), dir.clone().multiplyScalar(damage * 0.05), hit.point);
+        // Aimed: weak points and plates apply (weakpoints.js). The silent crossbow pries plates with its raw bolt.
+        this.game.hitEnemy(e, damage * k * (headshot ? HEADSHOT_MULT : 1), dir.clone().multiplyScalar(damage * 0.05), hit.point, { aimed: true, pry: onEnemy ? damage * PRY : 0 });
       } else if (o.type === 'remote') this.game.damagePlayer(o.ref.id, damage, 'b');
       else if (o.type === 'rhuman') this.game.damagePlayer(o.ref.id, damage, 'h');
       else if (o.type === 'core') this.game.hitCore(o.ref, damage);
@@ -179,7 +186,7 @@ export class Combat {
       else if (o.type === 'vine') { this.game.world.removeVine?.(o.ref); this.game.net?.send({ t: 'cut', p: hit.point.toArray(), r: 1 }); this.leaves(hit.point); }
       else if (o.type === 'prop' || o.type === 'debris') hit.collider.parent()?.applyImpulseAtPoint(dir.clone().multiplyScalar(damage * 0.03), hit.point, true);
     }
-    this.game.net?.fx({ t: 'shot', a: origin.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)) });
+    this.game.net?.fx({ t: 'shot', a: origin.toArray().map((v) => +v.toFixed(2)), b: end.toArray().map((v) => +v.toFixed(2)), ...(bolt ? { x: 1 } : {}) });
     return { hit, headshot };
   }
 
@@ -210,6 +217,7 @@ export class Combat {
   // ---------- explosions (player weapons) ----------
   explode(pos, radius, damage, sourceId, remote = false) {
     this.blast(pos, radius, damage);
+    this.game.noise?.emit(pos, BLAST_R, this.game.enemies?.time || 0, null); // every faction hears a blast
     this.game.gadgets?.blast(pos, radius, damage);
     this.game.lampreys?.blast(pos, radius, damage, remote);
     this.game.blinds?.blast(pos, radius, damage);

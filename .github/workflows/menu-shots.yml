@@ -1,0 +1,46 @@
+# Before / after screenshots of the main menu, for reviewing menu changes.
+# Before: the live site (main). After: this branch, from the menu test's own screenshots.
+# Kept apart from ci.yml so it can be dropped once the menu settles.
+name: Menu screenshots
+
+on:
+  pull_request:
+    paths: [index.html, 'src/ui/menu*', 'src/ui/theme.css', 'src/styles.css', 'tests/e2e/10-menu-smoke.cjs', '.github/workflows/menu-shots.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    name: Menu screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright@1.66.0
+          npx playwright install --with-deps chromium
+      - name: Before (live site)
+        continue-on-error: true
+        run: node tools/menu-shots.cjs https://greiye.github.io/IronSparrow-DroneGame/ shots/before
+      - name: After (this branch) and the menu test
+        run: MENU_SHOTS=shots/after node tests/run.cjs 10-menu
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: menu-shots
+          path: shots/
+          if-no-files-found: warn
+      - name: Print screenshots (base64, for reviewers without artifact access)
+        if: always()
+        run: |
+          for f in $(find shots -name '*.png' | sort); do
+            echo "=== $f"; base64 -w0 "$f"; echo; echo "=== end"
+          done

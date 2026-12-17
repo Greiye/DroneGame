@@ -81,7 +81,7 @@ export class Mission {
     this.build();
   }
 
-  // Deterministic random point away from home, at street/park level.
+  // Deterministic random point away from home, at ground level.
   point(minD = 90, maxD = 300, sep = 60) {
     const w = this.game.world;
     const k = (w.bounds || 345) / 345; // scale distances with map size

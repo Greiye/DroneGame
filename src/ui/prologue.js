@@ -1,7 +1,7 @@
 import { mountSpin } from './asciiSpin.js';
 /* Two short text sequences in the green-phosphor terminal style.
    - Prologue: the facts of the Burgh, shown once before the first menu (replayable from the menu).
-   - Recall: at the start of a new run, the Falconer sits in the humvee and remembers what they are for.
+   - Recall: at the start of a new run, the Falconer sits at the insertion point and remembers what they are for.
    Typed a character at a time; any key, click or tap finishes the line, then skips. */
 const $ = (s) => document.querySelector(s);
 
@@ -13,7 +13,7 @@ export const PROLOGUE = [
   'The low wards are flooded. The bare roads belong to the machines.',
   '',
   'Smallfolk farm the drowned lots and strip the ruins for silver.',
-  'The Free Company sells its rifles to whoever pays.',
+  'The Free Company sells its crossbows to whoever pays.',
   'The Falconers go down on foot, their Sparrows on the tether.',
   '',
   'No one is coming. There is no camp to fall back to.',
@@ -22,15 +22,12 @@ export const PROLOGUE = [
 
 export function recallLines(eyrie) {
   return [
-    `> FALCONER OF ${eyrie.toUpperCase()}`,
+    `> KNEEL,FALCONER.',
+    ' OPERATOR OF ${eyrie.toUpperCase()}`,
     '',
-    'You took the Vow: the Sparrow holds the wind, comes home, cries the alarm.',
-    'It never chooses. You choose. That is the whole of the oath.',
+    'You are summoned. You must now travel to the Unending Burgh.',
     '',
-    'The Eyrie paid for your bird in silver it did not have.',
-    'One Falconer and a Sparrow are worth a squad of sellswords.',
-    '',
-    'Bring back the salvage. Bring back the bird. Bring back yourself.',
+    'Bring back precious salvage. Let not the wastes change you, nor thine Sparrow Drone.',
   ];
 }
 

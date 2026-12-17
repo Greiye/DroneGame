@@ -1,4 +1,5 @@
-/* Generated arena: an overgrown, long-abandoned city beside a park and pond.
+/* Generated arena: an overgrown, long-abandoned city filling the ward (opts.park: the old layout, city
+   beside a park, pond and runway).
    Fully deterministic from (seed, size, vegetation) so every multiplayer peer builds the same world. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -6,6 +7,11 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { R, phys, GROUPS, own, disown, raycast } from '../core/physics.js';
 import { pixelTextures, projUV, skylineAtlas } from './pixeltex.js';
 import { generateCity } from './citygen.js';
+import { generateGridWard } from './grid/gridgen.js';
+import { wardLayout } from './grid/ward.js';
+import { BUILDING_POOL } from './buildings/index.js';
+import { MAT_COL } from './gridward.js';
+import { bakeGrid, withPacks, wardSig, COLLIDER_TYPES } from './bake/bake.js';
 import { buildOvergrowth } from './overgrowth.js';
 import { propGeo, propSize, paletteMaterial, kitGeo, kitSize, kitTexture } from '../game/models.js';
 
@@ -47,6 +53,7 @@ function helipadTexture() {
 }
 
 export function createArena(ctx, opts = {}) {
+  const T_ARENA = performance.now();
   const { scene } = ctx;
   const world = phys.world;
   const seed = opts.seed ?? 1337;
@@ -62,34 +69,64 @@ export function createArena(ctx, opts = {}) {
   scene.add(root);
 
   // ---------- layout ----------
-  const CITY = { x0: -H, x1: -8, z0: -H, z1: H, street: 14, pitch: 70 };
+  // The city fills the whole ward. opts.park brings back the old layout: city on the west half, and a
+  // park with a pond, paths and a runway on the east half.
+  const PARK = opts.park === true;
+  const LAYOUT = wardLayout(H, { park: PARK });
+  const CITY = { x0: LAYOUT.x0, x1: LAYOUT.x1, z0: LAYOUT.z0, z1: LAYOUT.z1, street: 14, pitch: 70 };
   const POND = { x: 0.45 * H, z: 0.12 * H, rx: 0.2 * H, rz: 0.14 * H };
-  const RUNWAY = { x: 0.8 * H, half: 12, z0: -0.7 * H, z1: 0.7 * H };
-  const pondD = (x, z) => Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz);
+  const RUNWAY = PARK ? { x: 0.8 * H, half: 12, z0: -0.7 * H, z1: 0.7 * H } : { x: 1e9, half: 0, z0: 0, z1: 0 };
+  const pondD = PARK ? (x, z) => Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz) : () => Infinity;
+  // City ground runs to x <= CITY_EDGE; park ground starts past PARK_EDGE (both off the map without a park).
+  const CITY_EDGE = PARK ? 8 : Infinity, PARK_EDGE = PARK ? 12 : Infinity;
   const inCity = (x, z) => x >= CITY.x0 && x <= CITY.x1 && z >= CITY.z0 && z <= CITY.z1;
   // Organic street network + building footprints (see citygen.js). Gate approaches stay clear.
-  const GATE_RES = [[-H + 16, 0], [-4, -H + 16], [-4, H - 16]];
-  const city = generateCity({
+  const GATE_RES = LAYOUT.GATE_RES;
+  // Layout: 'grid' (square tiles on terrace levels, snapped props, building files; src/world/grid) or
+  // 'organic' (the older curving streets over rolling hills). Organic unless asked, so old saves and
+  // seeds still make the same city; the menu asks for grid.
+  const GRID = opts.layout === 'grid';
+  const cityOpts = {
     r: rng(seed + 7), x0: CITY.x0, x1: CITY.x1, z0: CITY.z0, z1: CITY.z1,
-    gates: [{ x: -H + 16, z: 0 }, { x: -4, z: -H + 16 }, { x: -4, z: H - 16 }, { x: CITY.x1, z: 0 }],
-    reserved: (x, z, p) => GATE_RES.some(([a, b]) => Math.hypot(x - a, z - b) < 22 + p),
-  });
+    gates: LAYOUT.gates, reserved: LAYOUT.reserved,
+  };
+  // Same streams as src/world/grid/ward.js (wardFor), so the CI ward snapshots are this exact ward.
+  const city = GRID ? generateGridWard({ ...cityOpts, park: PARK, propRng: rng(seed + 8), prefabRng: rng(seed + 9), prefabs: BUILDING_POOL }) : generateCity(cityOpts);
+  const GX0 = GRID ? city.gx0 : 0, GZ0 = GRID ? city.gz0 : 0, GX1 = GRID ? city.gx0 + city.nx * city.TILE : 0, GZ1 = GRID ? city.gz0 + city.nz * city.TILE : 0;
+  const inGridRect = (x, z) => GRID && x >= GX0 && x < GX1 && z >= GZ0 && z < GZ1;
+  // The ward's bake (src/world/bake): ground chunks, merged box geometry, colliders, nav lines,
+  // prop lists. A bake made in a worker is used when it is of this very ward; otherwise bake here.
+  const T_WARD = performance.now() - T_ARENA;
+  let GB = null, bakeSource = null;
+  if (GRID) {
+    const ext = opts.bake;
+    if (ext && ext.packs && ext.sig === wardSig(city) && !!ext.lite === !!opts.lite) { GB = ext; bakeSource = opts.bakeSource || 'worker'; }
+    else { GB = withPacks(bakeGrid(city, { seed, lite: !!opts.lite })); bakeSource = ext ? 'main (stale bake)' : 'main'; }
+  }
   // "Block" = city ground that is not street (sidewalks, yards, building footprints).
   const inCityBlock = (x, z) => inCity(x, z) && !city.isStreet(x, z);
   // Machine roads: the arterials and district borders the Host walks every day (raster kind 2).
   const machineRoad = (x, z) => inCity(x, z) && city.roadKind(x, z) === 2;
-  const onPath = (x, z) => Math.abs(pondD(x, z) - 1.28) < 0.035 || (Math.abs(z) < 2.2 && x > 10 && x < POND.x) || (Math.abs(x - 0.15 * H) < 2 && Math.abs(z) < H - 20);
+  const onPath = (x, z) => PARK && Math.abs(pondD(x, z) - 1.28) < 0.035 || (Math.abs(z) < 2.2 && x > 10 && x < POND.x) || (Math.abs(x - 0.15 * H) < 2 && Math.abs(z) < H - 20);
 
   // The city rolls over hills (0..~11 m): long gentle swells plus a cross-ridge, fading out toward the park.
-  const cityW = (x) => 1 - smooth(-30, 12, x);
+  const cityW = (x) => (PARK ? 1 - smooth(-30, 12, x) : 1);
   function cityHill(x, z) {
     const a = 0.5 + 0.5 * Math.sin(x * 0.024 + seed * 0.37) * Math.cos(z * 0.0285 + seed * 0.21);
     const b = 0.5 + 0.5 * Math.sin((x + z) * 0.031 + seed * 1.3);
     return 8 * a + 3 * b;
   }
+  // Grid wards: the tiles inside the grid; outside it the ground eases from the edge tiles into the
+  // park and the mountain slopes over 24 m.
   function baseHeight(x, z) {
-    let h = x < 12 ? cityHill(x, z) * cityW(x) : 0;
-    if (x > 20) {
+    if (!GRID) return baseHeight0(x, z);
+    const cx = Math.min(GX1 - 1e-3, Math.max(GX0, x)), cz = Math.min(GZ1 - 1e-3, Math.max(GZ0, z)), d = Math.hypot(x - cx, z - cz);
+    const g = city.heightAt(cx, cz);
+    return d === 0 ? g : mix(g, baseHeight0(x, z), smooth(0, 24, d));
+  }
+  function baseHeight0(x, z) {
+    let h = x < PARK_EDGE ? cityHill(x, z) * cityW(x) : 0;
+    if (PARK && x > 20) {
       const k = smooth(20, 60, x);
       h = k * (1.6 * Math.sin(x * 0.021 + seed) * Math.cos(z * 0.017) + 0.8 * Math.sin(x * 0.05 + z * 0.03) + 2.6); // the park is a raised meadow; its hollows hold the flood
       h *= smooth(RUNWAY.half + 2, RUNWAY.half + 22, Math.abs(x - RUNWAY.x));
@@ -109,7 +146,11 @@ export function createArena(ctx, opts = {}) {
     const fr = rng(seed + 91), want = 0.1 + fr() * 0.16, hs = [];
     for (let x = -H; x <= H; x += 10) for (let z = -H; z <= H; z += 10) hs.push(baseHeight(x, z));
     hs.sort((a, b) => a - b);
-    return Math.max(WATER_Y + 0.6, Math.min(3.5, hs[Math.floor(hs.length * want)]));
+    const y = Math.max(WATER_Y + 0.6, Math.min(3.5, hs[Math.floor(hs.length * want)]));
+    if (!GRID) return y;
+    // Grid wards: the lowest terrace (level 0) may drown, but every gate stays dry.
+    const gateMin = Math.min(...cityOpts.gates.map((g) => baseHeight(g.x, g.z)));
+    return Math.max(WATER_Y + 0.2, Math.min(y, 0.9, gateMin - 0.4));
   })();
   // Posterns stand on causeways: the ground within ~34 m of each exit is banked up out of the flood.
   const FORDS = [0.04 * H, -0.55 * H, 0.6 * H];
@@ -122,7 +163,7 @@ export function createArena(ctx, opts = {}) {
   const TUN = { L: 64, RAMP: 15, HW: 4.5 };
   const TUNNELS = (() => {
     const out = [];
-    if (opts.flood === false) return out;
+    if (opts.flood === false || GRID) return out; // grid wards cut their own, at crossroads (src/world/grid/gridgen.js)
     const tr = rng(seed + 313), { L, RAMP, HW } = TUN;
     const clear = (x, z) => city.isStreet(x, z) && !city.occupied(x, z);
     for (let tries = 0; tries < 1500 && out.length < 2; tries++) {
@@ -159,13 +200,14 @@ export function createArena(ctx, opts = {}) {
   }
   // The street on the deck over a tunnel's drowned middle (null elsewhere).
   function deckAt(x, z) {
+    if (GRID) return city.deckAt(x, z); // grid wards: underpasses at crossroads (src/world/grid/gridgen.js)
     for (const T of TUNNELS) { const { t, l } = tunnelLocal(T, x, z); if (Math.abs(t) < T.cover && Math.abs(l) < TUN.HW + 0.8) return T.deckY; }
     return null;
   }
   const heightAt = (x, z) => tunnelCut(x, z, heightAt0(x, z));
   function heightAt0(x, z) {
     let h = baseHeight(x, z);
-    if (h > FLOOD_Y + 0.3) return h;
+    if (h > FLOOD_Y + 0.3 || inGridRect(x, z)) return h; // tiles keep their levels
     for (const [gx, gz, ix, iz] of POSTERNS) {
       const t = (x - gx) * ix + (z - gz) * iz, lat = Math.abs((x - gx) * iz - (z - gz) * ix);
       if (t < -40 || t > 40) continue;
@@ -199,7 +241,7 @@ export function createArena(ctx, opts = {}) {
     const asphalt = (o, base, m = moss) => o.setRGB(mix(base, 0.24, m) + n, mix(base, 0.36, m) + n, mix(base + 0.01, 0.16, m) + n);
     if (Math.max(Math.abs(x), Math.abs(z)) > H + 18) return out.setRGB(0.34 + n, 0.34 + n, 0.3 + n);
     if (h < FLOOD_Y + 0.15) { const k = smooth(FLOOD_Y + 0.15, FLOOD_Y - 1.2, h); return out.setRGB(mix(0.3, 0.17, k) + n, mix(0.29, 0.18, k) + n, mix(0.22, 0.12, k) + n); } // silt and tide-wrack
-    if (x <= 8) {
+    if (x <= CITY_EDGE) {
       if (inCityBlock(x, z)) return asphalt(out, 0.38, Math.min(1, moss * 1.3 + veg * 0.25));
       const crack = Math.abs(Math.sin(x * 0.9 + Math.sin(z * 0.3) * 2)) < 0.03 ? -0.06 : 0;
       // Bare roads are machine roads: the arterials stay worn bare (feet and treads keep the weeds down,
@@ -260,9 +302,16 @@ export function createArena(ctx, opts = {}) {
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const c = new THREE.Color();
+  // Grid wards: the heightfield sinks under the tiles (they carry their own meshes and colliders).
+  const terrainH = (x, z) => {
+    if (!inGridRect(x, z)) return heightAt(x, z);
+    let m = Infinity;
+    for (const dx of [-4, 0, 4]) for (const dz of [-4, 0, 4]) m = Math.min(m, heightAt(x + dx, z + dz));
+    return m - 0.6;
+  };
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    const h = heightAt(x, z);
+    const h = terrainH(x, z);
     pos.setY(i, h);
     groundColor(x, z, h, c);
     colors.set([c.r, c.g, c.b], i * 3);
@@ -272,7 +321,7 @@ export function createArena(ctx, opts = {}) {
   const paved = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    paved[i] = (x <= 8 && Math.max(Math.abs(x), Math.abs(z)) < H + 18 && !(greenwood && !machineRoad(x, z))) || onPath(x, z) || (Math.abs(x - RUNWAY.x) < RUNWAY.half && Math.abs(z) < RUNWAY.z1) ? 1 : 0;
+    paved[i] = (x <= CITY_EDGE && Math.max(Math.abs(x), Math.abs(z)) < H + 18 && !(greenwood && !machineRoad(x, z))) || onPath(x, z) || (Math.abs(x - RUNWAY.x) < RUNWAY.half && Math.abs(z) < RUNWAY.z1) ? 1 : 0;
   }
   geo.setAttribute('paved', new THREE.BufferAttribute(paved, 1));
   geo.computeVertexNormals();
@@ -291,8 +340,37 @@ export function createArena(ctx, opts = {}) {
   terrain.receiveShadow = true;
   root.add(terrain);
   const heights = new Float32Array((CELLS + 1) * (CELLS + 1));
-  for (let col = 0; col <= CELLS; col++) for (let row = 0; row <= CELLS; row++) heights[col * (CELLS + 1) + row] = heightAt(-TS / 2 + col * STEP, -TS / 2 + row * STEP);
+  for (let col = 0; col <= CELLS; col++) for (let row = 0; row <= CELLS; row++) heights[col * (CELLS + 1) + row] = terrainH(-TS / 2 + col * STEP, -TS / 2 + row * STEP);
   addStatic(R.ColliderDesc.heightfield(CELLS, CELLS, heights, { x: TS, y: 1, z: TS }).setFriction(0.9), 'terrain');
+
+  // ---------- grid ward ground: tiles and retaining walls ----------
+  // One mesh and one trimesh collider per 64 m chunk; per-vertex AO baked at the foot of the walls.
+  // Wall faces (paved = 2) take the stone texture projected sideways, not from above.
+  const gridChunks = [];
+  if (GRID) {
+    const gridMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+    gridMat.onBeforeCompile = (sh) => {
+      sh.uniforms.tGrass = { value: PT.grass }; sh.uniforms.tStone = { value: PT.stone }; sh.uniforms.uPix = terrainPix;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float paved; varying float vPaved; varying vec3 vW;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaved = paved; vW = (modelMatrix * vec4(position, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tGrass, tStone; uniform float uPix; varying float vPaved; varying vec3 vW;')
+        .replace('#include <map_fragment>', 'vec2 tuv = vPaved > 1.5 ? vec2(vW.x + vW.z, vW.y) / 4.0 : vW.xz / 4.0; diffuseColor.rgb *= mix(vec3(1.0), mix(texture2D(tGrass, tuv).rgb, texture2D(tStone, tuv).rgb, step(0.5, vPaved)) * 1.55, uPix);');
+    };
+    gridMat.customProgramCacheKey = () => 'pixel-grid-ground';
+    for (const C of GB.ground) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(C.pos, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(C.col, 3));
+      g.setAttribute('paved', new THREE.BufferAttribute(C.paved, 1));
+      g.setAttribute('uv1', new THREE.BufferAttribute(C.uv1, 2)); // lightmap hook (setGroundLightmap)
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, gridMat);
+      m.receiveShadow = true; m.castShadow = true; m.userData.gridChunk = [C.ci, C.cj];
+      m.geometry.computeBoundingSphere(); m.userData.cullC=m.geometry.boundingSphere.center.clone(); m.userData.cullR=m.geometry.boundingSphere.radius; root.add(m); gridChunks.push(m);
+      const idx = new Uint32Array(C.pos.length / 3); for (let i = 0; i < idx.length; i++) idx[i] = i;
+      addStatic(R.ColliderDesc.trimesh(C.pos, idx).setFriction(0.9), 'terrain');
+    }
+  }
 
   // ---------- skyline: the Unending Burgh beyond the walls ----------
   // Flat cards of tall ruined towers in three rows up the mountain slopes, all facing the centre and
@@ -881,6 +959,37 @@ export function createArena(ctx, opts = {}) {
       kitPiece(p, 1, x, Math.min(...ys), z, turn ? Math.PI / 2 : 0, 'static');
     }
   }
+  // Building files (src/world/buildings): designed in the BuildingModule, placed by the grid ward
+  // generator in a building slot. Their boxes go into the same material lists as everything else;
+  // they stand on a footing like any building, block the nav grid and can collapse.
+  const PREFABS = new Map(BUILDING_POOL.map((p) => [p.id, p]));
+  const PREFAB_LIST = { concrete: concreteGeos, wood: woodGeos, metal: metalGeos, plaster: plasterGeos, roof: roofGeos };
+  function buildPrefab(spec, P, tint, rise) {
+    const { cx, cz, w, d, yaw } = spec;
+    const ft = footing(cx, cz, yaw - Math.PI / 2, d, w), base = ft.base;
+    if (ft.plinth) inFrame(frame(cx, cz, yaw - Math.PI / 2, rise, base), () => buildFooting(d, w, ft));
+    const fk = frame(cx, cz, yaw, rise, base);
+    fk.bid = buildings.length + 1;
+    const r0 = { col: statics.length };
+    const shade = 0.85 + vr() * 0.3;
+    inFrame(fk, () => {
+      for (const q of P.boxes) {
+        const g = new THREE.BoxGeometry(q.w, q.h, q.d), rq = new THREE.Quaternion().setFromEuler(new THREE.Euler(q.pitch, q.yaw, 0, 'YXZ'));
+        g.applyQuaternion(rq); g.translate(q.x, q.y, q.z);
+        (PREFAB_LIST[q.mat] || concreteGeos).push(tinted(g, new THREE.Color(MAT_COL[q.mat] || MAT_COL.concrete).multiplyScalar(shade)));
+        addStatic(R.ColliderDesc.cuboid(q.w / 2, q.h / 2, q.d / 2).setTranslation(q.x, q.y, q.z).setRotation(rq), 'building');
+      }
+    });
+    const parts = { cols: statics.slice(r0.col), lads: [], window: [winInst.length, winInst.length], door: [doorInst.length, doorInst.length] };
+    const box = obbRect(fk, -w / 2, -d / 2, w / 2, d / 2);
+    buildings.push({
+      ax: box.x0, bx: box.x1, az: box.z0, bz: box.z1, cx, cz, w, d, hx: w / 2, hz: d / 2, yaw, c: fk.c, s: fk.s,
+      h: P.h, hp: Math.min(P.h, 9), y0: base, front: ft.T, style: 'prefab', prefab: P.id, frame: fk, rise, hollow: false,
+      i: buildings.length, tint, parts, wrecked: false, canCollapse: true, integrity: 200 + w * d * 2.5,
+      markers: P.markers.map((m) => ({ ...m, pos: new THREE.Vector3(cx + m.x * fk.c + m.z * fk.s, base + m.y, cz - m.x * fk.s + m.z * fk.c) })),
+      toWorld: (lx, lz, y = 0) => new THREE.Vector3(cx + lx * fk.c + lz * fk.s, y + base, cz - lx * fk.s + lz * fk.c),
+    });
+  }
   const down = city.centres[0];
   const interiors = opts.interiors ?? 0.5, hr = rng(seed + 11);
   let riseEnd = 0;
@@ -894,7 +1003,8 @@ export function createArena(ctx, opts = {}) {
     const rise = 0.05 + (Math.hypot(cx - down.x, cz - down.z) / H) * 3.2 + r() * 0.4;
     riseEnd = Math.max(riseEnd, rise + 1.7);
     // Interiors: a share of the low and mid-rise buildings are hollow (deterministic per seed and setting).
-    spec.hollow = spec.style !== 'tower' && w >= 10 && d >= 8.5 && hr() < interiors;
+    spec.hollow = spec.style !== 'tower' && !spec.prefab && w >= 10 && d >= 8.5 && hr() < interiors;
+    if (spec.prefab && PREFABS.has(spec.prefab)) { buildPrefab(spec, PREFABS.get(spec.prefab), tint, rise); continue; }
     const kit = spec.style !== 'tower' && kr() < KIT_SHARE ? kitFit(w, d) : null;
     if (kit) {
       const [sx, sy, sz] = kitSize(kit.n), kw = sx * kit.s, kd = sz * kit.s;
@@ -975,7 +1085,7 @@ export function createArena(ctx, opts = {}) {
   const nLean = Math.max(2, Math.round(buildings.length * 0.035));
   for (let k = 0; k < (buildings.length ? nLean : 0); k++) {
     const b = buildings[Math.floor(r() * buildings.length)];
-    if (b.style === 'tower' || b.kit) continue;
+    if (b.style === 'tower' || b.kit || b.prefab) continue;
     const angle = leanAngles[Math.floor(r() * 3)] * DEG;
     const len = 18 + r() * 18, wid = Math.min(b.w - 1, 6 + r() * 4), thick = 5;
     const lx = (r() - 0.5) * (b.w - wid), lz0 = -b.hz - 1;
@@ -1002,6 +1112,7 @@ export function createArena(ctx, opts = {}) {
     return null;
   };
   const parkPoint = (tries = 30, avoidPath = true) => {
+    if (!PARK) return null;
     for (let i = 0; i < tries; i++) {
       const x = 20 + r() * (H - 30), z = -H + 10 + r() * (2 * H - 20);
       if (pondD(x, z) < 1.18 || (avoidPath && onPath(x, z)) || Math.abs(x - RUNWAY.x) < RUNWAY.half + 4 || isReserved(x, z)) continue;
@@ -1027,7 +1138,7 @@ export function createArena(ctx, opts = {}) {
   const areaK = (S / 800) ** 2;
   for (let i = 0; i < Math.round(22 * areaK); i++) { const p = streetPoint(); if (p) rubbleAt(p.x, p.z, 2 + r() * 3); }
 
-  // Ramps everywhere (streets, park, runway).
+  // Ramps everywhere (streets, and the park and runway in the old park layout).
   const rampMat = [];
   function ramp(x, z, yaw, len = 8, wid = 4, ang = 16) {
     const y0 = heightAt(x, z);
@@ -1044,9 +1155,9 @@ export function createArena(ctx, opts = {}) {
     rampMat.push(tinted(sup, new THREE.Color('#3d3f42')));
   }
   const alongRoad = (p) => Math.PI / 2 - city.roadDir(p.x, p.z) + (r() < 0.5 ? Math.PI : 0); // yaw whose local +z runs along the street
-  for (let i = 0; i < Math.round(14 * areaK); i++) { const p = streetPoint(); if (p) ramp(p.x, p.z, alongRoad(p), 7 + r() * 5, 4, 12 + r() * 12); }
+  for (let i = 0; i < (GRID ? 0 : Math.round(14 * areaK)); i++) { const p = streetPoint(); if (p) ramp(p.x, p.z, alongRoad(p), 7 + r() * 5, 4, 12 + r() * 12); }
   for (let i = 0; i < Math.round(10 * areaK); i++) { const p = parkPoint(); if (p) ramp(p.x, p.z, r() * Math.PI * 2, 6 + r() * 6, 3.5, 14 + r() * 14); }
-  for (let i = 0; i < 4; i++) ramp(RUNWAY.x, mix(RUNWAY.z0 + 60, RUNWAY.z1 - 60, i / 3), Math.PI, 10, 6, 18);
+  for (let i = 0; i < (PARK ? 4 : 0); i++) ramp(RUNWAY.x, mix(RUNWAY.z0 + 60, RUNWAY.z1 - 60, i / 3), Math.PI, 10, 6, 18);
 
   // Skybridges: walkways between the podium roofs of neighbours across a street (sloped when the roofs
   // differ, up to ~13 deg), with railings. They make a second, elevated street level over the hills.
@@ -1059,7 +1170,7 @@ export function createArena(ctx, opts = {}) {
     };
     const want = Math.round(8 * areaK), used = new Set();
     let made = 0;
-    const cand = buildings.filter((b) => !b.hollow && b.hp >= 8 && !isReserved(b.cx, b.cz, 10));
+    const cand = buildings.filter((b) => !b.hollow && !b.prefab && b.hp >= 8 && !isReserved(b.cx, b.cz, 10));
     for (let tries = 0; tries < want * 30 && made < want && cand.length > 1; tries++) {
       const A = cand[Math.floor(r() * cand.length)];
       if (used.has(A.i)) continue;
@@ -1159,7 +1270,7 @@ export function createArena(ctx, opts = {}) {
   const cars = [];
   const carColors = ['#6b2b26', '#2f4a5e', '#7b7a6e', '#3e4b36', '#9a8b6a', '#222'];
   for (let i = 0; i < Math.round(45 * areaK); i++) {
-    const p = i % 5 === 4 ? parkPoint() : streetPoint();
+    const p = PARK && i % 5 === 4 ? parkPoint() : streetPoint();
     if (!p) continue;
     const yaw = r() < 0.7 ? (i % 5 === 4 ? Math.round(r() * 2) * Math.PI / 2 : alongRoad(p)) + (r() - 0.5) * 0.4 : r() * Math.PI * 2;
     const roll = r() < 0.15 ? Math.PI / 2 : r() < 0.08 ? Math.PI : 0;
@@ -1174,7 +1285,7 @@ export function createArena(ctx, opts = {}) {
   }
 
   // ---------- overgrowth dressing: derelict trains, power lines, puddles (src/world/overgrowth.js) ----------
-  const overgrowth = buildOvergrowth({ root, r: rng(seed + 41), H, heightAt, city, inCity, isReserved, reserved, addStatic, R, blocks, obbRect, frame, highCover: [], PT, areaK, veg });
+  const overgrowth = buildOvergrowth({ root, r: rng(seed + 41), H, heightAt, city, inCity, isReserved, reserved, addStatic, R, blocks, obbRect, frame, highCover: [], PT, areaK, veg, siding: PARK });
   interiorSpots.push(...overgrowth.interiorSpots);
 
   // ---------- barricades and street dressing (war-torn downtown) ----------
@@ -1263,7 +1374,7 @@ export function createArena(ctx, opts = {}) {
   }
 
   // Checkpoints: barricade clusters on the arterials (and the odd street corner).
-  const nCheck = Math.round(9 * areaK);
+  const nCheck = GRID ? 0 : Math.round(9 * areaK); // grid wards snap their checkpoints to junctions (below)
   for (let k = 0, made = 0; k < nCheck * 6 && made < nCheck; k++) {
     const art = city.arterials[Math.floor(r() * city.arterials.length)];
     if (!art) break;
@@ -1291,8 +1402,40 @@ export function createArena(ctx, opts = {}) {
     }
   }
   // Loose containers in yards and plazas, and sandbag nests on street corners.
-  for (const lot of lotProps) if (r() < 0.6) { const q = lotPt(lot, (r() - 0.5) * lot.w * 0.4, (r() - 0.5) * lot.d * 0.4); container(q.x, q.z, lot.yaw + (r() < 0.5 ? Math.PI / 2 : 0) + (r() - 0.5) * 0.3, r() < 0.25 ? 2 : 1); }
-  for (let i = 0; i < Math.round(14 * areaK); i++) { const q = streetPoint(); if (q && !isReserved(q.x, q.z, 10)) sandbags(q.x, q.z, alongRoad(q), 3 + r() * 3, 0.6 + r() * 1.2); }
+  for (const lot of lotProps) if (!GRID && r() < 0.6) { const q = lotPt(lot, (r() - 0.5) * lot.w * 0.4, (r() - 0.5) * lot.d * 0.4); container(q.x, q.z, lot.yaw + (r() < 0.5 ? Math.PI / 2 : 0) + (r() - 0.5) * 0.3, r() < 0.25 ? 2 : 1); }
+  for (let i = 0; i < (GRID ? 0 : Math.round(14 * areaK)); i++) { const q = streetPoint(); if (q && !isReserved(q.x, q.z, 10)) sandbags(q.x, q.z, alongRoad(q), 3 + r() * 3, 0.6 + r() * 1.2); }
+  // ---------- grid ward: structures and snapped props ----------
+  // Stairs up the terraces, towers, galleries, gantries and scaffolds three and four floors high,
+  // outside stairs and bridges (src/world/grid/structures.js), then every prop the snap rules placed
+  // (src/world/grid/snaprules.js): checkpoints with crossbow nests at gates and main junctions,
+  // market stalls, industrial yards, residential benches and wells, ruined debris.
+  const gridLamps = [], gridDyn = [];
+  if (GRID) {
+    // Visual boxes arrive merged per material and per 192 m tile; addMerged folds them in with the rest.
+    const GRID_LIST = { concrete: concreteGeos, wood: woodGeos, metal: metalGeos, plaster: plasterGeos, roof: roofGeos };
+    for (const [list, packs] of Object.entries(GB.packs)) for (const pk of packs) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pk.position, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(pk.normal, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(pk.uv, 2));
+      g.setAttribute('color', new THREE.BufferAttribute(pk.color, 3));
+      g.userData.uvDone = true;
+      (GRID_LIST[list] || concreteGeos).push(g);
+    }
+    // Colliders: 9 floats a box (x y z w h d yaw pitch type).
+    const gq = new THREE.Quaternion(), ge = new THREE.Euler(0, 0, 0, 'YXZ'), CB = GB.colliders;
+    for (let o = 0; o < CB.length; o += 9) {
+      gq.setFromEuler(ge.set(CB[o + 7], CB[o + 6], 0, 'YXZ'));
+      addStatic(R.ColliderDesc.cuboid(CB[o + 3] / 2, CB[o + 4] / 2, CB[o + 5] / 2).setTranslation(CB[o], CB[o + 1], CB[o + 2]).setRotation({ x: gq.x, y: gq.y, z: gq.z, w: gq.w }), COLLIDER_TYPES[CB[o + 8]] || 'static');
+    }
+    const GP = GB.props;
+    gridLamps.push(...GP.lamps);
+    gridDyn.push(...GP.dynamic);
+    for (const c of GP.containers) container(c.x, c.z, c.yaw);
+    for (const q of GP.navRects) blocks.push(obbRect(frame(q.x, q.z, q.yaw), -q.w / 2, -q.d / 2, q.w / 2, q.d / 2));
+    lowCover.push(...GP.lowCover);
+    highCover.push(...GP.highCover);
+  }
   // Rubble piles (CC0 model, palette atlas) where facades came down.
   const rubSpots = [];
   for (let i = 0; i < Math.round(28 * areaK); i++) {
@@ -1337,7 +1480,7 @@ export function createArena(ctx, opts = {}) {
     }
   }
 
-  // Boulders in the park and on the mountain edge.
+  // Boulders on the mountain edge (and in the park, in the old park layout).
   const boulderGeos = [];
   for (let i = 0; i < Math.round(60 * areaK); i++) {
     const p = parkPoint(30, false);
@@ -1357,7 +1500,8 @@ export function createArena(ctx, opts = {}) {
   const poleGeos = [];
   const lampSpots = [];
   const LAMP = propSize('lampPost'), lampH = LAMP[1];
-  for (const art of city.arterials) {
+  for (const L of gridLamps) lampSpots.push({ x: L.x, z: L.z, face: L.face }); // grid: lamps snapped to road sides
+  for (const art of GRID ? [] : city.arterials) {
     for (let i = 10, side = 1; i < art.pts.length; i += 26, side = -side) {
       const p = art.pts[i], off = art.w / 2 - 0.7;
       const x = p.x - Math.sin(p.a) * off * side, z = p.z + Math.cos(p.a) * off * side;
@@ -1365,7 +1509,7 @@ export function createArena(ctx, opts = {}) {
       lampSpots.push({ x, z, face: Math.atan2(Math.cos(p.a) * side, Math.sin(p.a) * side) }); // arm (model +x) over the road
     }
   }
-  for (const b of buildings) {
+  for (const b of GRID ? [] : buildings) {
     if (r() > 0.28) continue;
     const p = b.toWorld((r() - 0.5) * b.w * 0.8, -b.hz - (b.front ? b.front + 3.2 : 1.6));
     if (!inCity(p.x, p.z) || isReserved(p.x, p.z, 2)) continue;
@@ -1427,7 +1571,7 @@ export function createArena(ctx, opts = {}) {
   const rings = [];
   const ringMat = new THREE.MeshStandardMaterial({ color: '#ffb020', emissive: '#ff9500', emissiveIntensity: 0.8, metalness: 0.4, transparent: true, opacity: 0.55, depthWrite: false });
   for (let i = 0; i < Math.round(26 * Math.sqrt(areaK)); i++) {
-    const p = i % 2 ? streetPoint() : parkPoint();
+    const p = i % 2 || !PARK ? streetPoint() : parkPoint();
     if (!p) continue;
     const rad = 1.4 + r() * 1.6, yaw = r() * Math.PI;
     const y = heightAt(p.x, p.z) + 3 + r() * 14;
@@ -1439,25 +1583,11 @@ export function createArena(ctx, opts = {}) {
     rings.push({ pos: mesh.position.clone(), normal: new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw), rad, mesh });
   }
 
-  // Humvee at the insertion gate.
-  const humveePos = insertion.pos.clone().addScaledVector(insertion.inward, 16).setY(0);
-  humveePos.y = heightAt(humveePos.x, humveePos.z);
-  const humvee = new THREE.Group();
-  humvee.position.copy(humveePos);
-  humvee.rotation.y = Math.atan2(-insertion.inward.x, -insertion.inward.z);
-  const hMat = new THREE.MeshStandardMaterial({ color: '#5a5a3c', roughness: 0.8, metalness: 0.2 });
-  const hb = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.0, 4.8), hMat); hb.position.y = 1.1;
-  const hc = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 2.4), hMat); hc.position.set(0, 2, 0.4);
-  const hg = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 0.05), new THREE.MeshStandardMaterial({ color: '#8fb3c9', roughness: 0.1, transparent: true, opacity: 0.25 })); hg.position.set(0, 2.05, -0.82);
-  humvee.add(hb, hc, hg);
-  for (const [wx, wz] of [[1.15, 1.5], [-1.15, 1.5], [1.15, -1.5], [-1.15, -1.5]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.4, 14), new THREE.MeshStandardMaterial({ color: '#151515' })); w.rotation.z = Math.PI / 2; w.position.set(wx, 0.5, wz); humvee.add(w); }
-  const doors = [];
-  for (const sx of [1, -1]) { const pivot = new THREE.Group(); pivot.position.set(sx * 1.16, 1.5, -0.4); const dr = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.2, 1.3), hMat); dr.position.z = 0.65; pivot.add(dr); humvee.add(pivot); doors.push({ pivot, side: sx }); }
-  humvee.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  root.add(humvee);
-  addStatic(R.ColliderDesc.cuboid(1.15, 1.1, 2.4).setTranslation(humveePos.x, humveePos.y + 1.2, humveePos.z).setRotation(humvee.quaternion), 'car');
-  const ammoPos = humveePos.clone().add(new THREE.Vector3(0, 0, 0).addScaledVector(insertion.inward, -3.2));
-  const home = humveePos.clone().addScaledVector(insertion.inward, 5);
+  // Insertion point: where the Falconer starts; anchors home, ammo and the base perimeter.
+  const insertionPos = insertion.pos.clone().addScaledVector(insertion.inward, 16).setY(0);
+  insertionPos.y = heightAt(insertionPos.x, insertionPos.z);
+  const ammoPos = insertionPos.clone().add(new THREE.Vector3(0, 0, 0).addScaledVector(insertion.inward, -3.2));
+  const home = insertionPos.clone().addScaledVector(insertion.inward, 5);
 
   // ---------- vegetation (overgrowth) ----------
   const trees = [];
@@ -1470,7 +1600,7 @@ export function createArena(ctx, opts = {}) {
     if (inCity(x, z) && !isReserved(x, z, 3) && !city.occupied(x, z) && r() < 0.15 + veg * 0.2) trees.push({ x, z, s: 0.55 + r() * 0.4, y: 0, city: true });
   }
   const nCity = Math.round(buildings.length * 1.3 * veg);
-  for (let i = 0; i < nCity; i++) { const p = streetPoint(); if (p && !machineRoad(p.x, p.z) && Math.hypot(p.x - humveePos.x, p.z - humveePos.z) > 12) trees.push({ x: p.x, z: p.z, s: 0.6 + r() * 0.7, y: 0, city: true }); }
+  for (let i = 0; i < nCity; i++) { const p = streetPoint(); if (p && !machineRoad(p.x, p.z) && Math.hypot(p.x - insertionPos.x, p.z - insertionPos.z) > 12) trees.push({ x: p.x, z: p.z, s: 0.6 + r() * 0.7, y: 0, city: true }); }
   for (const lot of lotProps) for (let i = 0; i < Math.round(3 * veg); i++) { const p = lotPt(lot, (r() - 0.5) * lot.w * 0.7, (r() - 0.5) * lot.d * 0.7); trees.push({ x: p.x, z: p.z, s: 0.8 + r() * 0.9, y: 0, city: true }); }
   const roofTrees = [];
   if (greenwood) {
@@ -1479,7 +1609,7 @@ export function createArena(ctx, opts = {}) {
       if (r() < 0.35) continue;
       const side = r() < 0.5 ? -1 : 1, q = b.toWorld(side * (b.hx + 2.2), (r() - 0.5) * b.d * 0.8);
       if (!inCity(q.x, q.z) || inCityBlock(q.x, q.z) || machineRoad(q.x, q.z) || isReserved(q.x, q.z, 2) || deepAt(q.x, q.z)) continue;
-      if (Math.hypot(q.x - humveePos.x, q.z - humveePos.z) < 12) continue;
+      if (Math.hypot(q.x - insertionPos.x, q.z - insertionPos.z) < 12) continue;
       trees.push({ x: q.x, z: q.z, s: 1.5 + r() * 1.1, y: heightAt(q.x, q.z), city: true });
     }
     // Trees rooted in the towers: on the roofs of the buildings that will not fall. Roof heights vary
@@ -1542,7 +1672,7 @@ export function createArena(ctx, opts = {}) {
   const bushes = [];
   const nBush = Math.round(2200 * areaK * veg);
   for (let i = 0; i < nBush; i++) {
-    const city = r() < 0.45;
+    const city = !PARK || r() < 0.45;
     const p = city ? streetPoint(5) : parkPoint(5, false);
     if (!p) continue;
     if (city) { // hug building edges
@@ -1550,7 +1680,7 @@ export function createArena(ctx, opts = {}) {
       if (b && r() < 0.6) { const side = r() < 0.5 ? -1 : 1, q = b.toWorld(side * (b.hx + 0.8), (r() - 0.5) * b.d); p.x = q.x; p.z = q.z; }
     }
     p.y = heightAt(p.x, p.z);
-    if (pondD(p.x, p.z) < 1.02 || Math.hypot(p.x - humveePos.x, p.z - humveePos.z) < 10 || machineRoad(p.x, p.z)) continue;
+    if (pondD(p.x, p.z) < 1.02 || Math.hypot(p.x - insertionPos.x, p.z - insertionPos.z) < 10 || machineRoad(p.x, p.z)) continue;
     bushes.push({ pos: p, s: 0.6 + r() * 1.1, alive: true });
   }
   const bushMesh = new THREE.InstancedMesh(foliage(2.2, 1.8, 0.2), leafMat, Math.max(1, bushes.length));
@@ -1610,6 +1740,7 @@ export function createArena(ctx, opts = {}) {
   // ---------- merge static geometry ----------
   // Static geometry is merged per material and per 192 m tile (128 m cost ~150 more draw calls for 6% fewer triangles), so off-screen parts of the city are culled.
   const TILE = 192;
+  const cullMeshes = [...gridChunks]; // merged buckets + ground chunks distance-culled in update()
   const addMerged = (geos, mat, shadow = true) => {
     if (!geos.length) return [];
     const buckets = new Map();
@@ -1625,6 +1756,10 @@ export function createArena(ctx, opts = {}) {
     const out = [];
     for (const list of buckets.values()) {
       const m = new THREE.Mesh(mergeGeometries(list), mat);
+      m.geometry.computeBoundingSphere();
+      m.userData.cullC = m.geometry.boundingSphere.center.clone();
+      m.userData.cullR = m.geometry.boundingSphere.radius;
+      cullMeshes.push(m);
       m.castShadow = shadow; m.receiveShadow = true;
       if (shadow) m.customDepthMaterial = depthMat; // shadows follow the rise / collapse too
       root.add(m);
@@ -1907,9 +2042,9 @@ export function createArena(ctx, opts = {}) {
     for (let gi = 0; gi < lim; gi++) {
       const [u, v, s, rot, hue] = grassSeeds[gi];
       const x = cx + u * GRASS_R, z = cz + v * GRASS_R;
-      const inPark = x > 12 && pondD(x, z) > 1.05 && !onPath(x, z) && Math.abs(x - RUNWAY.x) > RUNWAY.half;
+      const inPark = x > PARK_EDGE && pondD(x, z) > 1.05 && !onPath(x, z) && Math.abs(x - RUNWAY.x) > RUNWAY.half;
       // Machine roads stay bare but for the odd blade in a crack; a Greenwood ward is grass everywhere.
-      const cityGrass = x <= 8 && veg > 0.3 && !inCityBlock(x, z) && (greenwood ? (!machineRoad(x, z) || hue < 0.15) : hue < (machineRoad(x, z) ? 0.04 : veg * 0.8));
+      const cityGrass = x <= CITY_EDGE && veg > 0.3 && !inCityBlock(x, z) && (greenwood ? (!machineRoad(x, z) || hue < 0.15) : hue < (machineRoad(x, z) ? 0.04 : veg * 0.8));
       if (!inPark && !cityGrass) continue;
       const gy = heightAt(x, z);
       if (gy < FLOOD_Y - 0.4 && heightAt0(x, z) - gy > 0.5) continue; // no grass on a drowned tunnel floor
@@ -1969,7 +2104,8 @@ export function createArena(ctx, opts = {}) {
     addProp(r() < 0.3 ? 'bin' : r() < 0.6 ? 'crate' : 'barrel', p.x, p.z);
   }
   for (const lot of lotProps) if (!isReserved(lot.x, lot.z)) for (let i = 0; i < 5; i++) { const p = lotPt(lot, (r() - 0.5) * lot.w * 0.6, (r() - 0.5) * lot.d * 0.6); addProp(r() < 0.5 ? 'crate' : 'barrel', p.x, p.z, (i % 2) * 1); }
-  for (let i = 0; i < 8; i++) addProp(r() < 0.5 ? 'crate' : 'barrel', humveePos.x + (r() - 0.5) * 16 + insertion.inward.x * 8, humveePos.z + (r() - 0.5) * 16 + insertion.inward.z * 8);
+  for (const q of gridDyn) addProp(q.kind, q.x, q.z, q.y - heightAt(q.x, q.z)); // grid: snapped crates and barrels (decks too)
+  for (let i = 0; i < 8; i++) addProp(r() < 0.5 ? 'crate' : 'barrel', insertionPos.x + (r() - 0.5) * 16 + insertion.inward.x * 8, insertionPos.z + (r() - 0.5) * 16 + insertion.inward.z * 8);
   buildPropMeshes();
 
   // ---------- fires (night) ----------
@@ -1990,6 +2126,7 @@ export function createArena(ctx, opts = {}) {
   });
   const fireLights = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('#ff8a3a', 0, 22, 1.6); root.add(l); return l; });
   let firesOn = false, fireT = 0, fireLightsOn = true;
+  let perfDist = 4000, cullT = 0, propTick = 0;
 
   // ---------- API ----------
   const TIMES = {
@@ -2012,7 +2149,7 @@ export function createArena(ctx, opts = {}) {
     // Helipads on downtown towers: drone charging pads.
     pads: helipads.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: 'helipad' })),
     interiorSpots, overgrowth,
-    gates, insertion, payphones, rings, npcDoors, ladders, vines, blocks, humvee: { pos: humveePos, group: humvee, doors, inward: insertion.inward.clone() },
+    gates, insertion, payphones, rings, npcDoors, ladders, vines, blocks, basePos: insertionPos,
     time: 'day',
     setTime(kind, dark = 'dark') {
       const t = kind === 'night' ? { ...TIMES.night, ...(NIGHTS[dark] || NIGHTS.dark) } : TIMES[kind] || TIMES.day;
@@ -2041,8 +2178,9 @@ export function createArena(ctx, opts = {}) {
         for (const [m, map] of pixelMats) { const want = o.pixel ? map : null; if (m.map !== want) { m.map = want; m.needsUpdate = true; } }
         for (const m of [crateMat, barrelMat, binMat, trunks.material]) { m.userData.pix ||= m.map; const want = o.pixel ? m.userData.pix : null; if (m.map !== want) { m.map = want; m.needsUpdate = true; } }
       }
-      if (o.detail !== undefined) for (const m of detailMeshes) m.visible = o.detail;
-      if (o.overgrowth !== undefined) for (const m of growMeshes) m.visible = o.overgrowth;
+      if (o.detail !== undefined) for (const m of detailMeshes) { m.userData.perfVisible = o.detail; if (!o.detail) m.visible = false; }
+      if (o.overgrowth !== undefined) for (const m of growMeshes) { m.userData.perfVisible = o.overgrowth; if (!o.overgrowth) m.visible = false; }
+      if (o.dist !== undefined) perfDist = o.dist;
       if (o.grass !== undefined) grass.visible = o.grass;
       if (o.grassDensity !== undefined && o.grassDensity !== grassFrac) { grassFrac = o.grassDensity; grassCenter = null; }
       if (o.fireLights !== undefined) { fireLightsOn = o.fireLights; if (!o.fireLights) fireLights.forEach((l) => { l.intensity = 0; }); }
@@ -2055,7 +2193,24 @@ export function createArena(ctx, opts = {}) {
     get fogDensity() { return scene.fog ? scene.fog.density : 0; },
     waterLevelAt, waterDepthAt, deepAt, floodY: FLOOD_Y, machineRoad, greenwood, floodRooms,
     get roofTreesPlanted() { return roofPlantedAt; },
-    groundAt: (x, z) => deckAt(x, z) ?? heightAt(x, z), tunnels: TUNNELS,
+    groundAt: (x, z) => deckAt(x, z) ?? heightAt(x, z), tunnels: GRID ? city.tunnels : TUNNELS,
+    // Grid wards: retaining walls block the nav grid; stair runs open them again (src/world/gridward.js).
+    layout: GRID ? 'grid' : 'organic', ward: GRID ? city : null, gridChunks,
+    // Lightmap hook: give one ground chunk a baked lightmap (a texture over the chunk, read with uv1).
+    setGroundLightmap(ci, cj, tex, intensity = 1) {
+      const m = gridChunks.find((c) => c.userData.gridChunk[0] === ci && c.userData.gridChunk[1] === cj);
+      if (!m) return false;
+      const base = m.userData.baseMat ||= m.material, mat = base.clone();
+      mat.onBeforeCompile = base.onBeforeCompile; mat.customProgramCacheKey = () => 'pixel-grid-ground-lm';
+      tex.channel = 1; mat.lightMap = tex; mat.lightMapIntensity = intensity; m.material = mat;
+      return true;
+    },
+    navMask: GRID ? (nav) => {
+      const L = GB.nav, walled = new Set();
+      const walk = (x0, z0, x1, z1, fn) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.5)); for (let k = 0; k <= n; k++) fn(nav.idx(x0 + (x1 - x0) * (k / n), z0 + (z1 - z0) * (k / n))); };
+      for (let o = 0; o < L.block.length; o += 4) walk(L.block[o], L.block[o + 1], L.block[o + 2], L.block[o + 3], (k) => { if (k >= 0 && nav.cost[k] !== 255) { nav.cost[k] = 255; walled.add(k); } });
+      for (let o = 0; o < L.open.length; o += 4) walk(L.open[o], L.open[o + 1], L.open[o + 2], L.open[o + 3], (k) => { if (walled.has(k)) nav.cost[k] = 0; });
+    } : undefined,
     // Geometry the AI can hide behind (see src/ai/cover.js).
     coverSources() {
       const R0 = { bin: 0.75, crate: 0.5, barrel: 0.35 };
@@ -2099,7 +2254,7 @@ export function createArena(ctx, opts = {}) {
           if (d < b.s * 1.3 && p.y < b.pos.y + b.s * 1.4) best = Math.max(best, 0.85);
         }
       }
-      const grassy = p.x > 12 && pondD(p.x, p.z) > 1.05 && !onPath(p.x, p.z);
+      const grassy = p.x > PARK_EDGE && pondD(p.x, p.z) > 1.05 && !onPath(p.x, p.z);
       return { bush: best, grass: grassy ? 0.35 + veg * 0.3 : veg * 0.25 };
     },
     // Machete: clear bushes and vines near a point. Returns number cleared.
@@ -2127,7 +2282,7 @@ export function createArena(ctx, opts = {}) {
     },
     humanSpawn(i = 0) {
       const side = new THREE.Vector3(insertion.inward.z, 0, -insertion.inward.x);
-      const p = humveePos.clone().addScaledVector(side, (i % 2 ? -1 : 1) * 2.2).addScaledVector(insertion.inward, -0.4 + Math.floor(i / 2) * 1.2);
+      const p = insertionPos.clone().addScaledVector(side, (i % 2 ? -1 : 1) * 2.2).addScaledVector(insertion.inward, -0.4 + Math.floor(i / 2) * 1.2);
       p.y = heightAt(p.x, p.z) + 0.1;
       return { pos: p, yaw: Math.atan2(-insertion.inward.x, -insertion.inward.z) };
     },
@@ -2141,6 +2296,24 @@ export function createArena(ctx, opts = {}) {
       return new THREE.Vector3(30, heightAt(30, 20), 20);
     },
     update(dt, focus, camPos) {
+      // Distance-cull merged city buckets / ground chunks beyond fog-effective range.
+      // Day fog (0.0019) is ~99% opaque at 1,100 m, yet High renders to 4,000 m: in a huge
+      // ward most of the 215 buckets + 484 ground chunks were vertex-processed invisibly.
+      // Throttled to 4 Hz; a bucket shows if near camera OR focus (drone/PiP), with its
+      // bounding radius as margin so nothing pops at the edge.
+      cullT -= dt;
+      if (cullT <= 0 && (camPos || focus)) {
+        cullT = 0.25;
+        const fogD = scene.fog?.density || 0;
+        const viewR = fogD ? Math.min(Math.max(perfDist, 300), 2.3 / fogD) : perfDist;
+        for (const m of cullMeshes) {
+          if (m.userData.perfVisible === false) { m.visible = false; continue; }
+          const c = m.userData.cullC, lim = viewR + (m.userData.cullR || 0);
+          m.visible = !!((camPos && Math.hypot(c.x - camPos.x, c.z - camPos.z) < lim) || (focus && Math.hypot(c.x - focus.x, c.z - focus.z) < lim));
+        }
+        // Fire sprites: one draw call each, hundreds at huge; only near ones burn on screen.
+        if (firesOn) { const cp2 = camPos || focus; for (const f of fires) f.sprite.visible = Math.hypot(f.pos.x - cp2.x, f.pos.z - cp2.z) < 260; }
+      }
       if (!roofPlanted) { roofPlanted = true; plantRoofTrees(); }
       if (wrecking.length) {
         for (let k = wrecking.length - 1; k >= 0; k--) {
@@ -2157,7 +2330,14 @@ export function createArena(ctx, opts = {}) {
         riseT.value = Math.min(riseEnd, riseT.value + Math.min(dt, 0.05));
         if (riseT.value >= riseEnd) { sun.castShadow = this._shadow; modelInst.forEach((m) => { m.visible = true; }); }
       }
-      for (const p of props) if (p.im && !p.body.isSleeping()) propMatrix(p);
+      // Dynamic props scale with area (380 medium -> 1,534 huge): only awake props near the
+      // action sync matrices every frame; far sleepers are re-checked at 2 Hz staggered.
+      propTick++;
+      for (const p of props) {
+        if (!p.im) continue;
+        if (p.awake) { if (p.body.isSleeping()) { p.awake = false; propMatrix(p); } else propMatrix(p); }
+        else if ((propTick + p.i) % 30 === 0 && !p.body.isSleeping()) { p.awake = true; propMatrix(p); }
+      }
       if (focus) { sun.target.position.copy(focus); sun.position.copy(focus).add(sunOffset); }
       const cp = camPos || focus;
       if (cp && (!grassCenter || Math.hypot(cp.x - grassCenter.x, cp.z - grassCenter.y) > GRASS_R * 0.35)) placeGrass(cp.x, cp.z);
@@ -2180,5 +2360,10 @@ export function createArena(ctx, opts = {}) {
     },
   };
   api.setTime('day');
+  api.stats = {
+    layout: GRID ? 'grid' : 'organic',
+    ms: { ward: Math.round(T_WARD), arena: Math.round(performance.now() - T_ARENA) },
+    bake: GB ? { source: bakeSource, ms: Object.fromEntries(Object.entries(GB.stats.ms).map(([k, v]) => [k, Math.round(v)])), chunks: GB.stats.chunks, groundTris: GB.stats.groundTris, boxes: GB.stats.boxes, colliders: GB.stats.colliders } : null,
+  };
   return api;
 }

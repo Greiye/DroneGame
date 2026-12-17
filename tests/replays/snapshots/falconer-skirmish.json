@@ -1,0 +1,239 @@
+{
+  "name": "falconer-skirmish",
+  "seed": 20261216,
+  "outcome": "folk-won",
+  "seconds": 12.67,
+  "ticks": 760,
+  "kills": [
+    {
+      "t": 0.73,
+      "victim": "hornet-3",
+      "by": "falconer",
+      "ttk": 0
+    },
+    {
+      "t": 1.6,
+      "victim": "hornet-1",
+      "by": "falconer",
+      "ttk": 0
+    },
+    {
+      "t": 1.72,
+      "victim": "hornet-2",
+      "by": "falconer",
+      "ttk": 0
+    },
+    {
+      "t": 2.18,
+      "victim": "ironclad",
+      "by": "falconer",
+      "ttk": 1.33
+    },
+    {
+      "t": 3.05,
+      "victim": "reaver",
+      "by": "falconer",
+      "ttk": 0.35
+    },
+    {
+      "t": 4.48,
+      "victim": "testudo",
+      "by": "falconer",
+      "ttk": 1.32
+    },
+    {
+      "t": 12.65,
+      "victim": "siegebreaker",
+      "by": "falconer",
+      "ttk": 8.05
+    }
+  ],
+  "actors": {
+    "falconer": {
+      "kind": "falconer",
+      "alive": true,
+      "hp": 100,
+      "shots": 52,
+      "hits": 41,
+      "headshots": 0,
+      "damageDealt": 796,
+      "damageTaken": 0,
+      "kills": 7,
+      "reloads": 1,
+      "parts": {
+        "head": 40,
+        "torso": 100,
+        "armL": 50,
+        "armR": 50,
+        "legL": 60,
+        "legR": 60
+      },
+      "wounds": "none",
+      "armour": {
+        "head": 60,
+        "torso": 100,
+        "legL": 40,
+        "legR": 40
+      },
+      "ammo": {
+        "rifle": "8/180",
+        "crossbow": "1/14"
+      },
+      "ammoUsed": {
+        "rifle": 52,
+        "crossbow": 0
+      },
+      "tipsLeft": {
+        "hex": 2,
+        "flare": 3,
+        "mimic": 2
+      }
+    },
+    "ironclad": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 2,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 100,
+      "kills": 0,
+      "reloads": 0,
+      "type": "walker",
+      "ammo": {
+        "plasma": 18,
+        "melee": "inf"
+      },
+      "at": [
+        48,
+        12
+      ],
+      "knocked": [
+        "chest @ 1.83 s"
+      ]
+    },
+    "reaver": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 0,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 60,
+      "kills": 0,
+      "reloads": 0,
+      "type": "runner",
+      "ammo": {
+        "melee": "inf",
+        "emp": 2
+      },
+      "at": [
+        51.46,
+        -14.94
+      ]
+    },
+    "hornet-1": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 0,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 12,
+      "kills": 0,
+      "reloads": 0,
+      "type": "swarmer",
+      "ammo": {
+        "kamikaze": "inf"
+      },
+      "at": [
+        39.74,
+        14.02
+      ]
+    },
+    "hornet-2": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 0,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 12,
+      "kills": 0,
+      "reloads": 0,
+      "type": "swarmer",
+      "ammo": {
+        "kamikaze": "inf"
+      },
+      "at": [
+        42.18,
+        16.87
+      ]
+    },
+    "hornet-3": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 0,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 12,
+      "kills": 0,
+      "reloads": 0,
+      "type": "swarmer",
+      "ammo": {
+        "kamikaze": "inf"
+      },
+      "at": [
+        59.08,
+        19.2
+      ]
+    },
+    "testudo": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 4,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 180,
+      "kills": 0,
+      "reloads": 0,
+      "type": "crawler",
+      "ammo": {
+        "plasma": 16
+      },
+      "at": [
+        70,
+        -30
+      ]
+    },
+    "siegebreaker": {
+      "kind": "machine",
+      "alive": false,
+      "hp": 0,
+      "shots": 12,
+      "hits": 0,
+      "headshots": 0,
+      "damageDealt": 0,
+      "damageTaken": 420,
+      "kills": 0,
+      "reloads": 0,
+      "type": "heavy",
+      "ammo": {
+        "minigun": 24,
+        "melee": "inf"
+      },
+      "at": [
+        94.89,
+        4.52
+      ]
+    }
+  }
+}

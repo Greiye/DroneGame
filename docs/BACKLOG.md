@@ -23,7 +23,7 @@ From [LORE.md: Rogue hosts](LORE.md#rogue-hosts-how-a-swarm-lives-with-no-master
 5. **(done, 30% of non-rival wards)** **Stale-writ ward modifier** — a ward whose host follows an old order: fixed guard posts, ignores noise until its pattern breaks.
 
 ## Burgh rework: scavengers, not camps (done)
-Done: all 14. Scavenger crews (`mercs.js`) enter by exits, strip salvage, slip through Smallfolk doors, hide and flee from machines, and leave with a haul. Salvage (◈) pays silver. Workbench is a deployable kit (R packs it). Workbench tap opens the gunsmith: sight, barrel, magazine and stock mods per firearm (`gunsmith.js`), bought once in silver, persisted. Codex pane in the main menu.
+Done: all 14. Scavenger crews (`mercs.js`) enter by exits, strip salvage, slip through Smallfolk doors, hide and flee from machines, and leave with a haul. Salvage (◈) pays silver. Workbench is a deployable kit (R packs it). Workbench tap opens the gunsmith: sight, rail, magazine and stock mods per crossbow (`gunsmith.js`), bought once in silver, persisted. Codex pane in the main menu.
 1. **No human camps.** Remove fences, tents and camp compounds. All humans are out exploring and salvaging.
 2. **Buildings with doors.** NPC scavengers open the doors and go through; the player cannot. This makes the city feel lived-in.
 3. **Scavenger NPC behaviour.**
@@ -82,12 +82,12 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
    - seals can never be re-cut;
    - Ada Wren.
 2. ~~Remove every mention of magic, Caerne and the Hymlie Principality~~ Done with the lore fixes (`LORE.md`, `README.md`; `index.html` had none).
-3. ~~Firearms become relics~~ Superseded by lore fix 11: Free Folk guns keep modern names and are normal kit; Host weapons keep old names. Done in `LORE.md`.
+3. ~~Firearms become relics~~ Superseded by lore fix 11, which is itself replaced (Dec 2026, Mike's call): the Free Folk carry no guns. Every rifle, pistol, shotgun and drone gun is a magazine-fed crossbow (Rattler repeater, hand-bow, fanbow; Sparrow repeater and heavy). Host weapons keep old names. Done in `LORE.md` and code (ids kept).
 4. (done) Move the bible's §15 hooks into this backlog. Status of each:
    - Jammer gadget, mast hacking, catechism age, gossip delay, stale-writ wards: done (swarm hooks 1-5).
    - Per-ward parts culture: done (V2: plating, rust rival, sigils, sense tables).
    - Red vs Blue infighting: done (A1, rival hosts).
-   - Bolt arsenal: superseded by lore fix 11 (guns stay); the crossbow is a tool (X).
+   - Bolt arsenal: done another way (Dec 2026): the guns became magazine crossbows; the silent crossbow stays a tool (X).
    - Bone-yard dressing: done (W3).
    - Order phrasing on the slate: done (T1).
    - Relic loot and a codex unlocked by recovered books: done (`src/game/relics.js`: one Order book per ward, usually in a hollow hall; 8 books kept between sorties in the Codex's "Recovered books" page; Psalter, Canons, Herbal, Almanac, Bestiary and Hours each teach a small lasting trick; a book you hold is sold to the Order as a copy).
@@ -120,8 +120,8 @@ Source: the lore bible "Artheria — Era of the Iron Sparrows" (Southern Emeris,
 2. (done: sellswords/smallfolk score ×2.5 unless the machine is aggro'd) The old orders ignore smallfolk but target Falconers. This needs a target-class check before machines engage.
 
 **X. Crossbow as a tool (revised by lore fixes 11-12)** — done (X5: Wyrmfire/Hailgun, one mag, burn out to scrap; merc crossbows: the Arbalester scavenger, silent bolts at vermin and crippled machines): `src/game/crossbow.js`, secondary or gadget slot, R cycles tips when loaded.
-Guns stay normal Free Folk kit with their modern names (rifle, pistol, shotgun). The crossbow is a silent tool,
-not a main weapon.
+The Free Folk's main weapons are magazine-fed crossbows (Dec 2026: no guns). This silent single-shot crossbow with
+special tips stays a tool, not a main weapon.
 1. **Kills:** vermin, perched Hornets, damaged crawlers, exposed internals. **Does not** penetrate Ironclad chest
    plate or stop a Siegebreaker.
 2. **Disables** (aimed, close range): sensors and Ember eyes, cables, antennae, joint seals, tremor pads.
@@ -147,22 +147,22 @@ Decisions: flooding on **every map** (varying amount), **humans swim**, **boat c
    - *Reward:* sealed rooms with loot and spare parts, flanking routes behind forges, a hack terminal that opens a door for the operator, scouting a forge interior.
    - *Readability:* a marked opening (hazard paint, a grate, light spill) and a `DRONE ONLY` tag in the drone HUD when one is near.
    - *Rules:* the nav grid already blocks these for walkers; no crawl or prone for humans (the opening is too low to stand up in, by design); machine crawlers (Testudo) may follow drones in as a threat.
-9. **Done (part):** 1-2 cut-and-cover underpasses per ward (`TUNNELS` in arena.js): 64 m under a straight street, 15 m ramps, retaining walls, a deck carrying the street over the drowned middle (floor 2.2 m under the flood line: swim or dive it). Storm drains done (see 8: they sit on the street as covered culverts, since terrain cells are ~3 m and too coarse for a pipe trench). Flooded hollow interiors done: up to 4 hollow buildings that stand low or by the water take 0.9 m of canal on the ground floor (`floodRooms` in arena.js; wading, and the Loom's Arc-Surge reaches 14 m there). Was: **Pockets, not levels** — flooded metro or underpass tunnels joining parts of the map; flooded hollow interiors.
+9. **Done (part):** 1-2 cut-and-cover underpasses per ward (`TUNNELS` in arena.js): 64 m under a straight street, 15 m ramps, retaining walls, a deck carrying the street over the drowned middle (floor 2.2 m under the flood line: swim or dive it). Grid wards cut their own at crossroads (`tunnels` in src/world/grid/gridgen.js): one lane of a straight road ramps 4 m down under the junction, a deck carries the crossing over, rails round the open ramps; one per ~12,000 tiles, kept 120 m apart. Storm drains done (see 8: they sit on the street as covered culverts, since terrain cells are ~3 m and too coarse for a pipe trench). Flooded hollow interiors done: up to 4 hollow buildings that stand low or by the water take 0.9 m of canal on the ground floor (`floodRooms` in arena.js; wading, and the Loom's Arc-Surge reaches 14 m there). Was: **Pockets, not levels** — flooded metro or underpass tunnels joining parts of the map; flooded hollow interiors.
 
 ## The Tether (Field-Blinds, Relay Chain, Loom-Weaver)
 See [TETHER.md](TETHER.md), phases T1-T8. Suggested order: T1, T2, T4 (Cold-Drop, tripwires), T3, T5, then T6 Loom and T7 Longships after the water work.
 
-## Machine behaviour depth (planned, awaiting go-ahead)
+## Machine behaviour depth
 Ideas taken from how other extraction shooters handle machine enemies. Only the mechanics are borrowed: names, designs and looks stay our own.
 0. **Done (first step): hit reactions.** Knockback through the character controller, a sprung torso flinch away from the shot, and a stagger on big hits (no stride, no shot), all scaled by `HEFT` per machine type; the Margrave only rocks. Default machine count 40 → 24.
-1. **Damage that changes movement.** Limbs and rotors as separate hit zones on the physics body. A walker that loses a leg limps and turns slower; a flier that loses a rotor drifts, lists or spirals down. Damage is driven procedurally (gait and thrust scaled per lost part, a tilt on the body), not with new animations.
-2. **Spotter-bound artillery.** A heavy machine that can only fire on a marked spot, and one or two spotter drones that supply the marks. Kill the spotters and it goes blind. This is the machine side's version of the Falconer's marks, and the spotters are good targets for the Sparrow.
-3. **Scouts that call for help.** A small scout drone. When it sees the party it starts a call (shown as a red terminal line plus an audio cue). Kill it within about 3 s, or the alert level rises a step and a hunt wave comes to its position. Hooks into the existing alert levels and hunt waves.
+1. **Done (part):** broken legs, sense-table and gun arm change choices (`src/ai/injury.js`); rotor loss is in the weak-points work. **Damage that changes movement.** Limbs and rotors as separate hit zones on the physics body. A walker that loses a leg limps and turns slower; a flier that loses a rotor drifts, lists or spirals down. Damage is driven procedurally (gait and thrust scaled per lost part, a tilt on the body), not with new animations.
+2. **Done:** Mangonel and Magpie (`src/ai/spotters.js`). **Spotter-bound artillery.** A heavy machine that can only fire on a marked spot, and one or two spotter drones that supply the marks. Kill the spotters and it goes blind. This is the machine side's version of the Falconer's marks, and the spotters are good targets for the Sparrow.
+3. **Done:** Magpie scouts (`src/ai/spotters.js`, `AlertMap.call`). **Scouts that call for help.** A small scout drone. When it sees the party it starts a call (shown as a red terminal line plus an audio cue). Kill it within about 3 s, or the alert level rises a step and a hunt wave comes to its position. Hooks into the existing alert levels and hunt waves.
 4. **Armour plates, then the core.** Heavy machines carry plates you can break off. Hits on a plate are mostly absorbed; once it is gone, the core takes full damage. Sapper EMP and grenades strip plates, and the Falconer's lance does the killing. Broken plates drop as salvage.
-5. **Noise as a shared signal.** Gunfire, explosions and vehicles add to the hearing system for every faction: machines and NPC squads both converge on a loud fight. The player can draw a patrol onto a squad, or use a fight's noise to move unheard. Suppressed or melee kills keep a fight quiet.
+5. **Done:** `src/ai/noise.js` (vehicles are still heard only by machines). **Noise as a shared signal.** Gunfire, explosions and vehicles add to the hearing system for every faction: machines and NPC squads both converge on a loud fight. The player can draw a patrol onto a squad, or use a fight's noise to move unheard. Suppressed or melee kills keep a fight quiet.
 
 ## Investigations
-- **Freeze after ~20 min play** — loop now survives exceptions (`simStep`/render try/catch) and logs to the pause-menu error box; geometry leak fixed. Need the error box contents from a freeze to find the root cause.
+- **Freeze after ~20 min play** (done: root cause was a removed Rapier body used again in the same update, by an enemy dying from a hard landing and by a drone destroyed by flooding. Both fixed, `removeBody` is safe to call twice, unit tests cover both, and a nightly soak in CI fails on any physics fault. See docs/postmortem-20-minute-freeze.md.)
 - **Save/resume** (done: `skydrone.run` in localStorage, solo Falconer runs on the generated Burgh. Written as each ward is entered: ward, silver, stats, Black Box, road. "Continue run" on the menu; a fresh solo Play or the run's end clears it.)
 - **Mobile Low preset** (done: phones with ≤4 GB or ≤4 cores start on Low; a phone under 24 FPS on Medium for 20 s drops to Low once; Low thins the Loom's dust by half.)
 - **Audio cues** (done: Loom plug-in/out, Eye feed, a new Briar on the wire, Shepherd noting/learning, a lance mark called.)
