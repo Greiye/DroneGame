@@ -94,7 +94,7 @@ npm run build     # outputs dist/
 ```
 Models: source FBX/textures live in `assets-src/`; `node tools/convert-models.mjs` bakes them into quantized, embedded JS modules in `src/assets/` (no loaders at runtime). Textures are served from `public/models/`.
 
-Pushes to `main` are built and published to the `gh-pages` branch by `.github/workflows/deploy.yml`, which runs the unit tests and the build first (`.github/workflows/ci.yml`) and only publishes when they pass. Pull requests run the same checks plus a browser smoke test that does not block merging.
+Pushes to `main` are built and published to the `gh-pages` branch by `.github/workflows/deploy.yml`, which runs the unit tests and the build first (`.github/workflows/ci.yml`) and only publishes when they pass. Pull requests run the same checks plus a browser smoke test that does not block merging, and a draw-call and frame-time budget check that does (see Frame budget below).
 
 ### Tests
 ```bash
@@ -103,6 +103,16 @@ npm test            # browser tests (tests/e2e/), needs: npm i -D playwright && 
 npm run test:quick  # browser smoke test only
 npm run test:replay # deterministic replays against stored snapshots (also runs in CI)
 ```
+
+### Frame budget
+`npm run bench` (after `npm run build`, with Playwright and Chromium installed) boots fixed-seed wards from `dist/` in headless Chromium with software WebGL and steps the game's own frame loop by hand at a fixed 60 Hz clock. For each scene it counts draw calls across every render pass and times each frame (update and render, with a GPU sync point), then compares them with `bench/perf-budget.json`:
+
+- `medium-foot` and `medium-drone`: a medium grid ward (seed 1337), the operator at the spawn point, then a Sparrow held 25 m up.
+- `large-foot`: a large grid ward (seed 4242), the operator at the spawn point.
+
+Graphics are the desktop default (High) at a fixed 0.5 render scale. A scene fails when its draw calls grow more than 15% (and more than 15 calls), or drop more than 40% (it probably stopped rendering). Frame time over budget (more than 60% at p50 or 80% at p95, after scaling by a machine-speed calibration measured in the same run) only adds a warning to the job: software-rendered frame time on shared runners can move 50% between runs, so a blocking check would fail with no real change. Draw-call budgets are not scaled. A blank frame or a page error fails too. CI runs it on every pull request (job "Draw-call and frame-time budget") and uploads `bench-results/` (summary, `suggested-budget.json`, a screenshot per scene).
+
+When a change is meant to move the numbers (new props, a different world generator), refresh the budget in the same pull request: copy the `suggested-budget.json` printed at the end of that job's log, or from its `perf-budget-results` artifact, over `bench/perf-budget.json`. Budgets recorded on a GitHub runner are the ones to commit; `npm run bench:update` writes the file from a local run, which is fine for trying things but uses your machine's numbers.
 
 ### Replays
 Balance and AI changes are checked by deterministic replays. Each script in `tests/replays/scripts/` is a recorded fight, dive or machine-AI scenario:

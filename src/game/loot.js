@@ -85,7 +85,7 @@ export class Loot {
     this.root = new THREE.Group();
     world.root.add(this.root);
     const r = rng(((world.seed ?? 1) | 0) * 13 + 5);
-    const n = Math.round(14 * Math.sqrt((world.bounds || 330) / 330));
+    const n = Math.round(14 * Math.sqrt((world.bounds || 330) / 330) * (game.wardMode?.loot || 1)); // quiet ward, rich ward
     for (let i = 0; i < n; i++) {
       const p = world.randomGroundPoint(r);
       if (!p) continue;

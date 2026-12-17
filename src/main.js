@@ -16,6 +16,7 @@ import { prebake, takeBake, hasBake } from './world/bake/prebake.js';
 import { PLACES } from './world/places.js'; // google.js (3d-tiles) loads on demand, only for Real world
 import { Mercs } from './game/mercs.js';
 import { glyph } from './core/input.js';
+import { wardMode, normalizeWardSize } from './game/wardmodes.js';
 import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
 import { resolve, computeStats, loadDesigns } from './bots/parts.js';
 import { Combat } from './game/combat.js';
@@ -1005,6 +1006,10 @@ function setHeat(on) {
   game.thermal.set(on);
 }
 
+// Fixed ward/mission seed for the frame-budget benchmark (bench/run.mjs sets window.__wardSeed before boot).
+// Unset in normal play, so the ward stays random.
+function benchSeed() { const s = window.__wardSeed; return Number.isFinite(s) ? s : null; }
+
 // ---------- main loop ----------
 let acc = 0, last = performance.now(), fpsAvg = 60;
 function frame(now) {
@@ -1262,7 +1267,7 @@ function simStep(dt) {
       game.hangar.update(dt, game.atBench, inBase, game.controlMode !== 'drone');
     }
     game.combat.update(dt);
-    game.world.update(dt, game.getFocus());
+    game.world.update(dt, game.getFocus(), camera.position);
     game.gates?.update(dt);
     if (game.director) {
       // Pacing: how hard the Falconer is being pushed decides when the next hunt wave may come.
@@ -1515,8 +1520,8 @@ function interactions(dt, hin) {
     if (hold && enough) bl.barricade(dt, h); else bl.barT = 0;
   } else if (h.weapon === 'hammer' && game.blinds?.canRig(h)) {
     const bl = game.blinds, kit = game.benches?.kit;
-    if ((bl.roostT = (bl.roostT || 0) - dt) <= 0) { bl.roostT = 0.5; bl.here = bl.roost(h.pos, h.body); }
-    prompt = `Hold ${key} rig a Field-Blind (${bl.here.label})${bl.rigT > 0 ? ` · ${Math.round((bl.rigT / 4) * 100)}%` : bl.blind ? ' (strikes the old one)' : ''}${kit ? ` · ${key} deploy workbench` : ''}`;
+    if (!bl.here || (bl.roostT = (bl.roostT || 0) - dt) <= 0) { bl.roostT = 0.5; bl.here = bl.roost(h.pos, h.body); }
+    prompt = `Hold ${key} rig a Field-Blind (${bl.here?.label || 'roost'})${bl.rigT > 0 ? ` · ${Math.round((bl.rigT / 4) * 100)}%` : bl.blind ? ' (strikes the old one)' : ''}${kit ? ` · ${key} deploy workbench` : ''}`;
     if (hold) bl.rig(dt, h); else bl.rigT = 0;
     if (tap && kit && game.benches.deploy(h)) hud.toast('Workbench deployed', 1200);
   } else if (game.benches?.kit && h.weapon === 'hammer' && (h.moved || 0) < 0.3 && h.stance !== 'prone' && !h.swimNow && !(h.wetT > 5.5)) {
@@ -1716,7 +1721,7 @@ const RUN_KEY = 'skydrone.run';
 function saveRun() {
   if (game.net || game.side === 'machine' || game.world?.kind === 'google' || game.runOver) return;
   const st = { ...game.stats, start: performance.now() - game.stats.start }; // elapsed ms, rebased on resume
-  try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, pack: currentPack(), runId: game.runlog.run?.id || null, mode: game.mode, size: settings.citySize || 'medium', at: Date.now() })); } catch { /* storage full / private mode: no save */ }
+  try { localStorage.setItem(RUN_KEY, JSON.stringify({ v: 1, ward: game.mapIndex || 0, money: game.money, stats: st, bb: game.bb, road: game.road?.id || null, pack: currentPack(), runId: game.runlog.run?.id || null, mode: game.mode, size: normalizeWardSize(settings.citySize), at: Date.now() })); } catch { /* storage full / private mode: no save */ }
   syncContinue();
 }
 function loadRun(anyWard = false) { try { const r = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return r?.v === 1 && (r.ward > 0 || anyWard) ? r : null; } catch { return null; } }
@@ -1803,7 +1808,7 @@ async function roadTravel(side) {
   const r = await pickRoad((game.mapIndex || 0) + 2);
   // Bake the next ward in a worker while the stash is open (src/world/bake).
   const nextSeed = Math.floor(Math.random() * 1e9);
-  prebake(arenaBakeCfg({ seed: nextSeed, size: settings.citySize || 'medium', layout: settings.cityLayout || 'grid' }));
+  prebake(arenaBakeCfg({ seed: nextSeed, size: normalizeWardSize(settings.citySize), layout: settings.cityLayout || 'grid' }));
   await stashBetweenWards((game.mapIndex || 0) + 2);
   game.roadOpen = false; input.enabled = true;
   game.road = r;
@@ -1824,6 +1829,8 @@ function campaignTypes(i) {
 
 async function buildZone(cfg) {
   createWorld();
+  cfg.size = normalizeWardSize(cfg.size);
+  game.wardMode = wardMode(cfg.size);
   game.worldConfig = cfg;
   game.mapIndex = cfg.mapIndex || 0;
   if (cfg.kind === 'google') {
@@ -1885,7 +1892,7 @@ async function buildZone(cfg) {
     const r = rng(((game.world.seed ?? 1) | 0) * 17 + 3), rival = r() < 0.3, stale = !rival && r() < 0.3;
     const kinds = ['plain', 'ember', 'deaf', 'glass'], s0 = kinds[Math.floor(r() * 4)], s1 = kinds[Math.floor(r() * 4)];
     game.enemies.setWard(rival, stale, [s0, s1]);
-    game.wardLore = rival ? 'Two hosts contest this ward: where their patrols meet, they fight.' : stale ? 'This ward keeps a stale writ: fixed posts, deaf to noise, until a Falconer is seen.' : '';
+    game.wardLore = [`${game.wardMode.name}: ${game.wardMode.blurb}`, rival ? 'Two hosts contest this ward: where their patrols meet, they fight.' : stale ? 'This ward keeps a stale writ: fixed posts, deaf to noise, until a Falconer is seen.' : ''].filter(Boolean).join(' ');
     if (s0 !== 'plain' || (rival && s1 !== s0)) game.wardLore = [game.wardLore, `Sense-tables: ${SENSE_TABLES[s0].name}${rival && s1 !== s0 ? `; the rival host: ${SENSE_TABLES[s1].name}` : ''}.`].filter(Boolean).join(' ');
     if (game.world.greenwood) game.wardLore = (game.wardLore ? game.wardLore + ' ' : '') + 'Greenwood: the forest has taken this ward. Roads under soil, trees in the towers.';
   }
@@ -1898,7 +1905,7 @@ async function buildZone(cfg) {
   spawnHuman(true);
   game.enemies.targets = game.machineTargets();
   if (isAuthority) {
-    game.enemies.populate(game.enemyCfg.count);
+    game.enemies.populate(Math.round(game.enemyCfg.count * game.wardMode.patrols)); // Close Ward fields dense patrols
     const npc = game.enemyCfg.npc || { on: true, squads: 2 };
     if (npc.on || game.side === 'machine') game.mercs.spawnSquads(npc.squads);
   }
@@ -1951,7 +1958,7 @@ async function travel(seed, entry, remoteCfg) {
   game.traveling = true;
   loading('Crossing into the next zone…');
   await new Promise((r) => setTimeout(r, 50));
-  const cfg = remoteCfg || { kind: 'arena', seed, size: settings.citySize || 'medium', layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
+  const cfg = remoteCfg || { kind: 'arena', seed, size: normalizeWardSize(settings.citySize), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
   if (!remoteCfg) game.net?.send({ t: 'mapnext', cfg });
   game.exitOpen = false; game.huntOn = false; // the hunt must not tick against a torn-down zone
   if (game.side !== 'machine' && !game.packReady && game.human?.alive && !game.human.machine) { game.pack = surplus(game.human, packCtx(game.human)); game.packReady = true; } // what you carry comes with you
@@ -1978,7 +1985,7 @@ async function travel(seed, entry, remoteCfg) {
   await warmShaders(); // the mission's own props (forge, junctions, cable pods) compile here, not mid-play
   loading(null);
   game.traveling = false;
-  if (!pend) hud.poster({ ascii: 'lion', k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${settings.citySize || 'medium'} ward  ·  seed ${String(seed).slice(-6)}`, ms: 2600 });
+  if (!pend) hud.poster({ ascii: 'lion', k: 'The Unending Burgh', t: `Ward the ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][game.mapIndex || 0] || (game.mapIndex + 1)}`, s: 'Through the postern, into streets no map remembers.', m: `${wardMode(settings.citySize).name} · seed ${String(seed).slice(-6)}`, ms: 2600 });
 }
 
 // Collect every GPU resource the scene graph references (geometry, materials, their textures).
@@ -2521,7 +2528,7 @@ async function startGame() {
       game.mode = settings.mode || 'skirmish';
       worldConfig = settings.world === 'google'
         ? { kind: 'google', seed: Math.floor(Math.random() * 1e9), lat: settings.glat ?? PLACES[0].lat, lng: settings.glng ?? PLACES[0].lng, place: settings.gplace || '', mapIndex: 0, mode: game.mode }
-        : { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: settings.citySize || 'medium', layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
+        : { kind: 'arena', seed: benchSeed() ?? Math.floor(Math.random() * 1e9), size: normalizeWardSize(settings.citySize), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
     } else game.mode = worldConfig.mode || 'skirmish';
     const resume = mode === 'solo' && game.side !== 'machine' ? game._resume : null; game._resume = null;
     game.money = 0;
@@ -2530,7 +2537,7 @@ async function startGame() {
     game.road = null;
     if (resume) {
       game.mode = resume.mode || game.mode;
-      worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: resume.size || 'medium', layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: resume.ward, mode: game.mode };
+      worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: normalizeWardSize(resume.size), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: resume.ward, mode: game.mode };
       game.money = resume.money || 0;
       Object.assign(game.stats, resume.stats || {}, { start: performance.now() - (resume.stats?.start || 0) });
       Object.assign(game.bb, resume.bb || {});
@@ -2546,7 +2553,7 @@ async function startGame() {
     game.scores.set(game.selfId, { name: game.pilotName, kills: game.scores.get(game.selfId)?.kills || 0 });
     if (isAuthority) {
       const forced = game.side === 'machine' ? 'purge' : (game.mapIndex || 0) >= RUN_WARDS - 1 ? 'commander' : settings.mission && settings.mission !== 'random' ? settings.mission : null;
-      missionCfg = generateMission(Math.floor(Math.random() * 1e9), forced);
+      missionCfg = generateMission(benchSeed() != null ? benchSeed() * 7 + 1 : Math.floor(Math.random() * 1e9), forced);
     }
     game.runlog.begin(game, resume?.runId);
     game.startMission(missionCfg);
@@ -2712,7 +2719,7 @@ function syncMenu() {
   $('#mode-hint').textContent = (settings.mode || 'skirmish') === 'campaign'
     ? `Campaign: a run of ${RUN_WARDS} wards. Fulfil each writ, then reach the postern before the hunt. New machine types join each ward; the Iron Margrave waits in the last.`
     : `Skirmish: a run of ${RUN_WARDS} wards with every machine type. Fulfil each writ, then reach the postern before the hunt. The Iron Margrave waits in the last.`;
-  $('#city-size').value = settings.citySize || 'medium';
+  $('#city-size').value = normalizeWardSize(settings.citySize);
   $('#city-layout').value = settings.cityLayout || 'grid';
   $('#side').value = settings.side || 'human';
   applySide($('#side').value);
@@ -3252,7 +3259,7 @@ function applyPerf() {
   game.fxOn = p.fx; game.perfLow = p.preset === 'low';
   scene.environment = (p.preset === 'low' || p.preset === 'medium') ? null : envTex; // IBL fragment cost; hemi carries Low/Medium
   renderer.shadowMap.needsUpdate = true;
-  game.world?.setPerf?.({ pixel: p.pixel, detail: p.detail, overgrowth: p.grow, grass: p.grass, grassDensity: p.grassD, fireLights: p.fires, shadowSize: p.shadowQ, tileError: { 300: 32, 700: 18 }[p.dist] || 10 });
+  game.world?.setPerf?.({ pixel: p.pixel, detail: p.detail, overgrowth: p.grow, grass: p.grass, grassDensity: p.grassD, fireLights: p.fires, shadowSize: p.shadowQ, dist: p.dist, tileError: { 300: 32, 700: 18 }[p.dist] || 10 });
   $('#fps-chip').hidden = !p.fps;
 }
 $('#perf-preset').addEventListener('change', () => {

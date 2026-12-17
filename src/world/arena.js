@@ -366,7 +366,7 @@ export function createArena(ctx, opts = {}) {
       g.computeVertexNormals();
       const m = new THREE.Mesh(g, gridMat);
       m.receiveShadow = true; m.castShadow = true; m.userData.gridChunk = [C.ci, C.cj];
-      root.add(m); gridChunks.push(m);
+      m.geometry.computeBoundingSphere(); m.userData.cullC=m.geometry.boundingSphere.center.clone(); m.userData.cullR=m.geometry.boundingSphere.radius; root.add(m); gridChunks.push(m);
       const idx = new Uint32Array(C.pos.length / 3); for (let i = 0; i < idx.length; i++) idx[i] = i;
       addStatic(R.ColliderDesc.trimesh(C.pos, idx).setFriction(0.9), 'terrain');
     }
@@ -1740,6 +1740,7 @@ export function createArena(ctx, opts = {}) {
   // ---------- merge static geometry ----------
   // Static geometry is merged per material and per 192 m tile (128 m cost ~150 more draw calls for 6% fewer triangles), so off-screen parts of the city are culled.
   const TILE = 192;
+  const cullMeshes = [...gridChunks]; // merged buckets + ground chunks distance-culled in update()
   const addMerged = (geos, mat, shadow = true) => {
     if (!geos.length) return [];
     const buckets = new Map();
@@ -1755,6 +1756,10 @@ export function createArena(ctx, opts = {}) {
     const out = [];
     for (const list of buckets.values()) {
       const m = new THREE.Mesh(mergeGeometries(list), mat);
+      m.geometry.computeBoundingSphere();
+      m.userData.cullC = m.geometry.boundingSphere.center.clone();
+      m.userData.cullR = m.geometry.boundingSphere.radius;
+      cullMeshes.push(m);
       m.castShadow = shadow; m.receiveShadow = true;
       if (shadow) m.customDepthMaterial = depthMat; // shadows follow the rise / collapse too
       root.add(m);
@@ -2121,6 +2126,7 @@ export function createArena(ctx, opts = {}) {
   });
   const fireLights = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('#ff8a3a', 0, 22, 1.6); root.add(l); return l; });
   let firesOn = false, fireT = 0, fireLightsOn = true;
+  let perfDist = 4000, cullT = 0, propTick = 0;
 
   // ---------- API ----------
   const TIMES = {
@@ -2172,8 +2178,9 @@ export function createArena(ctx, opts = {}) {
         for (const [m, map] of pixelMats) { const want = o.pixel ? map : null; if (m.map !== want) { m.map = want; m.needsUpdate = true; } }
         for (const m of [crateMat, barrelMat, binMat, trunks.material]) { m.userData.pix ||= m.map; const want = o.pixel ? m.userData.pix : null; if (m.map !== want) { m.map = want; m.needsUpdate = true; } }
       }
-      if (o.detail !== undefined) for (const m of detailMeshes) m.visible = o.detail;
-      if (o.overgrowth !== undefined) for (const m of growMeshes) m.visible = o.overgrowth;
+      if (o.detail !== undefined) for (const m of detailMeshes) { m.userData.perfVisible = o.detail; if (!o.detail) m.visible = false; }
+      if (o.overgrowth !== undefined) for (const m of growMeshes) { m.userData.perfVisible = o.overgrowth; if (!o.overgrowth) m.visible = false; }
+      if (o.dist !== undefined) perfDist = o.dist;
       if (o.grass !== undefined) grass.visible = o.grass;
       if (o.grassDensity !== undefined && o.grassDensity !== grassFrac) { grassFrac = o.grassDensity; grassCenter = null; }
       if (o.fireLights !== undefined) { fireLightsOn = o.fireLights; if (!o.fireLights) fireLights.forEach((l) => { l.intensity = 0; }); }
@@ -2289,6 +2296,24 @@ export function createArena(ctx, opts = {}) {
       return new THREE.Vector3(30, heightAt(30, 20), 20);
     },
     update(dt, focus, camPos) {
+      // Distance-cull merged city buckets / ground chunks beyond fog-effective range.
+      // Day fog (0.0019) is ~99% opaque at 1,100 m, yet High renders to 4,000 m: in a huge
+      // ward most of the 215 buckets + 484 ground chunks were vertex-processed invisibly.
+      // Throttled to 4 Hz; a bucket shows if near camera OR focus (drone/PiP), with its
+      // bounding radius as margin so nothing pops at the edge.
+      cullT -= dt;
+      if (cullT <= 0 && (camPos || focus)) {
+        cullT = 0.25;
+        const fogD = scene.fog?.density || 0;
+        const viewR = fogD ? Math.min(Math.max(perfDist, 300), 2.3 / fogD) : perfDist;
+        for (const m of cullMeshes) {
+          if (m.userData.perfVisible === false) { m.visible = false; continue; }
+          const c = m.userData.cullC, lim = viewR + (m.userData.cullR || 0);
+          m.visible = !!((camPos && Math.hypot(c.x - camPos.x, c.z - camPos.z) < lim) || (focus && Math.hypot(c.x - focus.x, c.z - focus.z) < lim));
+        }
+        // Fire sprites: one draw call each, hundreds at huge; only near ones burn on screen.
+        if (firesOn) { const cp2 = camPos || focus; for (const f of fires) f.sprite.visible = Math.hypot(f.pos.x - cp2.x, f.pos.z - cp2.z) < 260; }
+      }
       if (!roofPlanted) { roofPlanted = true; plantRoofTrees(); }
       if (wrecking.length) {
         for (let k = wrecking.length - 1; k >= 0; k--) {
@@ -2305,7 +2330,14 @@ export function createArena(ctx, opts = {}) {
         riseT.value = Math.min(riseEnd, riseT.value + Math.min(dt, 0.05));
         if (riseT.value >= riseEnd) { sun.castShadow = this._shadow; modelInst.forEach((m) => { m.visible = true; }); }
       }
-      for (const p of props) if (p.im && !p.body.isSleeping()) propMatrix(p);
+      // Dynamic props scale with area (380 medium -> 1,534 huge): only awake props near the
+      // action sync matrices every frame; far sleepers are re-checked at 2 Hz staggered.
+      propTick++;
+      for (const p of props) {
+        if (!p.im) continue;
+        if (p.awake) { if (p.body.isSleeping()) { p.awake = false; propMatrix(p); } else propMatrix(p); }
+        else if ((propTick + p.i) % 30 === 0 && !p.body.isSleeping()) { p.awake = true; propMatrix(p); }
+      }
       if (focus) { sun.target.position.copy(focus); sun.position.copy(focus).add(sunOffset); }
       const cp = camPos || focus;
       if (cp && (!grassCenter || Math.hypot(cp.x - grassCenter.x, cp.z - grassCenter.y) > GRASS_R * 0.35)) placeGrass(cp.x, cp.z);
