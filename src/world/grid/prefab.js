@@ -7,6 +7,7 @@
        "districts": ["residential", "market"],   // where it may stand (omit: anywhere)
        "front": "-z",                            // the side with the door, faces the street ("-z" "+z" "-x" "+x")
        "weight": 1,                              // relative pick chance in its pool
+       "vines": 1,                               // how overgrown (0 none, 1 normal, 2 heavy; omit: 1), see grid/vines.js
        "world": { ...BuildWorld.serialize({ terrain: false }) }   // format "build-world", version 3
      }
    A bare BuildWorld save ({ format: "build-world", ... }) also loads, as front "-z", any district.
@@ -107,6 +108,7 @@ export function parseBuildingFile(json, { id = null } = {}) {
     name: (wrapped && file.name) || id || 'building',
     districts: (wrapped && file.districts) || null,
     weight: (wrapped && file.weight) || 1,
+    vines: wrapped && Number.isFinite(file.vines) ? Math.max(0, Math.min(2, file.vines)) : 1,
     w: sw, d: sd, h: height,
     tw: Math.max(1, Math.ceil((sw + 0.85) / TILE)), td: Math.max(1, Math.ceil((sd + 0.85) / TILE)), // tiles, keeping most of the 0.5 m inset each side
     floors: Math.max(1, Math.round((height - 1) / 3)), // 3 m storeys, less a parapet
@@ -116,9 +118,9 @@ export function parseBuildingFile(json, { id = null } = {}) {
 }
 
 /* Wrap a BuildWorld save as a building file (what an "Export building" button would write). */
-export function wrapBuildWorld(world, { name, districts = null, front = '-z', weight = 1 } = {}) {
+export function wrapBuildWorld(world, { name, districts = null, front = '-z', weight = 1, vines = null } = {}) {
   const w = { ...world }; delete w.terrain;
-  return { format: BUILDING_FORMAT, version: 1, name, ...(districts ? { districts } : {}), front, weight, world: w };
+  return { format: BUILDING_FORMAT, version: 1, name, ...(districts ? { districts } : {}), front, weight, ...(vines !== null ? { vines } : {}), world: w };
 }
 
 /* Pick a prefab for a slot of tw x td tiles in a district (weighted, seeded). The slot's frontage runs
