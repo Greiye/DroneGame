@@ -7,6 +7,7 @@ module.exports = async (t) => {
   const opts = await page.evaluate(() => [...document.querySelectorAll('#roads .road b')].map((b) => b.textContent));
   t.check(opts.length === 3 && opts.some((o) => /Eyrie/.test(o)), 'three roads, Eyrie among them', opts);
   await page.keyboard.press('2');
+  await page.click('#stash .st-done', { timeout: 60000 }); // the stash between wards: carry on through the postern
   await page.waitForFunction(() => window.__game.road && !window.__game.traveling && window.__game.mapIndex === 1, null, { timeout: 240000 });
   const r = await page.evaluate(() => { const g = window.__game; return { road: g.road.id, roadMods: g.road.mods, mods: g.mission?.cfg?.mods, reward: g.missionReward(), k: g.road.k, saved: JSON.parse(localStorage.getItem('skydrone.run') || 'null')?.ward }; });
   t.log(JSON.stringify({ opts, ...r }));
