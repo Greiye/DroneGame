@@ -1,6 +1,7 @@
 import './styles.css';
 import './ui/theme.css';
 import './ui/menu.css';
+import './ui/coldOpen.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP, R, GROUPS, own, disown } from './core/physics.js';
@@ -20,7 +21,8 @@ import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
 import { resolve, computeStats, loadDesigns } from './bots/parts.js';
 import { Combat } from './game/combat.js';
 import { Human, AURA_RADIUS, partAt, HUMAN_WEAPONS } from './game/human.js';
-import { halveAmmo } from './game/magazine.js';
+import { halveAmmo, spareBolts } from './game/magazine.js';
+import { createColdOpen, stepColdOpen, skipColdOpen, isActive as coldOpenOn, OBJECTIVES as CO_OBJ, STEPS as CO_STEPS, CO, pickMark, seeded, shouldPlay as coldOpenWanted } from './game/coldOpen.js';
 import { LOADOUT_WEAPONS, ARMOR, CYBER, CUNNING, POWER_OK, RUST_HEAL, TIER_NAMES, tierOpen, loadoutStats, normalize as normalizeLoadout } from './game/loadout.js';
 import { Mission, generateMission } from './game/missions.js';
 import { Enemies, ENEMY_TYPES, ENEMY_WEAPONS, SENSE_TABLES } from './enemies/enemies.js';
@@ -94,6 +96,7 @@ if (!settings.dayDefault) { if (!settings.timeOfDay || settings.timeOfDay === 'r
 if (!settings.blurDefault) { settings.blur = false; settings.blurDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 // Bodycam sensor chain is the Falconer view now: on by default, once (Settings can turn it off).
 if (!settings.bodycamDefault) { settings.bodycam = true; settings.bodycamDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
+const CO_SEEN = 'skydrone.coldopen'; // set once the cold open was finished or skipped
 const saveSettings = () => store.set('skydrone.settings', JSON.stringify(settings));
 let menuUI = null; // the main menu (src/ui/menuView.js), mounted once the menu's controls are wired
 
@@ -753,7 +756,7 @@ const game = {
     clearInterval(game._posterWait);
     const m = game.mission;
     game._posterWait = setInterval(() => {
-      if (game.intro || !game.running || game.mission !== m) { if (game.mission !== m) clearInterval(game._posterWait); return; }
+      if (game.intro || game.coldOpen || game._coldOpenNext || !game.running || game.mission !== m) { if (game.mission !== m) clearInterval(game._posterWait); return; }
       clearInterval(game._posterWait);
       hud.poster({ ascii: game.side === 'machine' ? 'error' : 'roundel', k: game.side === 'machine' ? 'Directive of the Host' : 'A Writ of the Free Folk', t: m.name, s: m.brief, m: [`Ward ${(game.mapIndex || 0) + 1} of ${RUN_WARDS}`, `Bounty ${missionReward()} silver`, todName, ...(cfg.mods || []).map((x) => m.modInfo?.[x]?.name).filter(Boolean)].join('  ·  '), ms: 3200 });
       clearTimeout(game._briefT);
@@ -1034,7 +1037,7 @@ function frame(now) {
     if ((game.telT = (game.telT || 0) + telDt) > 1 / 30) {
       game.fps = fpsAvg; game.elapsed = (game.elapsed || 0) + game.telT;
       game.telemetry?.update(game.telT, settings.telemetry !== false && !game.paused && !game.loom?.active);
-      if (game.running) (game.hints ||= new Hints(game)).update(game.telT, settings.hints !== false && !game.paused && !game.intro && !game.traveling);
+      if (game.running) (game.hints ||= new Hints(game)).update(game.telT, settings.hints !== false && !game.paused && !game.intro && !game.coldOpen && !game.traveling);
       game.telT = 0;
     }
     game.telAt = telNow;
@@ -1226,6 +1229,7 @@ function simStep(dt) {
     if (droneCtl) { game.stats.droneTime += dt; styleTick(dt); }
     checkGates();
     game.tickExit(dt);
+    tickColdOpen(dt);
     if (game.net && (game.statT = (game.statT || 0) - dt) <= 0) { game.statT = 2; game.net.send({ t: 'st', s: myStats(), u: [...game.upg] }); } // u: Counter-Hexes, so the host hacks/traces this bird as fitted
     acc += dt;
     let steps = 0;
@@ -2588,6 +2592,7 @@ function leaveGame() {
   game.scores.clear();
   game.playerStats.clear();
   game.intro = null;
+  game._coldOpenNext = false; game.coldOpen = null; $('#coldopen').hidden = true;
   $('#scoreboard').hidden = true;
   $('#prompt').hidden = true;
   silenceMotor();
@@ -2732,6 +2737,7 @@ function syncMenu() {
   $('#opt-bodycam').checked = !!settings.bodycam;
   $('#opt-telemetry').checked = settings.telemetry !== false;
   $('#opt-hints').checked = settings.hints !== false;
+  $('#opt-intro').checked = !store.get(CO_SEEN) || !!settings.replayIntro;
   $('#opt-dof').checked = settings.blur === true;
   $('#opt-crouch').value = settings.crouchMode || 'toggle';
   $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
@@ -2770,6 +2776,7 @@ function readMenu() {
   settings.bodycam = $('#opt-bodycam').checked;
   settings.telemetry = $('#opt-telemetry').checked;
   settings.hints = $('#opt-hints').checked;
+  { const want = $('#opt-intro').checked; if (!want && !store.get(CO_SEEN)) store.set(CO_SEEN, '1'); settings.replayIntro = want && !!store.get(CO_SEEN); }
   settings.blur = $('#opt-dof').checked;
   settings.crouchMode = $('#opt-crouch').value; game.crouchMode = settings.crouchMode;
   settings.adsSens = +$('#opt-adssens').value; game.adsSens = settings.adsSens; $('#adssens-label').textContent = `${Math.round(settings.adsSens * 100)}%`;
@@ -2823,17 +2830,182 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
-// Hook for a playable cold open (not built yet): set game.newRunIntro to an async function and it runs
-// before a fresh solo run, right after Deploy. It is skipped for Continue and for multiplayer.
-game.newRunIntro = null;
+// ---------- cold open (src/game/coldOpen.js) ----------
+// The crash-landing intro on the first ward of a fresh solo run. coldOpen.js decides the stages from
+// plain signals; this block reads those signals from the game and carries out what it asks for.
+// game.intro is the separate walk-in at the insertion point; the cold open starts once that ends.
+function coldOpenSafe(h) {
+  const B = game.gates?.base;
+  if (B) return Math.abs(h.pos.clone().sub(B.center).dot(B.side)) < B.half && Math.abs(h.pos.clone().sub(B.center).dot(B.inward)) < B.half;
+  const ins = game.world.insertionPos || game.world.basePos;
+  return !!ins && h.pos.distanceTo(ins) < 12;
+}
+function coldOpenSafePos() {
+  const B = game.gates?.base;
+  const c = B ? B.center.clone() : (game.world.insertionPos || game.world.basePos || game.human.pos).clone();
+  return c.setY(game.world.groundAt(c.x, c.z));
+}
+function startColdOpen() {
+  const h = game.human;
+  game._coldOpenNext = false;
+  if (!h?.alive || !game.world.randomGroundPoint) return;
+  const seed = ((game.world.seed ?? 1) ^ 0x5eed) >>> 0, r = seeded(seed);
+  const spots = [];
+  for (let i = 0; i < 28; i++) { const p = game.world.randomGroundPoint(r); if (p) spots.push(p); }
+  const mark = pickMark(spots, h.pos);
+  if (!mark) return;
+  game.coldOpen = { s: createColdOpen(seed), mark: mark.clone(), spots, wreck: null, foes: [], bot: null, weapon: null };
+}
+function endColdOpen(why) {
+  const co = game.coldOpen;
+  if (!co) return;
+  if (why !== 'down') { store.set(CO_SEEN, '1'); $('#opt-intro').checked = false; if (settings.replayIntro) { settings.replayIntro = false; saveSettings(); } }
+  co.ended = why; coldOpenDebug.last = why;
+  $('#coldopen').hidden = true;
+  if (why === 'done') hud.poster({ ascii: 'roundel', k: 'The Falconer endures', t: 'Safe Behind the Walls', s: 'A fresh Sparrow waits in the mews. The ward is yours to work.', m: 'Your writ comes next', tone: 'win', ms: 2600 });
+  else if (why === 'skipped') hud.toast('Intro skipped', 1200);
+  game.coldOpen = null;
+  menuUI?.sync();
+}
+function skipColdOpenNow() {
+  if (!game.coldOpen) return;
+  for (const a of skipColdOpen(game.coldOpen.s)) coldOpenAct(a);
+}
+function coldOpenPanel(stage) {
+  const el = $('#coldopen'), o = CO_OBJ[stage];
+  if (!o) { el.hidden = true; return; }
+  const key = o.act ? glyph('human', o.act, input.device) : '';
+  el.querySelector('.co-step').textContent = `Intro · step ${o.n} of ${CO_STEPS}`;
+  el.querySelector('.co-t').textContent = o.t;
+  el.querySelector('.co-s').textContent = o.s;
+  el.querySelector('.co-k').innerHTML = (key ? `${key} ${{ heal: 'Dress the wound', reload: 'Reload', fire: 'Shoot' }[o.act]}  ·  ` : '') + 'Skip from the pause menu';
+  el.hidden = false;
+  el.classList.remove('co-new'); void el.offsetWidth; el.classList.add('co-new');
+}
+function coldOpenAct(a) {
+  const co = game.coldOpen, h = game.human;
+  if (!co) return;
+  switch (a.type) {
+    case 'stage': coldOpenDebug.log.push(a.stage); coldOpenPanel(a.stage); menuUI?.sync(); break;
+    case 'launch':
+      launchDrone();
+      co.bot = game.bot;
+      if (!co.bot) skipColdOpenNow(); // no Sparrow to fly: nothing to teach here
+      break;
+    case 'scout': {
+      sfx.mark(); setTimeout(() => sfx.mark(), 260);
+      const at = (co.bot?.alive ? co.bot.pos : co.mark).clone();
+      const e = game.enemies?.spawn('scout', at.add(new THREE.Vector3(18, 22, 8)));
+      if (e) { e.aggro = true; e.aggroT = 20; }
+      hud.toast('A Magpie chirps: it has seen the Sparrow. Stones are coming', 2600);
+      break;
+    }
+    case 'shootDown': {
+      const b = co.bot;
+      if (b?.alive) { sfx.whoosh(1.4); b.destroy('A Mangonel stone, called down by a Magpie'); }
+      break;
+    }
+    case 'woundArm': {
+      if (!h?.alive) break;
+      const at = h.pos.clone().add(new THREE.Vector3(Math.sin(h.yaw) * 5, 0, Math.cos(h.yaw) * 5));
+      game.combat.explosionFx(at, 1.2);
+      sfx.explosion(5);
+      h.damage(CO.armDamage, 'Mangonel stone', { part: 'armL', from: at });
+      if (h.alive) { h.wounds.armL.bleed = Math.max(1, h.wounds.armL.bleed); h.meds.bandage = Math.max(1, h.meds.bandage || 0); }
+      break;
+    }
+    case 'salvage': {
+      const k = h.weapons.find((w) => h.ammo[w]?.mags) || h.weapons.find((w) => (HUMAN_WEAPONS[w]?.mag || 0) > 1);
+      co.weapon = k || null;
+      if (!k) break;
+      if (h.weapon !== k) { h.weapon = k; h.reloading = 0; h.plan = null; h.swapT = 0.35; h.showWeapon(); }
+      const a2 = h.ammo[k], W = h.W(k);
+      const loose = spareBolts(a2) + a2.mag;
+      a2.mag = 0; if (a2.mags) a2.mags = a2.mags.map(() => 0);
+      a2.reserve = Math.max(loose, W.mag);
+      sfx.pickup();
+      hud.toast(`You pull the Sparrow's bolt-box from the wreck: ${a2.reserve} loose bolts`, 2400);
+      break;
+    }
+    case 'spawnFight': {
+      const e = game.enemies?.spawnRandom('walker', { near: h.pos.clone(), rMin: CO.fightDist[0], rMax: CO.fightDist[1], behavior: 'hunt' });
+      if (e) { e.aggro = true; e.aggroT = 60; co.foes = [e]; }
+      hud.toast('An Ironclad heard the stones. Its plates turn bolts: hit the joints', 2800);
+      break;
+    }
+    case 'repair': {
+      const hg = game.hangar;
+      if (hg) { while (hg.count < 2) hg.drones.push(hg.fresh(game.design)); for (const d of hg.drones) { d.energy = 1; d.hp = 1; } }
+      sfx.healed();
+      break;
+    }
+    case 'end': endColdOpen(a.why); break;
+  }
+}
+function tickColdOpen(dt) {
+  const co = game.coldOpen;
+  if (!co) {
+    if (game._coldOpenNext && game.running && !game.intro && !game.paused && !game.traveling && game.human?.alive) startColdOpen();
+    return;
+  }
+  const h = game.human, s = co.s;
+  if (s.stage === 'downed' && !co.wreck) {
+    const at = co.bot?.pos || co.mark;
+    const best = [co.mark, ...co.spots].reduce((b, p) => (Math.hypot(p.x - at.x, p.z - at.z) < Math.hypot(b.x - at.x, b.z - at.z) ? p : b));
+    co.wreck = best.clone().setY(game.world.groundAt(best.x, best.z));
+  }
+  const W = co.weapon ? h?.W(co.weapon) : null, am = co.weapon ? h?.ammo[co.weapon] : null;
+  const sig = {
+    humanAlive: !!h?.alive,
+    droneAlive: !!co.bot?.alive,
+    nearMark: !!co.bot?.alive && Math.hypot(co.bot.pos.x - co.mark.x, co.bot.pos.z - co.mark.z) < CO.markR,
+    bleeding: !!h && Object.values(h.wounds).some((w) => w.bleed > 0),
+    wreckDist: co.wreck && h ? Math.hypot(h.pos.x - co.wreck.x, h.pos.z - co.wreck.z) : null,
+    magFull: !co.weapon || (am && (am.mag >= W.mag || spareBolts(am) <= 0) && !(h.reloading > 0)),
+    foes: co.foes.filter((e) => e.alive).length,
+    inSafehouse: !!h?.alive && coldOpenSafe(h),
+  };
+  for (const a of stepColdOpen(s, dt, sig)) coldOpenAct(a);
+}
+// Where the cold open points: the marked street, the wreck, then the safehouse (hud.markers).
+function coldOpenMarkers(cam) {
+  const co = game.coldOpen;
+  if (!co || !coldOpenOn(co.s)) return [];
+  const st = co.s.stage, out = [];
+  const tag = (p, label, color) => out.push({ p: p.clone().setY(p.y + 3), label: `${label} ${Math.round(p.distanceTo(cam))}m`, color });
+  if (st === 'flight') tag(co.mark, 'MARKED STREET', '#ffd166');
+  if ((st === 'wound' || st === 'wreck') && co.wreck) tag(co.wreck, 'WRECK', '#ff9f5a');
+  if (st === 'extract') tag(coldOpenSafePos(), 'SAFEHOUSE', '#7cf3ff');
+  return out;
+}
+game.coldOpenMarkers = coldOpenMarkers;
+// For the browser test (tests/e2e/11-cold-open.cjs): read the stage, speed the timers, move the
+// Falconer and finish the fight without walking the whole ward.
+const coldOpenDebug = {
+  CO,
+  get stage() { return game.coldOpen?.s.stage ?? (game._coldOpenNext ? 'pending' : 'none'); },
+  last: null, // how the last cold open ended: 'done', 'skipped' or 'down'
+  log: [], // every stage the cold opens of this page have entered, in order (for tests)
+  warp(to) {
+    const co = game.coldOpen, h = game.human;
+    if (!co || !h) return false;
+    const p = to === 'wreck' ? co.wreck : to === 'safehouse' ? coldOpenSafePos() : null;
+    if (!p) return false;
+    h.pos.set(p.x, p.y + 0.05, p.z); h.vel?.set(0, 0, 0);
+    h.body.setTranslation({ x: p.x, y: p.y + (h.S?.center ?? 0.9) + 0.1, z: p.z }, true);
+    return true;
+  },
+  clearFoes() { for (const e of game.coldOpen?.foes || []) if (e.alive) game.enemies.damage(e, 1e6, null, e.position.clone(), game.selfId); },
+  skip: () => skipColdOpenNow(),
+};
+window.__coldOpen = coldOpenDebug;
+
 async function deploy() {
   if (game.running) return;
-  if (typeof game.newRunIntro === 'function' && (settings.mp || 'solo') === 'solo' && !game._resume) {
-    try { await game.newRunIntro(); } catch (e) { console.error('[intro]', e); }
-  }
+  game._coldOpenNext = coldOpenWanted({ mp: settings.mp || 'solo', resume: !!game._resume, side: game.side, ward: 0, seen: !!store.get(CO_SEEN), replay: !!settings.replayIntro }) && settings.world !== 'google';
   return startGame();
 }
 $('#btn-play').addEventListener('click', deploy);
@@ -2856,6 +3028,7 @@ mountHubReturn();   // Mike 2026-12-16: "Back to Artheria" when the hub's game p
   }, 300);
 }
 $('#btn-resume').addEventListener('click', resume);
+$('#btn-skip-intro').addEventListener('click', () => { skipColdOpenNow(); resume(); });
 $('#btn-leave').addEventListener('click', leaveGame);
 $('#btn-respawn').addEventListener('click', () => { if (!game.human?.alive) spawnHuman(); });
 $('#btn-menu').addEventListener('click', openMenu);
@@ -3175,7 +3348,7 @@ setInterval(() => {
     set('ms-ready', `${pressed('#mode-seg')} · ${mission} · ${world} · ${$('#enemy-count').value} machines · ${pressed('#mp-seg')}`);
   }
   menuUI = mountMenu({
-    state: () => ({ running: game.running, hasRun: !game.running && !!loadRun(), hub: !!document.getElementById('hub-back') }),
+    state: () => ({ running: game.running, hasRun: !game.running && !!loadRun(), hub: !!document.getElementById('hub-back'), intro: !!game.coldOpen }),
     actions: { resume: () => resume() },
     remembered: settings.menuTabs,
     remember: (tabs) => { settings.menuTabs = tabs; saveSettings(); },
