@@ -319,7 +319,9 @@ const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
    heavy hit staggers: no stride, no shot, for a moment. */
 export const HEFT = { runner: 0.8, walker: 1, sniper: 1, infiltrator: 0.9, crawler: 1.8, heavy: 3.5, commander: 9, hk: 2.2, diver: 0.6, swarmer: 0.4, scout: 0.5, artillery: 4 }; // a Mangonel is planted: it rocks, it doesn't slide
 // Damped spring: a snap away from the hit, one small overshoot, settled in about half a second.
-const flinchAt = (fl) => { if (!fl) return 0; const t = (performance.now() - fl.t0) / 1000; return t > 0.7 ? 0 : Math.exp(-t * 7) * Math.cos(t * 13); };
+// Flinches run on the machines' own clock (Enemies.update), never the wall clock, so replays stay deterministic.
+let simNow = 0;
+const flinchAt = (fl) => { if (!fl) return 0; const t = simNow - fl.t0; return t > 0.7 ? 0 : Math.exp(-t * 7) * Math.cos(t * 13); };
 const CAPTURABLE = { plasma: 'wyrmfire', minigun: 'hailgun' };
 
 /* Ground-unit brain. Structure ported from Cult Quarry's role trees (scripts/actors/cultist.gd):
@@ -1440,7 +1442,7 @@ export class Enemies {
   }
 
   update(dt, camPos) {
-    this.time = (this.time || 0) + dt;
+    this.time = (this.time || 0) + dt; simNow += dt;
     if (this.isHost && (this.squadT = (this.squadT || 0) - dt) <= 0) { this.squadT = 2; this.squadSeq ||= 0; this.formSquads(); }
     if (this.isHost && (this.adaptT = (this.adaptT ?? 120) - dt) <= 0) { this.adaptT = 120; this.game.adaptSpawns?.(); }
     for (const e of this.list) if (e.hackedT > 0 && e.alive) this.targets.push({ id: 'e' + e.id, kind: 'enemy', local: true, alive: true, pos: e.center, vel: e.vel, ref: e });
@@ -1691,7 +1693,7 @@ export class Enemies {
     if (amp < 0.02) return;
     const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw); // forward (machines face -z)
     const along = dir.x * fx + dir.z * fz, side = dir.x * -fz + dir.z * fx; // + = pushed back / to its right
-    e.fl = { x: amp * Math.max(-1, Math.min(1, along)), z: -amp * Math.max(-1, Math.min(1, side)), t0: performance.now() };
+    e.fl = { x: amp * Math.max(-1, Math.min(1, along)), z: -amp * Math.max(-1, Math.min(1, side)), t0: simNow };
   }
   react(e, amount, impulse, point) {
     let dir = impulse ? new THREE.Vector3(impulse.x, 0, impulse.z) : point ? e.position.clone().sub(point).setY(0) : null;
