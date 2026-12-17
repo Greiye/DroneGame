@@ -99,7 +99,7 @@ export class Human {
     this.hurt = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }; // camera jolt spring
     this.wobble = 0; this.headBob = 0;
 
-    this.model = buildHumanoid(this.machine ? 'terminator' : 'soldier', { kit: 'player' });
+    this.model = buildHumanoid(this.machine ? 'terminator' : 'kori');
     this.model.hand.add(buildWeapon(this.machine ? 'plasma' : 'xb-repeater'));
     game.scene.add(this.model.root);
     game.thermal.add(this.model.root, 0.9);
@@ -989,7 +989,7 @@ export class RemoteHuman {
     this.alive = true; this.buffer = []; this.position = new THREE.Vector3(0, -1000, 0); this.vel = new THREE.Vector3();
     this.anim = { phase: 0, move: 0, aim: 1 };
     this.side = 'human';
-    this.model = buildHumanoid('soldier', { kit: 'player' });
+    this.model = buildHumanoid('kori');
     this.model.hand.add(buildWeapon('xb-repeater'));
     game.scene.add(this.model.root);
     game.thermal.add(this.model.root, 0.9);
@@ -1008,7 +1008,7 @@ export class RemoteHuman {
     this.side = side;
     const g = this.game, old = this.model;
     g.scene.remove(old.root); g.thermal.remove(old.root);
-    this.model = buildHumanoid(side === 'machine' ? 'terminator' : 'soldier', { kit: 'player' });
+    this.model = buildHumanoid(side === 'machine' ? 'terminator' : 'kori');
     this.model.hand.add(buildWeapon(side === 'machine' ? 'plasma' : 'xb-repeater'));
     g.scene.add(this.model.root);
     g.thermal.add(this.model.root, side === 'machine' ? 0.5 : 0.9);
