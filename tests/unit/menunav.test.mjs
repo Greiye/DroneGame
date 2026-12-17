@@ -39,6 +39,12 @@ test('pause menu: Resume first, Leave last, no New run', () => {
   assert.equal(defaultTitleItem(st), 'resume');
 });
 
+test('pause menu during the intro: Skip intro right after Resume, and only then', () => {
+  assert.deepEqual(ids(titleItems({ running: true, intro: true })), ['resume', 'skip', 'options', 'codex', 'leave']);
+  assert.equal(defaultTitleItem({ running: true, intro: true }), 'resume');
+  assert.ok(!ids(titleItems({ intro: true })).includes('skip'), 'no Skip intro on the title screen');
+});
+
 test('nav: open, back and home', () => {
   const nav = createNav();
   assert.equal(nav.screen, 'title');
@@ -122,7 +128,7 @@ test('index.html has a tab and a pane for every screen tab, on the right screen'
       assert.match(block, new RegExp(`id="mp-${t.id}"[^>]*data-pane="${t.id}"`), `pane ${t.id}`);
     }
   }
-  for (const id of ['btn-new', 'btn-continue', 'btn-resume', 'btn-options', 'btn-codex', 'btn-leave', 'btn-play', 'btn-prologue', 'hub-slot', 'menu-msg']) {
+  for (const id of ['btn-new', 'btn-continue', 'btn-resume', 'btn-skip-intro', 'btn-options', 'btn-codex', 'btn-leave', 'btn-play', 'btn-prologue', 'hub-slot', 'menu-msg']) {
     assert.match(html, new RegExp(`id="${id}"`), id);
   }
 });

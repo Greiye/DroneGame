@@ -23,6 +23,7 @@
   <!-- ===================== HUD ===================== -->
   <div id="g-attrib" hidden></div>
   <div id="hud" hidden>
+    <div id="coldopen" hidden aria-live="polite"><div class="co-step"></div><div class="co-t"></div><div class="co-s"></div><div class="co-k"></div></div>
     <div class="hud-top" id="readouts"></div>
     <div id="h-mode" class="chip"></div>
     <div id="targets"></div>
@@ -164,6 +165,7 @@
       </div>
       <nav class="ms-list" aria-label="Main menu">
         <button type="button" class="ms-item primary-item" id="btn-resume" data-item="resume" hidden><span class="ms-t">Resume</span><small>Back to the ward</small></button>
+        <button type="button" class="ms-item" id="btn-skip-intro" data-item="skip" hidden><span class="ms-t">Skip intro</span><small>End the crash-landing intro and start the ward</small></button>
         <button type="button" class="ms-item primary-item" id="btn-continue" data-item="continue" hidden><span class="ms-t">Continue</span><small id="continue-sub"></small></button>
         <button type="button" class="ms-item" id="btn-new" data-item="new"><span class="ms-t">New run</span><small id="new-sub">Kit your Falconer and Sparrow, pick the ward, deploy</small></button>
         <button type="button" class="ms-item" id="btn-options" data-item="options"><span class="ms-t">Options</span><small id="sum-options"></small></button>
@@ -392,6 +394,7 @@
         <input id="opt-fogd" type="range" min="20" max="400" step="10" value="100">
         <label class="check"><input type="checkbox" id="opt-bodycam"> Bodycam filter (Falconer view)</label>
         <label class="check"><input type="checkbox" id="opt-telemetry" checked> Telemetry feed (terminal lines)</label>
+        <label class="check"><input type="checkbox" id="opt-intro"> Play the crash-landing intro on the next new run</label>
         <label class="check"><input type="checkbox" id="opt-hints" checked> First-time hints <button type="button" class="ghost mini" id="btn-hints-reset">Show again</button></label>
         <div class="runlog-row"><span>Run log <small id="runlog-n"></small></span> <button type="button" class="ghost mini" id="btn-runlog-csv">Export CSV</button> <button type="button" class="ghost mini" id="btn-runlog-json">Export JSON</button> <button type="button" class="ghost mini" id="btn-runlog-clear">Clear</button></div>
         <label for="opt-hud">Falconer HUD</label>

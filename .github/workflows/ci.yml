@@ -60,6 +60,30 @@ jobs:
       - name: Smoke test
         run: npm run test:quick
 
+  e2e-cold-open:
+    # The crash-landing intro played through and skipped in a real page (tests/e2e/11-cold-open.cjs).
+    # Its own job: at a software-rendered frame rate it takes several minutes, which would push the
+    # smoke job past its time limit. Informational, like the smoke test.
+    name: Cold-open browser test
+    if: ${{ !inputs.skip_e2e }}
+    needs: test
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright@1.66.0
+          npx playwright install --with-deps chromium
+      - name: Cold-open test
+        run: node tests/run.cjs 11-cold-open
+
   perf-budget:
     # Draw calls and frame time on fixed-seed wards (bench/run.mjs) against bench/perf-budget.json.
     # Fails when a scene goes over budget. For an intended change, refresh the budget: download the

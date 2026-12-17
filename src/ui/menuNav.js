@@ -49,10 +49,11 @@ export function screenOfPane(pane) {
  * hub: opened from the Artheria hub portal (shows Back to Artheria).
  * The first item with primary=true is where focus lands.
  */
-export function titleItems({ running = false, hasRun = false, hub = false } = {}) {
+export function titleItems({ running = false, hasRun = false, hub = false, intro = false } = {}) {
   if (running) {
     return [
       { id: 'resume', label: 'Resume', primary: true },
+      ...(intro ? [{ id: 'skip', label: 'Skip intro' }] : []),   // only while the cold open plays
       { id: 'options', label: 'Options' },
       { id: 'codex', label: 'Codex' },
       { id: 'leave', label: 'Leave run' },
