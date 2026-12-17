@@ -1003,6 +1003,10 @@ function setHeat(on) {
   game.thermal.set(on);
 }
 
+// Fixed ward/mission seed for the frame-budget benchmark (bench/run.mjs sets window.__wardSeed before boot).
+// Unset in normal play, so the ward stays random.
+function benchSeed() { const s = window.__wardSeed; return Number.isFinite(s) ? s : null; }
+
 // ---------- main loop ----------
 let acc = 0, last = performance.now(), fpsAvg = 60;
 function frame(now) {
@@ -2520,7 +2524,7 @@ async function startGame() {
       game.mode = settings.mode || 'skirmish';
       worldConfig = settings.world === 'google'
         ? { kind: 'google', seed: Math.floor(Math.random() * 1e9), lat: settings.glat ?? PLACES[0].lat, lng: settings.glng ?? PLACES[0].lng, place: settings.gplace || '', mapIndex: 0, mode: game.mode }
-        : { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: normalizeWardSize(settings.citySize), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
+        : { kind: 'arena', seed: benchSeed() ?? Math.floor(Math.random() * 1e9), size: normalizeWardSize(settings.citySize), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
     } else game.mode = worldConfig.mode || 'skirmish';
     const resume = mode === 'solo' && game.side !== 'machine' ? game._resume : null; game._resume = null;
     game.money = 0;
@@ -2545,7 +2549,7 @@ async function startGame() {
     game.scores.set(game.selfId, { name: game.pilotName, kills: game.scores.get(game.selfId)?.kills || 0 });
     if (isAuthority) {
       const forced = game.side === 'machine' ? 'purge' : (game.mapIndex || 0) >= RUN_WARDS - 1 ? 'commander' : settings.mission && settings.mission !== 'random' ? settings.mission : null;
-      missionCfg = generateMission(Math.floor(Math.random() * 1e9), forced);
+      missionCfg = generateMission(benchSeed() != null ? benchSeed() * 7 + 1 : Math.floor(Math.random() * 1e9), forced);
     }
     game.runlog.begin(game, resume?.runId);
     game.startMission(missionCfg);

@@ -17,7 +17,9 @@
     "ward": "node tools/ward.mjs",
     "ward:update": "node tools/ward.mjs --update",
     "soak": "node tools/soak.cjs",
-    "hang": "node tools/hang.cjs"
+    "hang": "node tools/hang.cjs",
+    "bench": "node bench/run.mjs",
+    "bench:update": "node bench/run.mjs --update"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
