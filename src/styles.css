@@ -752,3 +752,17 @@ html body.hud-min #hud #toast { height: auto !important; min-height: 0 !importan
 html body.hud-min #hud #objectives > div { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
 html body.hud-min #hud #toast { top: auto !important; bottom: 22% !important; }
 html body.hud-min #hud #coldopen { width: auto !important; max-width: 44vw !important; padding-right: 40px !important; }
+
+/* Parked Sparrow status ("Sparrow · awaiting orders"), on foot only. */
+#bird-orders { position: absolute; left: 12px; bottom: 66px; display: grid; gap: 1px; padding: 4px 10px; max-width: 46vw; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; background: var(--glass); border: 1px solid var(--line); border-left: 3px solid var(--accent); pointer-events: auto; cursor: pointer; }
+#bird-orders small { font-size: .82em; opacity: .75; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bird-orders kbd { font-size: .9em; padding: 0 3px; }
+#bird-orders.armed { border-left-color: var(--good, #3ddc97); }
+#bird-orders.warn { border-left-color: #ffd166; }
+#bird-orders.hot { border-left-color: #ff4d5e; animation: blink .8s steps(2) infinite; }
+body.hud-term #hud #bird-orders { font-family: var(--tf); color: var(--tp); font-size: 1rem; border-radius: 0; background: var(--tp-bg); }
+body.touch #bird-orders { left: calc(8px + var(--b) + var(--g) + env(safe-area-inset-left)); top: calc(40px + var(--b)); bottom: auto; font-size: .58rem; padding: 2px 7px; }
+body.touch.hud-term #hud #bird-orders { font-size: .8rem; }
+html body.hud-min #hud #bird-orders { background: none; border: 0; border-left: 2px solid var(--accent); padding: 0 0 0 6px; text-shadow: var(--mshadow); font-size: .8rem; }
+html body.hud-min #hud #bird-orders.armed { border-left-color: var(--good, #3ddc97); }
+html body.hud-min #hud #bird-orders.hot { border-left-color: #ff4d5e; }

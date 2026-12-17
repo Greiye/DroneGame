@@ -943,6 +943,38 @@ function launchDrone(swap = false) {
 }
 
 // Take control of the next drone in the air (the current one parks and holds position).
+// Sentry-Sparrow on/off (O, or a tap on the orders box).
+function toggleSentry() {
+  const b = game.bot;
+  if (!b?.alive || game.controlMode === 'drone') return;
+  b.sentry = b.sentry === false;
+  hud.toast(b.sentry ? 'Sentry-Sparrow: it will guard you while parked' : 'Sentry-Sparrow: holding fire', 1600);
+  birdOrders();
+}
+// "Sparrow · awaiting orders": while you are on foot with a bird out, a small box says what it is doing
+// and which orders it takes, so the player remembers the parked bird is there and can be told things.
+function birdOrders() {
+  const el = $('#bird-orders'), b = game.bot, h = game.human;
+  const show = !!(game.running && !game.runOver && game.side !== 'machine' && game.controlMode !== 'drone' && h?.alive && !h.machine && b?.alive);
+  if (el.hidden !== !show) el.hidden = !show;
+  if (!show) return;
+  const armed = b.tools?.some((t) => t.kind === 'gun'), sentry = armed && b.sentry !== false;
+  const lock = sentry && b.guardLock?.alive ? b.guardLock : null;
+  const state = b.deadBattery ? 'battery flat' : b.lost ? 'link lost' : lock ? `engaging ${lock.T.name}` : sentry ? 'on sentry' : 'awaiting orders';
+  const bat = Math.round((b.energy / b.stats.energy) * 100), d = Math.round(b.pos.distanceTo(h.pos));
+  const more = (game.strays || []).filter((s) => s?.alive && !s.deadBattery).length;
+  const fly = glyph('common', 'deploy', input.device) || (input.device === 'touch' ? '⌁' : ''), sk = input.device === 'pad' ? '' : glyph('human', 'sentry', input.device); // Sentry has no pad button: phones tap the box
+  const touchy = document.body.classList.contains('touch');
+  const orders = [`${fly ? `${fly} ` : ''}fly`];
+  if (armed) orders.push(sk ? `${sk} ${sentry ? 'hold fire' : 'sentry'}` : touchy || document.body.classList.contains('phone') ? `tap: ${sentry ? 'hold fire' : 'sentry'}` : '');
+  const t = `Sparrow · ${state}`, s = `${d} m · bat ${bat}%${more ? ` · +${more} parked` : ''}  ·  ${orders.filter(Boolean).join('  ')}`;
+  const [bt, st] = el.children;
+  if (bt.textContent !== t) bt.textContent = t;
+  if (st.innerHTML !== s) st.innerHTML = s;
+  el.className = lock ? 'hot' : b.lost || b.deadBattery || bat < 20 ? 'warn' : sentry ? 'armed' : '';
+}
+$('#bird-orders').addEventListener('click', toggleSentry);
+
 function switchDrone() {
   const flying = game.strays.filter((b) => b.alive && !b.deadBattery);
   if (!flying.length) { hud.toast('No other Sparrow in the air', 1000); return; }
@@ -1057,6 +1089,7 @@ function frame(now) {
     updateFeed(now);
     goggleFx(dt);
     hud.update(game);
+    if (now - (game.birdAt || 0) > 150) { game.birdAt = now; birdOrders(); } // wall clock, not frames: slow devices update too
     // Telemetry feed: ~30 Hz is plenty for a terminal.
     const telNow = performance.now(), telDt = Math.min(0.25, (telNow - (game.telAt || telNow)) / 1000); // wall clock: the feed streams even when the sim is clamped
     if ((game.telT = (game.telT || 0) + telDt) > 1 / 30) {
@@ -2196,7 +2229,7 @@ function handleActions(dt) {
     if (input.held('tiltDown') && !subPad) game.gimbal = clamp(game.gimbal - 0.02, -80 * DEG, 40 * DEG);
   } else {
     if (input.pressed('view')) game.thirdPerson = !game.thirdPerson;
-    if (input.pressed('sentry') && game.bot) { game.bot.sentry = game.bot.sentry === false; hud.toast(game.bot.sentry ? 'Sentry-Sparrow: it will guard you while parked (armed builds)' : 'Sentry-Sparrow: holding fire', 1600); }
+    if (input.pressed('sentry')) toggleSentry();
     const w = input.takeWheel();
     if (w && game.human) { { const W = game.human.weapons; game.human.weapon = W[(W.indexOf(game.human.weapon) + (w > 0 ? 1 : W.length - 1)) % W.length]; } game.human.swapT = 0.35; game.human.reloading = 0; game.human.showWeapon(); }
   }
