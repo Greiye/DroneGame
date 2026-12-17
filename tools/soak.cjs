@@ -13,8 +13,10 @@ const MIN = +(process.env.MIN || 40), MOBILE = !!+process.env.MOBILE, URL = proc
   await p.goto(URL);
   await p.waitForFunction(() => window.__game && document.querySelector('#loading').hidden, null, { timeout: 120000 });
   await p.evaluate(() => document.querySelector('#btn-play').click()); await p.waitForFunction(() => window.__game?.running, null, { timeout: 180000 });
-  await p.waitForTimeout(1500); await p.keyboard.press('Space'); await p.waitForTimeout(300); await p.keyboard.press('Space');
-  await p.waitForFunction(() => window.__game && !window.__game.intro, null, { timeout: 60000 });
+  // Skip the walk-in. Input is polled once a frame and a CI runner draws well under 1 fps, so an
+  // instant key press can fall between two frames: hold Space until the game has seen it.
+  for (let i = 0; i < 20 && await p.evaluate(() => !!window.__game?.intro); i++) { await p.keyboard.down('Space'); await p.waitForTimeout(3000); await p.keyboard.up('Space'); await p.waitForTimeout(500); }
+  await p.waitForFunction(() => window.__game && !window.__game.intro, null, { timeout: 120000 });
   await p.addStyleTag({ content: '#briefing{display:none !important} #poster{display:none !important}' });
   // Profiler: wrap every game subsystem's update/post/render, the renderer and the physics step.
   await p.evaluate(() => {
