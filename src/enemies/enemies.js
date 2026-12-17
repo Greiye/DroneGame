@@ -1733,6 +1733,7 @@ export class Enemies {
   }
   damage(e, amount, impulse, point, by, opt = {}) {
     if (!e.alive) return false;
+    if (e.dormant) this.wake(e, point); // a shot wakes a sleeper, whatever the Song says
     if (opt.aimed && !e.proxy) amount = this.weakHit(e, point, amount, opt.pry || 0);
     this.partHit(e, point, amount);
     e.hp -= amount;
