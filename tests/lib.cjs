@@ -38,11 +38,14 @@ async function startGame(page, { button = '#btn-play', before } = {}) {
   if (before) await page.evaluate(before);
   await page.evaluate((sel) => document.querySelector(sel).click(), button);
   await page.waitForFunction(() => window.__game?.running, null, { timeout: 180000 });
-  for (let i = 0; i < 6; i++) {
+  // Input is polled once a frame, and CI's software GL can run under 1 fps, so a quick press is missed:
+  // hold Space across two frames before letting go.
+  const frames = (n) => page.evaluate((k) => new Promise((r) => { const f = () => (k-- <= 0 ? r() : requestAnimationFrame(f)); f(); }), n);
+  for (let i = 0; i < 10; i++) {
     if (await page.evaluate(() => !window.__game.intro)) break;
-    await page.keyboard.press('Space'); await page.waitForTimeout(400);
+    await page.keyboard.down('Space'); await frames(2); await page.keyboard.up('Space'); await frames(2);
   }
-  await page.waitForFunction(() => window.__game && !window.__game.intro, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__game && !window.__game.intro, null, { timeout: 120000 });
   await page.addStyleTag({ content: '#briefing{display:none !important} #poster{display:none !important}' });
   await page.waitForTimeout(1000);
 }
