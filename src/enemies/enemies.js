@@ -989,7 +989,8 @@ class Enemy {
       // see them less. Any good point is the fallback.
       const roads = this.T.kind !== 'flyer' && world.machineRoad;
       let fall = null;
-      for (let i = 0; i < (roads ? 14 : 6); i++) {
+      const streetK = this.mgr.game.wardMode?.street || 1; // Sundered/Long Dark: danger reckons along roads
+      for (let i = 0; i < (roads ? Math.round(14 * streetK) : 6); i++) {
         const a = rand() * Math.PI * 2, d = this.anchor ? 5 + rand() * 25 : 15 + rand() * 45;
         const p = base.clone().add(new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d));
         const B = this.mgr.game.world.bounds || 330;
@@ -1334,6 +1335,33 @@ export class Enemies {
   populate(count) {
     this.targetCount = count;
     for (let i = 0; this.list.length < count && i < count * 4; i++) this.spawnRandom();
+    this.applyDormancy();
+  }
+
+  // Ward-mode dormancy (Sundered Ward / The Long Dark): a fraction of machines start asleep —
+  // no AI tick, no render past cull range — farthest from the targets first, so the ground near
+  // the player plays exactly as Held. They wake on proximity, Song gossip, alarm or loud noise.
+  // In a Sundered Ward the awake machines far from any forge keep a stale post (dead zones).
+  applyDormancy() {
+    const mode = this.game.wardMode;
+    if (!mode || (!mode.dormancy && mode.key !== 'large')) return;
+    const dist = (e) => Math.min(...this.targets.map((t) => t.pos.distanceTo(e.position)), 1e9);
+    const sorted = this.list.filter((e) => e.alive && !e.proxy).sort((a, b) => dist(b) - dist(a));
+    const n = Math.round(sorted.length * mode.dormancy);
+    sorted.forEach((e, i) => { if (i < n && dist(e) > 120) { e.dormant = true; e.vel.set(0, 0, 0); } });
+    if (mode.key === 'large') {
+      const forges = this.game.warfront?.forges || [];
+      for (const e of sorted) {
+        if (e.dormant || !forges.length) continue;
+        if (Math.min(...forges.map((f) => f.distanceTo(e.position))) > 420) e.holdPost = true; // stale-writ dead zone
+      }
+    }
+  }
+
+  wake(e, heardPos) {
+    if (!e?.dormant) return;
+    e.dormant = false;
+    if (heardPos && !e.target) { e.heard = heardPos.clone(); e.heardT = 0; }
   }
 
   spawn(type, pos, opts = {}) {
@@ -1352,7 +1380,11 @@ export class Enemies {
       const q = c && Math.abs(c.x) < B && Math.abs(c.z) < B && !deepWater(this.game.world, c) ? c.setY(this.game.world.groundAt(c.x, c.z)) : this.game.world.randomGroundPoint();
       if (!q) continue;
       if (!opts.near && this.targets.some((t) => t.pos.distanceTo(q) < 70)) continue;
-      p = q;
+      // Street-weighted danger: in Sundered/Long Dark, patrols muster on machine roads where
+      // one is on offer; interiors and alleys stay comparatively safe.
+      const streetK = this.game.wardMode?.street || 1;
+      if (streetK > 1 && !opts.near && this.game.world.machineRoad && !this.game.world.machineRoad(q.x, q.z) && i < 4 * streetK) { p ||= q; continue; }
+      p = q; break;
     }
     if (!p) return null;
     const T = ENEMY_TYPES[type];
@@ -1382,7 +1414,7 @@ export class Enemies {
   formSquads() {
     this.squads = (this.squads || []).filter((s) => { s.members = s.members.filter((m) => m.alive && m.hackedT <= 0); return s.members.length > 1; });
     for (const s of this.squads) if (!s.leader?.alive || !s.members.includes(s.leader)) s.leader = s.members[0];
-    const free = this.list.filter((e) => e.alive && !e.proxy && !e.squad?.members?.includes(e) && e.T.kind !== 'flyer' && !e.T.boss && !(e.hackedT > 0));
+    const free = this.list.filter((e) => e.alive && !e.proxy && !e.dormant && !e.squad?.members?.includes(e) && e.T.kind !== 'flyer' && !e.T.boss && !(e.hackedT > 0));
     for (const e of free) e.squad = null;
     for (const e of free) {
       if (e.squad) continue;
@@ -1410,6 +1442,12 @@ export class Enemies {
     for (const e of [...this.list]) {
       if (!e.alive) continue;
       if (e.proxy) { e.update(dt); continue; }
+      if (e.dormant) {
+        // Asleep: no AI tick. A cheap proximity check every ~0.5 s (staggered by id) wakes it
+        // when a target closes in; Song/alarm/noise wake it through alert()/gossip.
+        if ((this.tick + e.id) % 30 === 0 && this.targets.some((t) => t.pos.distanceToSquared(e.position) < 55 * 55)) this.wake(e);
+        continue;
+      }
       // Stagger AI: nearby machines run at 30 Hz, distant ones at 10 Hz, spread across steps.
       e.acc = (e.acc || 0) + dt;
       const every = near(e) ? 2 : 6;
@@ -1419,8 +1457,12 @@ export class Enemies {
     }
     if (this.isHost && this.list.length < this.targetCount) {
       if ((this.respawnT -= dt) <= 0) {
-        const f = this.game.warfront?.factoryDoor;
-        this.spawnRandom(this.pickType(), f ? { near: f, rMin: 4, rMax: 30 } : {});
+        const doors = this.game.warfront?.forgeDoors?.length ? this.game.warfront.forgeDoors : [this.game.warfront?.factoryDoor].filter(Boolean);
+        const f = doors.length ? doors[Math.floor(Math.random() * doors.length)] : null;
+        const e = this.spawnRandom(this.pickType(), f ? { near: f, rMin: 4, rMax: 30 } : {});
+        // A replacement rolled out far from the fight in a dark ward goes back to sleep.
+        const mode = this.game.wardMode;
+        if (e && mode?.dormancy && this.targets.every((t) => t.pos.distanceTo(e.position) > 180) && Math.random() < mode.dormancy) e.dormant = true;
         this.respawnT = 2.5;
       }
     }
@@ -1429,7 +1471,12 @@ export class Enemies {
 
   render(camPos) {
     const byType = {};
-    for (const e of this.list) if (e.alive && e.T.kind === 'humanoid') (byType[e.type] ||= []).push(e);
+    for (const e of this.list) {
+      if (!e.alive) continue;
+      const farSleep = e.dormant && camPos && e.position.distanceToSquared(camPos) > 260 * 260;
+      if (e.mesh) e.mesh.visible = !farSleep;
+      if (e.T.kind === 'humanoid' && !farSleep) (byType[e.type] ||= []).push(e);
+    }
     for (const t of Object.keys({ ...byType, ...this.renderers })) this.renderer(t).render(byType[t] || [], camPos);
     // Laser sights: a pool of two-point lines, rewritten in place each frame. (They used to be built new
     // every frame and only removed — a geometry and a material leaked per laser per frame.)
@@ -1457,7 +1504,7 @@ export class Enemies {
     const now = song ? Math.min(radius, 15) : radius;
     for (const e of this.list) {
       if (e === from || e.proxy || !e.alive || e.target || e.standT > 0 || e.skewT > 0) continue;
-      if (e.position.distanceToSquared(c) < now * now) { e.heard = pos.clone(); e.heardT = 0; }
+      if (e.position.distanceToSquared(c) < now * now) { this.wake(e, pos); e.heard = pos.clone(); e.heardT = 0; }
     }
     if (song && radius > now) song.gossip(from, pos, radius);
   }

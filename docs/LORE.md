@@ -740,6 +740,27 @@ once. Solo, being downed with no one to revive you ends the mission.
 | **The Under-Forge** | underground, where Demon Forges crowd together; the Crown-Web is strongest and most dangerous (the Deep Foundry is part of it) |
 | **The Dead Grid** | not a ward: the deepest layer of the Loom, where the Briars nest; only Loom-Weavers go there |
 
+## Ward modes
+
+A ward is not sized; it is *held* — or not. Four modes, three dials each: **Song density** (how fast
+writs ratify and alarms carry), **Demon Forge count**, and **dormancy** (how much of the Host sleeps
+until the Song, a shot, or your boots wake it). Loot thickens as the Song thins: a quiet ward is a
+rich one, because nobody has been awake to strip it.
+
+| Mode | Span | Song | Forges | Dormancy | Character |
+|---|---|---|---|---|---|
+| **Close Ward** | 600 | strong (×1.6) | 1 | none | One forge, the Song loud in every street. Dense patrols, writs ratified fast, little left to scavenge. |
+| **Held Ward** | 800 | full (×1) | 1 | none | The ward as held. The baseline every other mode is measured against. |
+| **Sundered Ward** | 1100 | thin (×0.55) | 2, far apart | ~1/3 asleep | Stale-writ dead zones between the forges: awake machines far from either keep their old post and do not patrol. |
+| **The Long Dark** | 1500 | faint (×0.3) | 1 | ~2/3 asleep | One forge in a sea of dark. Most machines sleep where they stopped; far sectors cost nothing until woken. |
+
+**Streets are reckoned; interiors are not.** Machines reckon along wardstones and machine roads, so
+patrols muster and route on the open streets — danger scales with open-street travel distance, not
+with how many machines the ward holds. Alleys, interiors and rooftops are comparatively safe, most
+of all where the Song is thin. In the Long Dark the corollary holds: a sleeping sector stays asleep
+until noise, gossip or proximity reaches it, so a quiet Falconer crosses a huge ward through dark
+that never wakes — and a loud one wakes it street by street.
+
 ## The machines: the Iron Host
 | Game thing | Term |
 |---|---|
