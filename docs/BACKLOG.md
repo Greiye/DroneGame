@@ -165,6 +165,34 @@ Ideas taken from how other extraction shooters handle machine enemies. Only the 
 4. **Armour plates, then the core.** Heavy machines carry plates you can break off. Hits on a plate are mostly absorbed; once it is gone, the core takes full damage. Sapper EMP and grenades strip plates, and the Falconer's lance does the killing. Broken plates drop as salvage.
 5. **Done:** `src/ai/noise.js` (vehicles are still heard only by machines). **Noise as a shared signal.** Gunfire, explosions and vehicles add to the hearing system for every faction: machines and NPC squads both converge on a loud fight. The player can draw a patrol onto a squad, or use a fight's noise to move unheard. Suppressed or melee kills keep a fight quiet.
 
+## Planned (design agreed Dec 2026, not built)
+Lore in [LORE.md](LORE.md): "When a Falconer falls", "Eyrie stops on the road", "What the Falconer wears and holds",
+"The Sparrow's wings and the roost".
+1. **Losable runs: the lance of three.** Three Falconers per run (per player in co-op), for the whole road through
+   Ward 5. Replaces infinite respawns: a fall for good moves the player to the next Falconer on the roll (pack, bird
+   and silver carry over, less a burial tithe); the third fall ends the run (pack lost, stash kept). Roll shown at the
+   arming screen, the postern and the death card. Open: whether the Margrave fight gets any reprieve; whether a lost
+   writ costs anything beyond the bounty (standing, or a harder next node); whether an Eyrie can sell a replacement.
+2. **Eyrie stops.** Hand-made, fixed Eyrie maps (not the ward generator), visited between two wards; at most two per
+   run, placed on the route map (`route.js`) as their own node kind, not a ward. Stores sell bolts, physick, wind-cells,
+   Sparrow parts and frames, scrap, kit and spare glass / creance-boxes for silver, priced per Eyrie (see LORE). This
+   gives silver its run-long sink. Replaces the current "Eyrie's road" road type. Start with 2-3 of the seven named
+   Eyries.
+3. **Creance-box.** The pilot holds a control box (viewmodel) while hooded instead of the crossbow. Arm/hand wounds
+   make the quills wander (input drift, lag); smashed, no launching or flying. Birds out keep their last order
+   (roost / vigil / sentry). Repair: stash spare, forge refit, a fallen Falconer's box, or a scrap lash-up that keeps
+   its drift.
+4. **HUD carrier as an arming slot.** Brow-glass (always-on HUD; head hits crack it, then snap it off: HUD gone),
+   wrist-slate (HUD only with the off-arm raised, a thin strip otherwise; tougher; carries the watch-compass) or none
+   (Bell-walker: small payoff, e.g. quieter or standing). Cracked = the existing analog static; off = no writ, ammo,
+   markers or feed. The watch, felt ammo and wounds remain.
+5. **Wing-beat Sparrow, roost and vigil.** Remodel the Iron Sparrow as an ornithopter (flapping, head gimbal,
+   talons); fix the current winged model flying nose-down. Wingbeat noise into `src/ai/noise.js` by effort (climb
+   loud, level medium, glide quiet), heard as fauna. Roost on edges (snap to a ledge/sill/wire, fold, silent, low drain;
+   takes over the Link-Loss Perch Counter-Hex). Vigil: a roosted bird scans a cone and tallies machines to the glass,
+   the orders box ("roosting · 2 Ironclads seen") and the drone-cam PiP. Orders: roost, keep vigil, sentry, come home.
+   Rename the six-fan frame to Shrike.
+
 ## Investigations
 - **Freeze after ~20 min play** (done: root cause was a removed Rapier body used again in the same update, by an enemy dying from a hard landing and by a drone destroyed by flooding. Both fixed, `removeBody` is safe to call twice, unit tests cover both, and a nightly soak in CI fails on any physics fault. See docs/postmortem-20-minute-freeze.md.)
 - **Save/resume** (done: `skydrone.run` in localStorage, solo Falconer runs on the generated Burgh. Written as each ward is entered: ward, silver, stats, Black Box, road. "Continue run" on the menu; a fresh solo Play or the run's end clears it.)

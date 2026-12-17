@@ -310,6 +310,17 @@ are safer than smart ones).
 | **High Mews** | Austringers' guild seat; Sparrows built and anointed |
 | **Gallowgate** | Frontier Eyrie by the Great Bone-Yard; hard, poor, brave |
 
+### Eyrie stops on the road (planned)
+On the road to the Margrave a lance may climb into an Eyrie between two wards: a real place, always laid out the same,
+not a ward the Song has scrambled. A run passes **at most two**. The Eyrie trades at its stores for silver: bolts and
+magazines, physick and dressings, wind-cells, Sparrow parts and frames, tinker's scrap, kit, and the hard-to-come-by
+spares (a brow-glass, a wrist-slate, a creance-box). Each Eyrie trades in its own character, priced in its own stamp:
+**High Mews** sells frames and parts cheap, **Lanternhold** has the widest stores and the worst prices, **Gallowgate**
+has little but salvage and sells it to anyone, **Coldspire** will not trade with the Unbound at all.
+
+> *An Eyrie on the road is not shelter. It is a ladder, a counter and a lord who wants to know who you are. Buy what
+> you need and go down again before the bells change their minds.*
+
 ### Power and politics
 - A **lord or lady** holds the Eyrie, its stores and its oaths. **Falconers** are the knightly class: raids and
   defence for rations, a Sparrow and status. A lord without Falconers is a lord in name only. **Serjeants** lead
@@ -694,6 +705,41 @@ Swaps for modern words:
 | Mercenaries | **The Free Company** (sellswords) |
 | Survivors | **Smallfolk** |
 
+### What the Falconer wears and holds (planned)
+Two fragile things stand between a Falconer and the bird: the **glass** that lets her read it and the **creance-box**
+that lets her fly it. Lose the glass and you cannot read; lose the box and you cannot fly.
+
+- **Brow-glass.** A thumb-sized pane of green glass on a hinged brass arm riveted to the hood's brim; flipped down it
+  sits a hand's width in front of one eye, like a jeweller's loupe. Ground by Eyrie glass-wrights from the sense-tables
+  of dead machines. It lights only while a Familiar is tethered to its wearer: the bird reads the Song, counts the
+  Host and ranges the streets, and the glass draws it in phosphor lines (green; a plate still "awake" glows red, and
+  the Eyrie burns those). Why a dead machine's eye will draw what a living bird sends it, nobody knows. The
+  glass-wrights say the eye remembers how to look. Others say it is still looking, and the Host looks back. It sits
+  where blows land: cracked, the lines stutter and ghost; snapped off, there is nothing to read.
+- **Wrist-slate.** The same glass in a strapped forearm plate on the off-arm, with the watch-compass set in it. Tougher
+  than a brow-glass, but read only with the arm raised, never while the crossbow is shouldered. Off-arm wounds crack it.
+- **Bell-walker.** A Falconer who goes without glass and hunts by ear. A veteran or a fool; the Eyries cannot agree.
+  *"Lose the glass, keep the bird."*
+- **Creance-box.** Named for the falconer's training line. A palm box of brass and horn held in both hands, two
+  thumb-quills and a wind-crank; on foot it hangs on a chest strap. Hood up, the crossbow comes down and the box comes
+  up: flying means holding no weapon. Knocked about, the quills wander; smashed, no bird can be flown. Birds already
+  out keep their **last word**, as the Host's machines do when the Song is cut: a roosting bird keeps watching, a
+  sentry keeps guard.
+
+### The Sparrow's wings and the roost (planned)
+The Iron Sparrow flies on **wings**, not fans: brass ribs, canvas and horn feathers, a turning head that carries the eye,
+talons that latch. Fans whine, and the whine is the Host's own voice (Hornets, Wyverns); a wingbeat sounds like a
+pigeon or a crow, and the Host files animals under *look if close*. It is not quiet: a climb claps like a startled flock,
+level flight beats, only a glide is near silent. Some Falconers swear the Host has learned the difference.
+
+A Sparrow **goes to roost** on any edge (sill, gutter, lamp, wire, roof lip): it folds, latches and goes still, silent
+and sipping power. Roosted, it **keeps vigil**: the head turns across the street and the bird tallies what passes, a
+security camera with feathers. Two roosted birds make a net. A Magpie hunts roosting birds; a Sparrow that roosts among
+crows is hard to find. Shooting from a roost gives it away; taking off is loud.
+
+(The six-fan machine the table below calls Iron Sparrow is renamed **Shrike** when this lands: loud, fast, a
+butcher-bird.)
+
 ### Silver
 Silver is literal: cut and stamped from salvaged conductor (busbars, contacts, cable shielding), the metal every
 machine, lantern and slate needs and nobody can make. An Eyrie's stamp promises redemption at its stores for food,
@@ -731,6 +777,14 @@ At zero vigour you are **downed** (about 45 s to bleed out). A squadmate revives
 the blind. Bleed out and you are dead for this ward; a fresh Falconer comes down from the Eyrie at the next ward
 and inherits your silver, less a **burial tithe**. The mission ends in real blood if every Falconer is down at
 once. Solo, being downed with no one to revive you ends the mission.
+
+> **Planned (not in the game yet): the lance of three.** A run is one lance going down to the Margrave: **three
+> Falconers**, named on the arming roll. The player is whichever of them holds the creance-box. When one falls for
+> good, the next takes up the box, the bird and what is left of the pack, and the dead one's name is struck through
+> on the roll. When the third falls, the lance is lost and so is the run. Three lives, for the whole road to the
+> Margrave: no Eyrie can send more once the lance has gone down. In co-op every player has their own three.
+>
+> *"Three go down. The roll says how many come up."* (Kestrel's Rest, over the rack door)
 
 ## The wards of the deep
 | Ward type | What it is |
