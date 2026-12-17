@@ -12,8 +12,8 @@ const prefab = (boxes, vines = 1) => ({ id: 'test', boxes, vines, w: 10, d: 10, 
 test('every starter building grows vines, the same ones for the same seed', () => {
   for (const p of POOL) {
     const a = prefabVines(p, rng(11)), b = prefabVines(p, rng(11)), c = prefabVines(p, rng(12));
-    assert.ok(a.length >= 5, `${p.id}: ${a.length} strips`);
-    assert.ok(a.length <= 90, `${p.id}: capped`);
+    assert.ok(a.length >= 4, `${p.id}: ${a.length} strips`);
+    assert.ok(a.length <= 14, `${p.id}: capped`);
     assert.deepEqual(a, b, `${p.id}: seeded`);
     assert.notDeepEqual(a, c, `${p.id}: another seed, other vines`);
   }

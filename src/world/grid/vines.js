@@ -17,7 +17,7 @@ const MIN_FACE = 0.25;   // m, faces narrower than this are ignored (posts, sill
 const MIN_RUN = 0.6;     // m, merged runs shorter than this get no vines
 const MIN_DROP = 0.9;    // m, an edge closer than this to what is below it gets no vines (ground floor slabs)
 const SLOT = 1.1;        // m along a run per strip chance
-const MAX_STRIPS = 90;   // per building
+const MAX_STRIPS = 14;   // per building (a medium ward has ~250 building files; alpha-tested quads cost fill rate)
 const CLEAR = 0.04;      // m, gap between a strip and the face it hangs in front of
 
 const cache = new WeakMap();
@@ -112,14 +112,17 @@ export function prefabVines(prefab, r, { amount = 0.6 } = {}) {
   const k = amount * (prefab.vines ?? 1);
   if (!(k > 0)) return [];
   const boxes = prefab.boxes, out = [];
-  for (const run of vineEdges(prefab)) {
+  // Walk the runs in a seeded order, so the cap doesn't keep the vines on the lowest edges.
+  const runs = vineEdges(prefab).slice();
+  for (let i = runs.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [runs[i], runs[j]] = [runs[j], runs[i]]; }
+  for (const run of runs) {
     const L = Math.hypot(run.bx - run.ax, run.bz - run.az), tx = (run.bx - run.ax) / L, tz = (run.bz - run.az) / L;
-    const p = Math.min(0.9, (run.kind === 'ceiling' ? 0.25 : 0.7) * k);
+    const p = Math.min(0.9, (run.kind === 'ceiling' ? 0.1 : 0.22) * k);
     for (let u = 0; u < L && out.length < MAX_STRIPS; u += SLOT) {
       if (r() >= p) { r(); r(); r(); continue; } // keep the stream in step whether or not a strip grows
       const w = Math.min(L, 0.6 + r() * 0.8), c = Math.min(L - w / 2, Math.max(w / 2, u + SLOT / 2 + (r() - 0.5) * 0.5));
       const x = run.ax + tx * c, z = run.az + tz * c;
-      let len = run.kind === 'ceiling' ? 0.35 + r() * 0.7 : 0.8 + r() * 2.6 * (0.5 + Math.min(1, k) / 2);
+      let len = run.kind === 'ceiling' ? 0.35 + r() * 0.7 : 0.7 + r() * 1.8 * (0.5 + Math.min(1, k) / 2);
       // Hang clear of what is below: step out from faces in the way, stop above anything we can't clear.
       let off = CLEAR, ok = false;
       for (let tries = 0; tries < 8 && !ok; tries++, off += 0.05) {
