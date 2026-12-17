@@ -372,7 +372,7 @@ const game = {
     if (e.spottedT > 0) dmg *= SPOT_BONUS * (game.role === 'sapper' ? ROLE_K.sapper.markedDmg : 1); // marked by a Sparrow: you know where to hit (a sapper knows best)
     game.stats.damage += dmg;
     if (!game.net || game.net.isHost) game.enemies.damage(e, dmg, impulse, point, game.selfId);
-    else game.net.send({ t: 'hit', id: e.id, d: dmg, i: impulse.toArray(), p: point.toArray() });
+    else { game.net.send({ t: 'hit', id: e.id, d: dmg, i: impulse.toArray(), p: point.toArray() }); game.enemies.flinch(e, dmg, new THREE.Vector3(impulse.x, 0, impulse.z).normalize()); }
     $('#reticle').classList.add('hit');
     clearTimeout(game._hm);
     game._hm = setTimeout(() => $('#reticle').classList.remove('hit'), 120);
@@ -2467,7 +2467,7 @@ function enemyConfig() {
   document.querySelectorAll('#enemy-types input').forEach((c) => { types[c.dataset.k] = c.checked; });
   document.querySelectorAll('#enemy-weapons input').forEach((c) => { weapons[c.dataset.k] = c.checked; });
   const count = +$('#enemy-count').value;
-  return { count, maxCount: Math.max(100, count), behavior: $('#enemy-behavior').value, difficulty: $('#enemy-difficulty').value, types, weapons, npc: { on: $('#npc-on').checked, squads: +$('#npc-squads').value } };
+  return { v2: true, count, maxCount: Math.max(100, count), behavior: $('#enemy-behavior').value, difficulty: $('#enemy-difficulty').value, types, weapons, npc: { on: $('#npc-on').checked, squads: +$('#npc-squads').value } };
 }
 
 function buildEnemyChecks() {
@@ -2479,7 +2479,8 @@ function buildEnemyChecks() {
     .map(([k, W]) => `<label class="check"><input type="checkbox" data-k="${k}" ${saved.weapons?.[k] === false ? '' : 'checked'}> ${W.name}</label>`).join('');
   $('#enemy-unlock').checked = !!saved.unlock;
   $('#enemy-count').max = saved.unlock ? 250 : 100;
-  $('#enemy-count').value = saved.count ?? 40;
+  // Fewer, tougher-feeling machines: the default fell from 40 to 24 once hits started to shove them. A saved 40 was the old default.
+  $('#enemy-count').value = saved.count == null || (saved.count === 40 && !saved.v2) ? 24 : saved.count;
   $('#enemy-behavior').value = saved.behavior || 'patrol';
   $('#npc-on').checked = saved.npc?.on ?? true;
   $('#npc-squads').value = saved.npc?.squads ?? 2;

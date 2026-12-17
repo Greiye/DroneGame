@@ -238,6 +238,8 @@ class Instanced {
     t.root.rotation.set(0, e.yaw, 0);
     t.root.scale.setScalar(e.T.scale);
     poseHumanoid(t, e.anim);
+    const f = flinchAt(e.fl);
+    if (f) { t.chest.rotation.x += e.fl.x * f; t.chest.rotation.z += e.fl.z * f; t.pelvis.rotation.x += e.fl.x * f * 0.35; t.head.rotation.x += e.fl.x * f * 0.5; }
     t.root.updateMatrixWorld(true);
   }
   render(list, camPos) {
@@ -297,6 +299,13 @@ let nextId = 1;
 export const PART_BIT = { head: 1, armR: 2, armL: 4, legs: 8 };
 export const PART_SHARE = { head: 0.22, armR: 0.3, armL: 0.3, legs: 0.38 };
 const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
+/* Hit reactions. HEFT is how hard a machine is to move: a Reaver is shoved by a rifle round, a
+   Siegebreaker barely rocks, the Margrave shrugs. Knockback slides the body through the character
+   controller (walls still stop it), the torso flinches away from the shot and springs back, and a
+   heavy hit staggers: no stride, no shot, for a moment. */
+export const HEFT = { runner: 0.8, walker: 1, sniper: 1, infiltrator: 0.9, crawler: 1.8, heavy: 3.5, commander: 9, hk: 2.2, diver: 0.6, swarmer: 0.4 };
+// Damped spring: a snap away from the hit, one small overshoot, settled in about half a second.
+const flinchAt = (fl) => { if (!fl) return 0; const t = (performance.now() - fl.t0) / 1000; return t > 0.7 ? 0 : Math.exp(-t * 7) * Math.cos(t * 13); };
 const CAPTURABLE = { plasma: 'wyrmfire', minigun: 'hailgun' };
 
 /* Ground-unit brain. Structure ported from Cult Quarry's role trees (scripts/actors/cultist.gd):
@@ -349,7 +358,7 @@ class Enemy {
     // Cover AI (Fallout 4 style): hide, pop out to shoot, fall back and repair when hurt.
     this.usesCover = !this.proxy && this.T.kind !== 'flyer' && Math.random() < (this.T.cover || 0);
     this.cover = null; this.phase = 'hide'; this.phaseT = 0; this.coverRetryT = 0; this.checkT = 0; this.blindPeeks = 0;
-    this.suppressT = 0; this.hurtT = 99; this.repaired = false; this.repairT = 0; this.crouch = false;
+    this.suppressT = 0; this.hurtT = 99; this.kb = new THREE.Vector3(); this.staggerT = 0; this.fl = null; this.repaired = false; this.repairT = 0; this.crouch = false;
     this.heard = null; this.heardT = 99; this.flankCd = 4 + Math.random() * 6; this.action = 'Idle';
     this.bt = this.T.kind !== 'flyer' && !this.proxy ? buildTree(this) : null;
     this.weapons = (opts.weapons || mgr.pickWeapons(this.T)).map((w) => ({ id: w, W: ENEMY_WEAPONS[w], left: ENEMY_WEAPONS[w].burst, cd: Math.random() * 2, charge: 0, ammo: AMMO[ENEMY_WEAPONS[w].proj] ?? Infinity }));
@@ -937,7 +946,8 @@ class Enemy {
     const ctl = this.mgr.controller;
     let vel = new THREE.Vector3();
     const speed = (this.crouch ? this.T.walk * 0.5 : run && !(this.broken & 8) ? this.T.run : this.T.walk) * (this.feverT > 0 ? 0.45 : 1) * (this.stallT > 0 ? 0.6 : 1) * (this.wakeT > 0 && this.wakeT < 40 ? 0.75 : 1) * (this.lameT > 0 ? (this.broken & 8 ? 0.45 : 0.5) : 1);
-    if (goal) {
+    this.staggerT -= dt;
+    if (goal && this.staggerT <= 0) {
       // Route around buildings and fences instead of walking straight into them.
       const step = navSteer(this.mgr.game.nav, this, goal, dt);
       const dir = step.clone().sub(this.position); dir.y = 0;
@@ -951,7 +961,8 @@ class Enemy {
       if (!face && Math.abs(dy) > 1) vel.multiplyScalar(0.3);
     }
     this.vy = Math.max(-20, this.vy - 9.81 * dt);
-    const desired = { x: vel.x * dt, y: this.vy * dt, z: vel.z * dt };
+    const desired = { x: (vel.x + this.kb.x) * dt, y: this.vy * dt, z: (vel.z + this.kb.z) * dt };
+    if (this.kb.lengthSq() > 1e-4) this.kb.multiplyScalar(Math.exp(-6 * dt)); else this.kb.set(0, 0, 0);
     ctl.computeColliderMovement(this.collider, desired, R.QueryFilterFlags.EXCLUDE_SENSORS);
     const mv = ctl.computedMovement();
     if (ctl.computedGrounded()) {
@@ -1082,9 +1093,11 @@ class Enemy {
     if (!this.mesh) return;
     this.mesh.position.copy(this.position);
     this.mesh.rotation.set(0, this.yaw, 0);
+    const f = flinchAt(this.fl);
+    if (f) { this.mesh.rotation.x += this.fl.x * f * 0.6; this.mesh.rotation.z += this.fl.z * f * 0.6; }
     if (this.T.diver) this.mesh.visible = !this.submerged;
     if (this.T.kind === 'flyer') {
-      this.mesh.rotation.x = -Math.min(0.5, this.vel.length() * 0.02);
+      this.mesh.rotation.x = -Math.min(0.5, this.vel.length() * 0.02) + (f ? this.fl.x * f : 0);
       for (const p of this.mesh.userData.props || []) p.rotation.y += 60 * dt;
     }
   }
@@ -1456,6 +1469,29 @@ export class Enemies {
     g.loot?.partDrop?.(e, r, gun ? CAPTURABLE[gun.id] : null, at);
     if (g.hud && g.controlMode !== 'drone' && at.distanceTo(g.camera.position) < 90) g.hud.toast({ head: 'Sense-table sheared off', armR: gun ? 'Gun arm off: its ' + gun.W.name + ' falls' : 'Gun arm off', armL: 'Arm torn away', legs: 'Knee servos shot out: it limps' }[r], 1100);
   }
+  // The look of a hit: torso (or hull) snaps away from where the shot came from. Cosmetic, so a
+  // client calls it too for the machines it shoots; the host's knockback arrives with positions.
+  flinch(e, amount, dir) {
+    if (!e?.alive || !dir) return;
+    const W = HEFT[e.type] ?? 1, amp = Math.min(0.5, amount / (W * 90));
+    if (amp < 0.02) return;
+    const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw); // forward (machines face -z)
+    const along = dir.x * fx + dir.z * fz, side = dir.x * -fz + dir.z * fx; // + = pushed back / to its right
+    e.fl = { x: amp * Math.max(-1, Math.min(1, along)), z: -amp * Math.max(-1, Math.min(1, side)), t0: performance.now() };
+  }
+  react(e, amount, impulse, point) {
+    let dir = impulse ? new THREE.Vector3(impulse.x, 0, impulse.z) : point ? e.position.clone().sub(point).setY(0) : null;
+    if (!dir || dir.lengthSq() < 1e-6) return;
+    dir.normalize();
+    this.flinch(e, amount, dir);
+    if (e.T.boss && amount < 200) return; // the Margrave only rocks
+    const W = HEFT[e.type] ?? 1;
+    const push = Math.min(4, amount / (W * 25)); // rifle round on an Ironclad ≈ 0.9 m/s; full auto holds it near-still
+    if (e.T.kind === 'flyer') { e.vel.addScaledVector(dir, push * 1.5); return; }
+    e.kb.addScaledVector(dir, push);
+    if (e.kb.lengthSq() > 25) e.kb.setLength(5);
+    if (amount >= 40 * W) { e.staggerT = Math.max(e.staggerT, Math.min(0.8, 0.3 + amount / (W * 250))); e.reactT = Math.max(e.reactT || 0, e.staggerT); }
+  }
   damage(e, amount, impulse, point, by) {
     if (!e.alive) return false;
     this.partHit(e, point, amount);
@@ -1468,6 +1504,7 @@ export class Enemies {
     if (near) { e.aw ||= {}; e.aw[near.kind + near.id] = 1.2; e.aggroKey = near.kind + near.id; }
     if (e.hp <= 0) { this.kill(e, impulse, point); this.game.onEnemyKilled(e, by); return true; }
     if (impulse && e.T.kind !== 'flyer') e.vy = Math.max(e.vy, Math.min(4, impulse.y * 0.3));
+    this.react(e, amount, impulse, point);
     return false;
   }
 

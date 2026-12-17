@@ -154,6 +154,7 @@ See [TETHER.md](TETHER.md), phases T1-T8. Suggested order: T1, T2, T4 (Cold-Drop
 
 ## Machine behaviour depth (planned, awaiting go-ahead)
 Ideas taken from how other extraction shooters handle machine enemies. Only the mechanics are borrowed: names, designs and looks stay our own.
+0. **Done (first step): hit reactions.** Knockback through the character controller, a sprung torso flinch away from the shot, and a stagger on big hits (no stride, no shot), all scaled by `HEFT` per machine type; the Margrave only rocks. Default machine count 40 → 24.
 1. **Damage that changes movement.** Limbs and rotors as separate hit zones on the physics body. A walker that loses a leg limps and turns slower; a flier that loses a rotor drifts, lists or spirals down. Damage is driven procedurally (gait and thrust scaled per lost part, a tilt on the body), not with new animations.
 2. **Spotter-bound artillery.** A heavy machine that can only fire on a marked spot, and one or two spotter drones that supply the marks. Kill the spotters and it goes blind. This is the machine side's version of the Falconer's marks, and the spotters are good targets for the Sparrow.
 3. **Scouts that call for help.** A small scout drone. When it sees the party it starts a call (shown as a red terminal line plus an audio cue). Kill it within about 3 s, or the alert level rises a step and a hunt wave comes to its position. Hooks into the existing alert levels and hunt waves.

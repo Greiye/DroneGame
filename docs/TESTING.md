@@ -24,6 +24,7 @@ The tests need Playwright with Chromium installed. To install it: `npm i -D play
 | `07-shaders` | Fewer than 30 shader programs compile after the loading screen, including drone launch and the PiP |
 | `08-roads` | The picker offers three roads including the Eyrie; the pick sets the trials and the bounty; entering a ward saves the run |
 | `09-physics-fault` | A poisoned physics world (the state left by a Rapier panic) saves the run, reloads and continues the same ward with the same silver |
+| `10-hit-react` | Four rifle hits shove an Ironclad back and flinch its torso; a 60-damage hit staggers it; a Siegebreaker gives far less ground |
 
 Each test starts from a clean `localStorage`. The first-time hints are marked as seen, so the hint cards stay out of the way.
 
