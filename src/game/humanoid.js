@@ -2,7 +2,7 @@
    material so a whole figure is ~20 meshes, which lets terminators be drawn with GPU instancing. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { soldierGeo, soldierJoint, soldierMaterial, robotGeo, robotJoint } from './models.js';
+import { soldierGeo, soldierJoint, soldierMaterial, robotGeo, robotJoint, koriGeo, koriJoint, koriMaterial } from './models.js';
 
 const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
 export const HMATS = {
@@ -53,6 +53,28 @@ function buildSoldier(opts) {
     arms.push({ sh, el, side }); legs.push({ hip, kn, side });
   }
   return { root, pelvis, chest, head, arms, legs, parts, hand: arms[0].el, soldier: true };
+}
+
+// KORI (made in Tripo, assets-src/models/kori.glb), baked onto the same pivot skeleton by
+// tools/cut-kori.py so poseHumanoid drives it like the soldier. The player's operator wears it.
+function buildKori() {
+  const mat = koriMaterial();
+  const root = new THREE.Group(), parts = [];
+  const piv = (name, parent) => {
+    const g = new THREE.Group(); g.position.fromArray(koriJoint(name)); parent.add(g);
+    const mesh = new THREE.Mesh(koriGeo(name), mat);
+    mesh.castShadow = true; mesh.userData.heat = HEAT.fabric; mesh.userData.matKey = 'fabric'; mesh.userData.keepGeometry = true; // shared koriGeo
+    g.add(mesh); parts.push({ mesh, pivot: g, mat: 'fabric' });
+    return g;
+  };
+  const pelvis = piv('pelvis', root), chest = piv('chest', pelvis), head = piv('head', chest);
+  const arms = [], legs = [];
+  for (const [side, t] of [[1, 'r'], [-1, 'l']]) {
+    const sh = piv('sh' + t, chest), el = piv('el' + t, sh);
+    const hip = piv('hip' + t, pelvis), kn = piv('kn' + t, hip);
+    arms.push({ sh, el, side }); legs.push({ hip, kn, side });
+  }
+  return { root, pelvis, chest, head, arms, legs, parts, hand: arms[0].el, soldier: true, kori: true };
 }
 
 // Merge the per-pivot piece lists into one mesh per pivot and material.
@@ -126,6 +148,7 @@ function buildRobot(st) {
 
 export function buildHumanoid(style = 'terminator', opts = {}) {
   if (style === 'soldier') return buildSoldier(opts);
+  if (style === 'kori') return buildKori();
   const st = STYLES[style] || STYLES.terminator;
   if (!st.soldier && !opts.blocky) return buildRobot(st);
   const root = new THREE.Group();

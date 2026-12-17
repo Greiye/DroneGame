@@ -74,7 +74,7 @@ export class OperatorView {
   set(loadout) {
     this.init();
     if (this.fig) this.scene.remove(this.fig.root);
-    const f = this.fig = buildHumanoid('soldier', { kit: 'player' });
+    const f = this.fig = buildHumanoid('kori');
     this.scene.add(f.root);
     // Relaxed A-pose so arms and hands read clearly.
     for (const a of f.arms) { a.sh.rotation.z = a.side * 0.2; a.el.rotation.x = 0.4; }
