@@ -21,7 +21,7 @@ I wanted to create a drone game and fly around my city, but I got sidetracked. I
 
 
 ## Features
-- **Back to Artheria** — opened from a game portal in Tales of Artheria (`?from=artheria&return=…`), the menu shows a link back to the hub. Only an https return address on greiye.github.io is accepted (`src/ui/hubReturn.js`).
+- **Back to Artheria** — opened from a game portal in Tales of Artheria (`?from=artheria&return=…`), the menu shows a link back to the hub. Only an https return address on greiye.github.io is accepted (`src/ui/hubReturn.js`). The world map's portal adds `via=map`, and the link reads **Back to the map**.
 - **Bot Builder** — mix and match parts; each part changes weight, thrust, speed, endurance, handling, armor and range.
   - Controller: Basic 2.4 GHz (400 m) · Long Range 900 MHz (1.5 km)
   - Frame: Light · Heavy
