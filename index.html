@@ -420,6 +420,23 @@
         <div class="row"><select id="opt-adsmode"><option value="hold">Hold to aim</option><option value="toggle">Toggle aim</option></select></div>
         <label class="check"><input type="checkbox" id="opt-invert"> Invert look Y</label>
         <label class="check"><input type="checkbox" id="opt-fs"> Full screen when playing</label>
+        <fieldset class="pad-opts">
+          <legend>Phone with a gamepad</legend>
+          <label for="opt-padtouch">Touch controls</label>
+          <div class="row"><select id="opt-padtouch">
+            <option value="auto" selected>Hide while the gamepad is in use (touch the screen to bring them back)</option>
+            <option value="connected">Hide whenever a gamepad is connected</option>
+            <option value="show">Always show</option>
+          </select></div>
+          <label for="opt-padlayout">HUD layout with a gamepad</label>
+          <div class="row"><select id="opt-padlayout">
+            <option value="phone" selected>Phone: compact, as with touch controls</option>
+            <option value="full">Full: the desktop layout, nothing moved aside for thumbs</option>
+          </select></div>
+          <label class="check"><input type="checkbox" id="opt-padnav" checked> Keep the Menu and Full-screen buttons on screen</label>
+          <label for="opt-padscale">HUD size with a gamepad <small id="padscale-label">100%</small></label>
+          <input id="opt-padscale" type="range" min="80" max="150" step="5" value="100">
+        </fieldset>
         <label for="net-kind">Network</label>
         <div class="row">
           <select id="net-kind">

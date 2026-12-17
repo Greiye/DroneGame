@@ -13,7 +13,7 @@ const HINTS_SEEN = ['start', 'drone', 'signal', 'seen', 'slate', 'trace', 'junct
 class AssertionError extends Error {}
 function check(cond, msg, data) { if (!cond) throw new AssertionError(`${msg}${data !== undefined ? ` — got ${JSON.stringify(data)}` : ''}`); }
 
-async function openPage(url, { mobile = false, storage = {}, browser } = {}) {
+async function openPage(url, { mobile = false, storage = {}, browser, init } = {}) {
   const ctx = await browser.newContext(mobile ? { ...devices['Pixel 7 landscape'] } : { viewport: { width: 960, height: 540 } });
   const page = await ctx.newPage();
   const errors = [];
@@ -28,6 +28,7 @@ async function openPage(url, { mobile = false, storage = {}, browser } = {}) {
     localStorage.setItem('skydrone.hints', JSON.stringify(hints));
     for (const [k, v] of Object.entries(st)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
   }, [storage, HINTS_SEEN]);
+  if (init) await page.addInitScript(init); // e.g. stub browser APIs (a fake gamepad) before the game loads
   await page.goto(url);
   await page.waitForFunction(() => window.__game && document.querySelector('#loading').hidden, null, { timeout: 120000 });
   return { page, ctx, errors };

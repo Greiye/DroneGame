@@ -688,3 +688,12 @@ body.side-machine #hint b{color:#ffe0d8}
 #stash .st-foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
 #stash .st-foot button{font:inherit;padding:6px 12px;cursor:pointer}
 .runlog-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:6px 0}
+
+/* Phone with a gamepad (applyPadUI in main.js). */
+body.pad-notouch .touch-only, body.pad-notouch.touch .touch-only { display: none !important; }
+body.pad-nonav #btn-menu, body.pad-nonav #btn-fs { display: none !important; }
+body.pad-notouch #hud { zoom: var(--pad-hud, 1); }
+body.pad-full #telemetry { top: 100px; width: 30vw; font-size: 9px; min-height: 0; max-height: 34vh; overflow: hidden; }
+body.pad-full #objectives { max-width: 34vw; font-size: .7rem; }
+.pad-opts { border: 1px solid #2f7a4566; padding: 6px 10px 10px; margin: 10px 0 4px; display: grid; gap: 4px; }
+.pad-opts legend { padding: 0 6px; opacity: .85; }

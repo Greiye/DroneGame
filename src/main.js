@@ -228,10 +228,11 @@ $('#btn-fire1').addEventListener('pointerup', () => input.touch.held.delete('fir
 $('#btn-fire2').addEventListener('pointerdown', () => input.touch.held.add('grenade'));
 $('#btn-fire2').addEventListener('pointerup', () => input.touch.held.delete('grenade'));
 input.bindButton($('#btn-kit'), 'kit');
-if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+// Two flags: .phone = a touch device (never cleared), .touch = the touch HUD is on (a gamepad can turn it off).
+if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch', 'phone');
 // Share of buildings with walk-in interiors (the host's value is used by everyone in multiplayer).
 const INTERIORS = matchMedia('(pointer: coarse)').matches ? 0.25 : 0.5;
-addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
+addEventListener('touchstart', () => { document.body.classList.add('touch', 'phone'); applyPadUI(); }, { once: true, passive: true });
 
 const hud = new Hud();
 // F8 (or ?aidebug): what every nearby machine is thinking, drawn over the game.
@@ -239,7 +240,29 @@ const aiDebug = new AiDebug();
 aiDebug.onToggle = (on) => hud.toast(on ? 'AI debug overlay on (F8)' : 'AI debug overlay off', 1400);
 let builder = null;
 const ensureBuilder = async () => builder ||= new (await import('./ui/builder.js')).Builder();
-input.onDevice = () => { if (game.bot) hud.setupDrone(game.bot); };
+input.onDevice = () => { applyPadUI(); if (game.bot) hud.setupDrone(game.bot); };
+
+/* Phone with a gamepad (Settings → Game). On a touch device the sticks and buttons cover the screen;
+   with a pad in hand they only get in the way. settings.padTouch: 'auto' hides them while the pad is the
+   last thing used (touch the screen and they come back), 'connected' whenever a pad is plugged in, 'show'
+   never hides them. settings.padLayout 'full' drops the thumb-room phone layout for the desktop one while
+   the pad drives; padNav keeps Menu and Full-screen; padScale sizes the HUD for a phone held at arm's length. */
+function applyPadUI() {
+  const b = document.body;
+  const phone = b.classList.contains('phone');
+  const padUsed = input.device === 'pad', padIn = !!input.pad.connected || padUsed;
+  const mode = settings.padTouch || 'auto';
+  const padDrives = phone && (mode === 'connected' ? padIn : mode === 'auto' && padUsed);
+  b.classList.toggle('pad-notouch', padDrives);
+  const full = padDrives && settings.padLayout === 'full';
+  b.classList.toggle('touch', phone && !full);
+  b.classList.toggle('pad-full', full); // desktop placement, but still sized for a phone screen
+  b.classList.toggle('pad-nonav', padDrives && settings.padNav === false);
+  b.style.setProperty('--pad-hud', padDrives ? String((settings.padScale ?? 100) / 100) : '1');
+  if (padDrives && !store.get('skydrone.padhint')) { store.set('skydrone.padhint', '1'); hud.toast('Gamepad: touch controls hidden. Settings → Game → Phone with a gamepad', 4000); }
+}
+addEventListener('gamepadconnected', () => { input.poll?.(); applyPadUI(); });
+addEventListener('gamepaddisconnected', () => setTimeout(() => { input.setDevice(document.body.classList.contains('phone') ? 'touch' : 'kbm'); applyPadUI(); }, 0));
 
 // ---------- game state ----------
 const game = {
@@ -1932,7 +1955,7 @@ async function warmShaders() {
   const t0 = performance.now();
   const hidden = [];
   // Phones: compile only what is visible (keeps peak GPU memory and the stall down).
-  const lite = document.body.classList.contains('touch') || perf().preset === 'low';
+  const lite = document.body.classList.contains('phone') || perf().preset === 'low';
   if (!lite) scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
   const extra = new THREE.Scene();
   for (const m of [feed.pass.material, hackCam.mat, droneCam.quad.material]) extra.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
@@ -2751,6 +2774,11 @@ function syncMenu() {
   $('#opt-intro').checked = !store.get(CO_SEEN) || !!settings.replayIntro;
   $('#opt-dof').checked = settings.blur === true;
   $('#opt-crouch').value = settings.crouchMode || 'toggle';
+  $('#opt-padtouch').value = settings.padTouch || 'auto';
+  $('#opt-padlayout').value = settings.padLayout || 'phone';
+  $('#opt-padnav').checked = settings.padNav !== false;
+  $('#opt-padscale').value = settings.padScale ?? 100; $('#padscale-label').textContent = `${$('#opt-padscale').value}%`;
+  applyPadUI();
   $('#opt-adssens').value = settings.adsSens ?? 1.5; $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`;
   $('#opt-adsmode').value = settings.adsMode || 'hold';
   $('#opt-aimstyle').value = settings.aimStyle || 'bodycam';
@@ -2790,6 +2818,9 @@ function readMenu() {
   { const want = $('#opt-intro').checked; if (!want && !store.get(CO_SEEN)) store.set(CO_SEEN, '1'); settings.replayIntro = want && !!store.get(CO_SEEN); }
   settings.blur = $('#opt-dof').checked;
   settings.crouchMode = $('#opt-crouch').value; game.crouchMode = settings.crouchMode;
+  settings.padTouch = $('#opt-padtouch').value; settings.padLayout = $('#opt-padlayout').value; settings.padNav = $('#opt-padnav').checked;
+  settings.padScale = +$('#opt-padscale').value; $('#padscale-label').textContent = `${settings.padScale}%`;
+  applyPadUI();
   settings.adsSens = +$('#opt-adssens').value; game.adsSens = settings.adsSens; $('#adssens-label').textContent = `${Math.round(settings.adsSens * 100)}%`;
   settings.adsMode = $('#opt-adsmode').value; game.adsMode = settings.adsMode;
   settings.aimStyle = $('#opt-aimstyle').value; game.aimStyle = settings.aimStyle;
@@ -2841,7 +2872,8 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens', '#opt-padtouch', '#opt-padlayout', '#opt-padnav', '#opt-padscale'].forEach((q) => $(q).addEventListener('change', readMenu));
+$('#opt-padscale').addEventListener('input', readMenu);
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
 // ---------- cold open (src/game/coldOpen.js) ----------
