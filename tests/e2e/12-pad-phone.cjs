@@ -13,7 +13,7 @@ module.exports = async (t) => {
   await t.startGame(page);
   const state = () => page.evaluate(() => {
     const b = document.body, vis = (q) => { const el = document.querySelector(q); return !!el && getComputedStyle(el).display !== 'none'; };
-    return { touch: b.classList.contains('touch'), phone: b.classList.contains('phone'), notouch: b.classList.contains('pad-notouch'), device: window.__input?.device ?? b.dataset.device, stick: vis('#stick-l'), menu: vis('#btn-menu'), zoom: getComputedStyle(document.querySelector('#hud')).zoom };
+    return { touch: b.classList.contains('touch'), phone: b.classList.contains('phone'), notouch: b.classList.contains('pad-notouch'), device: window.__input?.device ?? b.dataset.device, stick: vis('#stick-l') || vis('#touch-zones'), menu: vis('#btn-menu'), zoom: getComputedStyle(document.querySelector('#hud')).zoom };
   });
   // Nudge a stick for a few frames: that is "using the pad".
   const usePad = async () => { await page.evaluate(() => { window.__padOn = true; window.__pad.axes[0] = 0.7; }); await page.waitForTimeout(400); await page.evaluate(() => { window.__pad.axes[0] = 0; }); await page.waitForTimeout(300); };
