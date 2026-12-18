@@ -2,7 +2,7 @@
    World-space sounds go through the browser's built-in HRTF PannerNode, so direction reads front and
    back and above and below on headphones, and through a lowpass when walls stand between (an
    occlusion probe that main.js sets to a physics raycast). Levels and wall numbers: audiomath.js. */
-import { falloff, airLp, occlusion, audible, earFrame, STEP_KIND } from './audiomath.js';
+import { falloff, airLp, occlusion, audible, earFrame, STEP_KIND, TELLS } from './audiomath.js';
 let ctx = null, master = null, noiseBuf = null, uwf = null, uwOn = false;
 let motor = null;
 
@@ -131,7 +131,64 @@ function tone(f0, f1, dur, gain, type = 'sine', pan = 0, delay = 0) {
 const later = (ms, fn) => setTimeout(fn, ms);
 let uiLast = 0;
 
+/* Machine tells: one voice per machine kind (see TELLS in audiomath.js). g is the level after distance
+   and walls, o the node to play into. kind: 'idle' (its everyday noise), 'spot' (it has seen you),
+   'windup' (a heavy shot is coming). */
+const clicks = (n, gap, f, g, o) => { for (let i = 0; i < n; i++) later(i * gap + Math.random() * gap * 0.3, () => noise(0.025, f * (0.9 + Math.random() * 0.2), g, 'bandpass', o)); };
+const TELL_VOICE = {
+  walker: {
+    idle: (g, o) => { tone(150, 95, 0.4, 0.07 * g, 'sawtooth', o); later(320, () => noise(0.05, 1800, 0.12 * g, 'bandpass', o)); },
+    spot: (g, o) => { tone(330, 330, 0.18, 0.09 * g, 'square', o); tone(220, 220, 0.3, 0.09 * g, 'square', o, 0.2); },
+  },
+  runner: {
+    idle: (g, o) => clicks(6, 40, 2400, 0.1 * g, o),
+    spot: (g, o) => tone(600, 1800, 0.28, 0.08 * g, 'sawtooth', o),
+  },
+  heavy: {
+    idle: (g, o) => { noise(0.5, 3500, 0.08 * g, 'highpass', o); tone(60, 40, 0.35, 0.2 * g, 'sine', o, 0.1); },
+    spot: (g, o) => { tone(110, 110, 0.7, 0.09 * g, 'sawtooth', o); tone(82, 82, 0.7, 0.09 * g, 'sawtooth', o); },
+  },
+  sniper: {
+    idle: (g, o) => { tone(4200, 4400, 0.04, 0.03 * g, 'sine', o); tone(4400, 4600, 0.04, 0.03 * g, 'sine', o, 0.12); },
+    windup: (g, o) => { tone(700, 3200, 1.35, 0.06 * g, 'sine', o); tone(1400, 6400, 1.35, 0.015 * g, 'sine', o); },
+  },
+  infiltrator: { idle: (g, o) => { for (let i = 0; i < 3; i++) tone(2900 + i * 300, 2900 + i * 300, 0.03, 0.025 * g, 'square', o, i * 0.07); } },
+  commander: {
+    idle: (g, o) => { tone(55, 55, 1.3, 0.12 * g, 'sawtooth', o); tone(82.5, 82.5, 1.3, 0.07 * g, 'sawtooth', o, 0.05); },
+    spot: (g, o) => { tone(55, 55, 1.8, 0.2 * g, 'sawtooth', o); tone(110, 104, 1.8, 0.1 * g, 'square', o, 0.1); },
+  },
+  crawler: {
+    idle: (g, o) => { clicks(8, 30, 3200, 0.07 * g, o); tone(300, 250, 0.25, 0.03 * g, 'square', o); },
+    spot: (g, o) => { clicks(14, 18, 3600, 0.1 * g, o); tone(500, 900, 0.3, 0.05 * g, 'square', o); },
+  },
+  hk: {
+    idle: (g, o) => { for (let i = 0; i < 5; i++) later(i * 70, () => noise(0.06, 180, 0.2 * g, 'lowpass', o)); },
+    spot: (g, o) => { tone(700, 1100, 0.4, 0.07 * g, 'sine', o); tone(700, 1100, 0.4, 0.07 * g, 'sine', o, 0.45); },
+  },
+  diver: {
+    idle: (g, o) => tone(1800, 900, 0.5, 0.05 * g, 'sine', o),
+    spot: (g, o) => tone(900, 2400, 0.3, 0.07 * g, 'sine', o),
+  },
+  scout: {
+    idle: (g, o) => { tone(2400, 3400, 0.06, 0.06 * g, 'sine', o); tone(3000, 2200, 0.08, 0.06 * g, 'sine', o, 0.09); },
+    spot: (g, o) => { for (let i = 0; i < 3; i++) tone(2600, 3800, 0.05, 0.08 * g, 'sine', o, i * 0.08); },
+  },
+  artillery: {
+    idle: (g, o) => tone(90, 70, 0.5, 0.08 * g, 'triangle', o),
+    windup: (g, o) => { clicks(12, 80, 1400, 0.12 * g, o); tone(200, 500, 1.0, 0.05 * g, 'sawtooth', o); },
+  },
+  swarmer: { idle: (g, o) => tone(220, 240, 0.4, 0.04 * g, 'sawtooth', o) },
+};
+
 export const sfx = {
+  // A machine's tell at a world position (see TELL_VOICE).
+  tell(type, pos, kind = 'idle') {
+    const T = TELLS[type], V = TELL_VOICE[type]?.[kind];
+    if (!ctx || !T || !V || !pos) return;
+    const s = spatial(pos, kind === 'idle' ? T.range : T.range * 1.4);
+    if (s.k < 0.01) return;
+    V(s.k * (0.5 + 0.5 * s.lp), s.out || s.pan);
+  },
   // ---- body & movement ----
   step(k = 1, wet = false) { noise(0.07, wet ? 900 : 380 + Math.random() * 160, 0.16 * k, 'lowpass', (Math.random() - 0.5) * 0.2); noise(0.04, 2600, 0.035 * k, 'highpass'); if (wet) noise(0.12, 1800, 0.06 * k, 'bandpass'); },
   jump() { noise(0.08, 500, 0.12); noise(0.1, 3000, 0.03, 'highpass'); },

@@ -256,7 +256,8 @@
       </section><section>
             <label for="opt-time">Time of day</label>
             <select id="opt-time">
-              <option value="day">Day missions (default)</option>
+              <option value="golden">Golden hour (default): low sun, warm haze</option>
+              <option value="day">Day missions</option>
               <option value="random">Mission decides (random)</option>
               <option value="dusk">Dusk missions</option>
               <option value="night">Night missions — fires burn, eyes glow</option>
@@ -400,9 +401,11 @@
         <div class="runlog-row"><span>Run log <small id="runlog-n"></small></span> <button type="button" class="ghost mini" id="btn-runlog-csv">Export CSV</button> <button type="button" class="ghost mini" id="btn-runlog-json">Export JSON</button> <button type="button" class="ghost mini" id="btn-runlog-clear">Clear</button></div>
         <label for="opt-hud">Falconer HUD</label>
         <select id="opt-hud">
-          <option value="diegetic" selected>Diegetic — check your mag and body (I), health shows in your vision</option>
+          <option value="field" selected>Field — compass strip, thin bars, weapon cards</option>
+          <option value="diegetic">Diegetic — check your mag and body (I), health shows in your vision</option>
           <option value="classic">Classic — always-on bars and counters</option>
         </select>
+        <label class="check"><input type="checkbox" id="opt-shoulder" checked> Over-the-shoulder camera on foot (V/B switches; lean to swap shoulders)</label>
         <label for="opt-hudskin">HUD look</label>
         <select id="opt-hudskin">
           <option value="terminal" selected>Terminal — phosphor screen (green Falconer, red Host)</option>
@@ -482,11 +485,13 @@
           <label class="check"><input type="checkbox" id="opt-mvdither" checked> Turned-machine POV: pixel dither (4-colour)</label>
           <label for="opt-grade">World grade</label>
           <div class="row"><select id="opt-grade">
-            <option value="0" selected>Off — natural</option>
+            <option value="0">Off — natural</option>
             <option value="1">Woodcut lite — tone, grain (cheap)</option>
             <option value="2">Riso poster — 3 inks + halftone</option>
             <option value="3">Illuminated woodcut — ink, hatching, vellum</option>
+            <option value="4">Sunbaked — haze, warm light, cool shadows, glow</option>
           </select></div>
+          <label class="check"><input type="checkbox" id="opt-flatlight" checked> Flat light ramp — sunlight in clean low-poly bands (applies on reload)</label>
           <label class="check"><input type="checkbox" id="perf-fps"> Show FPS</label>
           <p class="hint">Changes apply immediately, even mid-game.</p>
         </div>

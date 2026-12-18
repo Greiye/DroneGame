@@ -5,7 +5,7 @@ import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../cor
 import { buildHumanoid, buildWeapon, poseHumanoid, HEAT } from '../game/humanoid.js';
 import { EnemyFire } from './fire.js';
 import { sfx } from '../core/audio.js';
-import { stepIndex } from '../core/audiomath.js';
+import { stepIndex, nextTell } from '../core/audiomath.js';
 import { zoneAt, localHit, freshPlates, strike, PLATE_BIT, PLATE_TOAST } from './weakpoints.js';
 import { freeTree } from '../core/dispose.js';
 import { sel, seq, cond, act, SUCCESS, FAILURE, RUNNING } from '../ai/bt.js';
@@ -491,6 +491,7 @@ class Enemy {
       this.target = best;
       this.visible = bestVisible;
       if (bestVisible && !this.wasVisible) mgr.alert(this, best.pos, 45);
+      if (bestVisible && !this.wasVisible && (best.kind === 'human' || best.kind === 'bot')) sfx.tell(this.type, this.position, 'spot'); // its sting: it has seen you
       if (bestVisible && mgr.staleWrit && (best.kind === 'human' || best.kind === 'bot')) { mgr.staleWrit = false; mgr.game.hud?.toast('The stale writ breaks: the ward wakes', 2200); }
       if (bestVisible) { mgr.bb.put('seen:' + key, { pos: best.pos.clone(), vel: (best.vel || new THREE.Vector3()).clone(), from: this.position.clone(), squad: this.squad }, 3); this.lastVel = (best.vel || new THREE.Vector3()).clone(); }
       if (bestVisible && !this.wasVisible) mgr.game.alert?.raise(this.position, best.kind === 'merc' ? 0.05 : 0.2); // players worry them more than rebels
@@ -1029,11 +1030,13 @@ class Enemy {
     for (const w of this.weapons) {
       const W = w.W;
       w.cd -= dt;
+      if (W.proj === 'shell' && t.mark && w.cd <= 1 && w.cd + dt > 1) sfx.tell(this.type, this.position, 'windup'); // the winch, a second before the stone
       if (d > W.range * (W.proj === 'melee' || W.proj === 'kamikaze' ? 1 : 1.05) || !facing) { w.charge = 0; continue; }
       if (w.cd > 0 || w.ammo <= 0) continue;
       if (W.proj === 'shell' && !t.mark) continue; // a Mangonel is blind without a spotter's mark
       if (t.kind === 'point' && (W.proj === 'melee' || W.proj === 'kamikaze' || W.proj === 'emp')) continue; // suppressing fire: guns only
       if (W.proj === 'rail' && w.charge < W.charge) {
+        if (w.charge === 0) sfx.tell(this.type, this.position, 'windup'); // the rail's whine
         w.charge += dt;
         mgr.laser(this, t.pos);
         continue;
@@ -1472,6 +1475,9 @@ export class Enemies {
     this.coverBudget = 6;
     for (const e of [...this.list]) {
       if (!e.alive) continue;
+      // Audio tells: each machine kind makes its own noise now and then, so you can hear what is near.
+      // Jitter from the id and a count, not Math.random: the AI's random stream must stay untouched (replays).
+      if ((e.tellT = (e.tellT ?? nextTell(e.type, (e.id * 0.618) % 1)) - dt) <= 0) { e.tellN = (e.tellN || 0) + 1; e.tellT = nextTell(e.type, (e.id * 0.618 + e.tellN * 0.37) % 1); sfx.tell(e.type, e.position); }
       if (e.proxy) { e.update(dt); continue; }
       if (e.dormant) {
         // Asleep: no AI tick. A cheap proximity check every ~0.5 s (staggered by id) wakes it
