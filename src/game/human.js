@@ -918,7 +918,7 @@ export class Human {
   /* opts.part: a BODY_PARTS key, 'blast' (spread over the body), 'legs', or omitted;
      opts.point: hit position (picks the part); opts.from: where the damage came from (camera jolt). */
   damage(d, cause, opts = {}) {
-    if (!this.alive || d <= 0) return;
+    if (!this.alive || d <= 0 || this.game.dev?.god) return;
     if (this.vehicle) d *= 1 - this.vehicle.K.armor; // the vehicle takes most of it
     if (this.machine) d *= 0.6; // armored chassis
     let part = opts.part;

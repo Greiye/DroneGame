@@ -17,7 +17,6 @@ const ACTIONS = {
     fire1: { keys: ['KeyF'], mouse: [0], pad: [5] },
     fire2: { keys: ['KeyG'], mouse: [2], pad: [4] },
     heat: { keys: ['KeyH'], pad: [2] },
-    static: { keys: ['KeyN'], pad: [14] },
     view: { keys: ['KeyV'], pad: [3] },
     redeploy: { keys: [], pad: [1] },
     boost: { keys: ['ShiftLeft', 'ShiftRight'], pad: [10] },
