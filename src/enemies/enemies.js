@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HEAT } from '../game/humanoid.js';
+import { FEEL, freshFeel, feelTick, feelPose, feelRoll, feelReset } from '../game/bodyFeel.js';
 import { EnemyFire } from './fire.js';
 import { sfx } from '../core/audio.js';
 import { stepIndex, nextTell } from '../core/audiomath.js';
@@ -249,12 +250,20 @@ class Instanced {
     }
     return this.weapons[kind];
   }
-  pose(e) {
-    const t = this.tpl;
+  /* dt > 0 (render frames only) ticks the cosmetic lean/bank layer (bodyFeel.js): never read by AI,
+     so replays are untouched. Heavier machines (HEFT) tip less; far ones skip it. */
+  pose(e, dt = 0, d2 = 0) {
+    const t = this.tpl, a = e.anim;
+    let roll = 0;
+    if (dt > 0 && e.alive !== false && d2 < FEEL.FEEL_LOD_DIST * FEEL.FEEL_LOD_DIST) {
+      const F = e.feel ||= freshFeel(false);
+      feelTick(F, dt, e.vel.x, e.vel.z, e.yaw, null, e.stunT > 0 ? 0 : 1 / Math.sqrt(HEFT[e.type] ?? 1));
+      feelPose(F, a); roll = feelRoll(F);
+    } else if (e.feel) { if (e.feel.init) feelReset(e.feel); feelPose(e.feel, a); }
     t.root.position.copy(e.position);
-    t.root.rotation.set(0, e.yaw, 0);
+    t.root.rotation.set(0, e.yaw, roll);
     t.root.scale.setScalar(e.T.scale);
-    poseHumanoid(t, e.anim);
+    poseHumanoid(t, a);
     const f = flinchAt(e.fl, e.mgr?.time);
     if (f) { t.chest.rotation.x += e.fl.x * f; t.chest.rotation.z += e.fl.z * f; t.pelvis.rotation.x += e.fl.x * f * 0.35; t.head.rotation.x += e.fl.x * f * 0.5; }
     t.root.updateMatrixWorld(true);
@@ -267,10 +276,13 @@ class Instanced {
     let n = 0, no = 0;
     const wCounts = {}, sg = [0, 0];
     sigilFor(this.game?.world?.seed ?? Instanced.seed ?? 1);
+    const now = performance.now(), dt = this.lastT ? Math.min(0.05, (now - this.lastT) / 1000) : 0;
+    this.lastT = now;
     for (const e of list) {
       if (n >= this.max) break;
-      if (e.position.distanceToSquared(camPos) > 700 * 700) continue;
-      this.pose(e);
+      const d2 = e.position.distanceToSquared(camPos);
+      if (d2 > 700 * 700) continue;
+      this.pose(e, dt, d2);
       const br = e.broken || 0;
       this.tpl.parts.forEach((p, j) => this.meshes[j].setMatrixAt(n, br && (br & PART_BIT[this.regions[j]]) && this.regions[j] !== 'legs' ? ZERO_M : p.mesh.matrixWorld));
       const paint = e.paint ||= paintOf(e, this.game);
@@ -281,7 +293,7 @@ class Instanced {
         const parts = this.weaponMesh(e.weaponModel);
         const k = wCounts[e.weaponModel] || 0;
         const hand = this.tpl.hand.matrixWorld;
-        for (const wp of parts) wp.im.setMatrixAt(k, new THREE.Matrix4().multiplyMatrices(hand, wp.local));
+        for (const wp of parts) wp.im.setMatrixAt(k, _wm.multiplyMatrices(hand, wp.local));
         wCounts[e.weaponModel] = k + 1;
       }
       n++;
@@ -320,6 +332,7 @@ let nextId = 1;
 export { PART_BIT };
 export const PART_SHARE = { head: 0.22, armR: 0.3, armL: 0.3, legs: 0.38 };
 const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
+const _wm = new THREE.Matrix4(); // scratch: setMatrixAt copies it
 /* Hit reactions. HEFT is how hard a machine is to move: a Reaver is shoved by a rifle round, a
    Siegebreaker barely rocks, the Margrave shrugs. Knockback slides the body through the character
    controller (walls still stop it), the torso flinches away from the shot and springs back, and a
@@ -1247,6 +1260,7 @@ class Enemy {
     const last = buf[buf.length - 1];
     const prev = this.position.clone();
     this.position.copy(p);
+    if (dt > 0) this.vel.set((p.x - prev.x) / dt, 0, (p.z - prev.z) / dt); // proxies: lets the cosmetic lean see motion
     this.yaw = yaw;
     this.anim.aim = last.aim ? 1 : 0;
     this.anim.crouch = !!last.crouch;
