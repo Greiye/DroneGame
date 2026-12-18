@@ -109,3 +109,6 @@ body.touch.mode-human #stick-l, body.touch.mode-human #stick-r { display: none !
 body.touch.mode-human #zone-stick:not([hidden]) { display: block; position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 3; }
 #zone-stick::before { content: ''; position: absolute; left: -56px; top: -56px; width: 112px; height: 112px; border-radius: 50%; border: 1px solid rgba(242,239,232,.35); background: rgba(8,9,10,.18); }
 #zone-stick i { position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border-radius: 50%; background: rgba(242,239,232,.55); }
+/* Player profile face (src/game/profile.js FaceMood): sits left of the name and bars. */
+.fh-face { position: absolute; left: 0; bottom: 0; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(244,239,230,.35); background: rgba(10,12,14,.45); }
+.fh-vitals:has(.fh-face:not([hidden])) { padding-left: 52px; }
