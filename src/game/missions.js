@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { R, phys, GROUPS, own, disown } from '../core/physics.js';
 import { rng } from '../world/arena.js';
 import { buildHumanoid, poseHumanoid } from './humanoid.js';
+import { SOLDIER_MODELS } from './models.js';
 import { AURA_RADIUS } from './human.js';
 import { Survivor } from '../ai/npc.js';
 
@@ -174,7 +175,7 @@ export class Mission {
       this.survivors = [];
       for (let i = 0; i < this.p.n; i++) {
         const pos = this.point(90, 320, 80);
-        const h = buildHumanoid('soldier', { kit: 'survivor' });
+        const h = buildHumanoid('soldier', { kit: 'survivor', model: SOLDIER_MODELS[i % 2] });
         h.root.position.copy(pos);
         h.root.rotation.y = this.r() * 6;
         poseHumanoid(h, { phase: 0, move: 0, aim: 0, crouch: true, pilot: true });

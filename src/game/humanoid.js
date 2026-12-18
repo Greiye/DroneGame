@@ -2,7 +2,7 @@
    material so a whole figure is ~20 meshes, which lets terminators be drawn with GPU instancing. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { soldierGeo, soldierJoint, soldierMaterial, robotGeo, robotJoint, koriGeo, koriJoint, koriMaterial } from './models.js';
+import { soldierGeo, soldierJoint, soldierMaterial, pickSoldierModel, robotGeo, robotJoint, koriGeo, koriJoint, koriMaterial } from './models.js';
 
 const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
 export const HMATS = {
@@ -33,15 +33,17 @@ const STYLES = {
   soldier: { body: 'fabric', joint: 'fabric', limb: 0.065, torso: [0.42, 0.42, 0.24], shoulder: 0.27, soldier: true },
 };
 
-// Human soldiers use the trooper (tools/make-trooper.py, an original camo soldier), baked onto the same
-// pivot skeleton as the procedural figures by tools/cut-kori.py so poseHumanoid drives both.
-// opts.kit picks the camo colours.
+// Human soldiers wear one of two models (models.js SOLDIER_MODELS): the rebel (CC0 "Modern Rebel
+// Soldier") or the trooper (tools/make-trooper.py, an original camo soldier). Both are baked onto the
+// same pivot skeleton as the procedural figures so poseHumanoid drives them all. opts.kit picks the
+// colours, opts.model the model (picked at random when not given).
 function buildSoldier(opts) {
-  const mat = soldierMaterial(opts.kit || 'rifle', opts.jitter || 0);
+  const model = opts.model || pickSoldierModel();
+  const mat = soldierMaterial(opts.kit || 'rifle', opts.jitter || 0, model);
   const root = new THREE.Group(), parts = [];
   const piv = (name, parent) => {
-    const g = new THREE.Group(); g.position.fromArray(soldierJoint(name)); parent.add(g);
-    const mesh = new THREE.Mesh(soldierGeo(name), mat);
+    const g = new THREE.Group(); g.position.fromArray(soldierJoint(name, model)); parent.add(g);
+    const mesh = new THREE.Mesh(soldierGeo(name, model), mat);
     mesh.castShadow = true; mesh.userData.heat = HEAT.fabric; mesh.userData.matKey = 'fabric'; mesh.userData.keepGeometry = true; // shared soldierGeo
     g.add(mesh); parts.push({ mesh, pivot: g, mat: 'fabric' });
     return g;
@@ -53,7 +55,7 @@ function buildSoldier(opts) {
     const hip = piv('hip' + t, pelvis), kn = piv('kn' + t, hip);
     arms.push({ sh, el, side }); legs.push({ hip, kn, side });
   }
-  return { root, pelvis, chest, head, arms, legs, parts, hand: arms[0].el, soldier: true };
+  return { root, pelvis, chest, head, arms, legs, parts, hand: arms[0].el, soldier: true, model };
 }
 
 // KORI (made in Tripo, assets-src/models/kori.glb), baked onto the same pivot skeleton by

@@ -70,7 +70,7 @@ class Merc {
     this.anim = { phase: Math.random() * 6, move: 0, aim: 0, run: false };
     this.model = buildHumanoid('soldier', { kit: this.role, jitter: Math.round((Math.random() - 0.5) * 4) * 0.03 });
     if (this.role === 'hacker') this.model.chest.add(hackKit()); else this.model.hand.add(buildWeapon(this.kit.model));
-    this.kitKey = this.role;
+    this.kitKey = this.role + ':' + this.model.model; // MercRenderer instances each kit and soldier model apart
     // The posed skeleton stays off-scene: MercRenderer draws every scavenger's parts as instances.
     // A hacker's chest kit is drawn as a normal object that follows the chest.
     this.model.root.updateMatrixWorld(true);
