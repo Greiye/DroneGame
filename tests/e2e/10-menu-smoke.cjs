@@ -77,12 +77,17 @@ module.exports = async (t) => {
   t.check(await page.isVisible('#ms-paused'), 'pause menu says Paused');
   t.check(await page.evaluate(() => { const r = document.querySelector('#btn-leave').getBoundingClientRect(); return r.bottom <= innerHeight + 1; }), 'Leave run is on screen in the pause menu');
   await shot(page, 'paused');
-  await page.click('#btn-options'); await settle();
+  // Mid-run the page renders the ward behind the menu, and on CI's software GL a frame can take seconds:
+  // click without Playwright's post-click wait and give the screen time to change.
+  const slowClick = (sel) => page.click(sel, { noWaitAfter: true, timeout: 90000 });
+  await slowClick('#btn-options');
+  await page.waitForFunction(() => document.querySelector('#menu').dataset.screen === 'options', null, { timeout: 60000 }).catch(() => {});
   t.check((await ui()).screen === 'options', 'Options opens mid-run', await ui());
   await page.keyboard.down('Escape'); await page.waitForTimeout(200); await page.keyboard.up('Escape'); await settle();
   s = await ui();
   t.check(!s.hidden && s.screen === 'title', 'Esc in Options goes back to the pause menu, not the game', s);
-  await page.click('#btn-resume'); await settle();
+  await slowClick('#btn-resume');
+  await page.waitForFunction(() => document.querySelector('#menu').hidden && !window.__game.paused, null, { timeout: 60000 }).catch(() => {});
   t.check(await page.evaluate(() => document.querySelector('#menu').hidden && !window.__game.paused), 'Resume returns to the game');
   t.noErrors(errors, 'menu flow');
 
