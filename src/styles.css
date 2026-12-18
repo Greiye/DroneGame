@@ -766,3 +766,4 @@ body.touch.hud-term #hud #bird-orders { font-size: .8rem; }
 html body.hud-min #hud #bird-orders { background: none; border: 0; border-left: 2px solid var(--accent); padding: 0 0 0 6px; text-shadow: var(--mshadow); font-size: .8rem; }
 html body.hud-min #hud #bird-orders.armed { border-left-color: var(--good, #3ddc97); }
 html body.hud-min #hud #bird-orders.hot { border-left-color: #ff4d5e; }
+

@@ -2269,7 +2269,7 @@ export function createArena(ctx, opts = {}) {
     // Golden hour: a low sun (about 15 degrees) as a warm key, a cool sky fill and a sand bounce, so
     // shadows read blue instead of black; pale warm haze at the horizon, a gradient sky with a sun glow.
     golden: {
-      bg: '#8fbde6', fog: '#d8c3a2', density: 0.0012, hemi: 0.85, hemiSky: '#7fb0ea', hemiGround: '#b5835a', sun: 3.4, sunColor: '#ffb469', env: 0.22, pos: [240, 70, 90],
+      bg: '#8fbde6', fog: '#d8c3a2', density: 0.0012, hemi: 1.0, hemiSky: '#8ab8ee', hemiGround: '#b5835a', sun: 3.4, sunColor: '#ffb469', env: 0.3, pos: [240, 70, 90], normalBias: 0.06,
       skyline: '#b9a58b', sky: { top: '#3d82d1', horizon: '#d3e1e6', glow: '#ffd59a' },
     },
   };
@@ -2299,6 +2299,7 @@ export function createArena(ctx, opts = {}) {
       this.applyFog();
       hemi.intensity = t.hemi;
       hemi.color.set(t.hemiSky || '#eef6ff'); hemi.groundColor.set(t.hemiGround || '#3f5a35');
+      sun.shadow.normalBias = t.normalBias ?? 0; // a low sun grazes the walls: push the lookup out or they speckle with acne
       skyDome.visible = !!t.sky;
       if (t.sky) { skyU.top.value.set(t.sky.top); skyU.horizon.value.set(t.sky.horizon); skyU.glow.value.set(t.sky.glow); skyU.sunDir.value.set(...t.pos).normalize(); }
       for (const m of driftMeshes) { m.userData.perfVisible = kind === 'golden'; m.visible = kind === 'golden'; }

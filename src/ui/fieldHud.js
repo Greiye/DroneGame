@@ -5,7 +5,7 @@
 import { HUMAN_WEAPONS } from '../game/human.js';
 import { spareBolts } from '../game/magazine.js';
 
-import { DIRS, STRIP_W, bearingOf, angDiff, stripX } from './compass.js';
+import { DIRS, STRIP_W, bearingOf, angDiff, stripX, whiteIfCool } from './compass.js';
 
 const el = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; parent?.appendChild(e); return e; };
 const setText = (e, t) => { if (e.textContent !== t) e.textContent = t; };
@@ -70,7 +70,7 @@ export class FieldHud {
       // Off the strip: pin to the nearer end so you know which way to turn.
       const px = x ?? (angDiff(bearingOf(dx, dz), heading) < 0 ? -STRIP_W / 2 : STRIP_W / 2);
       pe.style.transform = `translateX(${px.toFixed(1)}px)`;
-      pe.style.setProperty('--c', q.c);
+      pe.style.setProperty('--c', whiteIfCool(q.c));
       pe.classList.toggle('edge', x === null);
       setText(pe.lastChild, `${Math.round(d)}m`);
       if (pe.hidden) pe.hidden = false;
@@ -80,9 +80,9 @@ export class FieldHud {
     setText(this.objLine, nearest ? `${nearest.label}  ${Math.round(nearest.d)}m` : '');
     // Timer: the open postern's window, else none.
     const left = game.exitOpen && game.exitUntil ? Math.max(0, (game.exitUntil - performance.now()) / 1000) : null;
-    const tt = left === null ? '' : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+    const tt = game.huntOn ? 'HUNTED' : left === null ? '' : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
     setText(this.timer, tt);
-    this.timer.classList.toggle('low', left !== null && left < 20);
+    this.timer.classList.toggle('low', !!game.huntOn || (left !== null && left < 20));
     // ---- vitals ----
     setText(this.name, game.pilotName || 'Falconer');
     const hpF = Math.max(0, h.hp / (h.maxHp || 100));
