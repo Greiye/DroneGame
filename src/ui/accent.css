@@ -1,0 +1,35 @@
+/* Jacquard 12 (Soft Type Project, SIL OFL 1.1, see src/assets/fonts/Jacquard12-OFL.txt).
+   Accent face only: titles, screen headers, the boot screen and cold-open beats.
+   Body copy, buttons, HUD numbers and readouts keep their own faces so they stay legible.
+   Bundled (Latin subset, ~18 KB) so it works offline in the PWA. */
+@font-face {
+  font-family: "Jacquard 12";
+  src: url("../assets/fonts/Jacquard12-latin.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root { --f-accent: "Jacquard 12", var(--f-black), serif; }
+
+/* The face has one weight and a 12px pixel grid: no faux bold, light tracking, sizes that land near multiples of 12px. */
+h1, h2, #loading-msg, #coldopen .co-t {
+  font-family: var(--f-accent); font-weight: 400; font-synthesis: none;
+}
+h1 { letter-spacing: .04em; }
+h2 { letter-spacing: .06em; text-transform: none; }
+.ms-brand h1 { font-size: clamp(2rem, min(5vw, 7.5vh), 3.5rem); letter-spacing: .04em; }
+.ms-heading h2 { font-size: 1.5rem; letter-spacing: .06em; }
+#briefing h2 { font-family: var(--f-accent); font-size: 2.25rem; letter-spacing: .04em; }
+#loading-msg { font-size: 1.5rem; letter-spacing: .08em; }
+#coldopen .co-t { font-size: 1.5rem; line-height: 1; letter-spacing: .03em; margin: 4px 0 5px; }
+/* Boot terminal (prologue / recall): the record's title bar only. The typed text and the [ 150 AU ] tag stay VT323. */
+.pl .pl-bar { font-family: var(--f-accent); font-size: clamp(18px, 2vw, 24px); letter-spacing: .06em; align-items: baseline; }
+.pl .pl-bar span { font-family: "VT323", "IBM Plex Mono", ui-monospace, monospace; font-size: clamp(13px, 1.6vw, 17px); }
+.dead-box h2, .panel.end h2, .panel.score h2 { font-family: var(--f-accent); font-size: 3rem; letter-spacing: .05em; }
+
+/* Short landscape phones: same steps as menu.css, a grid size down. */
+@media (max-height: 520px) {
+  .ms-brand h1 { font-size: 2rem; }
+  .ms-heading h2 { font-size: 1.125rem; }
+  .dead-box h2, .panel.end h2, .panel.score h2 { font-size: 2.25rem; }
+}
