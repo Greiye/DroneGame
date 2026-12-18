@@ -294,6 +294,27 @@ export function createArena(ctx, opts = {}) {
   Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 500 });
   sun.shadow.bias = -0.0005;
   root.add(sun, sun.target);
+  // Gradient sky dome (golden hour): drawn at the far plane around the camera, horizon to zenith, with a
+  // soft glow toward the sun. Hidden for the other times, which use the flat background colour.
+  const skyU = { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) } };
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.ShaderMaterial({
+    uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: `varying vec3 vDir;
+      void main() { vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`,
+    fragmentShader: `uniform vec3 top, horizon, glow, sunDir; varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = max(d.y, 0.0);
+        vec3 c = mix(horizon, top, pow(h, 0.55));
+        float s = max(dot(d, sunDir), 0.0);
+        c += glow * (pow(s, 6.0) * 0.45 + pow(s, 64.0) * 0.6) * (1.0 - h * 0.5);
+        c = mix(c, horizon * 0.92, smoothstep(0.0, -0.15, d.y));
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  skyDome.frustumCulled = false; skyDome.renderOrder = -10; skyDome.visible = false; skyDome.userData.noHeat = true;
+  root.add(skyDome);
 
   // ---------- terrain ----------
   const TS = S + 160;
@@ -1883,6 +1904,95 @@ export function createArena(ctx, opts = {}) {
   addMerged(P8([...concreteGeos, ...boulderGeos, ...rampMat], 2), concreteMat);
   addMerged(P8([...metalGeos, ...poleGeos], 2), metalMat);
   const detailMeshes = [...addMerged(P8(detailMetal, 2), metalMat), ...addMerged(P8(detailConcrete, 2), concreteMat)];
+
+  // ---------- skyline clutter, landmarks, foreground framing ----------
+  // Visual only (no colliders) and on a seed of their own, so the ward's layout and the AI are untouched.
+  // Big readable shapes at mid-distance to steer by, busy tower tops against the sky, rebar and cloth
+  // in the foreground, and sand banked against walls in golden hour (shown by setTime).
+  const dr = rng(seed + 97);
+  const flatMat = riseify(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true }));
+  const clutterGeos = [], landGeos = [], driftGeos = [];
+  const D_RUST = new THREE.Color('#8e5136'), D_BLEACH = new THREE.Color('#d9c6a3'), D_STEEL = new THREE.Color('#6f7378'), D_CLOTHS = ['#c9472f', '#d8b25a', '#e6dccb', '#3f6f86'];
+  const onTower = (b, g, col) => { setRise(g, b.rise); setBy(g, b.y0); clutterGeos.push(tinted(g, col)); };
+  for (const b of buildings) {
+    if (b.style !== 'tower' || dr() > 0.8) continue;
+    const n = 1 + Math.floor(dr() * 3), top = b.h;
+    for (let k = 0; k < n; k++) {
+      const lx = (dr() - 0.5) * b.w * 0.7, lz = (dr() - 0.5) * b.d * 0.7, p = b.toWorld(lx, lz, top);
+      const kind = dr();
+      if (kind < 0.45) { // mast with cross-arms
+        const mh = 4 + dr() * 9;
+        const m = new THREE.BoxGeometry(0.22, mh, 0.22); m.translate(p.x, p.y + mh / 2, p.z); onTower(b, m, D_STEEL);
+        for (let a = 0; a < 2 + Math.floor(dr() * 3); a++) { const arm = new THREE.BoxGeometry(1.2 + dr() * 1.6, 0.1, 0.1); arm.rotateY(b.yaw + dr() * 0.4); arm.translate(p.x, p.y + mh * (0.55 + a * 0.12), p.z); onTower(b, arm, D_STEEL); }
+      } else if (kind < 0.8) { // dish on a stub
+        const r0 = 0.9 + dr() * 1.6;
+        const post = new THREE.BoxGeometry(0.3, 1.4, 0.3); post.translate(p.x, p.y + 0.7, p.z); onTower(b, post, D_STEEL);
+        const dish = new THREE.CylinderGeometry(r0, r0 * 0.25, r0 * 0.45, 9, 1, true); dish.rotateX(-Math.PI / 2 + 0.5); dish.rotateY(dr() * Math.PI * 2); dish.translate(p.x, p.y + 1.6 + r0 * 0.4, p.z);
+        dish.setAttribute('normal', dish.attributes.normal); onTower(b, dish, D_BLEACH);
+      } else { // flag pole with a cloth strip
+        const ph = 3 + dr() * 3;
+        const pole = new THREE.BoxGeometry(0.12, ph, 0.12); pole.translate(p.x, p.y + ph / 2, p.z); onTower(b, pole, D_STEEL);
+        const cloth = new THREE.PlaneGeometry(1.6 + dr(), 0.7); cloth.translate(0.8, 0, 0); cloth.rotateZ(-0.15 - dr() * 0.3); cloth.rotateY(dr() * Math.PI * 2); cloth.translate(p.x, p.y + ph - 0.45, p.z);
+        onTower(b, cloth, new THREE.Color(D_CLOTHS[Math.floor(dr() * D_CLOTHS.length)]));
+      }
+    }
+  }
+  // Rebar: bent rods out of the empty lots.
+  for (const lot of lotProps) {
+    for (let k = 0, n = Math.floor(dr() * 4); k < n; k++) {
+      const q = lotPt(lot, (dr() - 0.5) * lot.w * 0.8, (dr() - 0.5) * lot.d * 0.8), y = heightAt(q.x, q.z), len = 1.4 + dr() * 2.2;
+      for (let j = 0; j < 2 + Math.floor(dr() * 3); j++) {
+        const rod = new THREE.CylinderGeometry(0.035, 0.035, len, 4); rod.translate(0, len / 2, 0);
+        rod.rotateZ((dr() - 0.5) * 0.7); rod.rotateX((dr() - 0.5) * 0.7); rod.translate(q.x + (dr() - 0.5) * 0.8, y - 0.1, q.z + (dr() - 0.5) * 0.8);
+        clutterGeos.push(tinted(rod, D_RUST));
+      }
+    }
+  }
+  // Sand drifts: low wedges banked against the long walls (golden hour only).
+  for (const b of buildings) {
+    if (dr() > 0.55) continue;
+    const side = dr() < 0.5 ? 1 : -1, len = b.w * (0.4 + dr() * 0.5), ht = 0.35 + dr() * 0.6, dep = ht * (2.5 + dr() * 1.5);
+    const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(dep, 0), new THREE.Vector2(0, ht)]);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false });
+    g.translate(0, 0, -len / 2); g.rotateY(side > 0 ? -Math.PI / 2 : Math.PI / 2);
+    const lx = (dr() - 0.5) * (b.w - len) * 0.8, lz = side * (b.d / 2 + 0.02);
+    g.rotateY(b.yaw); const p = b.toWorld(lx, lz, 0); g.translate(p.x, Math.min(p.y, heightAt(p.x, p.z)) - 0.05, p.z);
+    driftGeos.push(tinted(g, new THREE.Color('#d6b98a')));
+  }
+  // Landmarks past the walls: a broken viaduct, a radio mast, a cracked dome. Two per ward, on different sides.
+  {
+    const R0 = H + 34, sides = [0, 1, 2, 3].sort(() => dr() - 0.5).slice(0, 2), kinds = ['viaduct', 'mast', 'dome'].sort(() => dr() - 0.5);
+    sides.forEach((sd, i) => {
+      const ang = sd * Math.PI / 2 + (dr() - 0.5) * 0.6, cx0 = Math.cos(ang) * R0, cz0 = Math.sin(ang) * R0, gy = heightAt(cx0, cz0);
+      const kind = kinds[i];
+      if (kind === 'viaduct') {
+        const tang = ang + Math.PI / 2, deckY = gy + 16 + dr() * 6, span = 22, n = 8, gap = 2 + Math.floor(dr() * 4);
+        for (let k = 0; k < n; k++) {
+          const t = (k - n / 2) * span, bend = (k - n / 2) ** 2 * 0.9;
+          const x = cx0 + Math.cos(tang) * t + Math.cos(ang) * bend, z = cz0 + Math.sin(tang) * t + Math.sin(ang) * bend, y = heightAt(x, z);
+          const pier = new THREE.BoxGeometry(3, deckY - y + 1, 4); pier.translate(x, (deckY + y) / 2 - 0.5, z); landGeos.push(tinted(pier, D_BLEACH));
+          if (k === n - 1 || k === gap) continue; // the broken span
+          const deck = new THREE.BoxGeometry(span + 0.5, 2.2, 9); deck.translate(span / 2, 0, 0);
+          if (k === gap - 1) deck.rotateZ(-0.35); // the hanging end
+          deck.rotateY(-tang); deck.translate(x, deckY + 1, z); landGeos.push(tinted(deck, D_BLEACH));
+          const rail = new THREE.BoxGeometry(span, 1, 0.4); rail.translate(span / 2, 1.6, 4.3); rail.rotateY(-tang); rail.translate(x, deckY + 1, z); landGeos.push(tinted(rail, new THREE.Color('#bfa985')));
+        }
+      } else if (kind === 'mast') {
+        const mh = 85 + dr() * 30;
+        const tw = new THREE.CylinderGeometry(0.8, 5, mh, 4, 6); tw.translate(cx0, gy + mh / 2, cz0); landGeos.push(tinted(tw, D_RUST));
+        for (let k = 1; k < 5; k++) { const pl = new THREE.CylinderGeometry(6 - k, 6 - k, 0.6, 4); pl.translate(cx0, gy + mh * k / 5, cz0); landGeos.push(tinted(pl, D_RUST)); }
+        for (let k = 0; k < 3; k++) { const dsh = new THREE.CylinderGeometry(3, 0.8, 1.4, 9, 1, true); dsh.rotateX(Math.PI / 2 - 0.3); dsh.rotateY(k * 2.1); dsh.translate(cx0, gy + mh * (0.62 + k * 0.09), cz0); landGeos.push(tinted(dsh, D_BLEACH)); }
+      } else {
+        const rr = 38 + dr() * 14;
+        const dome = new THREE.SphereGeometry(rr, 14, 7, 0, Math.PI * 1.55, 0, Math.PI / 2); dome.rotateY(dr() * Math.PI * 2); dome.translate(cx0, gy - 4, cz0); landGeos.push(tinted(dome, D_BLEACH));
+        const ring = new THREE.CylinderGeometry(rr + 1, rr + 1, 4, 14, 1, true); ring.translate(cx0, gy - 2, cz0); landGeos.push(tinted(ring, new THREE.Color('#a98e6c')));
+      }
+    });
+  }
+  addMerged(clutterGeos, flatMat);
+  addMerged(landGeos, flatMat, false);
+  const driftMeshes = addMerged(driftGeos, flatMat, false);
+  driftMeshes.forEach((m) => { m.userData.perfVisible = false; m.visible = false; });
   const alphaMat = (map) => riseify(new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }));
   addMerged(plasterGeos, pm(PT.concrete, { roughness: 0.92 }));
   addMerged(woodGeos, pm(PT.crate, { roughness: 0.9 }));
@@ -2157,6 +2267,12 @@ export function createArena(ctx, opts = {}) {
     dusk: { bg: '#e9926a', fog: '#c98a72', density: 0.0016, hemi: 0.35, sun: 1.6, sunColor: '#ff9a5a', env: 0.2, pos: [200, 40, -60] },
     night: { bg: '#04070f', fog: '#070b16', density: 0.0024, hemi: 0.1, sun: 0.28, sunColor: '#9fb4ff', env: 0.04, pos: [-80, 160, 120], moon: true },
     fog: { bg: '#a7adb3', fog: '#a7adb3', density: 0.012, hemi: 0.6, sun: 0.8, sunColor: '#ffffff', env: 0.3, pos: [120, 200, 80] },
+    // Golden hour: a low sun (about 15 degrees) as a warm key, a cool sky fill and a sand bounce, so
+    // shadows read blue instead of black; pale warm haze at the horizon, a gradient sky with a sun glow.
+    golden: {
+      bg: '#8fbde6', fog: '#d8c3a2', density: 0.0012, hemi: 0.85, hemiSky: '#7fb0ea', hemiGround: '#b5835a', sun: 3.4, sunColor: '#ffb469', env: 0.22, pos: [240, 70, 90],
+      skyline: '#b9a58b', sky: { top: '#3d82d1', horizon: '#d3e1e6', glow: '#ffd59a' },
+    },
   };
   // Night darkness levels. 'dark' is close to Tarkov: shapes against the sky at best, a flashlight,
   // fires or thermal needed for anything else. `see` scales how well the machines spot unlit targets.
@@ -2183,13 +2299,17 @@ export function createArena(ctx, opts = {}) {
       scene.background = new THREE.Color(t.bg);
       this.applyFog();
       hemi.intensity = t.hemi;
+      hemi.color.set(t.hemiSky || '#eef6ff'); hemi.groundColor.set(t.hemiGround || '#3f5a35');
+      skyDome.visible = !!t.sky;
+      if (t.sky) { skyU.top.value.set(t.sky.top); skyU.horizon.value.set(t.sky.horizon); skyU.glow.value.set(t.sky.glow); skyU.sunDir.value.set(...t.pos).normalize(); }
+      for (const m of driftMeshes) { m.userData.perfVisible = kind === 'golden'; m.visible = kind === 'golden'; }
       sun.intensity = t.sun; sun.color.set(t.sunColor);
       scene.environmentIntensity = t.env;
       sunOffset = new THREE.Vector3(...t.pos);
       moonGlow.visible = !!t.moon;
       moonGlow.position.set(-900, 700, 800);
       firesOn = kind === 'night';
-      skyMat.color.set(kind === 'night' ? '#202838' : kind === 'dusk' ? '#8a6e66' : kind === 'fog' ? '#a9afb4' : '#9aa5ad');
+      skyMat.color.set(t.skyline || (kind === 'night' ? '#202838' : kind === 'dusk' ? '#8a6e66' : kind === 'fog' ? '#a9afb4' : '#9aa5ad'));
       skyLitMat.opacity = kind === 'night' ? 1 : kind === 'dusk' ? 0.45 : 0; skylineLit.visible = skyLitMat.opacity > 0;
       for (const f of fires) f.sprite.visible = firesOn;
     },

@@ -31,6 +31,14 @@ const FeedShader = {
     exposure: { value: 1 },
     night: { value: 0 },
     bcQuality: { value: 1 },
+    // Sunbaked grade (grade 4): camera frame for rebuilding world rays from depth, the sun, the haze.
+    camRot: { value: new THREE.Matrix3() },
+    camPos: { value: new THREE.Vector3() },
+    tanHalf: { value: new THREE.Vector2(1, 1) },
+    sunDir: { value: new THREE.Vector3(0.9, 0.27, 0.34).normalize() },
+    hazeCol: { value: new THREE.Color('#c9d6df') },
+    sunCol: { value: new THREE.Color('#ffd49a') },
+    hazeDen: { value: 0.0016 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -40,6 +48,7 @@ const FeedShader = {
     #include <packing>
     uniform float time, analog, staticAmt, pixelate, thermal, blackHot, underwater, damage, bodycam, dof, camNear, camFar, camDamage, redVision, hurt, mvDither, pxSize, grade, exposure, night, bcQuality;
     uniform sampler2D tDepth;
+    uniform mat3 camRot; uniform vec3 camPos, sunDir, hazeCol, sunCol; uniform vec2 tanHalf; uniform float hazeDen;
     uniform vec2 res;
     varying vec2 vUv;
     float viewDepth(vec2 uv) {
@@ -203,7 +212,45 @@ const FeedShader = {
       } else if (redVision < 0.5 && grade > 0.5 && thermal < 0.5) {
         // World poster grade. 1 = lite (tone curve + split tone + grain), 2 = riso poster (3 inks + halftone).
         float l = dot(col, vec3(0.299, 0.587, 0.114));
-        if (grade > 2.5) {
+        if (grade > 3.5) {
+          // Sunbaked: aerial perspective, a dry palette, warm lights over cool shadows, a soft glow.
+          float d0 = viewDepth(uv);
+          bool skyPx = texture2D(tDepth, uv).x > 0.99999;
+          vec3 rv = normalize(vec3((uv * 2.0 - 1.0) * tanHalf, -1.0));
+          vec3 rw = normalize(camRot * rv);
+          float sunAmt = pow(max(dot(rw, sunDir), 0.0), 5.0);
+          // Palette: greens dry toward straw and olive, cold greys warm toward sun-bleached concrete.
+          float green = clamp((col.g - max(col.r, col.b)) / max(col.g, 0.02) * 2.2, 0.0, 1.0);
+          col = mix(col, vec3(dot(col, vec3(0.62, 0.95, 0.2)), dot(col, vec3(0.5, 0.78, 0.18)), dot(col, vec3(0.25, 0.42, 0.12))), green * 0.7);
+          // Split tone: shadows lean blue, lights lean warm; a gentle S-curve for contrast.
+          vec3 sc = col * col * (3.0 - 2.0 * col);
+          col = mix(col, sc, 0.35);
+          col *= mix(vec3(0.87, 0.95, 1.1), vec3(1.12, 1.0, 0.84), smoothstep(0.06, 0.55, l));
+          if (!skyPx) {
+            // Height haze: thick near the ground, thin up high; warm toward the sun, blue away from it.
+            float dist = d0 / max(0.05, -rv.z);
+            float hy = max(camPos.y, 0.0);
+            float fall = 0.035;
+            float dy = rw.y * dist;
+            float hk = abs(dy) > 0.01 ? (1.0 - exp(-fall * dy)) / (fall * dy) : 1.0;
+            float fogA = 1.0 - exp(-hazeDen * dist * exp(-fall * hy * 0.4) * hk);
+            vec3 hz = mix(hazeCol, sunCol, sunAmt * 0.8);
+            col = mix(col, hz, clamp(fogA, 0.0, 0.85));
+            col = mix(col, vec3(dot(col, vec3(0.333))), fogA * 0.25);
+          }
+          // Glow: a cheap 12-tap ring around bright pixels, strongest toward the sun.
+          // Skipped when frames run slow (bcQuality, the feed's auto quality): 12 taps cost on weak GPUs.
+          vec2 px = 1.0 / res;
+          vec3 bl = vec3(0.0);
+          if (bcQuality > 0.5) for (int i = 0; i < 12; i++) {
+            float a = float(i) * 0.5236;
+            vec2 o = vec2(cos(a), sin(a)) * (float(i - (i / 2) * 2) * 10.0 + 8.0) * px * (res.y / 720.0);
+            vec3 s = texture2D(tDiffuse, uv + o).rgb;
+            bl += max(s - 0.78, 0.0);
+          }
+          col += bl * (0.09 + sunAmt * 0.12) * vec3(1.0, 0.86, 0.66);
+          col += (hash(gl_FragCoord.xy + fract(time) * 100.0) - 0.5) * 0.012;
+        } else if (grade > 2.5) {
           // Illuminated woodcut: ink outlines, tonal cross-hatching, vellum ground, thin hand-tinted washes.
           float px = max(1.0, res.y / 720.0);
           vec2 e = px / res;

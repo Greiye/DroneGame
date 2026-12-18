@@ -287,7 +287,7 @@ export function buildOvergrowth(A) {
     cars, puddles, interiorSpots, cover: highCover,
     // Re-capture the reflections around the focus now and then (only when near water and moved / time changed).
     update(dt, focus, time, renderer, scene, hide = []) {
-      if (rays) rays.visible = time === 'day' || time === 'dusk';
+      if (rays) rays.visible = time === 'day' || time === 'golden' || time === 'dusk';
       if (!cube || !focus || !renderer) return;
       if (face >= 0) { renderFace(renderer, scene, face, hide); face = face < 5 ? face + 1 : -1; return; }
       if ((cubeT -= dt) > 0) return;
