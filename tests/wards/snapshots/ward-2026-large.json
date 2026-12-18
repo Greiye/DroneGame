@@ -12,7 +12,7 @@
     "kind": "7bfc72cb",
     "level": "678dc8be",
     "ramp": "71c505a4",
-    "props": "5153ea41"
+    "props": "b7982be7"
   },
   "districts": [
     "downtown",
@@ -160,18 +160,18 @@
     "wall.top": 7320
   },
   "props": {
-    "barrel": 388,
+    "barrel": 369,
     "barricade": 10,
     "beam": 34,
     "bench": 291,
     "burntcart": 55,
     "cart": 194,
     "container": 146,
-    "crate": 388,
+    "crate": 372,
     "debris": 223,
-    "fence": 49,
+    "fence": 47,
     "husk": 97,
-    "lamp": 1630,
+    "lamp": 1527,
     "nest": 262,
     "pallet": 388,
     "pipes": 146,

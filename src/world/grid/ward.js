@@ -38,7 +38,7 @@ export function wardFor(seed, size = 'medium', { prefabs = [], park = false, spa
   const S = wardSpan(size, span), H = S / 2 - WARD_MARGIN;
   const L = wardLayout(H, { park });
   return generateGridWard({
-    r: rng(seed + 7), propRng: rng(seed + 8), prefabRng: rng(seed + 9), prefabs,
+    r: rng(seed + 7), propRng: rng(seed + 8), prefabRng: rng(seed + 9), blockRng: rng(seed + 10), prefabs,
     x0: L.x0, x1: L.x1, z0: L.z0, z1: L.z1, gates: L.gates, reserved: L.reserved, park,
   });
 }

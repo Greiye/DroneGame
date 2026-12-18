@@ -93,7 +93,7 @@ export function createArena(ctx, opts = {}) {
     gates: LAYOUT.gates, reserved: LAYOUT.reserved,
   };
   // Same streams as src/world/grid/ward.js (wardFor), so the CI ward snapshots are this exact ward.
-  const city = GRID ? generateGridWard({ ...cityOpts, park: PARK, propRng: rng(seed + 8), prefabRng: rng(seed + 9), prefabs: BUILDING_POOL }) : generateCity(cityOpts);
+  const city = GRID ? generateGridWard({ ...cityOpts, park: PARK, propRng: rng(seed + 8), prefabRng: rng(seed + 9), blockRng: rng(seed + 10), prefabs: BUILDING_POOL }) : generateCity(cityOpts);
   const GX0 = GRID ? city.gx0 : 0, GZ0 = GRID ? city.gz0 : 0, GX1 = GRID ? city.gx0 + city.nx * city.TILE : 0, GZ1 = GRID ? city.gz0 + city.nz * city.TILE : 0;
   const inGridRect = (x, z) => GRID && x >= GX0 && x < GX1 && z >= GZ0 && z < GZ1;
   // The ward's bake (src/world/bake): ground chunks, merged box geometry, colliders, nav lines,
