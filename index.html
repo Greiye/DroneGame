@@ -399,6 +399,7 @@
         <input id="opt-fogd" type="range" min="20" max="400" step="10" value="100">
         <label class="check"><input type="checkbox" id="opt-bodycam"> Bodycam filter (Falconer view)</label>
         <label class="check"><input type="checkbox" id="opt-telemetry" checked> Telemetry feed (terminal lines)</label>
+        <label class="check"><input type="checkbox" id="opt-artfx" checked> Scanlines and glitch on menu and intro art</label>
         <label class="check"><input type="checkbox" id="opt-intro"> Play the crash-landing intro on the next new run</label>
         <label class="check"><input type="checkbox" id="opt-hints" checked> First-time hints <button type="button" class="ghost mini" id="btn-hints-reset">Show again</button></label>
         <div class="runlog-row"><span>Run log <small id="runlog-n"></small></span> <button type="button" class="ghost mini" id="btn-runlog-csv">Export CSV</button> <button type="button" class="ghost mini" id="btn-runlog-json">Export JSON</button> <button type="button" class="ghost mini" id="btn-runlog-clear">Clear</button></div>
@@ -719,7 +720,7 @@
     </div>
   </div>
 
-  <div id="prologue" class="pl" hidden><div class="pl-joan" aria-hidden="true"></div><div class="pl-box"><div class="pl-bar">IRON SPARROW · RECORD OF THE BURGH <span>[ 150 AU ]</span></div><pre class="pl-text"></pre><div class="pl-keys">[ANY KEY] CONTINUE</div></div></div>
+  <div id="prologue" class="pl" hidden><div class="pl-joan" aria-hidden="true"></div><div class="ms-brand pl-brand" aria-hidden="true"><p class="ms-era">Artheria · Era of the Iron Sparrows</p><h1>IRON SPARROW</h1><p class="ms-sub">Sword of the Sky</p></div><div class="pl-box"><div class="pl-bar">IRON SPARROW · RECORD OF THE BURGH <span>[ 150 AU ]</span></div><pre class="pl-text"></pre><div class="pl-keys">[ANY KEY] CONTINUE</div></div></div>
   <div id="recall" class="pl recall" hidden><div class="pl-perch" aria-hidden="true"></div><div class="pl-spin" aria-hidden="true"></div><div class="pl-box"><div class="pl-bar">MEMORY · THE VOW <span>[ SEAT 2 ]</span></div><pre class="pl-text"></pre><div class="pl-keys">[ANY KEY] CONTINUE</div></div></div>
   <div id="loading" hidden><div class="ld-art" aria-hidden="true"></div><div class="ld-joan" aria-hidden="true"></div><div class="ld-spin" aria-hidden="true"></div><div class="spinner"></div><p id="loading-msg">Loading…</p></div>
 
