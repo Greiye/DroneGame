@@ -40,6 +40,9 @@ const { values: args } = parseArgs({
     out: { type: 'string', default: join(ROOT, 'bench-results') },
     dist: { type: 'string', default: join(ROOT, 'dist') },
     scenes: { type: 'string' },
+    wards: { type: 'string' },   // JSON list in the WARDS shape, e.g. from bench/levers.mjs; a ward may carry span (m)
+    perf: { type: 'string' },    // JSON merged over PERF, e.g. '{"shadows":false}'
+    executable: { type: 'string' }, // a Chrome/Chromium binary instead of Playwright's own
     width: { type: 'string' },
     height: { type: 'string' },
     settle: { type: 'string' },
@@ -76,7 +79,7 @@ const r2 = (x) => Math.round(x * 100) / 100;
 
 const HINTS_SEEN = ['start', 'drone', 'signal', 'seen', 'slate', 'trace', 'junction', 'loom', 'loot', 'hurt', 'water', 'forge', 'vehicle', 'dronelost', 'intrusion', 'counterhex'];
 // Desktop default graphics (High) with a fixed render scale, so dynamic resolution never changes the pixel count.
-const PERF = { preset: 'high', scale: '0.5', dist: 4000, shadows: true, shadowQ: 2048, pixel: true, detail: true, grow: true, grass: true, grassD: 1, fx: true, fires: true, pip: true, dof: false, fps: false };
+const PERF = { preset: 'high', scale: '0.5', dist: 4000, shadows: true, shadowQ: 2048, pixel: true, detail: true, grow: true, grass: true, grassD: 1, fx: true, fires: true, pip: true, dof: false, fps: false, ...(args.perf ? JSON.parse(args.perf) : {}) };
 // Page noise that is not a game error (same filter as tests/lib.cjs).
 const NOISE = /favicon|Failed to load resource/;
 
@@ -88,7 +91,7 @@ async function loadBudget(path) {
 // Boots one ward in a fresh browser context and returns the page, ready for manual frames.
 async function bootWard(browser, url, ward, cfg, errors) {
   const context = await browser.newContext({ viewport: { width: cfg.width, height: cfg.height }, deviceScaleFactor: 1, serviceWorkers: 'block' });
-  await context.addInitScript(({ seed, size, perf, hints }) => {
+  await context.addInitScript(({ seed, size, span, perf, hints }) => {
     // Seeded Math.random (mulberry32), so everything the game rolls outside the ward seed repeats too.
     let s = (seed * 2654435761) >>> 0;
     Math.random = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -98,7 +101,7 @@ async function bootWard(browser, url, ward, cfg, errors) {
       localStorage.setItem('skydrone.prologue', '1');
       localStorage.setItem('skydrone.coldopen', '1'); // no crash-landing intro: it launches the drone
       localStorage.setItem('skydrone.hints', JSON.stringify(hints));
-      localStorage.setItem('skydrone.settings', JSON.stringify({ citySize: size, cityLayout: 'grid', timeOfDay: 'day', shadows: true, blur: false, bodycam: true, gradeOff: 1, grade: 0, dayDefault: 1, blurDefault: 1, bodycamDefault: 1, hints: false, perf }));
+      localStorage.setItem('skydrone.settings', JSON.stringify({ citySize: size, citySpan: span || 0, cityLayout: 'grid', timeOfDay: 'day', shadows: true, blur: false, bodycam: true, gradeOff: 1, grade: 0, dayDefault: 1, blurDefault: 1, bodycamDefault: 1, hints: false, perf }));
     } catch { /* storage blocked */ }
     // requestAnimationFrame under benchmark control: in manual mode callbacks wait in a queue until
     // __bench.step(t) runs them with a simulated timestamp. Callbacks the real browser already holds
@@ -127,7 +130,7 @@ async function bootWard(browser, url, ward, cfg, errors) {
         });
       },
     });
-  }, { seed: ward.seed, size: ward.size, perf: PERF, hints: HINTS_SEEN });
+  }, { seed: ward.seed, size: ward.size, span: ward.span || 0, perf: PERF, hints: HINTS_SEEN });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${ward.id}: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !NOISE.test(m.text())) errors.push(`${ward.id}: console: ${m.text().slice(0, 300)}`); });
@@ -261,7 +264,7 @@ async function main() {
   };
   const tol = { ...DEFAULT_TOLERANCE, ...(budget?.tolerance || {}) };
   const wanted = args.scenes ? new Set(args.scenes.split(',').map((s) => s.trim())) : null;
-  const wards = WARDS.map((w) => ({ ...w, scenes: w.scenes.filter((s) => !wanted || wanted.has(s.id)) })).filter((w) => w.scenes.length);
+  const wards = (args.wards ? JSON.parse(args.wards) : WARDS).map((w) => ({ ...w, scenes: w.scenes.filter((s) => !wanted || wanted.has(s.id)) })).filter((w) => w.scenes.length);
   if (!wards.length) throw new Error(`No scenes match --scenes ${args.scenes}. Known: ${WARDS.flatMap((w) => w.scenes.map((s) => s.id)).join(', ')}`);
   if (!existsSync(join(args.dist, 'index.html'))) throw new Error(`${args.dist}/index.html is missing. Run npm run build first.`);
 
@@ -270,7 +273,7 @@ async function main() {
   const url = `http://127.0.0.1:${server.address().port}/index.html`;
   // Software WebGL (SwiftShader through ANGLE) so the numbers do not depend on a GPU being present.
   const browser = await chromium.launch({
-    headless: !args.headed,
+    headless: !args.headed, ...(args.executable ? { executablePath: args.executable } : {}),
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
   });
   const errors = [], results = {}, wardInfo = {}, cals = [];

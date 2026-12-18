@@ -4,6 +4,24 @@ import { generateGridWard } from './gridgen.js';
 
 export const SIZES = { small: 600, medium: 800, large: 1100, huge: 1500 };
 
+/* Ward edge length in metres. A ward mode (small…huge) sets the default; the player's ward-size
+   setting (`span`, 400–1500 m in 50 m steps) overrides it. Off-step or out-of-range spans snap, and
+   no span (0 / null) means the mode's own size, so old saves and seeds make the same wards. */
+export const SPAN_MIN = 400, SPAN_MAX = 1500, SPAN_STEP = 50, WARD_MARGIN = 55;
+export function snapSpan(span) {
+  const v = Number(span);
+  if (!Number.isFinite(v) || v <= 0) return 0;
+  return Math.min(SPAN_MAX, Math.max(SPAN_MIN, Math.round(v / SPAN_STEP) * SPAN_STEP));
+}
+export function wardSpan(size = 'medium', span = 0) { return snapSpan(span) || SIZES[size] || SIZES.medium; }
+/** Playable area in m² (the ward less its WARD_MARGIN border on every side). */
+export function wardArea(span) { const e = Math.max(0, span - 2 * WARD_MARGIN); return e * e; }
+/** How much bigger or smaller the ward is than its mode's own size, by area (patrols scale with it). */
+export function spanAreaScale(size = 'medium', span = 0) {
+  const s = snapSpan(span); if (!s) return 1;
+  return wardArea(s) / wardArea(SIZES[size] || SIZES.medium);
+}
+
 /* The ward's footprint, gates and gate reserves for a half-extent H. The city fills the whole ward;
    `park: true` brings back the old layout (city on the west half, park, pond and runway on the east). */
 export function wardLayout(H, { park = false } = {}) {
@@ -16,8 +34,8 @@ export function wardLayout(H, { park = false } = {}) {
   };
 }
 
-export function wardFor(seed, size = 'medium', { prefabs = [], park = false } = {}) {
-  const S = SIZES[size] || SIZES.medium, H = S / 2 - 55;
+export function wardFor(seed, size = 'medium', { prefabs = [], park = false, span = 0 } = {}) {
+  const S = wardSpan(size, span), H = S / 2 - WARD_MARGIN;
   const L = wardLayout(H, { park });
   return generateGridWard({
     r: rng(seed + 7), propRng: rng(seed + 8), prefabRng: rng(seed + 9), prefabs,

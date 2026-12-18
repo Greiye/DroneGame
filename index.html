@@ -306,6 +306,9 @@
             <option value="organic">Organic streets</option>
           </select>
         </div>
+        <label class="check" title="Off: each ward mode keeps its own size. On: every ward uses this size; the mode still sets the Song, forges and loot."><input type="checkbox" id="city-span-on"> Custom ward size</label>
+        <div class="row span-row" id="city-span-row"><input id="city-span" type="range" min="400" max="1500" step="50" value="600" aria-label="Ward size in metres"></div>
+        <p class="hint" id="city-span-label"></p>
         <label for="veg">Overgrowth: <span id="veg-label">60%</span></label>
         <input id="veg" type="range" min="0" max="100" step="5" value="60">
         

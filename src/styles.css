@@ -767,3 +767,18 @@ html body.hud-min #hud #bird-orders { background: none; border: 0; border-left: 
 html body.hud-min #hud #bird-orders.armed { border-left-color: var(--good, #3ddc97); }
 html body.hud-min #hud #bird-orders.hot { border-left-color: #ff4d5e; }
 
+/* performance cost bars (src/ui/perfCost.js) */
+.pcost { display: inline-block; flex: none; width: 64px; height: 6px; margin-left: auto; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; vertical-align: middle; cursor: help; }
+.pcost i { display: block; height: 100%; width: 0; border-radius: 3px; background: #4cc38a; transition: width .2s; }
+.pcost.mid i { background: var(--accent); }
+.pcost.hi i { background: #ff5a4d; }
+.pcost.est i { background-image: repeating-linear-gradient(135deg, rgba(0,0,0,.35) 0 3px, transparent 3px 6px); }
+.pcost:focus { outline: 1px solid var(--accent); outline-offset: 2px; }
+.row > .pcost { align-self: center; }
+.pcost.wide { width: 100%; height: 8px; margin: 4px 0 0; }
+#pcost-total { margin: 0 0 12px; padding: 8px 10px; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; cursor: help; }
+#pcost-total .pt-head { display: flex; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+#pcost-total .pt-head b { color: inherit; font-weight: 600; }
+#pcost-tip { position: fixed; z-index: 1000; max-width: 290px; padding: 8px 10px; border-radius: 6px; background: #10161d; border: 1px solid rgba(255,255,255,.15); color: #dfe8f0; font-size: .78rem; line-height: 1.35; white-space: pre-line; pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.span-row input[type=range] { flex: 1; }
+.span-row.off { opacity: .45; }
