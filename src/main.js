@@ -12,6 +12,8 @@ import { initAudio, sfx, motorSound, silenceMotor, setListener, setUnderwater, s
 import { wallsBetween } from './core/audiomath.js';
 import { stepNoiseR } from './game/stamina.js';
 import { createArena, rng } from './world/arena.js';
+import { snapSpan, spanAreaScale, wardSpan } from './world/grid/ward.js';
+import { mountCostBars, fmtSpan } from './ui/perfCost.js';
 import { prebake, takeBake, hasBake } from './world/bake/prebake.js';
 import { PLACES } from './world/places.js'; // google.js (3d-tiles) loads on demand, only for Real world
 import { Mercs } from './game/mercs.js';
@@ -1876,7 +1878,7 @@ async function roadTravel(side) {
   game.nextSize = normalizeWardSize(size);
   // Bake the next ward in a worker while the stash is open (src/world/bake).
   const nextSeed = Math.floor(Math.random() * 1e9);
-  prebake(arenaBakeCfg({ seed: nextSeed, size: game.nextSize, layout: settings.cityLayout || 'grid' }));
+  prebake(arenaBakeCfg({ seed: nextSeed, size: game.nextSize, span: settings.citySpan, layout: settings.cityLayout || 'grid' }));
   await stashBetweenWards((game.mapIndex || 0) + 2);
   game.roadOpen = false; input.enabled = true;
   game.road = r;
@@ -1886,7 +1888,7 @@ async function roadTravel(side) {
 }
 game.roadTravel = roadTravel;
 // What the ward bake depends on: the ward (seed, size, layout) and the Low graphics preset (lite boxes).
-function arenaBakeCfg(cfg) { return { seed: cfg.seed, size: cfg.size || 'medium', layout: cfg.layout || 'organic', lite: perf().preset === 'low' }; }
+function arenaBakeCfg(cfg) { return { seed: cfg.seed, size: cfg.size || 'medium', span: snapSpan(cfg.span), layout: cfg.layout || 'organic', lite: perf().preset === 'low' }; }
 
 function campaignTypes(i) {
   const types = {};
@@ -1914,7 +1916,7 @@ async function buildZone(cfg) {
     await step('Raising the ward · streets, halls, water');
     const bc = arenaBakeCfg(cfg);
     const pb = hasBake(bc) ? await takeBake(bc) : null; // baked ahead in a worker, else the arena bakes it here
-    game.world = createArena(game, { seed: cfg.seed, size: cfg.size, layout: cfg.layout || 'organic', vegetation: cfg.vegetation, entry: cfg.entry, interiors: cfg.interiors ?? INTERIORS, lite: bc.lite, bake: pb?.bake, bakeSource: pb && `${pb.source}, ${Math.round(pb.ms)} ms` });
+    game.world = createArena(game, { seed: cfg.seed, size: cfg.size, span: snapSpan(cfg.span), layout: cfg.layout || 'organic', vegetation: cfg.vegetation, entry: cfg.entry, interiors: cfg.interiors ?? INTERIORS, lite: bc.lite, bake: pb?.bake, bakeSource: pb && `${pb.source}, ${Math.round(pb.ms)} ms` });
     if (game.world.stats) console.info('[ward]', JSON.stringify(game.world.stats));
   }
   applyPerf();
@@ -1973,7 +1975,9 @@ async function buildZone(cfg) {
   spawnHuman(true);
   game.enemies.targets = game.machineTargets();
   if (isAuthority) {
-    game.enemies.populate(Math.round(game.enemyCfg.count * game.wardMode.patrols)); // Close Ward fields dense patrols
+    // Close Ward fields dense patrols; a ward-size setting scales them with the ward's area (clamped)
+    const areaK = Math.min(1.6, Math.max(0.35, spanAreaScale(game.worldConfig?.size, game.worldConfig?.span)));
+    game.enemies.populate(Math.max(1, Math.round(game.enemyCfg.count * game.wardMode.patrols * areaK)));
     const npc = game.enemyCfg.npc || { on: true, squads: 2 };
     if (npc.on || game.side === 'machine') game.mercs.spawnSquads(npc.squads);
   }
@@ -2066,7 +2070,7 @@ async function travel(seed, entry, remoteCfg) {
   game.traveling = true;
   loading('Crossing into the next zone…');
   await new Promise((r) => setTimeout(r, 50));
-  const cfg = remoteCfg || { kind: 'arena', seed, size: normalizeWardSize(game.nextSize || settings.citySize), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
+  const cfg = remoteCfg || { kind: 'arena', seed, size: normalizeWardSize(game.nextSize || settings.citySize), span: snapSpan(settings.citySpan), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, entry, mapIndex: (game.mapIndex || 0) + 1 };
   if (!remoteCfg) game.net?.send({ t: 'mapnext', cfg });
   game.exitOpen = false; game.huntOn = false; // the hunt must not tick against a torn-down zone
   if (game.side !== 'machine' && !game.packReady && game.human?.alive && !game.human.machine) { game.pack = surplus(game.human, packCtx(game.human)); game.packReady = true; } // what you carry comes with you
@@ -2636,7 +2640,7 @@ async function startGame() {
       game.mode = settings.mode || 'skirmish';
       worldConfig = settings.world === 'google'
         ? { kind: 'google', seed: Math.floor(Math.random() * 1e9), lat: settings.glat ?? PLACES[0].lat, lng: settings.glng ?? PLACES[0].lng, place: settings.gplace || '', mapIndex: 0, mode: game.mode }
-        : { kind: 'arena', seed: benchSeed() ?? Math.floor(Math.random() * 1e9), size: normalizeWardSize(settings.citySize), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
+        : { kind: 'arena', seed: benchSeed() ?? Math.floor(Math.random() * 1e9), size: normalizeWardSize(settings.citySize), span: snapSpan(settings.citySpan), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: 0, mode: game.mode };
     } else game.mode = worldConfig.mode || 'skirmish';
     const resume = mode === 'solo' && game.side !== 'machine' ? game._resume : null; game._resume = null;
     game.money = 0;
@@ -2647,7 +2651,7 @@ async function startGame() {
     if (resume) {
       game.route = isValidRoute(resume.route) ? resume.route : null;
       game.mode = resume.mode || game.mode;
-      worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: normalizeWardSize(resume.size), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: resume.ward, mode: game.mode };
+      worldConfig = { kind: 'arena', seed: Math.floor(Math.random() * 1e9), size: normalizeWardSize(resume.size), span: snapSpan(settings.citySpan), layout: settings.cityLayout || 'grid', vegetation: (settings.veg ?? 60) / 100, interiors: INTERIORS, mapIndex: resume.ward, mode: game.mode };
       game.money = resume.money || 0;
       Object.assign(game.stats, resume.stats || {}, { start: performance.now() - (resume.stats?.start || 0) });
       Object.assign(game.bb, resume.bb || {});
@@ -2831,6 +2835,7 @@ function syncMenu() {
     ? `Campaign: a run of ${RUN_WARDS} wards. Fulfil each writ, then reach the postern before the hunt. New machine types join each ward; the Iron Margrave waits in the last.`
     : `Skirmish: a run of ${RUN_WARDS} wards with every machine type. Fulfil each writ, then reach the postern before the hunt. The Iron Margrave waits in the last.`;
   $('#city-size').value = normalizeWardSize(settings.citySize);
+  writeSpanUI();
   $('#city-layout').value = settings.cityLayout || 'grid';
   $('#side').value = settings.side || 'human';
   applySide($('#side').value);
@@ -2878,6 +2883,7 @@ function readMenu() {
   settings.mission = $('#mission-select').value;
   game.side = $('#side').value; settings.side = game.side;
   settings.citySize = $('#city-size').value;
+  settings.citySpan = $('#city-span-on').checked ? snapSpan(+$('#city-span').value) : 0;
   settings.cityLayout = $('#city-layout').value;
   settings.veg = +$('#veg').value;
   settings.timeOfDay = $('#opt-time').value; delete settings.nightRun;
@@ -2947,6 +2953,24 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
   if (game.running) { msg('Leave the current game to change mode.', true); return; }
   readMenu(); settings.mode = b.dataset.mode; saveSettings(); syncMenu();
 }));
+// Ward size: off = the mode's own size; on = every ward this edge length (400–1500 m).
+function spanNow() { return $('#city-span-on').checked ? snapSpan(+$('#city-span').value) : wardSpan($('#city-size').value); }
+function writeSpanUI() {
+  const s = snapSpan(settings.citySpan);
+  $('#city-span-on').checked = !!s;
+  $('#city-span').value = String(s || wardSpan(normalizeWardSize(settings.citySize)));
+  showSpan();
+}
+function showSpan() {
+  const on = $('#city-span-on').checked;
+  $('#city-span-row').classList.toggle('off', !on); $('#city-span').disabled = !on;
+  if (!on) $('#city-span').value = String(wardSpan($('#city-size').value));
+  $('#city-span-label').textContent = (on ? '' : 'Mode size: ') + fmtSpan(spanNow());
+  refreshCostBars?.();
+}
+['#city-span-on', '#city-size'].forEach((q) => $(q).addEventListener('change', () => { showSpan(); settings.citySpan = $('#city-span-on').checked ? snapSpan(+$('#city-span').value) : 0; saveSettings(); }));
+$('#city-span').addEventListener('input', showSpan);
+$('#city-span').addEventListener('change', () => { settings.citySpan = snapSpan(+$('#city-span').value); saveSettings(); });
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
 ['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens', '#opt-padtouch', '#opt-padlayout', '#opt-padnav', '#opt-padscale', '#opt-hudmin'].forEach((q) => $(q).addEventListener('change', readMenu));
@@ -3361,6 +3385,7 @@ function writePerfUI() {
   $('#perf-grass').checked = p.grass; $('#perf-grassd').value = String(p.grassD); $('#perf-fx').checked = p.fx; $('#perf-fires').checked = p.fires;
   $('#perf-pip').checked = p.pip; $('#perf-fps').checked = !!p.fps;
   $('#opt-shadows').checked = settings.shadows !== false; $('#opt-dof').checked = settings.blur === true;
+  if (typeof refreshCostBars === 'function') refreshCostBars();
 }
 function readPerf() {
   const p = perf();
@@ -3398,6 +3423,11 @@ document.querySelectorAll('#settings-tabs button').forEach((b) => b.addEventList
 }));
 setInterval(() => { const el = $('#fps-chip'); if (!el.hidden) el.textContent = `${Math.round(fpsAvg)} FPS`; }, 500);
 writePerfUI(); applyPerf();
+// Cost bars beside each graphics option, plus a total; they follow every change in the pane.
+const readCtl = (id) => { const el = document.getElementById(id); if (!el) return undefined; if (el.type === 'checkbox') return el.checked; const v = el.value; return v !== '' && !Number.isNaN(+v) ? +v : v; };
+var refreshCostBars = mountCostBars({ read: readCtl, span: spanNow });
+document.getElementById('mp-graphics')?.addEventListener('change', () => refreshCostBars());
+document.getElementById('perf-preset')?.addEventListener('change', () => refreshCostBars());
 
 
 // ---------- Real world (Google Photorealistic 3D Tiles) ----------
@@ -3458,7 +3488,7 @@ setInterval(() => {
   // One-line summaries under each Prepare tab, the Options choice and the Deploy bar.
   function summaries() {
     const mission = opt('#mission-select').replace('Random every game', 'Random mission');
-    const world = settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')} · ${opt('#city-layout')}`;
+    const world = settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')}${$('#city-span-on').checked ? ` ${snapSpan(+$('#city-span').value)} m` : ''} · ${opt('#city-layout')}`;
     set('sum-operator', `${$('#pilot').value || 'Pilot'} · ${$('#side').value === 'machine' ? 'Iron Host' : 'Free Folk'}`);
     set('sum-drone', opt('#design-select') || 'Mews');
     set('sum-mission', `${pressed('#mode-seg')} · ${mission} · ${opt('#opt-time').replace(' missions', '').replace('Mission decides (random)', 'Any time')}`);

@@ -27,7 +27,7 @@ export class Warfront {
     this.buildFactory(this.factory, world);
     // Forge-count dial: a Sundered Ward's second Demon Forge stands as far from the first as
     // the ward allows; the dead ground between them is where writs go stale.
-    const wantForges = game.wardMode?.forges || 1;
+    const wantForges = (world.span || 800) < 700 ? 1 : game.wardMode?.forges || 1; // a shrunk ward has room for one forge
     for (let k = 1; k < wantForges; k++) {
       let fb = null, fd = -1;
       for (let i = 0; i < 60; i++) {

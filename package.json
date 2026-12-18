@@ -19,7 +19,8 @@
     "soak": "node tools/soak.cjs",
     "hang": "node tools/hang.cjs",
     "bench": "node bench/run.mjs",
-    "bench:update": "node bench/run.mjs --update"
+    "bench:update": "node bench/run.mjs --update",
+    "bench:levers": "node bench/levers.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

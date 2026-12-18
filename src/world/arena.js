@@ -28,7 +28,8 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const mix = (a, b, t) => a + (b - a) * t;
 const DEG = Math.PI / 180;
 
-export const SIZES = { small: 600, medium: 800, large: 1100, huge: 1500 };
+export { SIZES } from './grid/ward.js';
+import { wardSpan, WARD_MARGIN } from './grid/ward.js';
 export const WATER_Y = -0.4;
 
 const tinted = (geo, tint) => {
@@ -58,8 +59,8 @@ export function createArena(ctx, opts = {}) {
   const { scene } = ctx;
   const world = phys.world;
   const seed = opts.seed ?? 1337;
-  const S = SIZES[opts.size] || SIZES.medium;
-  const H = S / 2 - 55;                     // playable half-extent
+  const S = wardSpan(opts.size, opts.span); // the ward-size setting overrides the mode's size
+  const H = S / 2 - WARD_MARGIN;                     // playable half-extent
   // Greenwood ward (seeded, ~1 in 4 unless the player turned vegetation right down): a mature forest
   // has taken the city: roads under soil, giant trees against the facades, trees rooted on tower roofs.
   const greenwood = rng(seed + 97)() < 0.25 && (opts.vegetation ?? 0.6) > 0.2;
@@ -2167,7 +2168,7 @@ export function createArena(ctx, opts = {}) {
   let sunOffset = new THREE.Vector3(120, 200, 80);
   let fogCfg = { on: true, mult: 1 };
   const api = {
-    name: 'Arena', seed, size: opts.size || 'medium', root, home, sun, ammoPos, bounds: H, buildings, lots: lotProps, trees, city,
+    name: 'Arena', seed, size: opts.size || 'medium', span: S, root, home, sun, ammoPos, bounds: H, buildings, lots: lotProps, trees, city,
     // Helipads on downtown towers: drone charging pads.
     pads: helipads.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: 'helipad' })),
     interiorSpots, overgrowth,

@@ -38,8 +38,8 @@ export function wardSig(w) {
   return `${w.nx}x${w.nz}:${h.toString(36)}`;
 }
 
-export function bakeKey({ seed, size = 'medium', lite = false, park = false, pool = '' }) {
-  return `grid:v${BAKE_VERSION}:${size}:${seed}:${lite ? 'lite' : 'full'}${park ? ':park' : ''}:${pool}`;
+export function bakeKey({ seed, size = 'medium', span = 0, lite = false, park = false, pool = '' }) {
+  return `grid:v${BAKE_VERSION}:${size}${span ? '@' + span : ''}:${seed}:${lite ? 'lite' : 'full'}${park ? ':park' : ''}:${pool}`;
 }
 
 // sRGB hex to linear floats, as THREE.Color(hex) gives with colour management on.
