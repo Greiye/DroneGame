@@ -16,7 +16,7 @@ import { groundChunks, structureBoxes, propBoxes, navLines, MAT_COL } from '../g
 import { rng } from '../grid/rng.js';
 
 // Bump when bakeGrid's output changes, so stale IndexedDB entries are ignored.
-export const BAKE_VERSION = 2; // 2: the city fills the whole ward (no park)
+export const BAKE_VERSION = 3; // 2: the city fills the whole ward (no park); 3: blockades
 export const BUCKET = 192; // metres; same tiles arena.js merges static geometry into
 export const UV_TILE = 2; // metres per texture repeat on box faces (projUV(g, 2) in arena.js)
 
@@ -155,7 +155,7 @@ export function bakeGrid(w, { seed = 0, lite = false } = {}) {
   // Props, in ward order with the same stream as before (rng(seed + 61)), so a prop looks the same baked or not.
   const pr = rng(seed + 61);
   const lamps = [], dynamic = [], containers = [], navRects = [], lowCover = [], highCover = [];
-  for (const rec of w.props || []) {
+  for (const rec of [...(w.props || []), ...(w.blockades || [])]) {
     const o = propBoxes(rec, pr);
     const raised = rec.y > w.heightAt(rec.x, rec.z) + 1.5; // up on a deck: the 2D nav and cover maps are for the ground
     if (o.lamp) { lamps.push(o.lamp); continue; }

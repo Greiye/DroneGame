@@ -336,7 +336,18 @@ export function createPlacer(w, { r = Math.random, reserved = () => false } = {}
     const k = hk(x, z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(rec);
     return rec;
   }
-  const api = { tryPlace, placed, why: null, check };
+  /* Take a placed record out (it no longer blocks later snaps). */
+  function remove(rec) {
+    const i = placed.indexOf(rec); if (i >= 0) placed.splice(i, 1);
+    const L = hash.get(hk(rec.x, rec.z)); if (L) { const j = L.indexOf(rec); if (j >= 0) L.splice(j, 1); }
+    if (count[rec.kind]) count[rec.kind]--;
+  }
+  /* Mark ground as taken by something that is not a snapped prop (a blockade): later snaps keep clear. */
+  function occupy(o) {
+    const rec = { ...o, clear: o.clear ?? 0.5, box: obb(o.x, o.z, o.yaw, o.w / 2, o.d / 2) };
+    const k = hk(o.x, o.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(rec);
+  }
+  const api = { tryPlace, placed, why: null, check, remove, occupy };
   return api;
 }
 

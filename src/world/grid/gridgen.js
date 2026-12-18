@@ -485,6 +485,61 @@ export function generateGridWard(o) {
   ward.occupied = (x, z) => inBuilding(x, z) || st.inStruct(x, z);
   ward.sockets = buildSockets(ward, { gates, reserved });
   ward.props = placeProps(ward, { r: o.propRng || r, reserved });
+  // ---------- blockades ----------
+  // Break the grid: each block gets 1-3 of the road runs on its edges shut by an impassable heap
+  // (car heaps, a fallen building, a wrecked war-mech, a dead tank, an old military roadblock), so
+  // nobody cuts straight across the ward. A run is shut only while every junction stays reachable,
+  // never within 60 m of a gate, never on a ramp or a tunnel, and every block keeps one open side.
+  // Its own rng stream, so the rest of the layout is unchanged.
+  ward.blockades = [];
+  if (o.blockades !== false) {
+    const br = o.blockRng || rng(0xb10c ^ Math.floor(x0 * 131 + z0 * 7));
+    const BLOCK_KINDS = ['cars', 'cars', 'collapse', 'mech', 'tank', 'military', 'military'];
+    const shut = new Set(), runOf = runs.filter((ru) => ru.jl >= 0 && ru.jr >= 0 && ru.jl !== ru.jr);
+    const adjJ = () => { const A = junctions.map(() => []); for (const ru of runOf) if (!shut.has(ru)) { A[ru.jl].push(ru.jr); A[ru.jr].push(ru.jl); } return A; };
+    const reach = () => { const A = adjJ(), seen = new Uint8Array(junctions.length), st = [0]; seen[0] = 1; let n = 1; while (st.length) for (const q of A[st.pop()]) if (!seen[q]) { seen[q] = 1; n++; st.push(q); } return n; };
+    const full = junctions.length ? reach() : 0;
+    const sides = (b) => runOf.filter((ru) => { const s = ru.seg;
+      if (s.axis === 'h') return (s.c1 === b.j0 - 1 || s.c0 === b.j1 + 1) && ru.a0 <= b.i1 && ru.a1 >= b.i0;
+      return (s.c1 === b.i0 - 1 || s.c0 === b.i1 + 1) && ru.a0 <= b.j1 && ru.a1 >= b.j0; });
+    const spot = (ru) => { // a level, open tile near one end of the run
+      const s = ru.seg, n = ru.a1 - ru.a0 + 1, tiles = [];
+      for (let a = ru.a0; a <= ru.a1; a++) {
+        let ok = true;
+        for (let c = s.c0; c <= s.c1 && ok; c++) { const t = s.axis === 'h' ? id(a, c) : id(c, a); if (t < 0 || ramp[t] || tun[t] || !isRoad(kind[t])) ok = false; }
+        if (ok) tiles.push(a);
+      }
+      if (!tiles.length || n < 2) return null;
+      const a = br() < 0.5 ? tiles[Math.min(1, tiles.length - 1)] : tiles[Math.max(0, tiles.length - 2)];
+      const cc = (s.c0 + s.c1 + 1) / 2;
+      const x = s.axis === 'h' ? cx(a) : gx0 + cc * TILE, z = s.axis === 'h' ? gz0 + cc * TILE : cz(a);
+      if (gates.some((g) => Math.hypot(g.x - x, g.z - z) < 60) || reserved(x, z, 10)) return null;
+      return { a, x, z };
+    };
+    const order = blocks.slice();
+    for (let k = order.length - 1; k > 0; k--) { const q = Math.floor(br() * (k + 1)); [order[k], order[q]] = [order[q], order[k]]; }
+    for (const b of order) {
+      const S = sides(b); if (S.length < 2) continue;
+      const want = Math.min(1 + Math.floor(br() * 3), S.length - 1);
+      const cand = S.filter((ru) => !shut.has(ru));
+      for (let k = cand.length - 1; k > 0; k--) { const q = Math.floor(br() * (k + 1)); [cand[k], cand[q]] = [cand[q], cand[k]]; }
+      for (const ru of cand) {
+        if (S.filter((q) => shut.has(q)).length >= want) break;
+        const p = spot(ru); if (!p) continue;
+        shut.add(ru);
+        if (reach() < full) { shut.delete(ru); continue; }
+        const s = ru.seg, t = s.axis === 'h' ? id(p.a, s.c0) : id(s.c0, p.a);
+        const sub = BLOCK_KINDS[Math.floor(br() * BLOCK_KINDS.length)];
+        ward.blockades.push({ kind: 'blockade', sub, x: p.x, y: surf(t, p.x, p.z), z: p.z, yaw: s.axis === 'h' ? Math.PI / 2 : 0, w: s.w * TILE + 0.6, d: 3.6, cover: 'high', blocksNav: true, dynamic: false, run: [ru.jl, ru.jr] });
+      }
+    }
+    // Clear the props a heap lands on. The heaps stay out of ward.props (they are not snapped props);
+    // the bake builds them like props (boxes, a collider, nav, cover) after the snapped ones.
+    const under = (q) => ward.blockades.some((B) => { const c = Math.cos(B.yaw), sn = Math.sin(B.yaw), dx = q.x - B.x, dz = q.z - B.z; const lx = dx * c - dz * sn, lz = dx * sn + dz * c; return Math.abs(lx) < B.w / 2 + 0.8 && Math.abs(lz) < B.d / 2 + 1.5; });
+    for (const q of ward.props.filter(under)) ward.placer?.remove(q);
+    ward.props = ward.props.filter((q) => !under(q));
+    for (const B of ward.blockades) ward.placer?.occupy(B);
+  }
   void seedSalt;
   return ward;
 }
