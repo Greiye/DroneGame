@@ -51,11 +51,12 @@ body.hud-term .overlay:not(#menu)::before {
 }
 
 /* Type: everything in the window is the terminal face. */
-body.hud-term :is(.panel, .dead-box, .poster-card) :is(h2, h3, h4, p, .hint, label, th, td, small, b, span, li, summary) {
+body.hud-term :is(.panel, .dead-box, .poster-card) :is(h3, h4, p, .hint, label, th, td, small, b, span, li, summary) {
   font-family: var(--tf) !important;
 }
 body.hud-term :is(.panel, .dead-box) h2 {
-  font: 400 clamp(2rem, 5.5vw, 3rem)/1 var(--tf) !important; letter-spacing: .1em !important; text-transform: uppercase !important;
+  /* titles keep the Jacquard 12 accent face (pixel blackletter); body text is VT323 */
+  font: 400 clamp(2rem, 5.5vw, 3rem)/1 var(--f-accent, var(--tf)) !important; letter-spacing: .05em !important;
   color: var(--tp) !important; text-shadow: var(--tp-glow), 0 0 18px color-mix(in srgb, var(--tp) 35%, transparent);
   margin: 8px 0 4px;
 }
