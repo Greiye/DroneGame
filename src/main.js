@@ -36,7 +36,7 @@ import { createTransport, randomRoomCode } from './net/transport.js';
 import { Session } from './net/session.js';
 // Builder and OperatorView are lazy chunks: menu-only 3D previews, not needed to play.
 import { Ambient } from './world/ambient.js';
-import { soldierMaterial } from './game/models.js';
+import { soldierMaterial, SOLDIER_MODELS } from './game/models.js';
 import { CoverMap } from './ai/cover.js';
 import { NavGrid } from './ai/nav.js';
 import { AlertMap, ALERT_NAMES } from './ai/alert.js';
@@ -2040,7 +2040,7 @@ async function warmShaders() {
   // Things that join the scene only later (the first soldier, a hunt wave's kit) get a stand-in, lit by the scene.
   const zoo = new THREE.Group();
   const zooGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
-  zoo.add(new THREE.Mesh(zooGeo, soldierMaterial()), new THREE.InstancedMesh(zooGeo, soldierMaterial(), 1)); // soldiers draw both ways
+  for (const sm of SOLDIER_MODELS) zoo.add(new THREE.Mesh(zooGeo, soldierMaterial('rifle', 0, sm)), new THREE.InstancedMesh(zooGeo, soldierMaterial('rifle', 0, sm), 1)); // both soldier models draw both ways
   const toScreen = new THREE.Scene();
   for (const m of [hackCam.mat, droneCam.quad.material]) toScreen.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
   const prevRT = renderer.getRenderTarget();

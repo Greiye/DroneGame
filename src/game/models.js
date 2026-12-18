@@ -1,6 +1,7 @@
 /* Runtime side of tools/convert-models.mjs: decode the embedded, quantized model data into
-   BufferGeometries, plus shared materials (trooper atlas with per-kit recolouring, palette atlas). */
+   BufferGeometries, plus shared materials (soldier atlases with per-kit recolouring, palette atlas). */
 import * as THREE from 'three';
+import SOLDIER from '../assets/soldierModel.js';
 import TROOPER from '../assets/trooperModel.js';
 import PROPS from '../assets/propModels.js';
 import KIT from '../assets/kitModels.js';
@@ -42,8 +43,10 @@ export function modelTexture(file, smooth = false) {
   return texCache.get(file);
 }
 
-// ---------- soldier: the trooper (tools/make-trooper.py, an original camo soldier, 1024 px atlas) ----------
-// Camo colours per kit: [base (the light patches), panels (the dark patches)].
+// ---------- soldiers: two models, the rebel (CC0 "Modern Rebel Soldier") and the trooper ----------
+// (tools/make-trooper.py, an original low-poly camo soldier). Both share the humanoid pivots and the
+// kit colours: [base, panels]. On the rebel these are the tan cloth and grey reinforcements, on the
+// trooper the light and dark camo patches.
 export const KIT_COLORS = {
   rifle: ['#b39a74', '#7d8378'],
   gunner: ['#6f7448', '#3f4a33'],
@@ -54,37 +57,54 @@ export const KIT_COLORS = {
   survivor: ['#8a8070', '#6a6258'],
   player: ['#a08c68', '#5f6a5a'],
 };
-const soldierGeos = {};
-for (const [k, v] of Object.entries(TROOPER)) soldierGeos[k] = decodeGeo(v.g);
-const soldierMats = new Map();
-// The camo cloth is the left half of the atlas. The shader recolours it by brightness (light patches
-// take the kit base, darker ones the panel colour, the black streaks stay black) and keeps part of the
-// painted camo, so each kit reads as its own camo. Gear, skin, boots and helmet are left as painted.
-export function soldierMaterial(kit = 'rifle', jitter = 0) {
-  const key = kit + ':' + jitter.toFixed(2);
-  if (soldierMats.has(key)) return soldierMats.get(key);
-  const [a, b] = KIT_COLORS[kit] || KIT_COLORS.rifle;
-  const base = new THREE.Color(a).offsetHSL(0, 0, jitter), panel = new THREE.Color(b).offsetHSL(0, 0, jitter * 0.6);
-  const m = new THREE.MeshStandardMaterial({ map: modelTexture('trooper.webp', true), roughness: 0.9, metalness: 0 });
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uBase = { value: base }; sh.uniforms.uPanel = { value: panel };
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uBase; uniform vec3 uPanel;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-      if (vMapUv.x < 0.5) {
+export const SOLDIER_MODELS = ['rebel', 'trooper'];
+const SOLDIER_DATA = { rebel: SOLDIER, trooper: TROOPER };
+const soldierGeos = { rebel: {}, trooper: {} };
+for (const [k, v] of Object.entries(SOLDIER_DATA)) for (const [p, d] of Object.entries(v)) soldierGeos[k][p] = decodeGeo(d.g);
+// Rebel: its tan cloth is the saturated part of the texture and the panels the greyer part, so the
+// shader splits them by saturation and repaints each with the kit colour, keeping the shading.
+const REBEL_TINT = `if (vMapUv.x < 0.6666) {
+        vec3 c = diffuseColor.rgb;
+        float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+        float sat = (mx - mn) / max(mx, 1e-3);
+        float lum = dot(c, vec3(0.299, 0.587, 0.114));
+        float tan = smoothstep(0.24, 0.34, sat);
+        vec3 tint = mix(uPanel / 0.28, uBase / 0.42, tan);
+        diffuseColor.rgb = clamp(tint * lum * 0.55, 0.0, 1.0);
+      }`;
+// Trooper: the camo cloth is the left half of its atlas, recoloured by brightness (light patches take
+// the base, darker ones the panel colour, black streaks stay black), keeping part of the painted camo.
+const TROOPER_TINT = `if (vMapUv.x < 0.5) {
         vec3 c = diffuseColor.rgb;
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
         vec3 tint = mix(uPanel * 0.55, uBase, smoothstep(0.05, 0.3, lum)) * mix(0.3, 1.0, smoothstep(0.015, 0.06, lum));
         diffuseColor.rgb = mix(c, tint, 0.7);
-      }`);
+      }`;
+const soldierMats = new Map();
+export function soldierMaterial(kit = 'rifle', jitter = 0, model = 'rebel') {
+  if (!SOLDIER_DATA[model]) model = 'rebel';
+  const key = model + ':' + kit + ':' + jitter.toFixed(2);
+  if (soldierMats.has(key)) return soldierMats.get(key);
+  const [a, b] = KIT_COLORS[kit] || KIT_COLORS.rifle;
+  const base = new THREE.Color(a).offsetHSL(0, 0, jitter), panel = new THREE.Color(b).offsetHSL(0, 0, jitter * 0.6);
+  const trooper = model === 'trooper';
+  const map = trooper ? modelTexture('trooper.webp', true) : modelTexture('soldier.png');
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uBase = { value: base }; sh.uniforms.uPanel = { value: panel };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uBase; uniform vec3 uPanel;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n      ' + (trooper ? TROOPER_TINT : REBEL_TINT));
   };
-  m.customProgramCacheKey = () => 'soldier-kit';
+  m.customProgramCacheKey = () => (trooper ? 'trooper-kit' : 'soldier-kit');
   m.userData.heat = 0.8;
   soldierMats.set(key, m);
   return m;
 }
-export const soldierGeo = (pivot) => soldierGeos[pivot];
-export const soldierJoint = (pivot) => TROOPER[pivot].at;
+export const soldierGeo = (pivot, model = 'rebel') => (soldierGeos[model] || soldierGeos.rebel)[pivot];
+export const soldierJoint = (pivot, model = 'rebel') => (SOLDIER_DATA[model] || SOLDIER)[pivot].at;
+// Which soldier model an NPC wears: half and half, from a 0..1 roll (Math.random or a seeded rng).
+export const pickSoldierModel = (roll = Math.random()) => SOLDIER_MODELS[Math.min(1, Math.floor(roll * 2))];
 
 // ---------- machine endoskeleton (tools/cut-robot.py; rigged base mesh, CC0) ----------
 const robotGeos = {};
