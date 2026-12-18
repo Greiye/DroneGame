@@ -5,6 +5,7 @@ import './ui/coldOpen.css';
 import './ui/accent.css';
 import './ui/fieldHud.css';
 import './ui/terminal.css';
+import './ui/menuIntro.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP, R, GROUPS, own, disown } from './core/physics.js';
@@ -121,6 +122,8 @@ if (settings.flatLight) patchFlatLight(); // before any shader compiles
 if (!settings.blurDefault) { settings.blur = false; settings.blurDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 // Bodycam sensor chain is the Falconer view now: on by default, once (Settings can turn it off).
 if (!settings.bodycamDefault) { settings.bodycam = true; settings.bodycamDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
+// Scanlines + light glitch on the menu and intro art (Options > Display can turn it off).
+document.body.classList.toggle('art-fx', settings.artFx !== false);
 const CO_SEEN = 'skydrone.coldopen'; // set once the cold open was finished or skipped
 const saveSettings = () => store.set('skydrone.settings', JSON.stringify(settings));
 let menuUI = null; // the main menu (src/ui/menuView.js), mounted once the menu's controls are wired
@@ -2950,6 +2953,7 @@ function syncMenu() {
   $('#opt-fogd').value = Math.round((settings.fogMult || 1) * 100); $('#fogd-label').textContent = `${$('#opt-fogd').value}%`;
   $('#opt-bodycam').checked = !!settings.bodycam;
   $('#opt-telemetry').checked = settings.telemetry !== false;
+  $('#opt-artfx').checked = settings.artFx !== false;
   $('#opt-hints').checked = settings.hints !== false;
   $('#opt-intro').checked = !store.get(CO_SEEN) || !!settings.replayIntro;
   $('#opt-dof').checked = settings.blur === true;
@@ -2999,6 +3003,7 @@ function readMenu() {
   settings.fogMult = +$('#opt-fogd').value / 100;
   settings.bodycam = $('#opt-bodycam').checked;
   settings.telemetry = $('#opt-telemetry').checked;
+  settings.artFx = $('#opt-artfx').checked; document.body.classList.toggle('art-fx', settings.artFx);
   settings.hints = $('#opt-hints').checked;
   { const want = $('#opt-intro').checked; if (!want && !store.get(CO_SEEN)) store.set(CO_SEEN, '1'); settings.replayIntro = want && !!store.get(CO_SEEN); }
   settings.blur = $('#opt-dof').checked;
@@ -3075,7 +3080,7 @@ $('#city-span').addEventListener('input', showSpan);
 $('#city-span').addEventListener('change', () => { settings.citySpan = snapSpan(+$('#city-span').value); saveSettings(); });
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-shoulder', '#opt-flatlight', '#opt-wear', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens', '#opt-padtouch', '#opt-padlayout', '#opt-padnav', '#opt-padscale', '#opt-hudmin'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-shoulder', '#opt-flatlight', '#opt-wear', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-artfx', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens', '#opt-padtouch', '#opt-padlayout', '#opt-padnav', '#opt-padscale', '#opt-hudmin'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-padscale').addEventListener('input', readMenu);
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
