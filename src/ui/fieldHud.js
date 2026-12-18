@@ -5,6 +5,8 @@
 import { HUMAN_WEAPONS } from '../game/human.js';
 import { spareBolts } from '../game/magazine.js';
 
+import { FaceMood, epithet as epithetOf } from '../game/profile.js';
+import { drawPortrait } from './profileView.js';
 import { DIRS, STRIP_W, bearingOf, angDiff, stripX, whiteIfCool } from './compass.js';
 
 const el = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; parent?.appendChild(e); return e; };
@@ -31,6 +33,7 @@ export class FieldHud {
     this.timer = el('div', 'fh-timer', cp);
     // Vitals
     const v = el('div', 'fh-vitals', root);
+    this.face = el('canvas', 'fh-face', v); this.face.width = this.face.height = 96; this.face.hidden = true;
     this.name = el('div', 'fh-name', v);
     this.hp = el('div', 'fh-bar hp', v, '<i></i>');
     this.st = el('div', 'fh-bar st', v, '<i></i>');
@@ -38,6 +41,13 @@ export class FieldHud {
     this.cards = el('div', 'fh-cards', root);
     this.cardEls = [];
     this.big = el('div', 'fh-card big', this.cards, '<b class="slot"></b><b class="nm"></b><div class="ammo"><span class="mag"></span><small></small></div>');
+  }
+
+  // The player profile's face (null: none). It reacts to the fight through FaceMood.
+  setProfile(character) {
+    this.character = character; this.mood = character ? new FaceMood(character) : null; this.expr = null;
+    this.face.hidden = !character;
+    this.title = character ? epithetOf(character) : '';
   }
 
   hide() { if (!this.root.hidden) this.root.hidden = true; }
@@ -84,7 +94,12 @@ export class FieldHud {
     setText(this.timer, tt);
     this.timer.classList.toggle('low', !!game.huntOn || (left !== null && left < 20));
     // ---- vitals ----
-    setText(this.name, game.pilotName || 'Falconer');
+    setText(this.name, `${game.pilotName || 'Falconer'}${this.title ? ` ${this.title}` : ''}`);
+    if (this.mood) {
+      const now = performance.now(), dt = Math.min(0.25, (now - (this.lastT || now)) / 1000); this.lastT = now;
+      const ex = this.mood.update(dt, { hp: h.hp, maxHp: h.maxHp || 100, kills: game.stats?.kills || 0 });
+      if (ex !== this.expr) { this.expr = ex; drawPortrait(this.face, this.character, ex); }
+    }
     const hpF = Math.max(0, h.hp / (h.maxHp || 100));
     this.hp.firstChild.style.width = `${(hpF * 100).toFixed(1)}%`;
     this.hp.classList.toggle('low', hpF < 0.35);

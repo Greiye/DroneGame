@@ -197,7 +197,21 @@
         </div>
         <div class="ms-panes">
           <div class="ms-pane" role="tabpanel" id="mp-operator" aria-labelledby="mt-operator" data-pane="operator" hidden>
-          <section>
+          <section id="profile-sec" class="pf">
+        <label>Character</label>
+        <div class="pf-card">
+          <canvas id="pf-face" width="96" height="96" aria-label="Your Falconer's face"></canvas>
+          <div class="pf-who"><b id="pf-name">No character</b> <i id="pf-title"></i> <span id="pf-edited" class="pf-tag" title="The file did not match its checksum: it was edited by hand. It loaded anyway." hidden>Edited outside the maker</span><small id="pf-stats"></small></div>
+        </div>
+        <div class="row">
+          <button id="btn-maker" class="ghost" type="button">Character maker</button>
+          <button id="btn-pf-import" class="ghost" type="button">Import</button>
+          <button id="btn-pf-export" class="ghost" type="button">Export</button>
+          <button id="btn-pf-clear" class="ghost" type="button">Clear</button>
+          <input id="pf-file" type="file" accept="application/json,.json" hidden>
+        </div>
+        <p id="pf-hint" class="hint"></p>
+      </section><section>
         <label for="pilot">Pilot name</label>
         <input id="pilot" type="text" maxlength="16" placeholder="Pilot">
       </section><section>
@@ -667,6 +681,17 @@
     </section>
 
     <p id="menu-msg" role="status"></p>
+  </div>
+
+  <!-- ===================== CHARACTER MAKER (Greiye/character-designer) ===================== -->
+  <div id="maker" class="overlay" hidden>
+    <div class="builder maker">
+      <header>
+        <h2>CHARACTER <span>MAKER</span></h2>
+        <div class="row"><button id="btn-mk-close" class="ghost" type="button">Cancel</button><button id="btn-mk-use" class="primary" type="button">Use this Falconer</button></div>
+      </header>
+      <div class="mk-host"></div>
+    </div>
   </div>
 
   <!-- ===================== BOT BUILDER ===================== -->

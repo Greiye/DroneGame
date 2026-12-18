@@ -80,6 +80,8 @@ import { HackDeck } from './game/hacking.js';
 import { Vehicles } from './game/vehicles.js';
 import { Hud } from './ui/hud.js';
 import { FieldHud } from './ui/fieldHud.js';
+import { ProfileCard } from './ui/profileView.js';
+import { callsign, epithet } from './game/profile.js';
 import { patchFlatLight } from './core/flatLight.js';
 import { ScreenFx } from './ui/screenFx.js';
 import { ActionWheel } from './ui/actionWheel.js';
@@ -3607,7 +3609,7 @@ setInterval(() => {
   function summaries() {
     const mission = opt('#mission-select').replace('Random every game', 'Random mission');
     const world = settings.world === 'google' ? `Real world · ${settings.gplace || PLACES[0].name}` : `${opt('#city-size')}${$('#city-span-on').checked ? ` ${snapSpan(+$('#city-span').value)} m` : ''} · ${opt('#city-layout')}`;
-    set('sum-operator', `${$('#pilot').value || 'Pilot'} · ${$('#side').value === 'machine' ? 'Iron Host' : 'Free Folk'}`);
+    set('sum-operator', `${$('#pilot').value || 'Pilot'}${game.profile ? ` ${epithet(game.profile.character)}`.trimEnd() : ''} · ${$('#side').value === 'machine' ? 'Iron Host' : 'Free Folk'}`);
     set('sum-drone', opt('#design-select') || 'Mews');
     set('sum-mission', `${pressed('#mode-seg')} · ${mission} · ${opt('#opt-time').replace(' missions', '').replace('Mission decides (random)', 'Any time')}`);
     set('sum-world', settings.world === 'google' ? world : `${world} · overgrowth ${$('#veg').value}%`);
@@ -3627,6 +3629,20 @@ setInterval(() => {
   panel.addEventListener('input', () => queueMicrotask(summaries));
   panel.addEventListener('change', () => queueMicrotask(summaries));
   panel.addEventListener('click', () => setTimeout(summaries, 0));
+  // Player profile: a character from the Greiye character maker is your Falconer (name, epithet, HUD face).
+  new ProfileCard($('#profile-sec'), {
+    onApply: (p, chosen) => {
+      game.profile = p;
+      fieldHud.setProfile(p?.character || null);
+      // A character chosen here names the pilot; one picked up from the web maker only fills a default name.
+      if (p && (chosen || !settings.pilot || settings.pilot === 'Pilot')) {
+        game.pilotName = settings.pilot = callsign(p.character);
+        $('#pilot').value = game.pilotName;
+        saveSettings();
+      }
+      summaries();
+    },
+  });
   summaries();
   // The menu reopens after the loadout, stash and Mews screens close: refresh, but stay on the same screen.
   new MutationObserver(() => { if (!$('#menu').hidden) { summaries(); menuUI.sync(); menuUI.focusDefault(); } }).observe($('#menu'), { attributes: true, attributeFilter: ['hidden'] });
