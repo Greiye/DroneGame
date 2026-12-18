@@ -223,8 +223,10 @@ const FeedShader = {
           float green = clamp((col.g - max(col.r, col.b)) / max(col.g, 0.02) * 2.2, 0.0, 1.0);
           col = mix(col, vec3(dot(col, vec3(0.62, 0.95, 0.2)), dot(col, vec3(0.5, 0.78, 0.18)), dot(col, vec3(0.25, 0.42, 0.12))), green * 0.7);
           // Split tone: shadows lean blue, lights lean warm; a gentle S-curve for contrast.
+          // The contrast curve only bites in the mid-tones: on the darks it would crush shade to black.
           vec3 sc = col * col * (3.0 - 2.0 * col);
-          col = mix(col, sc, 0.35);
+          col = mix(col, sc, 0.35 * smoothstep(0.12, 0.45, l));
+          col += vec3(0.018, 0.026, 0.042) * (1.0 - smoothstep(0.0, 0.3, l)); // shadows lift to a cool blue, never black
           col *= mix(vec3(0.87, 0.95, 1.1), vec3(1.12, 1.0, 0.84), smoothstep(0.06, 0.55, l));
           if (!skyPx) {
             // Height haze: thick near the ground, thin up high; warm toward the sun, blue away from it.
