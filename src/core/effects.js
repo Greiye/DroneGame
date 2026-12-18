@@ -239,9 +239,10 @@ const FeedShader = {
             col = mix(col, vec3(dot(col, vec3(0.333))), fogA * 0.25);
           }
           // Glow: a cheap 12-tap ring around bright pixels, strongest toward the sun.
+          // Skipped when frames run slow (bcQuality, the feed's auto quality): 12 taps cost on weak GPUs.
           vec2 px = 1.0 / res;
           vec3 bl = vec3(0.0);
-          for (int i = 0; i < 12; i++) {
+          if (bcQuality > 0.5) for (int i = 0; i < 12; i++) {
             float a = float(i) * 0.5236;
             vec2 o = vec2(cos(a), sin(a)) * (float(i - (i / 2) * 2) * 10.0 + 8.0) * px * (res.y / 720.0);
             vec3 s = texture2D(tDiffuse, uv + o).rgb;
