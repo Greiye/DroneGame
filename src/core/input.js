@@ -238,20 +238,21 @@ export class Input {
       if (m.keys?.some((k) => this.keys.has(k)) || m.mouse?.some((b) => this.mouse.has(b)) ||
         m.pad?.some((i) => p.buttons[i]) || this.touch.held.has(name)) this.now.add(name);
     }
-    for (const [n, q] of this.pulses) { this.now.add(n); if (--q.polls <= 0) this.pulses.delete(n); }
     // Gamepad action wheel: RB held past 0.22 s opens it, the right stick points, letting go picks.
     const W = this.radial;
     if (this.scheme === 'human' && !this.hackMode && p.connected) {
       const rb = !!p.buttons[5], t = (this.polls = (this.polls || 0) + 1);
       if (!this.keys.has('KeyG')) this.now.delete('grenade'); // RB is the wheel now; a tap still throws (below)
       if (rb && !W.down) W.down = t;
-      if (rb && !W.open && t - W.down > 13) // ~0.22 s { W.open = true; W.src = 'pad'; W.x = W.y = 0; }
+      if (rb && !W.open && t - W.down > 13) { W.open = true; W.src = 'pad'; W.x = W.y = 0; } // ~0.22 s
       if (W.open && W.src === 'pad') { W.x = p.rx; W.y = p.ry; }
       if (!rb && W.down) {
         if (W.open && W.src === 'pad') { W.open = false; W.pick = 'release'; } else if (!W.open) this.pulse('grenade');
         W.down = 0;
       }
     } else if (W.src === 'pad' && W.open) { W.open = false; W.down = 0; }
+    // After the wheel block: it drops RB's own grenade press, and must not drop a pulsed one.
+    for (const [n, q] of this.pulses) { this.now.add(n); if (--q.polls <= 0) this.pulses.delete(n); }
     // Hack terminal open: X / Y / B answer options 1 / 2 / 3 instead of reload / swap / crouch.
     if (this.hackMode && this.scheme === 'human' && this.device === 'pad') {
       this.now.delete('reload'); this.now.delete('swap'); this.now.delete('crouch');

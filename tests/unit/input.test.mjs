@@ -238,3 +238,16 @@ test('wheel delta accumulates and is consumed', () => {
   assert.equal(inp.takeWheel(), 70);
   assert.equal(inp.takeWheel(), 0);
 });
+
+test('gamepad action wheel: holding RB opens it, a quick tap still throws a grenade', () => {
+  inp.scheme = 'human';
+  pads = [pad({ pressed: [5] })];
+  for (let i = 0; i < 20; i++) inp.poll();
+  assert.equal(inp.radial.open, true, 'held ~0.3 s: wheel open');
+  pads = [pad()]; inp.poll();
+  assert.equal(inp.radial.open, false);
+  assert.equal(inp.radial.pick, 'release');
+  pads = [pad({ pressed: [5] })]; inp.poll(); inp.poll();
+  pads = [pad()]; inp.poll(); inp.poll();
+  assert.equal(inp.held('grenade'), true, 'tap throws');
+});
