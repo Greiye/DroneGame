@@ -2375,7 +2375,7 @@ export function createArena(ctx, opts = {}) {
       scene.fog = fogCfg.on ? new THREE.FogExp2(t.fog, t.density * fogCfg.mult) : null;
     },
     get fogDensity() { return scene.fog ? scene.fog.density : 0; },
-    waterLevelAt, waterDepthAt, deepAt, floodY: FLOOD_Y, machineRoad, greenwood, floodRooms,
+    waterLevelAt, waterDepthAt, deepAt, floodY: FLOOD_Y, machineRoad, greenwood, floodRooms, blockades: GRID ? city.blockades || [] : [],
     get roofTreesPlanted() { return roofPlantedAt; },
     groundAt: (x, z) => deckAt(x, z) ?? heightAt(x, z), tunnels: GRID ? city.tunnels : TUNNELS,
     // Grid wards: retaining walls block the nav grid; stair runs open them again (src/world/gridward.js).
