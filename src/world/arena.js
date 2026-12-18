@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { R, phys, GROUPS, own, disown, raycast } from '../core/physics.js';
-import { pixelTextures, projUV, skylineAtlas } from './pixeltex.js';
+import { pixelTextures, projUV, facadeAtlas } from './pixeltex.js';
 import { generateCity } from './citygen.js';
 import { generateGridWard } from './grid/gridgen.js';
 import { wardLayout } from './grid/ward.js';
@@ -396,36 +396,77 @@ export function createArena(ctx, opts = {}) {
   }
 
   // ---------- skyline: the Unending Burgh beyond the walls ----------
-  // Flat cards of tall ruined towers in three rows up the mountain slopes, all facing the centre and
-  // merged into one mesh. A second, additive copy carries the lit windows for dusk and night.
-  const sky = skylineAtlas(seed);
+  // Low-poly tower volumes (boxes, some with a setback or a spire) in three overlapping rows up the
+  // slopes, so the sky never shows between silhouettes from any angle. In front of them, a ring of
+  // tall facade blocks stands just past the playable edge: unenterable, impassable (one box collider
+  // each) and tall enough to hide the old mountain slope. All of it is one merged mesh with an
+  // opaque facade atlas; a second, additive copy carries the lit windows for dusk and night.
+  const sky = facadeAtlas(seed);
   const skyGeos = [];
+  const FACE_SHADE = [1, 0.7, 0.96, 0.5, 0.86, 0.78]; // +x -x +y -y +z -z: a cheap fixed light on unlit material
+  const skyVol = (x, z, yaw, w, d, h, y0, sr, crown = true) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    g.translate(0, h / 2, 0);
+    const uv = g.attributes.uv, n = uv.count, col = new Float32Array(n * 3);
+    for (let f = 0; f < 6; f++) {
+      const c = Math.floor(sr() * 8), top = f === 2 || f === 3;
+      for (let i = f * 4; i < f * 4 + 4; i++) {
+        if (top) uv.setXY(i, (c + 0.5) / 8, sky.roofV);
+        else uv.setXY(i, (c + 0.04 + uv.getX(i) * 0.92) / 8, uv.getY(i) * h / 160);
+        col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = FACE_SHADE[f];
+      }
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.rotateY(yaw); g.translate(x, y0, z);
+    skyGeos.push(g);
+    if (!crown) return;
+    const k = sr();
+    if (k < 0.3) skyVol(x, z, yaw, w * (0.45 + sr() * 0.25), d * (0.45 + sr() * 0.25), h * (0.08 + sr() * 0.1), y0 + h, sr, sr() < 0.4);
+    else if (k < 0.42) { // gothic spire: a four-sided cone, all roof
+      const sh = Math.min(w, d) * (0.9 + sr() * 0.8), cg = new THREE.ConeGeometry(Math.min(w, d) * 0.5, sh, 4, 1, true).toNonIndexed();
+      const ci = new THREE.BufferGeometry();
+      ci.setAttribute('position', cg.attributes.position); ci.setAttribute('normal', cg.attributes.normal);
+      const m = cg.attributes.position.count, cu = new Float32Array(m * 2), cc = new Float32Array(m * 3).fill(0.8);
+      for (let i = 0; i < m; i++) { cu[i * 2] = (Math.floor(sr() * 8) + 0.5) / 8; cu[i * 2 + 1] = sky.roofV; }
+      ci.setAttribute('uv', new THREE.BufferAttribute(cu, 2)); ci.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+      ci.rotateY(yaw + Math.PI / 4); ci.translate(x, y0 + h + sh / 2, z);
+      skyGeos.push(ci); cg.dispose();
+    }
+  };
   {
     const sr = rng(seed + 41);
-    const rows = [{ e: H + 48, w: [26, 46], h: [70, 130] }, { e: H + 84, w: [34, 60], h: [110, 190] }, { e: H + 122, w: [44, 78], h: [160, 280] }];
+    // Three rows of volumes; each advance is shorter than the volume, so neighbours always overlap.
+    const rows = [{ e: H + 52, w: [26, 46], h: [70, 130] }, { e: H + 88, w: [34, 60], h: [110, 190] }, { e: H + 126, w: [44, 78], h: [160, 280] }];
     for (const row of rows) {
-      const side = row.e * 2;
       for (let face = 0; face < 4; face++) {
-        for (let t = -row.e; t < row.e; ) {
-          const w = mix(row.w[0], row.w[1], sr()), hgt = mix(row.h[0], row.h[1], sr());
+        for (let t = -row.e - 20; t < row.e + 20; ) {
+          const w = mix(row.w[0], row.w[1], sr()), hgt = mix(row.h[0], row.h[1], sr()), d = w * (0.6 + sr() * 0.5);
           const u = t + w / 2 + (sr() - 0.5) * 6, off = (sr() - 0.5) * 16;
-          t += w * (0.7 + sr() * 0.5);
+          t += w * (0.55 + sr() * 0.3);
           const [x, z] = face === 0 ? [u, -row.e - off] : face === 1 ? [row.e + off, u] : face === 2 ? [-u, row.e + off] : [-row.e - off, -u];
-          const v = Math.floor(sr() * 8);
-          const g = new THREE.PlaneGeometry(w, hgt);
-          const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (v + uv.getX(i)) / 8);
-          g.translate(0, hgt / 2, 0);
-          g.rotateY(Math.atan2(-x, -z) + (sr() - 0.5) * 0.25);
-          g.translate(x, heightAt(x, z) - 6, z);
-          skyGeos.push(g);
+          skyVol(x, z, Math.atan2(-x, -z) + (sr() - 0.5) * 0.35, w, d, hgt, heightAt(x, z) - 6, sr);
         }
-        void side;
+      }
+    }
+    // The edge wall: contiguous facade blocks round the ward, just past the playable edge.
+    const E = H + 30, er = rng(seed + 43);
+    for (let face = 0; face < 4; face++) {
+      for (let t = -E - 12; t < E + 12; ) {
+        const w = 16 + er() * 14, d = 14 + er() * 8, hgt = 34 + er() * 30, u = t + w / 2;
+        t += w * 0.94;
+        const off = d / 2 + (er() - 0.5) * 3;
+        const [x, z] = face === 0 ? [u, -E - off] : face === 1 ? [E + off, u] : face === 2 ? [-u, E + off] : [-E - off, -u];
+        const yaw = face === 0 || face === 2 ? 0 : Math.PI / 2;
+        const [hw, hd] = yaw ? [d / 2, w / 2] : [w / 2, d / 2];
+        const y0 = Math.min(heightAt(x - hw, z - hd), heightAt(x + hw, z - hd), heightAt(x - hw, z + hd), heightAt(x + hw, z + hd), heightAt(x, z)) - 3;
+        skyVol(x, z, yaw, w, d, hgt, y0, er, er() < 0.5);
+        addStatic(R.ColliderDesc.cuboid(w / 2, hgt / 2, d / 2).setTranslation(x, y0 + hgt / 2, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }), 'building');
       }
     }
   }
-  const skyGeo = mergeGeometries(skyGeos); skyGeos.forEach((g) => g.dispose());
-  const skyMat = new THREE.MeshBasicMaterial({ map: sky.day, alphaTest: 0.5, side: THREE.DoubleSide, color: '#9aa5ad' });
-  const skyLitMat = new THREE.MeshBasicMaterial({ map: sky.lit, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, opacity: 0 });
+  const skyGeo = mergeGeometries(skyGeos.map((g) => (g.index ? g.toNonIndexed() : g))); skyGeos.forEach((g) => g.dispose());
+  const skyMat = new THREE.MeshBasicMaterial({ map: sky.day, vertexColors: true, color: '#9aa5ad' });
+  const skyLitMat = new THREE.MeshBasicMaterial({ map: sky.lit, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 });
   const skyline = new THREE.Mesh(skyGeo, skyMat), skylineLit = new THREE.Mesh(skyGeo, skyLitMat);
   for (const m of [skyline, skylineLit]) { m.userData.noHeat = true; m.frustumCulled = false; m.renderOrder = -1; root.add(m); }
   skylineLit.visible = false;
