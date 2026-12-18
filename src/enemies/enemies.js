@@ -36,6 +36,8 @@ const DEG = Math.PI / 180;
 const LOS_GROUPS = groups(0xffff, GROUP.STATIC);
 const deepWater = (w, p) => (w.deepAt ? w.deepAt(p.x, p.z) : w.waterLevelAt(p.x, p.z) > -Infinity);
 
+const GUN_MODELS = ['plasma', 'minigun', 'rocket', 'railgun']; // weapons with a model in the machine's hand
+
 export const ENEMY_TYPES = {
   walker: { name: 'Ironclad', kind: 'humanoid', style: 'terminator', hp: 100, walk: 1.4, run: 2.3, detect: 120, scale: 1, weapons: ['plasma'], tint: '#a3aab3', keep: [20, 60], weight: 38, cover: 0.9 },
   runner: { name: 'Reaver', kind: 'humanoid', style: 'runner', hp: 60, walk: 2.0, run: 3.6, detect: 90, scale: 0.95, weapons: ['melee', 'emp'], all: true, tint: '#9fb4d4', keep: [0, 1.3], weight: 14 },
@@ -223,6 +225,7 @@ class Instanced {
       this.gameScene().add(im); return im;
     });
     this.game = game;
+    this.idle = true; // every count starts at 0
   }
   make(geo, mat, heat, tint) {
     const im = new THREE.InstancedMesh(geo, mat, this.max);
@@ -257,6 +260,10 @@ class Instanced {
     t.root.updateMatrixWorld(true);
   }
   render(list, camPos) {
+    // Nothing to draw and nothing drawn last frame: counts are already 0, skip the buffer uploads
+    // (prewarm builds every kind's renderer, most of them empty most of the time).
+    if (!list.length && this.idle) return;
+    this.idle = !list.length;
     let n = 0, no = 0;
     const wCounts = {}, sg = [0, 0];
     sigilFor(this.game?.world?.seed ?? Instanced.seed ?? 1);
@@ -384,9 +391,8 @@ class Enemy {
     this.mind = new MemoryBook(); this.utility = null; this.utilT = 0; this.suppressUntil = 0; this.callCd = 8 + rand() * 8;
     this.bt = this.T.kind !== 'flyer' && !this.proxy ? buildTree(this) : null;
     this.weapons = (opts.weapons || mgr.pickWeapons(this.T)).map((w) => ({ id: w, W: ENEMY_WEAPONS[w], left: ENEMY_WEAPONS[w].burst, cd: rand() * 2, charge: 0, ammo: AMMO[ENEMY_WEAPONS[w].proj] ?? Infinity, full: AMMO[ENEMY_WEAPONS[w].proj] ?? Infinity }));
-    const gunModel = this.weapons.find((w) => ['plasma', 'minigun', 'rocket', 'railgun'].includes(w.id));
-    const guns = ['plasma', 'minigun', 'rocket', 'railgun'];
-    this.weaponModel = this.T.kind === 'humanoid' ? (gunModel?.id || (this.proxy ? this.T.weapons.find((w) => guns.includes(w)) : null)) : null;
+    const gunModel = this.weapons.find((w) => GUN_MODELS.includes(w.id));
+    this.weaponModel = this.T.kind === 'humanoid' ? (gunModel?.id || (this.proxy ? this.T.weapons.find((w) => GUN_MODELS.includes(w)) : null)) : null;
     this.alt = this.T.alt ? this.T.alt[0] + rand() * (this.T.alt[1] - this.T.alt[0]) : 0;
     const s = this.T.scale || 1;
     if (this.T.kind === 'flyer') {
@@ -1324,6 +1330,17 @@ export class Enemies {
     return this.renderers[type];
   }
 
+  // Build every machine kind's instanced renderer (and its guns) up front, behind the loading screen.
+  // Built lazily, the first of a kind to walk in (a hunt wave, a late spawn) compiled its shaders mid-play.
+  prewarm() {
+    for (const [t, T] of Object.entries(ENEMY_TYPES)) {
+      if (T.kind !== 'humanoid' || (this.cfg.types?.[t] === false && !T.boss)) continue;
+      const r = this.renderer(t);
+      for (const w of T.weapons) if (GUN_MODELS.includes(w)) r.weaponMesh(w);
+    }
+    if (!this.lasers.length) this.addLaser(); // the laser-sight pool's first line (hidden until a sniper aims)
+  }
+
   pickWeapons(T) {
     const on = (w) => this.cfg.weapons[w] !== false || ENEMY_WEAPONS[w].always;
     const list = T.weapons.filter(on);
@@ -1495,12 +1512,7 @@ export class Enemies {
     // Laser sights: a pool of two-point lines, rewritten in place each frame. (They used to be built new
     // every frame and only removed — a geometry and a material leaked per laser per frame.)
     const reqs = this.laserReq || [];
-    this.laserMat ||= new THREE.LineBasicMaterial({ color: '#ff2020', transparent: true, opacity: 0.6 });
-    while (this.lasers.length < reqs.length) {
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-      const line = new THREE.Line(g, this.laserMat); line.frustumCulled = false; line.visible = false;
-      this.game.scene.add(line); this.lasers.push(line);
-    }
+    while (this.lasers.length < reqs.length) this.addLaser();
     for (let i = 0; i < this.lasers.length; i++) {
       const line = this.lasers[i], req = reqs[i];
       line.visible = !!req; if (!req) continue;
@@ -1508,6 +1520,13 @@ export class Enemies {
       a.setXYZ(0, req.a.x, req.a.y, req.a.z); a.setXYZ(1, req.b.x, req.b.y, req.b.z); a.needsUpdate = true;
     }
     this.laserReq = [];
+  }
+
+  addLaser() {
+    this.laserMat ||= new THREE.LineBasicMaterial({ color: '#ff2020', transparent: true, opacity: 0.6 });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    const line = new THREE.Line(g, this.laserMat); line.frustumCulled = false; line.visible = false;
+    this.game.scene.add(line); this.lasers.push(line);
   }
 
   // Squad call-out: idle machines near `from` go and look at `pos` (Cult Quarry's noise stimuli).

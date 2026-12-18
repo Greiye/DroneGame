@@ -287,7 +287,7 @@ export function createArena(ctx, opts = {}) {
   moonGlow.visible = false;
   root.add(moonGlow, hemi);
   const sun = new THREE.DirectionalLight('#fff3dd', 2.0);
-  sun.castShadow = true; sun.userData.shadowSun = true; // warmShaders compiles with this on (the city-rise turns it off)
+  sun.castShadow = true; sun.userData.shadowSun = true; // stays on: the city-rise fades the shadow instead (same shader variant)
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 500 });
   sun.shadow.bias = -0.0005;
@@ -2326,9 +2326,11 @@ export function createArena(ctx, opts = {}) {
         wreckTex.needsUpdate = true;
       }
       if (riseT.value < riseEnd) {
-        if (riseT.value === 0) { this._shadow = sun.castShadow; sun.castShadow = false; modelInst.forEach((m) => { m.visible = false; }); }
+        // No sun shadow while the city rises. Fade it and stop its map updating rather than turning
+        // castShadow off: that would change every lit shader's variant and recompile them all mid-play.
+        if (riseT.value === 0) { sun.shadow.intensity = 0; sun.shadow.autoUpdate = false; modelInst.forEach((m) => { m.visible = false; }); }
         riseT.value = Math.min(riseEnd, riseT.value + Math.min(dt, 0.05));
-        if (riseT.value >= riseEnd) { sun.castShadow = this._shadow; modelInst.forEach((m) => { m.visible = true; }); }
+        if (riseT.value >= riseEnd) { sun.shadow.intensity = 1; sun.shadow.autoUpdate = true; modelInst.forEach((m) => { m.visible = true; }); }
       }
       // Dynamic props scale with area (380 medium -> 1,534 huge): only awake props near the
       // action sync matrices every frame; far sleepers are re-checked at 2 Hz staggered.

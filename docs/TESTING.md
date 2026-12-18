@@ -21,7 +21,7 @@ The tests need Playwright with Chromium installed. To install it: `npm i -D play
 | `04-resume` | The Continue button shows the save, and starting from it restores ward, silver, stats and road |
 | `05-runlog` | A ward attempt is recorded; CSV and JSON downloads work |
 | `06-gpu-leaks` | Laser sights drawn every frame for 15 s add fewer than 25 geometries |
-| `07-shaders` | Fewer than 30 shader programs compile after the loading screen, including drone launch and the PiP |
+| `07-shaders` | At most 5 shader programs compile after the loading screen (0 at ship time, desktop and `MOBILE=1`), while every machine kind walks in at once, guns fire, the drone launches and the PiP runs. The game logs each late compile in `__game.lateShaders`; `KEYS=1` prints how each differs from the warmed set and which scene objects use it |
 | `08-roads` | The route map draws all 12 nodes with three open (Eyrie's road among them); the pick sets the trials, bounty and ward mode; entering a ward saves the run with the route and the path taken |
 | `09-physics-fault` | A poisoned physics world (the state left by a Rapier panic) saves the run, reloads and continues the same ward with the same silver |
 | `11-hit-react` | Four rifle hits shove an Ironclad back and flinch its torso; a 60-damage hit staggers it; a Siegebreaker gives far less ground |

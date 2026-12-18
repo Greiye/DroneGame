@@ -30,6 +30,7 @@ import { createTransport, randomRoomCode } from './net/transport.js';
 import { Session } from './net/session.js';
 // Builder and OperatorView are lazy chunks: menu-only 3D previews, not needed to play.
 import { Ambient } from './world/ambient.js';
+import { soldierMaterial } from './game/models.js';
 import { CoverMap } from './ai/cover.js';
 import { NavGrid } from './ai/nav.js';
 import { AlertMap, ALERT_NAMES } from './ai/alert.js';
@@ -1087,6 +1088,7 @@ function frame(now) {
     game.enemies.render(camera.position);
     aiDebug.draw(game, camera);
     updateFeed(now);
+    trackLateShaders();
     goggleFx(dt);
     hud.update(game);
     if (now - (game.birdAt || 0) > 150) { game.birdAt = now; birdOrders(); } // wall clock, not frames: slow devices update too
@@ -1976,6 +1978,8 @@ async function buildZone(cfg) {
     if (npc.on || game.side === 'machine') game.mercs.spawnSquads(npc.squads);
   }
   game.droneState = 'ready';
+  if (!game.world.google && !game.ambient) game.ambient = new Ambient(scene, game.world.groundAt); // built now so its shaders warm with the rest
+  game.enemies.prewarm?.(); // every machine kind's renderer, so a new kind walking in mid-ward doesn't stall
   await step(`Compiling shaders · ${game.enemies.list.length} machines in the ward`);
   await warmShaders();
 }
@@ -1983,27 +1987,35 @@ async function buildZone(cfg) {
 async function step(text) { loading(text); await new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 60); }); }
 
 /* Compile every material in the new zone behind the loading screen (in parallel where the driver
-   supports KHR_parallel_shader_compile), instead of stalling the first seconds of play. Hidden
-   objects (viewmodels, style rings, effect pools) are briefly made visible so they are included. */
+   supports KHR_parallel_shader_compile), instead of stalling the first seconds of play.
+   compile() walks hidden meshes too, so viewmodels and effect pools are covered; what it can't see
+   is the render state, so everything is compiled in the state play draws it in (tests/e2e/07-shaders
+   lists anything that still compiles late: game.lateShaders). */
 async function warmShaders() {
   const t0 = performance.now();
   const hidden = [];
-  // Phones: compile only what is visible (keeps peak GPU memory and the stall down).
+  // Unhide hidden meshes for the one real pass below, so their shadow-depth programs compile too
+  // (e.g. the props the city-rise hides). Phones unhide only shadow casters (peak GPU memory).
+  // Never unhide lights: that would warm the wrong variants.
   const lite = document.body.classList.contains('phone') || perf().preset === 'low';
-  if (!lite) scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-  const extra = new THREE.Scene();
-  for (const m of [feed.pass.material, hackCam.mat, droneCam.quad.material]) extra.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
-  // Compile in the state play renders in: into the composer's target (linear output, no tone mapping),
-  // with the sun's shadow on (the city-rise has it off while we load). Otherwise every lit program
-  // compiles twice and the second time is mid-play: 20-40 programs, a second-long hitch each burst.
-  const suns = []; scene.traverse((o) => { if (o.userData?.shadowSun && !o.castShadow) { suns.push(o); o.castShadow = renderer.shadowMap.enabled; } });
+  scene.traverse((o) => { if (!o.visible && !o.isLight && (!lite || o.castShadow)) { hidden.push(o); o.visible = true; } });
+  // Full-screen quads drawn straight to the screen (sRGB + tone mapping): the PiP and turned-machine POV.
+  // Things that join the scene only later (the first soldier, a hunt wave's kit) get a stand-in, lit by the scene.
+  const zoo = new THREE.Group();
+  const zooGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+  zoo.add(new THREE.Mesh(zooGeo, soldierMaterial()), new THREE.InstancedMesh(zooGeo, soldierMaterial(), 1)); // soldiers draw both ways
+  const toScreen = new THREE.Scene();
+  for (const m of [hackCam.mat, droneCam.quad.material]) toScreen.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
   const prevRT = renderer.getRenderTarget();
   let jobs;
   try {
+    // The world renders into the composer's target: linear output, no tone mapping.
     renderer.setRenderTarget(feed.composer.readBuffer);
-    jobs = [renderer.compileAsync(scene, camera)];
-    renderer.setRenderTarget(prevRT);
-    jobs.push(renderer.compileAsync(extra, camera));
+    jobs = [renderer.compileAsync(scene, camera), renderer.compileAsync(zoo, camera, scene)];
+    renderer.setRenderTarget(feed.meterRT); // the bodycam exposure meter's downsample
+    jobs.push(renderer.compileAsync(feed.meterScene, feed.meterCam));
+    renderer.setRenderTarget(null);
+    jobs.push(renderer.compileAsync(toScreen, camera));
   } finally { renderer.setRenderTarget(prevRT); }
   try {
     await Promise.race([
@@ -2011,12 +2023,42 @@ async function warmShaders() {
       new Promise((r) => setTimeout(r, lite ? 3000 : 6000)), // never hold the loading screen hostage
     ]);
   } catch (err) { console.warn('shader warm-up', err); }
-  // One real pass into the target compiles the shadow-depth programs too (compileAsync skips them).
-  if (!lite && renderer.shadowMap.enabled) { try { renderer.setRenderTarget(feed.composer.readBuffer); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); } catch (err) { console.warn('shadow warm-up', err); } finally { renderer.setRenderTarget(prevRT); } }
-  for (const s of suns) s.castShadow = false;
+  // One real frame through the composer, feed pass forced on: compiles the shadow-depth programs
+  // (compileAsync skips them), the feed shader into its target and the OutputPass with the defines
+  // it sets on first render.
+  // The shadow pass culls casters outside the sun's box, so their depth shaders would compile when
+  // you walk up to them: un-cull one caster per distinct material for this frame.
+  const unculled = [], seen = new Set();
+  scene.traverseVisible((o) => {
+    if (!o.isMesh || !o.castShadow || !o.frustumCulled) return;
+    const k = `${[].concat(o.material)[0]?.uuid}|${!!o.isInstancedMesh}|${!!o.isSkinnedMesh}`;
+    if (seen.has(k)) return;
+    seen.add(k); o.frustumCulled = false; unculled.push(o);
+  });
+  const fp = feed.pass.enabled;
+  try { feed.pass.enabled = true; renderer.shadowMap.needsUpdate = true; feed.composer.render(); } catch (err) { console.warn('warm-up frame', err); } finally { feed.pass.enabled = fp; renderer.setRenderTarget(prevRT); }
+  for (const o of unculled) o.frustumCulled = true;
   for (const o of hidden) o.visible = false;
-  extra.traverse((o) => o.geometry?.dispose());
+  toScreen.traverse((o) => o.geometry?.dispose());
+  zooGeo.dispose();
   if (import.meta.env.DEV) console.log(`shaders warmed in ${Math.round(performance.now() - t0)} ms`);
+  game.progBase = renderer.info.programs.map((p) => p.cacheKey);
+  game.progSeen = new Set(renderer.info.programs); // baseline: anything compiled after this is a mid-play hitch
+}
+
+/* Programs compiled during play (after the warm-up) are hitches. Record them so tests and the dev
+   console can name what slipped past warmShaders. Cheap: one length compare per frame. */
+function trackLateShaders() {
+  const progs = renderer.info.programs;
+  if (!progs || !game.progSeen || progs.length === game.progN) return;
+  game.progN = progs.length;
+  if (game.traveling) return;
+  for (const p of progs) {
+    if (game.progSeen.has(p)) continue;
+    game.progSeen.add(p);
+    (game.lateShaders ||= []).push({ name: p.name || p.cacheKey.split(',')[0].slice(0, 40), key: p.cacheKey, t: Math.round(game.elapsed || 0) });
+    if (import.meta.env.DEV) console.warn('late shader compile:', p.name);
+  }
 }
 
 async function travel(seed, entry, remoteCfg) {
@@ -3298,6 +3340,7 @@ game.showScoreboard = showScoreboard;
 // Dev/test hook.
 window.__game = game; window.__launch = () => launchDrone();
 window.__fps = () => fpsAvg;
+window.__enemyTypes = Object.keys(ENEMY_TYPES);
 window.__renderer = renderer; window.__phys = phys; window.__input = input;
 
 // ---------- performance settings ----------
