@@ -556,7 +556,7 @@ export class Hud {
     el.innerHTML = `<small>MISSION</small><h2>${m.T.icon} ${m.name}</h2><p>${m.brief}</p>`
       + `<p class="meta">${eyrieDate(m.game)}</p>`
       + `<p class="meta">Ward ${(m.game.mapIndex || 0) + 1} of 5 · bounty ${m.game.missionReward?.() ?? ''} silver · then reach the postern</p>`
-      + `<p class="meta">${{ day: 'Lauds · daylight', dusk: 'Vespers · dusk', night: 'Compline · night — use thermal and your lantern (L)', fog: 'The Murk · heavy fog' }[m.cfg.time]}</p>`
+      + `<p class="meta">${{ day: 'Lauds · daylight', golden: 'Nones · golden hour', dusk: 'Vespers · dusk', night: 'Compline · night — use thermal and your lantern (L)', fog: 'The Murk · heavy fog' }[m.cfg.time]}</p>`
       + (m.cfg.mods.length || m.game?.wardLore ? `<ul>${m.cfg.mods.map((k) => `<li><b>${m.modInfo[k].name}</b> — ${m.modInfo[k].desc}</li>`).join('')}${m.game?.wardLore ? `<li><b>Ward lore</b> — ${m.game.wardLore}</li>` : ''}</ul>` : '');
     el.hidden = false;
     el.onclick = () => { el.hidden = true; };

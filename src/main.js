@@ -2,6 +2,7 @@ import './styles.css';
 import './ui/theme.css';
 import './ui/menu.css';
 import './ui/coldOpen.css';
+import './ui/fieldHud.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP, R, GROUPS, own, disown } from './core/physics.js';
@@ -71,6 +72,8 @@ import { Warfront } from './game/warfront.js';
 import { HackDeck } from './game/hacking.js';
 import { Vehicles } from './game/vehicles.js';
 import { Hud } from './ui/hud.js';
+import { FieldHud } from './ui/fieldHud.js';
+import { patchFlatLight } from './core/flatLight.js';
 import { AiDebug } from './ui/aiDebug.js';
 import { ISSUE, surplus, apply as applyPack, fit as fitPack, deposit, loadStash, saveStash, takeOutbound, clean as cleanPack, add as addPack, isEmpty, describe as describePack, total as packTotal } from './game/stash.js';
 import { openStash } from './ui/stashScreen.js';
@@ -93,6 +96,18 @@ try { settings = JSON.parse(store.get('skydrone.settings')) || {}; } catch (e) {
 if (!settings.gradeOff) { settings.grade = 0; settings.gradeOff = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 // Missions default to day (was random). One-off move for players who never picked a time.
 if (!settings.dayDefault) { if (!settings.timeOfDay || settings.timeOfDay === 'random') { settings.timeOfDay = settings.nightRun ? 'night' : 'day'; delete settings.nightRun; } settings.dayDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
+// Golden-hour look by default, once: low warm sun, the Sunbaked grade, the field HUD and the
+// over-the-shoulder camera on foot. Players who picked something else keep it.
+if (!settings.goldenDefault) {
+  if (!settings.timeOfDay || settings.timeOfDay === 'day') settings.timeOfDay = 'golden';
+  if (!settings.grade) settings.grade = 4;
+  if (!settings.hudStyle || settings.hudStyle === 'diegetic') settings.hudStyle = 'field';
+  if (settings.shoulderCam === undefined) settings.shoulderCam = true;
+  if (settings.flatLight === undefined) settings.flatLight = true;
+  settings.goldenDefault = 1;
+  try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ }
+}
+if (settings.flatLight) patchFlatLight(); // before any shader compiles
 // Distance blur off by default, once (Settings can turn it back on).
 if (!settings.blurDefault) { settings.blur = false; settings.blurDefault = 1; try { store.set('skydrone.settings', JSON.stringify(settings)); } catch { /* private mode */ } }
 // Bodycam sensor chain is the Falconer view now: on by default, once (Settings can turn it off).
@@ -235,6 +250,7 @@ const INTERIORS = matchMedia('(pointer: coarse)').matches ? 0.25 : 0.5;
 addEventListener('touchstart', () => { document.body.classList.add('touch', 'phone'); applyPadUI(); }, { once: true, passive: true });
 
 const hud = new Hud();
+const fieldHud = new FieldHud();
 // F8 (or ?aidebug): what every nearby machine is thinking, drawn over the game.
 const aiDebug = new AiDebug();
 aiDebug.onToggle = (on) => hud.toast(on ? 'AI debug overlay on (F8)' : 'AI debug overlay off', 1400);
@@ -285,7 +301,8 @@ const game = {
   droneState: 'ready',
   rebuildT: 0,
   camMode: settings.cam || 'fpv',
-  thirdPerson: false,
+  thirdPerson: settings.shoulderCam !== false, // over the shoulder on foot by default (V/B toggles)
+  shoulder: 1, // 1 right shoulder, -1 left; leaning swaps it
   gimbal: 0,
   heatOn: false,
   blackHot: !!settings.blackHot,
@@ -777,7 +794,7 @@ const game = {
       game.human.flashlight = cfg.time === 'night' && !game.human.machine;
       if (mods.includes('lowammo')) { for (const a of Object.values(game.human.ammo)) halveAmmo(a); game.human.grenades = 2; }
     }
-    const todName = { day: 'Lauds', dusk: 'Vespers', night: 'Compline', fog: 'The Murk' }[cfg.time] || '';
+    const todName = { day: 'Lauds', golden: 'Nones', dusk: 'Vespers', night: 'Compline', fog: 'The Murk' }[cfg.time] || '';
     clearInterval(game._posterWait);
     const m = game.mission;
     game._posterWait = setInterval(() => {
@@ -1089,12 +1106,13 @@ function frame(now) {
     updateFeed(now);
     goggleFx(dt);
     hud.update(game);
+    if (game.fieldHud && game.controlMode !== 'drone' && game.human?.alive && !game.paused) fieldHud.update(game); else fieldHud.hide();
     if (now - (game.birdAt || 0) > 150) { game.birdAt = now; birdOrders(); } // wall clock, not frames: slow devices update too
     // Telemetry feed: ~30 Hz is plenty for a terminal.
     const telNow = performance.now(), telDt = Math.min(0.25, (telNow - (game.telAt || telNow)) / 1000); // wall clock: the feed streams even when the sim is clamped
     if ((game.telT = (game.telT || 0) + telDt) > 1 / 30) {
       game.fps = fpsAvg; game.elapsed = (game.elapsed || 0) + game.telT;
-      game.telemetry?.update(game.telT, settings.telemetry !== false && !game.paused && !game.loom?.active);
+      game.telemetry?.update(game.telT, settings.telemetry !== false && !(game.fieldHud && game.controlMode !== 'drone') && !game.paused && !game.loom?.active);
       if (game.running) (game.hints ||= new Hints(game)).update(game.telT, settings.hints !== false && !game.paused && !game.intro && !game.coldOpen && !game.traveling);
       game.telT = 0;
     }
@@ -2319,10 +2337,15 @@ function updateCamera(dt) {
     camera.quaternion.multiply(off);
   }
   if (game.thirdPerson) {
-    const back = h.forward.multiplyScalar(-3.2);
-    const right = new THREE.Vector3(Math.cos(h.yaw), 0, -Math.sin(h.yaw)).multiplyScalar(0.7);
+    // Over the shoulder: low and close, the Falconer off to one side; aiming pulls in tight.
+    // Leaning swaps shoulders so you can peek either side of cover.
+    if (h.lean > 0.3) game.shoulder = 1; else if (h.lean < -0.3) game.shoulder = -1;
+    game.shoulderK = (game.shoulderK ?? game.shoulder) + (game.shoulder - (game.shoulderK ?? game.shoulder)) * Math.min(1, dt * 8);
+    const ads = clamp(h.ads || 0, 0, 1);
+    const back = h.forward.multiplyScalar(-(2.6 - ads * 1.2));
+    const right = new THREE.Vector3(Math.cos(h.yaw), 0, -Math.sin(h.yaw)).multiplyScalar((0.78 - ads * 0.2) * game.shoulderK);
     const eye = h.eye;
-    const want = eye.clone().add(back).add(right).add(new THREE.Vector3(0, 0.3, 0));
+    const want = eye.clone().add(back).add(right).add(new THREE.Vector3(0, 0.18 - ads * 0.08, 0));
     const dir = want.clone().sub(eye); const len = dir.length();
     const hit = raycast(eye, dir.normalize(), len, { excludeBody: h.body, filter: camFilter });
     camera.position.copy(hit ? eye.addScaledVector(dir, Math.max(0.3, hit.distance - 0.2)) : want);
@@ -2347,9 +2370,11 @@ function hudStatic(n, analog) {
 
 function updateFeed(now) {
   const u = feed.u, bot = game.bot, h = game.human;
-  game.diegetic = (settings.hudStyle || 'diegetic') === 'diegetic';
+  game.diegetic = (settings.hudStyle || 'field') === 'diegetic';
+  game.fieldHud = (settings.hudStyle || 'field') === 'field';
   document.body.classList.toggle('diegetic', game.diegetic);
-  const bodycam = !!settings.bodycam && game.controlMode !== 'drone';
+  document.body.classList.toggle('field', game.fieldHud);
+  const bodycam = !!settings.bodycam && game.controlMode !== 'drone' && !game.thirdPerson; // over the shoulder is no head camera
   feed.setSamples(COARSE ? 0 : bodycam ? 2 : 4);
   u.bodycam.value = bodycam ? 1 : 0;
   u.night.value = game.missionCfg?.time === 'night' ? 1 : 0; // meter protects the torch spot at night
@@ -2400,6 +2425,22 @@ function updateFeed(now) {
   }
   u.pxSize.value = Math.max(2, Math.round(innerHeight / 260));
   u.grade.value = !drone || !fpv ? (settings.grade ?? 0) : 0;
+  if (u.grade.value > 3.5) {
+    // Sunbaked grade: the camera frame for its depth haze, and the haze tinted by the time of day.
+    camera.updateMatrixWorld();
+    u.camRot.value.setFromMatrix4(camera.matrixWorld);
+    u.camPos.value.copy(camera.position);
+    const ty = Math.tan((camera.fov * Math.PI) / 360);
+    u.tanHalf.value.set(ty * camera.aspect, ty);
+    const tc = game.world?.timeCfg;
+    if (tc && tc !== feed._tc) {
+      feed._tc = tc;
+      if (tc.pos) u.sunDir.value.set(...tc.pos).normalize();
+      u.hazeCol.value.set(tc.sky?.horizon || tc.fog);
+      u.sunCol.value.set(tc.sky?.glow || tc.sunColor);
+      u.hazeDen.value = tc.sky ? 0.0016 : game.world?.time === 'night' ? 0 : 0.0008;
+    }
+  }
   feed.vignette = !!drone;
 }
 
@@ -2795,7 +2836,9 @@ function syncMenu() {
   $('#veg').value = settings.veg ?? 60; $('#veg-label').textContent = `${$('#veg').value}%`;
   $('#opt-time').value = settings.timeOfDay || (settings.nightRun ? 'night' : 'day');
   $('#opt-dark').value = settings.nightDark || 'dark';
-  $('#opt-hud').value = settings.hudStyle || 'diegetic';
+  $('#opt-hud').value = settings.hudStyle || 'field';
+  $('#opt-shoulder').checked = settings.shoulderCam !== false;
+  $('#opt-flatlight').checked = !!settings.flatLight;
   $('#opt-hudskin').value = settings.hudSkin || 'terminal';
   applyHudSkin();
   $('#opt-fog').checked = settings.fogOn !== false;
@@ -2841,6 +2884,8 @@ function readMenu() {
   settings.timeOfDay = $('#opt-time').value; delete settings.nightRun;
   settings.nightDark = $('#opt-dark').value;
   settings.hudStyle = $('#opt-hud').value;
+  if ($('#opt-shoulder').checked !== (settings.shoulderCam !== false)) { settings.shoulderCam = $('#opt-shoulder').checked; game.thirdPerson = settings.shoulderCam; }
+  settings.flatLight = $('#opt-flatlight').checked;
   settings.hudSkin = $('#opt-hudskin').value;
   applyHudSkin();
   settings.fogOn = $('#opt-fog').checked;
@@ -2907,7 +2952,7 @@ document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener(
 }));
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens', '#opt-padtouch', '#opt-padlayout', '#opt-padnav', '#opt-padscale', '#opt-hudmin'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-shoulder', '#opt-flatlight', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens', '#opt-padtouch', '#opt-padlayout', '#opt-padnav', '#opt-padscale', '#opt-hudmin'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-padscale').addEventListener('input', readMenu);
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });

@@ -66,3 +66,29 @@ export function wallsBetween(d, fwd, back) {
   const gap = d - fwd - back; // metres of the line inside solid or between the two surfaces
   return gap > 1.5 ? 2 : 1;
 }
+
+/* Audio tells: every machine kind has a voice of its own, so you learn what is near before you see it.
+   range: beyond this (metres, open ground) the tell is not played; every: [min, max] seconds between
+   idle tells; spot: it plays a sting the moment it first sees you; windup: a warning before a heavy
+   shot (Longeye's rail charge, Mangonel's winch). Voices are built in audio.js (TELL_VOICE). */
+export const TELLS = {
+  walker: { range: 70, every: [5, 9], spot: true },
+  runner: { range: 55, every: [3, 6], spot: true },
+  heavy: { range: 120, every: [4, 7], spot: true },
+  sniper: { range: 90, every: [8, 14], spot: false, windup: true },
+  infiltrator: { range: 25, every: [9, 15], spot: false },
+  commander: { range: 200, every: [6, 10], spot: true },
+  crawler: { range: 60, every: [4, 8], spot: true },
+  hk: { range: 160, every: [3, 5], spot: true },
+  diver: { range: 80, every: [4, 7], spot: true },
+  scout: { range: 110, every: [5, 9], spot: true },
+  artillery: { range: 140, every: [7, 12], spot: false, windup: true },
+  swarmer: { range: 70, every: [2, 4], spot: false },
+};
+
+/* Next idle tell for one machine, in seconds (rnd in 0..1). A unit with no tell entry never speaks. */
+export function nextTell(type, rnd) {
+  const T = TELLS[type];
+  if (!T) return Infinity;
+  return T.every[0] + (T.every[1] - T.every[0]) * rnd;
+}
