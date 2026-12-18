@@ -445,7 +445,7 @@ class Enemy {
       if (t.rival && d > 70) continue; // rival hosts only fight where their patrols meet
       const S = mgr.senseOf(this); // the ward forge's sense table (parts culture)
       const to = { x: t.pos.x - eye.x, z: t.pos.z - eye.z };
-      const range = this.T.detect * 1.3 * S.sight * TS.sight * coneFactor(TS, fwd, to) * (1 + alert * 0.1) * (this.broken & 1 ? 0.35 : 1);
+      const range = this.T.detect * 1.3 * S.sight * TS.sight * coneFactor(TS, fwd, to) * (1 + alert * 0.1) * (this.broken & 1 ? 0.35 : 1) * (this.fk?.detect ?? 1);
       let aw = this.aw[key] || 0;
       if (beh === 'swarm' || (this.aggroT > 0 && d < this.T.detect * 2 && aw < 1 && this.aggroKey === key)) aw = Math.max(aw, 1);
       const see = d < range && this.canSee(eye, t.pos, d, TS.thermal);
@@ -734,11 +734,13 @@ class Enemy {
 
   // Out of ammo: break off and go back to the factory to rearm.
   rearm() {
-    const o = this.out, f = this.mgr.game.warfront?.factoryDoor;
-    if (!f) { for (const w of this.weapons) w.ammo = AMMO[w.W.proj] ?? Infinity; this.needAmmo = false; return SUCCESS; }
+    const wf = this.mgr.game.warfront, o = this.out;
+    const f = wf?.rearmDoor ? wf.rearmDoor(this) : wf?.factoryDoor;
+    if (!f && wf?.works?.length) { this.needAmmo = false; return FAILURE; } // every forge hall slain: no shot to be had
+    if (!f) { for (const w of this.weapons) w.ammo = w.full ?? AMMO[w.W.proj] ?? Infinity; this.needAmmo = false; return SUCCESS; }
     if (this.flat(this.position, f) > 10) { o.goal = f; o.run = true; this.rearmT = 0; return RUNNING; }
     if ((this.rearmT = (this.rearmT || 0) + this.dt) > 3) {
-      for (const w of this.weapons) w.ammo = AMMO[w.W.proj] ?? Infinity;
+      for (const w of this.weapons) w.ammo = w.full ?? AMMO[w.W.proj] ?? Infinity;
       this.needAmmo = false; this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.5);
       return SUCCESS;
     }
@@ -1072,7 +1074,7 @@ class Enemy {
     const travel = W.speed ? d / W.speed : 0;
     const aim = t.pos.clone().addScaledVector(t.vel || new THREE.Vector3(), travel * diff.lead);
     const dir = aim.sub(muzzle).normalize();
-    const spread = ((W.spread || 0) + diff.spread) * (this.broken & 1 ? 3 : 1) * (this.broken & 4 ? 1.3 : 1) * (this.unbalT > 0 ? 3.5 : 1) * (this.driftT > 0 ? 2 : 1);
+    const spread = ((W.spread || 0) + diff.spread) * (this.broken & 1 ? 3 : 1) * (this.broken & 4 ? 1.3 : 1) * (this.unbalT > 0 ? 3.5 : 1) * (this.driftT > 0 ? 2 : 1) * (this.fk?.spread ?? 1);
     dir.add(new THREE.Vector3((rand() - 0.5), (rand() - 0.5), (rand() - 0.5)).multiplyScalar(Math.tan(spread * DEG) * 2)).normalize();
     // Against human NPCs machines hit at most ~75% of the time: a miss goes wide.
     if (t.kind === 'merc' && rand() > 0.75) dir.add(new THREE.Vector3(rand() - 0.5, rand() * 0.3, rand() - 0.5).multiplyScalar(0.25)).normalize();
@@ -1114,7 +1116,7 @@ class Enemy {
     this.setCrouch(crouch && this.T.kind === 'humanoid');
     const ctl = this.mgr.controller;
     let vel = new THREE.Vector3();
-    const speed = (this.crouch ? this.T.walk * 0.5 : run && !(this.broken & 8) ? this.T.run : this.T.walk) * (this.feverT > 0 ? 0.45 : 1) * (this.stallT > 0 ? 0.6 : 1) * (this.wakeT > 0 && this.wakeT < 40 ? 0.75 : 1) * (this.lameT > 0 ? (this.broken & 8 ? 0.45 : 0.5) : 1);
+    const speed = (this.crouch ? this.T.walk * 0.5 : run && !(this.broken & 8) ? this.T.run : this.T.walk) * (this.feverT > 0 ? 0.45 : 1) * (this.stallT > 0 ? 0.6 : 1) * (this.wakeT > 0 && this.wakeT < 40 ? 0.75 : 1) * (this.lameT > 0 ? (this.broken & 8 ? 0.45 : 0.5) : 1) * (this.fk?.speed ?? 1);
     this.staggerT -= dt;
     if (goal && this.staggerT <= 0) {
       // Route around buildings and fences instead of walking straight into them.
@@ -1213,7 +1215,7 @@ class Enemy {
     this.submerged = this.T.diver && p.y < floodY - 0.4 && wet;
     const want = target.sub(p);
     const dist = want.length();
-    const speed = this.T.speed * (this.target ? 1 : 0.5) * (this.rotorOff ? 0.55 : 1);
+    const speed = this.T.speed * (this.target ? 1 : 0.5) * (this.rotorOff ? 0.55 : 1) * (this.fk?.speed ?? 1);
     const desired = dist > 0.5 ? want.multiplyScalar(Math.min(speed, dist * 2) / dist) : new THREE.Vector3();
     // Climb over obstacles ahead.
     if (desired.lengthSq() > 1) {
@@ -1403,6 +1405,7 @@ export class Enemies {
     const e = new Enemy(this, type, pos, { hpScale: this.hpScale, ...opts });
     this.list.push(e);
     if (this.rival) e.host = e.id % 2;
+    this.game.warfront?.attach?.(e); // forgeworks: which forge made it, and what that forge has lost
     return e;
   }
 
@@ -1761,6 +1764,7 @@ export class Enemies {
     if (!e.alive) return false;
     if (e.dormant) this.wake(e, point); // a shot wakes a sleeper, whatever the Song says
     if (opt.aimed && !e.proxy) amount = this.weakHit(e, point, amount, opt.pry || 0);
+    if (e.fk) amount *= e.fk.taken; // its forge's Plate-shop is down: thinner plate
     this.partHit(e, point, amount);
     e.hp -= amount;
     e.aggro = true; e.aggroT = 10;

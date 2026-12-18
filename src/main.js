@@ -2240,11 +2240,12 @@ function pair(a, b) {
   if (!a) return;
   if (a.type === 'bomb') game.combat.bombContact(a.ref);
   if (a.type === 'bot' && b?.type === 'merc' && a.ref.preVel.length() > 4) game.hitMerc(b.ref, a.ref.preVel.length() * a.ref.mass * a.ref.P.frame.ram * 4);
-  if (a.type === 'bot' && (b?.type === 'enemy' || b?.type === 'core')) {
+  if (a.type === 'bot' && (b?.type === 'enemy' || b?.type === 'core' || b?.type === 'shop')) {
     const bot = a.ref, speed = bot.preVel.length();
     if (speed > 3.5) {
       const dmg = speed * bot.mass * bot.P.frame.ram * 5.5;
       if (b.type === 'enemy') game.hitEnemy(b.ref, dmg, bot.preVel.clone().multiplyScalar(0.6), bot.pos.clone());
+      else if (b.type === 'shop') game.warfront?.hitShop(b.ref, dmg);
       else game.hitCore(b.ref, dmg);
       game.combat.sparks(bot.pos.clone(), new THREE.Vector3(0, 1, 0), 10);
     }

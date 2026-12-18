@@ -181,6 +181,7 @@ export class Combat {
       } else if (o.type === 'remote') this.game.damagePlayer(o.ref.id, damage, 'b');
       else if (o.type === 'rhuman') this.game.damagePlayer(o.ref.id, damage, 'h');
       else if (o.type === 'core') this.game.hitCore(o.ref, damage);
+      else if (o.type === 'shop') this.game.warfront?.hitShop(o.ref, damage);
       else if (o.type === 'gate') this.game.gates?.damage(o.ref, damage, true);
       else if (o.type === 'merc') this.game.hitMerc(o.ref, damage);
       else if (o.type === 'vine') { this.game.world.removeVine?.(o.ref); this.game.net?.send({ t: 'cut', p: hit.point.toArray(), r: 1 }); this.leaves(hit.point); }
@@ -248,6 +249,7 @@ export class Combat {
       }
     }
     this.game.mission?.blastCores(pos, radius, damage);
+    this.game.warfront?.blastShops?.(pos, radius, damage);
     { const mn = this.game.mines?.near(pos, radius * 0.6); if (mn) this.game.mines.detonate(mn, true); } // sympathetic detonation
     for (const m of this.game.mercs?.list || []) { const d = m.center.distanceTo(pos); if (d < radius) this.game.hitMerc(m, damage * (1 - d / radius)); }
     if (this.game.world.cut?.(pos, radius * 0.5)) this.game.net?.send({ t: 'cut', p: pos.toArray(), r: radius * 0.5 });
@@ -308,8 +310,8 @@ export class Combat {
         this.game.hitMerc(o.ref, dps * dt);
       } else if (o.type === 'vine') {
         this.game.world.removeVine?.(o.ref); this.leaves(tip);
-      } else if (o.type === 'core') {
-        this.game.hitCore(o.ref, dps * dt);
+      } else if (o.type === 'core' || o.type === 'shop') {
+        if (o.type === 'shop') this.game.warfront?.hitShop(o.ref, dps * dt); else this.game.hitCore(o.ref, dps * dt);
         if (Math.random() < 0.4) this.sparks(tip, new THREE.Vector3(0, 1, 0), 3);
       } else if (o.type === 'prop' || o.type === 'debris') {
         c.parent()?.applyImpulse(shooter.forward.multiplyScalar(0.4), true);
