@@ -102,6 +102,7 @@ export class Session {
       if (this.enemyT <= 0) { this.enemyT = 0.1; this.send({ t: 'en', e: g.enemies.snapshot() }); }
       this.missionT -= dt;
       if (this.missionT <= 0 && g.mission) { this.missionT = 0.5; this.send({ t: 'ms', s: g.mission.state() }); }
+      if ((this.forgeT = (this.forgeT ?? 0) - dt) <= 0 && g.warfront?.works?.length) { this.forgeT = 1; this.send({ t: 'wf', s: g.warfront.state() }); }
     }
     for (const r of this.remotes.values()) r.update(dt);
     for (const r of this.humans.values()) r.update(dt);
@@ -161,6 +162,8 @@ export class Session {
           if (e && this.humans.get(from)?.side !== 'machine') g.enemies.damage(e, m.d, new THREE.Vector3(...m.i), new THREE.Vector3(...m.p), from, { aimed: !!m.a, pry: +m.y || 0 });
         }
         break;
+      case 'hitf': if (this.isHost && this.humans.get(from)?.side !== 'machine') { const s = g.warfront?.shopOf(m.f, m.s); if (s) g.warfront.hitShop(s, +m.d || 0); } break;
+      case 'wf': if (!this.isHost) g.warfront?.applyState(m.s); break;
       case 'hitc': if (this.isHost && g.mission?.cores?.[m.i]) g.mission.hitCore(g.mission.cores[m.i], m.d); break;
       case 'dmg': // player-vs-player
         if (g.friendlyFire) g.applyLocalDamage(m.w || 'b', m.d, `Shot by ${this.remotes.get(from)?.name || 'a player'}`);
