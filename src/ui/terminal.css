@@ -1,0 +1,156 @@
+/* =====================================================================
+   Terminal glass (HUD skin "terminal"): every in-game panel reads as a
+   CRT terminal window. Translucent dark glass with a blur, scanlines,
+   feathered edges (the panel fades into the scene instead of stopping
+   at a hard line), a rule that fades out toward the corners, VT323
+   monospace, inverse-video buttons and a blinking cursor.
+   The rule lines live in the panel's own background (attachment
+   "scroll"), so they stay put when a long panel scrolls.
+   ===================================================================== */
+body.hud-term {
+  --tm-f: 16px;                                   /* edge feather */
+  --tm-rule: color-mix(in srgb, var(--tp) 42%, transparent);
+  --tm-glass: rgba(3, 7, 6, .56);
+}
+body.hud-term.side-machine { --tm-glass: rgba(10, 2, 2, .6); }
+
+body.hud-term :is(.panel, .dead-box, .poster-card) {
+  --h: linear-gradient(90deg, transparent, var(--tm-rule) 22%, var(--tm-rule) 78%, transparent);
+  --v: linear-gradient(180deg, transparent, var(--tm-rule) 22%, var(--tm-rule) 78%, transparent);
+  font-family: var(--tf); color: var(--tp); text-shadow: var(--tp-glow);
+  border: 0 !important; border-radius: 0 !important; clip-path: none !important; box-shadow: none !important;
+  background:
+    var(--h) 0 9px / 100% 1px no-repeat,
+    var(--h) 0 calc(100% - 9px) / 100% 1px no-repeat,
+    var(--v) 9px 0 / 1px 100% no-repeat,
+    var(--v) calc(100% - 9px) 0 / 1px 100% no-repeat,
+    repeating-linear-gradient(0deg, rgba(0,0,0,.24) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse 80% 60% at 50% 0%, color-mix(in srgb, var(--tp) 7%, transparent), transparent),
+    var(--tm-glass) !important;
+  -webkit-backdrop-filter: blur(7px) saturate(.75); backdrop-filter: blur(7px) saturate(.75);
+  -webkit-mask:
+    linear-gradient(90deg, transparent, #000 var(--tm-f), #000 calc(100% - var(--tm-f)), transparent),
+    linear-gradient(180deg, transparent, #000 var(--tm-f), #000 calc(100% - var(--tm-f)), transparent);
+  -webkit-mask-composite: source-in;
+  mask:
+    linear-gradient(90deg, transparent, #000 var(--tm-f), #000 calc(100% - var(--tm-f)), transparent),
+    linear-gradient(180deg, transparent, #000 var(--tm-f), #000 calc(100% - var(--tm-f)), transparent);
+  mask-composite: intersect;
+}
+body.hud-term :is(.panel, .dead-box, .poster-card)::before { display: none; }
+/* Title bar line, like a terminal window caption. */
+body.hud-term :is(.panel.score, .panel.end, .dead-box)::after {
+  content: "IRON SPARROW // FIELD TERMINAL"; position: absolute; left: 50%; top: 15px; transform: translateX(-50%);
+  font: 12px/1 var(--tf); letter-spacing: .2em; color: var(--tm-rule); white-space: nowrap; pointer-events: none;
+}
+
+/* Backdrop behind overlays: let the scene show through, add CRT lines and a vignette. */
+body.hud-term .overlay:not(#menu) { background: radial-gradient(ellipse at center, rgba(0,0,0,.22), rgba(0,0,0,.7)); }
+body.hud-term .overlay:not(#menu)::before {
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.2) 0 1px, transparent 1px 3px); opacity: 1; -webkit-mask: none; mask: none;
+}
+
+/* Type: everything in the window is the terminal face. */
+body.hud-term :is(.panel, .dead-box, .poster-card) :is(h2, h3, h4, p, .hint, label, th, td, small, b, span, li, summary) {
+  font-family: var(--tf) !important;
+}
+body.hud-term :is(.panel, .dead-box) h2 {
+  font: 400 clamp(2rem, 5.5vw, 3rem)/1 var(--tf) !important; letter-spacing: .1em !important; text-transform: uppercase !important;
+  color: var(--tp) !important; text-shadow: var(--tp-glow), 0 0 18px color-mix(in srgb, var(--tp) 35%, transparent);
+  margin: 8px 0 4px;
+}
+body.hud-term .dead-box h2, body.hud-term .panel.score h2, body.hud-term .panel.end.lose h2 { color: var(--bad) !important; text-shadow: 0 0 8px color-mix(in srgb, var(--bad) 60%, transparent); }
+body.hud-term :is(.panel, .dead-box) h2::after {
+  content: ""; display: block; height: 1px; width: 100%; margin: 10px 0 0;
+  background: linear-gradient(90deg, var(--tm-rule), transparent);
+}
+body.hud-term .dead-box h2::after { background: linear-gradient(90deg, transparent, var(--tm-rule), transparent); }
+body.hud-term :is(.panel, .dead-box) :is(p, .hint) { font-size: 1.15rem !important; color: color-mix(in srgb, var(--tp) 72%, transparent) !important; letter-spacing: .04em !important; }
+body.hud-term :is(.panel, .dead-box) :is(p, .hint):not(:empty)::before { content: "> "; color: var(--tm-rule); }
+
+/* Buttons: bracketed, transparent; inverse video on hover / focus, blinking cursor on the primary. */
+body.hud-term :is(.panel, .dead-box, .poster-card) :is(.primary, .ghost) {
+  font: 400 1.35rem/1 var(--tf) !important; letter-spacing: .14em !important; text-transform: uppercase !important;
+  color: var(--tp) !important; text-shadow: var(--tp-glow); border-radius: 0 !important;
+  background: color-mix(in srgb, var(--tp) 6%, transparent) !important;
+  border: 1px solid var(--tm-rule) !important; box-shadow: none !important; padding: 10px 18px !important;
+}
+body.hud-term :is(.panel, .dead-box, .poster-card) .primary { background: color-mix(in srgb, var(--tp) 14%, transparent) !important; border-color: var(--tp) !important; }
+body.hud-term :is(.panel, .dead-box, .poster-card) :is(.primary, .ghost)::before { content: "[ "; }
+body.hud-term :is(.panel, .dead-box, .poster-card) .ghost::after { content: " ]"; }
+body.hud-term :is(.panel, .dead-box, .poster-card) .primary::after {
+  content: " ]_"; position: static; transform: none; font-family: var(--tf); animation: tm-cur 1.06s steps(1) infinite;
+}
+@keyframes tm-cur { 50% { content: " ] "; } }
+body.hud-term :is(.panel, .dead-box, .poster-card) :is(.primary, .ghost):is(:hover, :focus-visible) {
+  background: var(--tp) !important; color: #050706 !important; text-shadow: none; outline: none;
+}
+body.hud-term :is(.panel, .dead-box) kbd {
+  font: 400 .8em/1 var(--tf); border: 0; border-radius: 0; padding: 2px 5px; margin-left: 8px; vertical-align: 1px;
+  background: color-mix(in srgb, var(--tp) 22%, transparent); color: inherit;
+}
+
+/* Inputs and segmented toggles inside panels. */
+body.hud-term .panel :is(input[type=text], input[type=password], select) { font-family: var(--tf); font-size: 1.15rem; border-radius: 0; background: rgba(0,0,0,.35); border-color: var(--tm-rule); color: var(--tp); }
+body.hud-term .panel .seg { border-radius: 0; border-color: var(--tm-rule); }
+body.hud-term .panel .seg button { font-family: var(--tf); font-size: 1.1rem; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; }
+body.hud-term .panel .seg button[aria-pressed=true] { background: var(--tp); color: #050706; box-shadow: none; text-shadow: none; }
+
+/* Scoreboard: a monospace table that fits, scrolls sideways if it must. */
+body.hud-term #sb-table { width: 100%; font-size: 1.15rem; margin: 10px 0; }
+@media (max-width: 600px) { body.hud-term #sb-table :is(th, td):nth-child(n+4):nth-child(-n+6) { display: none; } body.hud-term #sb-table { font-size: 1rem; } body.hud-term #sb-table :is(th, td) { padding: 3px 4px; } body.hud-term #sb-table td:first-child { white-space: normal; } }
+body.hud-term #sb-table :is(th, td) { padding: 4px 10px; white-space: nowrap; border-bottom: 1px dashed color-mix(in srgb, var(--tp) 22%, transparent); }
+body.hud-term #sb-table th { font-size: .95rem; letter-spacing: .12em; text-transform: uppercase; color: color-mix(in srgb, var(--tp) 55%, transparent); }
+body.hud-term #sb-table td small { font-size: .85em; opacity: .7; }
+body.hud-term .award { border-radius: 0; border: 1px dashed var(--tm-rule); background: color-mix(in srgb, var(--tp) 5%, transparent); font-size: 1.05rem; }
+body.hud-term .award b { color: var(--tp); letter-spacing: .08em; text-transform: uppercase; }
+body.hud-term #me-stats b { font-family: var(--tf); color: var(--tp); }
+body.hud-term #me-stats > div { font-family: var(--tf); font-size: .95rem; color: color-mix(in srgb, var(--tp) 60%, transparent); }
+
+/* One screen at a time: the squad-wipe board replaces the Falconer-down card. */
+body:has(#scoreboard:not([hidden])) #dead { visibility: hidden; }
+
+/* Falconer down: laid out like the Vow memory screen. The plate fills the left edge at full
+   height and its own proportions (886 x 1100), fading into the dark toward the card; the
+   terminal card sits right. Portrait: plate on top fading down, card below. */
+body.hud-term #dead { display: grid; align-items: center; justify-items: end; padding: 0 5vw;
+  background: rgba(2, 4, 3, .84); }
+body.hud-term #dead::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.3) 0 1px, transparent 1px 3px); }
+body.hud-term:not(.side-machine) #dead .dead-art {
+  position: absolute; inset: 0 auto 0 0; width: calc(100vh * 886 / 1100); max-width: 58vw; height: 100%; margin: 0;
+  background: url("../assets/ms-skeleton.webp") left center / cover no-repeat; opacity: .78; filter: sepia(.2) brightness(.85);
+  -webkit-mask: linear-gradient(90deg, #000 30%, transparent 80%); mask: linear-gradient(90deg, #000 30%, transparent 80%);
+}
+body.hud-term #dead .dead-box { margin: 0 !important; width: min(560px, 50vw); min-width: 0; padding: 40px 36px 30px; text-align: left; }
+body.hud-term #dead .dead-box h2::after { background: linear-gradient(90deg, var(--tm-rule), transparent); }
+body.hud-term.side-machine #dead { justify-items: center; }
+@media (orientation: portrait) {
+  body.hud-term #dead { align-items: start; justify-items: center; padding: calc(min(64vh, 100vw * 1100 / 886) - 12vh) 4vw 4vh; }
+  body.hud-term:not(.side-machine) #dead .dead-art { inset: 0 0 auto; width: 100%; max-width: none; height: min(64vh, 100vw * 1100 / 886);
+    background-position: center top; -webkit-mask: linear-gradient(180deg, #000 45%, transparent 92%); mask: linear-gradient(180deg, #000 45%, transparent 92%); }
+  body.hud-term #dead .dead-box { width: min(460px, 92vw); }
+}
+@media (prefers-reduced-motion: reduce) { body.hud-term :is(.panel, .dead-box, .poster-card) .primary::after { animation: none; } }
+
+/* ---------- Screen wear (src/ui/screenFx.js) ---------- */
+#screen-fx { position: fixed; inset: 0; pointer-events: none; z-index: 9; overflow: hidden; text-shadow: none; }
+#screen-fx .sf-burn { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); font: 400 9vw/1 "VT323", monospace; letter-spacing: .3em;
+  color: rgba(255, 236, 200, .03); filter: blur(1.5px); white-space: nowrap; }
+#screen-fx .sf-dead { position: absolute; top: 0; bottom: 0; width: 1px; background: linear-gradient(rgba(0,0,0,0), rgba(10,10,10,.32) 8%, rgba(10,10,10,.32) 92%, rgba(0,0,0,0)); }
+#screen-fx .sf-dust i { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; background: rgba(20, 16, 12, .45); filter: blur(.4px); }
+#screen-fx .sf-crack { position: absolute; inset: 0; width: 100%; height: 100%; }
+#screen-fx .sf-crack path { fill: none; stroke: rgba(235, 240, 245, .38); stroke-width: 1.2px; vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 1px rgba(0,0,0,.9)) drop-shadow(1px 1px 0 rgba(255,255,255,.12)); }
+#screen-fx .sf-tag { position: absolute; left: calc(10px + env(safe-area-inset-left)); bottom: 8px; padding: 3px 7px 2px; transform: rotate(-1.5deg);
+  font: 400 11px/1.15 "VT323", monospace; letter-spacing: .1em; color: rgba(30, 26, 20, .8); background: rgba(214, 200, 168, .55);
+  border: 1px dashed rgba(30,26,20,.4); opacity: .75; }
+body.touch #screen-fx .sf-tag { left: calc(8px + env(safe-area-inset-left)); bottom: 4px; font-size: 9px; opacity: .55; }
+/* Phosphor text: a slight RGB split on the field HUD always; a jolt with a wide split on each hit. */
+body.sf-on #field-hud { text-shadow: -.6px 0 rgba(255, 60, 60, .45), .6px 0 rgba(60, 220, 255, .45); }
+body.sf-jolt #field-hud { animation: sf-jolt .22s steps(2) 1; text-shadow: -3px 0 rgba(255, 40, 40, .8), 3px 0 rgba(40, 220, 255, .8); }
+@keyframes sf-jolt { 0% { transform: translate(5px, -2px); clip-path: inset(0 0 40% 0); } 50% { transform: translate(-4px, 1px); clip-path: inset(30% 0 0 0); } 100% { transform: none; clip-path: none; } }
+/* Brownout near death: the panel sags and flickers. */
+body.sf-brown #screen-fx { animation: sf-brown 2.3s steps(1) infinite; }
+@keyframes sf-brown { 0%, 100% { background: transparent; } 41% { background: rgba(0,0,0,.18); } 43% { background: transparent; } 77% { background: rgba(0,0,0,.28); } 78% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { body.sf-jolt #field-hud, body.sf-brown #screen-fx { animation: none; } }

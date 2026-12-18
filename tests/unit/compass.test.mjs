@@ -35,3 +35,33 @@ test('audio tells: every walking machine kind with footfalls has a tell, and tim
   assert.equal(nextTell('nobody', 0.5), Infinity);
   assert.ok(TELLS.sniper.windup && TELLS.artillery.windup, 'heavy shots warn first');
 });
+
+import { whiteIfCool, HUD_WHITE } from '../../src/ui/compass.js';
+test('HUD colours: greens and blues turn white, warm colours and greys stay', () => {
+  for (const c of ['#7cf3ff', '#3ddc97', '#6bff9a', '#9fd0ff', '#38bdf8', '#4fe8ff', '#3cff6a']) assert.equal(whiteIfCool(c), HUD_WHITE, c);
+  for (const c of ['#ff4d5e', '#ffd166', '#f2c230', '#c9a27a', '#e8e2d4', '#555555']) assert.equal(whiteIfCool(c), c, c);
+  assert.equal(whiteIfCool(undefined), undefined);
+});
+
+import { wheelIndex, slicePos } from '../../src/ui/wheelMath.js';
+test('action wheel: up is slice 0, clockwise, dead zone in the middle', () => {
+  assert.equal(wheelIndex(0, -1, 10), 0);
+  assert.equal(wheelIndex(1, 0, 4), 1);
+  assert.equal(wheelIndex(0, 1, 4), 2);
+  assert.equal(wheelIndex(-1, 0, 4), 3);
+  assert.equal(wheelIndex(0.1, 0.1, 10), -1);
+  assert.equal(wheelIndex(-0.05, -1, 10), 0, 'just left of up still rounds to 0');
+  for (let i = 0; i < 10; i++) { const p = slicePos(i, 10, 1); assert.equal(wheelIndex(p.x, p.y, 10), i); }
+});
+
+// Screen wear helpers: deterministic per seed, never touch Math.random.
+import { rng as sfRng, crackPath, corrupt } from '../../src/ui/screenFx.js';
+test('screen wear: crack paths and corruption are seeded', () => {
+  const a = crackPath(sfRng(7), 10, 80, 14), b = crackPath(sfRng(7), 10, 80, 14);
+  assert.equal(a, b); assert.match(a, /^M10\.0 80\.0/);
+  const keep = Math.random; let called = 0; Math.random = () => { called++; return 0.5; };
+  try { corrupt('HUNTED', sfRng(1), 1); crackPath(sfRng(2), 50, 50, 10); } finally { Math.random = keep; }
+  assert.equal(called, 0);
+  assert.equal(corrupt('A B', sfRng(3), 0), 'A B');
+  assert.equal(corrupt('ABC', sfRng(3), 1).length, 3);
+});

@@ -4,6 +4,7 @@ import './ui/menu.css';
 import './ui/coldOpen.css';
 import './ui/accent.css';
 import './ui/fieldHud.css';
+import './ui/terminal.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { initPhysics, createWorld, phys, raycast, groups as pgroups, GROUP, R, GROUPS, own, disown } from './core/physics.js';
@@ -78,6 +79,8 @@ import { Vehicles } from './game/vehicles.js';
 import { Hud } from './ui/hud.js';
 import { FieldHud } from './ui/fieldHud.js';
 import { patchFlatLight } from './core/flatLight.js';
+import { ScreenFx } from './ui/screenFx.js';
+import { ActionWheel } from './ui/actionWheel.js';
 import { AiDebug } from './ui/aiDebug.js';
 import { ISSUE, surplus, apply as applyPack, fit as fitPack, deposit, loadStash, saveStash, takeOutbound, clean as cleanPack, add as addPack, isEmpty, describe as describePack, total as packTotal } from './game/stash.js';
 import { openStash } from './ui/stashScreen.js';
@@ -240,6 +243,12 @@ const input = new Input();
 input.bindCanvas(canvas);
 input.bindStick($('#stick-l'), 'l');
 input.bindStick($('#stick-r'), 'r');
+{ // On foot, touch: left half moves, right half looks (the fixed sticks stay for the Sparrow).
+  const zones = document.createElement('div'); zones.id = 'touch-zones'; zones.className = 'touch-only';
+  const ring = document.createElement('div'); ring.id = 'zone-stick'; ring.hidden = true; ring.innerHTML = '<i></i>';
+  $('#hud').prepend(zones); $('#hud').appendChild(ring);
+  input.bindZones(zones, ring);
+}
 for (const [id, a] of [['#btn-fire1', 'fire1'], ['#btn-fire2', 'fire2'], ['#btn-action', 'action'], ['#btn-jump', 'jump'], ['#btn-boost', 'boost']]) input.bindButton($(id), a);
 // Touch fire buttons also drive the operator's actions.
 $('#btn-fire1').addEventListener('pointerdown', () => input.touch.held.add('fire'));
@@ -247,6 +256,7 @@ $('#btn-fire1').addEventListener('pointerup', () => input.touch.held.delete('fir
 $('#btn-fire2').addEventListener('pointerdown', () => input.touch.held.add('grenade'));
 $('#btn-fire2').addEventListener('pointerup', () => input.touch.held.delete('grenade'));
 input.bindButton($('#btn-kit'), 'kit');
+const actionWheel = new ActionWheel(input);
 // Two flags: .phone = a touch device (never cleared), .touch = the touch HUD is on (a gamepad can turn it off).
 if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch', 'phone');
 // Share of buildings with walk-in interiors (the host's value is used by everyone in multiplayer).
@@ -255,6 +265,7 @@ addEventListener('touchstart', () => { document.body.classList.add('touch', 'pho
 
 const hud = new Hud();
 const fieldHud = new FieldHud();
+const screenFx = new ScreenFx((Date.now() / 86400000) | 0); // same wear all day: it is your rig
 // F8 (or ?aidebug): what every nearby machine is thinking, drawn over the game.
 const aiDebug = new AiDebug();
 aiDebug.onToggle = (on) => hud.toast(on ? 'AI debug overlay on (F8)' : 'AI debug overlay off', 1400);
@@ -1112,6 +1123,8 @@ function frame(now) {
     goggleFx(dt);
     hud.update(game);
     if (game.fieldHud && game.controlMode !== 'drone' && game.human?.alive && !game.paused) fieldHud.update(game); else fieldHud.hide();
+    screenFx.update(game, dt, settings.wear !== false && !!game.fieldHud && game.running && game.controlMode !== 'drone' && !!game.human?.alive && !game.paused);
+    actionWheel.update(game.running && game.controlMode !== 'drone' && !!game.human?.alive && !game.paused && !game.human?.machine);
     if (now - (game.birdAt || 0) > 150) { game.birdAt = now; birdOrders(); } // wall clock, not frames: slow devices update too
     // Telemetry feed: ~30 Hz is plenty for a terminal.
     const telNow = performance.now(), telDt = Math.min(0.25, (telNow - (game.telAt || telNow)) / 1000); // wall clock: the feed streams even when the sim is clamped
@@ -2887,6 +2900,7 @@ function syncMenu() {
   $('#opt-hud').value = settings.hudStyle || 'field';
   $('#opt-shoulder').checked = settings.shoulderCam !== false;
   $('#opt-flatlight').checked = !!settings.flatLight;
+  $('#opt-wear').checked = settings.wear !== false;
   $('#opt-hudskin').value = settings.hudSkin || 'terminal';
   applyHudSkin();
   $('#opt-fog').checked = settings.fogOn !== false;
@@ -2935,6 +2949,7 @@ function readMenu() {
   settings.hudStyle = $('#opt-hud').value;
   if ($('#opt-shoulder').checked !== (settings.shoulderCam !== false)) { settings.shoulderCam = $('#opt-shoulder').checked; game.thirdPerson = settings.shoulderCam; }
   settings.flatLight = $('#opt-flatlight').checked;
+  settings.wear = $('#opt-wear').checked;
   settings.hudSkin = $('#opt-hudskin').value;
   applyHudSkin();
   settings.fogOn = $('#opt-fog').checked;
@@ -3019,7 +3034,7 @@ $('#city-span').addEventListener('input', showSpan);
 $('#city-span').addEventListener('change', () => { settings.citySpan = snapSpan(+$('#city-span').value); saveSettings(); });
 $('#veg').addEventListener('input', () => { $('#veg-label').textContent = `${$('#veg').value}%`; });
 $('#opt-fogd').addEventListener('input', () => { $('#fogd-label').textContent = `${$('#opt-fogd').value}%`; readMenu(); });
-['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-shoulder', '#opt-flatlight', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens', '#opt-padtouch', '#opt-padlayout', '#opt-padnav', '#opt-padscale', '#opt-hudmin'].forEach((q) => $(q).addEventListener('change', readMenu));
+['#city-size', '#city-layout', '#veg', '#opt-time', '#opt-dark', '#opt-hud', '#opt-shoulder', '#opt-flatlight', '#opt-wear', '#opt-hudskin', '#opt-fog', '#opt-mvdither', '#opt-grade', '#opt-bodycam', '#opt-telemetry', '#opt-hints', '#opt-intro', '#opt-crouch', '#opt-adsmode', '#opt-aimstyle', '#opt-adssens', '#opt-padtouch', '#opt-padlayout', '#opt-padnav', '#opt-padscale', '#opt-hudmin'].forEach((q) => $(q).addEventListener('change', readMenu));
 $('#opt-padscale').addEventListener('input', readMenu);
 $('#opt-adssens').addEventListener('input', () => { $('#adssens-label').textContent = `${Math.round($('#opt-adssens').value * 100)}%`; });
 $('#btn-sb-close').addEventListener('click', () => { $('#scoreboard').hidden = true; });
@@ -3385,6 +3400,16 @@ const syncFsButtons = () => { const on = isFullscreen(); $('#btn-fs').classList.
 document.addEventListener('fullscreenchange', syncFsButtons);
 document.addEventListener('webkitfullscreenchange', syncFsButtons);
 $('#btn-fs').addEventListener('click', () => setFullscreen(!isFullscreen()));
+// Landscape lock on phones: browsers only lock orientation in full screen, so the first touch goes full
+// screen and locks landscape (the installed app is landscape by its manifest).
+if (matchMedia('(pointer: coarse)').matches) {
+  const lockLandscape = () => {
+    if (isFullscreen()) { screen.orientation?.lock?.('landscape').catch(() => {}); return; }
+    if (canFullscreen) setFullscreen(true);
+  };
+  addEventListener('pointerup', lockLandscape, { passive: true });
+  document.addEventListener('fullscreenchange', () => { if (isFullscreen()) screen.orientation?.lock?.('landscape').catch(() => {}); });
+}
 $('#btn-fs-menu').addEventListener('click', () => setFullscreen(!isFullscreen()));
 // Starting or resuming a game goes full screen when the setting is on (needs this click as the gesture).
 // (iPhone Safari has no full-screen API: skip quietly here; the full-screen buttons explain Add to Home Screen.)

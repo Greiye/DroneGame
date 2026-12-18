@@ -9,6 +9,7 @@ import { woundSummary } from '../game/wounds.js';
 
 const RELOAD_WORD = { empty: 'RELOADING', tactical: 'SWAPPING MAGAZINE', fast: 'DROPPING MAGAZINE', thumb: 'THUMBING BOLTS IN', legacy: 'RELOADING' };
 import { ALERT_NAMES } from '../ai/alert.js';
+import { whiteIfCool } from './compass.js';
 
 const $ = (s) => document.querySelector(s);
 const DEG = Math.PI / 180;
@@ -514,7 +515,7 @@ export class Hud {
       if (!el) { el = document.createElement('div'); el.innerHTML = '<i></i><span></span>'; $('#targets').appendChild(el); this.pool.push(el); }
       el.className = m.cls + (m.enemy && m.enemy === this.lock ? ' lock' : '') + (off ? ' off' : '');
       el.style.transform = `translate(${x}px, ${y}px)`;
-      el.style.setProperty('--c', m.color || '');
+      el.style.setProperty('--c', whiteIfCool(m.color) || '');
       el.lastChild.textContent = m.label;
       el.firstChild.style.width = m.hp !== undefined ? `${Math.max(0, m.hp * 100)}%` : '0';
       el.hidden = false;
