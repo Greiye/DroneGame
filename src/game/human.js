@@ -5,8 +5,13 @@ import { ISSUE } from './stash.js';
 import { hasBook } from './relics.js';
 import { ROLE_K } from './roles.js';
 import * as THREE from 'three';
-import { R, phys, GROUPS, own, removeBody, raycast, groups, GROUP } from '../core/physics.js';
-import { buildHumanoid, buildWeapon, poseHumanoid } from './humanoid.js';
+import { R, phys, GROUPS, own, removeBody, raycast, rayDist, groups, GROUP } from '../core/physics.js';
+import { buildHumanoid, buildWeapon, poseHumanoid, addGear } from './humanoid.js';
+import { GAIT, STUMBLE, freshGait, gaitStep } from './gait.js';
+import { FEEL, freshFeel, setLoad, feelTick, feelLand, feelStep, feelHit, feelPose, feelRoll, feelGear, feelReset } from './bodyFeel.js';
+import { AUTO_LEAN, freshAutoLean, autoLeanStep } from './autoLean.js';
+import { makeSpring, step as springStep } from '../core/spring.js';
+import { COMFORT_KG } from './loadout.js';
 import { buildViewModel, buildWristArm, ViewModelAnimator } from './viewmodel.js';
 import { loadoutStats } from './loadout.js';
 import { modStats, applyModVisuals } from './gunsmith.js';
@@ -101,8 +106,16 @@ export class Human {
 
     this.model = buildHumanoid(this.machine ? 'terminator' : 'kori');
     this.model.hand.add(buildWeapon(this.machine ? 'plasma' : 'xb-repeater'));
+    if (!this.machine) addGear(this.model); // spare Sparrow cradle + whip antenna (bodyFeel.js)
     game.scene.add(this.model.root);
     game.thermal.add(this.model.root, 0.9);
+    // Heavy, grounded feel: gait states (gait.js), procedural lean/bank/gear (bodyFeel.js), auto lean.
+    this.gait = freshGait(); this.feel = freshFeel(!this.machine); this.autoL = freshAutoLean(); this.peekUp = 0;
+    setLoad(this.feel, this.machine ? 0 : (this.loadKg || 0) - COMFORT_KG);
+    this.deathS = makeSpring(...FEEL.DEATH_SPRING);
+    this._gs = { inMag: 0, inX: 0, inZ: 0, vx: 0, vz: 0, target: 0, grounded: false, land: 0, stumbleK: 1 };
+    this._al = { on: false, x: 0, z: 0, feetY: 0, eyeY: 0, yaw: 0, crouched: false, shoulder: 1 };
+    this._mvx = 0; this._mvz = 0; this._land = 0; this._fp = false;
 
     this.body = phys.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y + 0.9, pos.z));
     this.collider = own(phys.world.createCollider(R.ColliderDesc.capsule(0.55, 0.3).setCollisionGroups(GROUPS.bot), this.body), 'human', this);
@@ -149,9 +162,12 @@ export class Human {
 
   get S() { return STANCE[this.stance]; }
   get crouch() { return this.stance !== 'stand'; }
-  get center() { return this.pos.clone().setY(this.pos.y + this.S.center); }
+  // Popped up over a barricade (auto lean) a crouch sits part way to standing.
+  get popped() { return this.stance === 'crouch' && this.peekUp >= AUTO_LEAN.POP_EXPOSED_AT; }
+  get center() { return this.pos.clone().setY(this.pos.y + (this.popped ? STANCE.stand.center : this.S.center)); }
+  get eyeH() { return this.stance === 'crouch' && this.peekUp > 0 ? this.S.eye + (AUTO_LEAN.POP_EYE - this.S.eye) * this.peekUp : this.S.eye; }
   get eye() {
-    const e = this.pos.clone().setY(this.pos.y + this.S.eye);
+    const e = this.pos.clone().setY(this.pos.y + this.eyeH);
     if (this.lean) e.add(new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(this.lean * 0.5)).setY(e.y - Math.abs(this.lean) * 0.08);
     return e;
   }
@@ -164,12 +180,12 @@ export class Human {
   // How easy this operator is to spot (machines multiply this into their detection rate).
   visibility() {
     const sp = Math.hypot(this.vel.x, this.vel.z);
-    let v = { stand: 1, crouch: 0.55, prone: 0.25 }[this.stance];
+    let v = this.popped ? 1 : { stand: 1, crouch: 0.55, prone: 0.25 }[this.stance];
     v *= sp < 0.3 ? 0.6 : sp > 7 ? 1.4 : 1;
     if (this.noiseT > 0) v *= 2.2; // gunfire gives you away
     const cov = this.game.world.coverAt?.(this.pos) || { bush: 0, grass: 0 };
     v *= 1 - cov.bush;
-    if (this.stance !== 'stand') v *= 1 - cov.grass;
+    if (this.stance !== 'stand' && !this.popped) v *= 1 - cov.grass;
     if (this.flashlight) v *= 1.6;
     if (this.under) v *= 0.08; // under the surface: no silhouette, no heat
     else if (this.swimNow) v *= 0.45; // canal lanes: only a head in the water
@@ -362,7 +378,11 @@ export class Human {
       // Wounded parts heal slowly; crippled ones (0) need the ammo crate's med kit.
       for (const k in this.parts) if (this.parts[k] > 0) this.parts[k] = Math.min(BODY_PARTS[k].max, this.parts[k] + 3 * dt);
     }
-    if (!this.alive) { this.vmGroup.visible = false; this.model.root.rotation.x = -Math.PI / 2; this.model.root.visible = true; return; }
+    if (!this.alive) { // topple on a spring (a small bounce, no ragdoll)
+      this.vmGroup.visible = false;
+      this.model.root.rotation.x = Math.max(-Math.PI / 2 * 1.04, springStep(this.deathS, Math.min(dt, 1 / 20), -Math.PI / 2));
+      this.model.root.visible = true; return;
+    }
     if (this.vehicle) return this.seated(dt, inp, active);
 
     let move = new THREE.Vector3();
@@ -414,10 +434,19 @@ export class Human {
       else if (toggle && inp.crouchPressed) this.setStance(this.stance === 'crouch' ? 'stand' : 'crouch');
       else if (!toggle && this.stance !== 'prone' && this.slideT <= 0) this.setStance(inp.crouch ? 'crouch' : 'stand');
       if (swimming && this.stance !== 'stand') this.setStance('stand');
-      this.lean += ((inp.lean || 0) - this.lean) * Math.min(1, 10 * dt);
+      { // Auto lean while aiming next to cover (autoLean.js); Q/E always wins.
+        const L = this._al, sp0 = this.moved || 0;
+        L.on = !inp.lean && this.ads > 0.2 && sp0 < AUTO_LEAN.MAX_SPEED && this.grounded && !this.sprinting && this.slideT <= 0 && this.stance !== 'prone'
+          && !this.climbing && !this.mantle && !this.rope && !swimming && !this.vehicle;
+        L.x = this.pos.x; L.z = this.pos.z; L.feetY = this.pos.y; L.eyeY = this.pos.y + this.S.eye; L.yaw = this.yaw;
+        L.crouched = this.stance === 'crouch'; L.shoulder = g.shoulder ?? 1;
+        autoLeanStep(this.autoL, dt, L, this._probe ||= (ox, oy, oz, dx, dz, max, n) => rayDist(ox, oy, oz, dx, 0, dz, max, { excludeBody: this.body, groups: groups(0xffff, GROUP.STATIC | GROUP.PROP) }, n));
+        this.peekUp = this.stance === 'crouch' ? this.autoL.pop : 0;
+      }
+      this.lean += ((inp.lean || this.autoL.lean) - this.lean) * Math.min(1, 10 * dt);
       const legs = this.legsHurt;
       const hare = this.cyber.has('hare-tendons');
-      const sprint = inp.sprint && inp.moveY > 0.3 && this.stance === 'stand' && this.ads < 0.5 && (legs === 0 || hare) && (this.machine || canSprint(this.st));
+      const sprint = inp.sprint && inp.moveY > 0.3 && this.stance === 'stand' && this.ads < 0.5 && this.gait.state !== STUMBLE && (legs === 0 || hare) && (this.machine || canSprint(this.st));
       const wade = swimming ? 0 : Math.min(1, Math.max(0, (wl - this.pos.y) / 1.2)); // knee to chest deep
       if (wade > 0.15 && this.stance === 'prone') this.setStance('crouch');
       const speed = (swimming ? 2.5 : sprint ? SPRINT_SPEED * (hare ? 1.15 : 1) : this.S.speed) * (hare ? [1, 0.85, 0.85] : [1, 0.7, 0.5])[legs] * this.speedK * (1 - 0.5 * wade);
@@ -426,6 +455,7 @@ export class Human {
       if (move.lengthSq() > 1) move.normalize();
       move.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(speed * (this.ads > 0.5 ? 0.7 : 1));
       this.sprinting = sprint && move.lengthSq() > 1;
+      { const G = this._gs; G.inMag = Math.min(1, Math.hypot(inp.moveX || 0, inp.moveY || 0)); G.inX = move.x; G.inZ = move.z; G.target = speed; }
       if (inp.jump && !this.mantle && this.legsHurt < 2) {
         if (this.stance !== 'stand') this.setStance('stand');
         else if (this.tryMantle()) spend(this.st, STAMINA.mantle);
@@ -434,7 +464,7 @@ export class Human {
           this.vy = swimming ? 3 : 5.6 * (this.cyber.has('spring-shanks') ? 1.2 : 1); this.grounded = false; this.jumped = true;
         }
       }
-    } else this.lean *= 0.8;
+    } else { this.lean *= 0.8; this._gs.inMag = 0; this.peekUp = 0; }
 
     if (!active && this.climbing) this.climbing = null;
     if (this.rope && (!active || !this.alive || this.vehicle)) { this.rope = null; this.game.gadgets?.ropeDone?.(this); }
@@ -460,8 +490,15 @@ export class Human {
       } else {
         // Weight: a heavy kit is slow to get going and slow to stop (stamina.js groundAccel).
         const acc = this.grounded ? groundAccel(this.machine ? 0 : this.loadKg) : 3;
-        this.vel.x += (move.x - this.vel.x) * Math.min(1, acc * dt);
-        this.vel.z += (move.z - this.vel.z) * Math.min(1, acc * dt);
+        if (GAIT.AFFECTS_MOVE && this.gait.brake && this.grounded) {
+          // Pivot: plant and shed speed before pushing off the new way (gait.js).
+          const sp = Math.hypot(this.vel.x, this.vel.z), k = sp > 1e-3 ? Math.max(0, sp - GAIT.PIVOT_DECEL * dt) / sp : 0;
+          this.vel.x *= k; this.vel.z *= k;
+        } else {
+          const sk = GAIT.AFFECTS_MOVE ? this.gait.speedK : 1; // a hard landing slows you for a moment
+          this.vel.x += (move.x * sk - this.vel.x) * Math.min(1, acc * dt);
+          this.vel.z += (move.z * sk - this.vel.z) * Math.min(1, acc * dt);
+        }
       }
       this.vy -= 9.81 * dt * (swimming ? 0.2 : 1);
       // Crouch held while swimming dives (down to ~3 m); let go and you bob back up.
@@ -484,6 +521,7 @@ export class Human {
       const wasGrounded = this.grounded, impact = -this.vy;
       this.grounded = this.ctl.computedGrounded();
       if (this.grounded && !wasGrounded && !swimming && impact > 3) {
+        this._land = impact; feelLand(this.feel, impact);
         this.vma.land(impact);
         sfx.land(impact / 8);
         this.hurt.vx -= Math.min(0.8, impact * 0.04);
@@ -498,6 +536,15 @@ export class Human {
       this.body.setNextKinematicTranslation(next);
       this.pos.set(next.x, next.y - this.S.center, next.z);
       this.moved = Math.hypot(mv.x, mv.z) / Math.max(dt, 1e-3);
+      this._mvx = mv.x / Math.max(dt, 1e-3); this._mvz = mv.z / Math.max(dt, 1e-3);
+    }
+    { // Gait states from what the body actually did this frame (gait.js).
+      const G = this._gs;
+      if (this.rope || this.mantle || this.climbing) { this._mvx = this._mvz = 0; }
+      G.vx = this._mvx; G.vz = this._mvz; G.grounded = this.grounded && !this.swimNow; G.land = this._land;
+      G.stumbleK = this.cyber.has('spring-shanks') ? 0.5 : 1;
+      gaitStep(this.gait, dt, G);
+      this._land = 0;
     }
     if (this.pos.y < -40) this.damage(999, 'Fell');
 
@@ -535,11 +582,18 @@ export class Human {
     this.anim.pilot = g.controlMode === 'drone' && g.gogglesOn;
     this.anim.crouch = this.stance === 'crouch';
     this.anim.aim = 1;
+    // Procedural feel on top of the pose: lean, bank, knees giving, gear sway (bodyFeel.js).
+    const fk = this.stance === 'prone' ? 0 : (this.crouch ? FEEL.CROUCH_K : 1) * (1 - this.ads * (1 - FEEL.ADS_K));
+    feelTick(this.feel, dt, this._mvx, this._mvz, this.yaw, this.gait, fk);
+    feelPose(this.feel, this.anim);
+    this.anim.crouchK = this.stance === 'crouch' ? 1 - this.peekUp * (AUTO_LEAN.POP_EYE - STANCE.crouch.eye) / (STANCE.stand.eye - STANCE.crouch.eye) : 0;
     const m = this.model;
     m.root.position.copy(this.pos);
-    m.root.rotation.set(this.stance === 'prone' ? -1.45 : 0, this.yaw, this.lean * -0.25, 'YXZ');
+    m.root.rotation.set(this.stance === 'prone' ? -1.45 : 0, this.yaw, this.lean * -0.25 + feelRoll(this.feel), 'YXZ');
     if (this.stance === 'prone') m.root.position.y += 0.2;
     poseHumanoid(m, this.anim);
+    feelGear(this.feel, m.gear);
+    this._fp = !!firstPerson;
     m.root.visible = !firstPerson;
     this.aura.position.set(this.pos.x, this.pos.y + 0.05, this.pos.z);
     this.aura.visible = !!g.bot && !firstPerson; // visible from the drone or in 3rd person, not around your own feet
@@ -570,6 +624,7 @@ export class Human {
     const stepN = Math.floor(this.headBob / Math.PI);
     if (stepN !== this.stepN) {
       this.stepN = stepN;
+      if (this.grounded && sp > 0.8 && this.stance !== 'prone') feelStep(this.feel, this.sprinting ? 1.6 : 1);
       if (this.grounded && sp > 0.8 && this.stance !== 'prone' && firstPerson !== undefined) sfx.step((this.sprinting ? 1.3 : this.crouch ? 0.45 : 0.85) * Math.min(1.2, 0.4 + (this.loadKg || 8) / 14), wl - this.pos.y > 0.05);
     }
     if (this.jumped) { this.jumped = false; sfx.jump(); }
@@ -693,6 +748,7 @@ export class Human {
     this.yaw = Math.atan2(-v.forward.x, -v.forward.z); this.pitch = -0.15;
   }
   exitVehicle(at) {
+    feelReset(this.feel);
     this.vehicle = null;
     this.collider.setEnabled(true);
     this.body.setTranslation({ x: at.x, y: at.y + this.S.center + 0.1, z: at.z }, true);
@@ -922,7 +978,7 @@ export class Human {
     if (this.vehicle) d *= 1 - this.vehicle.K.armor; // the vehicle takes most of it
     if (this.machine) d *= 0.6; // armored chassis
     let part = opts.part;
-    if (!part || !(part in BODY_PARTS || part === 'blast' || part === 'legs')) part = partAt(this.pos, this.yaw, this.crouch, opts.point);
+    if (!part || !(part in BODY_PARTS || part === 'blast' || part === 'legs')) part = partAt(this.pos, this.yaw, this.crouch && !this.popped, opts.point);
     // Spread over parts; armor on each part soaks its share first (wounds.js).
     const { total, hits } = woundHit(d, part, this.armor, { cause, headCrippled: this.crippled('head') });
     for (const { k, dd, broke } of hits) {
@@ -945,6 +1001,14 @@ export class Human {
     this.hurt.vx += (0.6 + Math.random() * 0.4) * j;
     this.hurt.vy += (Math.random() - 0.5) * 0.8 * j;
     this.hurt.vz += -side * 1.4 * j;
+    { // Body flinch away from the hit (third person, and what co-op partners see).
+      let along = -1, sd = 0;
+      if (opts.from) {
+        const dx = this.pos.x - opts.from.x, dz = this.pos.z - opts.from.z, l = Math.hypot(dx, dz) || 1;
+        along = (dx * -Math.sin(this.yaw) + dz * -Math.cos(this.yaw)) / l; sd = (dx * Math.cos(this.yaw) + dz * -Math.sin(this.yaw)) / l;
+      }
+      feelHit(this.feel, total, along, sd);
+    }
     this.game.input.rumble(Math.min(1, total / 30), 120);
     this.game.stats.damageTaken = (this.game.stats.damageTaken || 0) + total;
     if (this.game.controlMode === 'drone') this.game.onOperatorHit?.(total, Math.sign(side) || 1, part);
@@ -968,7 +1032,11 @@ export class Human {
       const ch = 1 - this.ads, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
       camera.position.x += (0.06 * c - 0.08 * s) * ch; camera.position.z += (-0.06 * s - 0.08 * c) * ch; camera.position.y -= 0.24 * ch;
     }
-    camera.quaternion.setFromEuler(new THREE.Euler(this.pitch + px + H.x + wobP + this.sway.y, this.yaw + py + H.y + wobY + this.sway.x, H.z + wobR + (this.camRoll || 0) - this.lean * 0.2, 'YXZ'));
+    // First person: the body's lean, bank and knee dip reach the eye, steadied while aiming.
+    const F = this.feel, fpK = this._fp && F ? 1 - this.ads : 0;
+    const fP = fpK ? -F.leanP * FEEL.CAM_PITCH_K * fpK : 0, fR = fpK ? feelRoll(F) * FEEL.CAM_ROLL_K * fpK : 0;
+    if (fpK) camera.position.y -= F.dipY * 0.5 * fpK;
+    camera.quaternion.setFromEuler(new THREE.Euler(this.pitch + px + H.x + wobP + this.sway.y + fP, this.yaw + py + H.y + wobY + this.sway.x, H.z + wobR + (this.camRoll || 0) - this.lean * 0.2 + fR, 'YXZ'));
   }
 
   dispose() {
@@ -991,6 +1059,8 @@ export class RemoteHuman {
     this.side = 'human';
     this.model = buildHumanoid('kori');
     this.model.hand.add(buildWeapon('xb-repeater'));
+    addGear(this.model);
+    this.feel = freshFeel(true); this._pvy = 0;
     game.scene.add(this.model.root);
     game.thermal.add(this.model.root, 0.9);
     this.body = phys.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0));
@@ -1010,6 +1080,8 @@ export class RemoteHuman {
     g.scene.remove(old.root); g.thermal.remove(old.root);
     this.model = buildHumanoid(side === 'machine' ? 'terminator' : 'kori');
     this.model.hand.add(buildWeapon(side === 'machine' ? 'plasma' : 'xb-repeater'));
+    if (side !== 'machine') addGear(this.model);
+    this.feel = freshFeel(side !== 'machine');
     g.scene.add(this.model.root);
     g.thermal.add(this.model.root, side === 'machine' ? 0.5 : 0.9);
   }
@@ -1047,9 +1119,16 @@ export class RemoteHuman {
     const m = this.model;
     m.root.visible = this.alive && !last.inCar;
     m.root.position.copy(p);
-    m.root.rotation.set(!this.alive || this.stance === 'prone' ? -1.45 : 0, yaw, -(last.lean || 0) * 0.25, 'YXZ');
+    // Same procedural feel as the local operator, from their interpolated motion (no extra net data).
+    const F = this.feel;
+    if (this._pvy < -3 && this.vel.y > -0.5) feelLand(F, -this._pvy);
+    this._pvy = this.vel.y;
+    feelTick(F, dt, this.vel.x, this.vel.z, yaw, null, !this.alive || this.stance === 'prone' || last.inCar ? 0 : this.stance === 'crouch' ? FEEL.CROUCH_K : 1);
+    feelPose(F, this.anim);
+    m.root.rotation.set(!this.alive || this.stance === 'prone' ? -1.45 : 0, yaw, -(last.lean || 0) * 0.25 + feelRoll(F), 'YXZ');
     if (this.stance === 'prone') m.root.position.y += 0.2;
     poseHumanoid(m, this.anim);
+    feelGear(F, m.gear);
     this.body.setNextKinematicTranslation(this.alive ? { x: p.x, y: p.y + 0.9, z: p.z } : { x: 0, y: -1000, z: 0 });
     this.aura.position.set(p.x, p.y + 0.05, p.z);
     this.aura.visible = this.alive && this.hasBot;

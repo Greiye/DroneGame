@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { R, phys, GROUPS, own, removeBody, raycast } from '../core/physics.js';
 import { poseHumanoid } from '../game/humanoid.js';
+import { FEEL, freshFeel, feelTick, feelPose, feelRoll } from '../game/bodyFeel.js';
 import { sel, seq, cond, act, RUNNING, SUCCESS } from './bt.js';
 import { COVER_GROUPS } from './cover.js';
 import { navSteer } from './nav.js';
@@ -144,6 +145,14 @@ export class Survivor {
     a.run = (this.speed || 0) > 3.5;
     a.crouch = this.crouch && a.move < 0.3;
     a.phase += dt * Math.min(this.speed || 0, 7) * (a.run ? 2.2 : 3.2);
+    { // Cosmetic lean and bank from how far it moved this frame (bodyFeel.js; deterministic, no randomness).
+      const F = this.feel ||= freshFeel(false), idt = dt > 0 ? 1 / dt : 0;
+      if (!F.init) { F.px = this.pos.x; F.pz = this.pos.z; }
+      feelTick(F, dt, (this.pos.x - F.px) * idt, (this.pos.z - F.pz) * idt, this.yaw, null, a.crouch ? FEEL.CROUCH_K : 1);
+      F.px = this.pos.x; F.pz = this.pos.z;
+      feelPose(F, a);
+      this.model.root.rotation.z = feelRoll(F);
+    }
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = this.yaw;
     poseHumanoid(this.model, a);

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { R, phys, GROUPS, GROUP, groups, own, removeBody, raycast } from '../core/physics.js';
 import { buildHumanoid, buildWeapon, poseHumanoid, HMATS } from './humanoid.js';
+import { FEEL, freshFeel, feelTick, feelPose, feelRoll } from './bodyFeel.js';
 import { sfx } from '../core/audio.js';
 import { stepIndex, stepLoudness } from '../core/audiomath.js';
 import { BOLT_TRACER } from './magazine.js';
@@ -310,6 +311,7 @@ class Merc {
     if (buf.length > 1 && rt > buf[0].t) { const a = buf[0], b = buf[1], k = Math.min(1, (rt - a.t) / Math.max(1, b.t - a.t)); p = a.p.clone().lerp(b.p, k); yaw = b.yaw; }
     const prev = this.pos.clone();
     this.pos.copy(p); this.yaw = yaw; this.anim.aim = buf[buf.length - 1].aim;
+    if (dt > 0) this.vel.set((p.x - prev.x) / dt, 0, (p.z - prev.z) / dt); // for the cosmetic lean
     this.body.setNextKinematicTranslation({ x: p.x, y: p.y + 0.9, z: p.z });
     this.animate(dt, prev.distanceTo(p) / Math.max(dt, 1e-3), false);
   }
@@ -320,9 +322,11 @@ class Merc {
     a.phase += dt * Math.min(sp, 6) * (a.run ? 2.2 : 3.2);
     const n = stepIndex(a.phase);
     if (n !== this.stepN) { this.stepN = n; sfx.footfall('soldier', this.pos, stepLoudness({ speed: sp, stance: a.prone ? 'prone' : 'stand', sprint: a.run, kg: 14 })); }
-    const m = this.model;
+    const m = this.model, F = this.feel ||= freshFeel(false); // lean and bank (bodyFeel.js), cosmetic
+    feelTick(F, dt, this.vel.x, this.vel.z, this.yaw, null, a.prone ? 0 : a.crouch ? FEEL.CROUCH_K : 1);
+    feelPose(F, a);
     m.root.position.copy(this.pos);
-    m.root.rotation.set(a.prone ? -1.45 : 0, this.yaw, 0, 'YXZ');
+    m.root.rotation.set(a.prone ? -1.45 : 0, this.yaw, feelRoll(F), 'YXZ');
     if (a.prone) m.root.position.y += 0.2;
     poseHumanoid(m, a);
   }
