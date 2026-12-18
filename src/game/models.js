@@ -1,7 +1,7 @@
 /* Runtime side of tools/convert-models.mjs: decode the embedded, quantized model data into
-   BufferGeometries, plus shared materials (soldier atlas with per-kit recolouring, palette atlas). */
+   BufferGeometries, plus shared materials (trooper atlas with per-kit recolouring, palette atlas). */
 import * as THREE from 'three';
-import SOLDIER from '../assets/soldierModel.js';
+import TROOPER from '../assets/trooperModel.js';
 import PROPS from '../assets/propModels.js';
 import KIT from '../assets/kitModels.js';
 import ROBOT from '../assets/robotModel.js';
@@ -26,19 +26,24 @@ export function decodeGeo(d) {
 }
 
 const texCache = new Map();
-export function modelTexture(file) {
+// Mipmaps with trilinear + anisotropic filtering keep textures sharp and stable when seen at a distance
+// or at a glancing angle (the renderer caps anisotropy at what the GPU supports). Painted character
+// textures also magnify smoothly (smooth); the palette and building kit keep crisp texels up close.
+export function modelTexture(file, smooth = false) {
   if (!texCache.has(file)) {
     const t = new THREE.TextureLoader().load(BASE + 'models/' + file);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.magFilter = THREE.NearestFilter;
-    t.minFilter = THREE.NearestMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.magFilter = smooth ? THREE.LinearFilter : THREE.NearestFilter;
+    t.minFilter = smooth ? THREE.LinearMipmapLinearFilter : THREE.NearestMipmapLinearFilter;
+    t.anisotropy = 8;
     texCache.set(file, t);
   }
   return texCache.get(file);
 }
 
-// ---------- soldier ----------
-// Suit colours per rebel kit: [base (the tan cloth), panels (the grey reinforcements)].
+// ---------- soldier: the trooper (tools/make-trooper.py, an original camo soldier, 1024 px atlas) ----------
+// Camo colours per kit: [base (the light patches), panels (the dark patches)].
 export const KIT_COLORS = {
   rifle: ['#b39a74', '#7d8378'],
   gunner: ['#6f7448', '#3f4a33'],
@@ -50,29 +55,27 @@ export const KIT_COLORS = {
   player: ['#a08c68', '#5f6a5a'],
 };
 const soldierGeos = {};
-for (const [k, v] of Object.entries(SOLDIER)) soldierGeos[k] = decodeGeo(v.g);
+for (const [k, v] of Object.entries(TROOPER)) soldierGeos[k] = decodeGeo(v.g);
 const soldierMats = new Map();
-// The suit's tan cloth is the saturated part of the body texture and the panels are the greyer part,
-// so the shader splits them by saturation and repaints each with the kit colour, keeping the shading.
+// The camo cloth is the left half of the atlas. The shader recolours it by brightness (light patches
+// take the kit base, darker ones the panel colour, the black streaks stay black) and keeps part of the
+// painted camo, so each kit reads as its own camo. Gear, skin, boots and helmet are left as painted.
 export function soldierMaterial(kit = 'rifle', jitter = 0) {
   const key = kit + ':' + jitter.toFixed(2);
   if (soldierMats.has(key)) return soldierMats.get(key);
   const [a, b] = KIT_COLORS[kit] || KIT_COLORS.rifle;
   const base = new THREE.Color(a).offsetHSL(0, 0, jitter), panel = new THREE.Color(b).offsetHSL(0, 0, jitter * 0.6);
-  const m = new THREE.MeshStandardMaterial({ map: modelTexture('soldier.png'), roughness: 0.9, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ map: modelTexture('trooper.webp', true), roughness: 0.9, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uBase = { value: base }; sh.uniforms.uPanel = { value: panel };
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uBase; uniform vec3 uPanel;')
       .replace('#include <map_fragment>', `#include <map_fragment>
-      if (vMapUv.x < 0.6666) {
+      if (vMapUv.x < 0.5) {
         vec3 c = diffuseColor.rgb;
-        float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
-        float sat = (mx - mn) / max(mx, 1e-3);
-        float lum = dot(c, vec3(0.299, 0.587, 0.114));
-        float tan = smoothstep(0.24, 0.34, sat);
-        vec3 tint = mix(uPanel / 0.28, uBase / 0.42, tan);
-        diffuseColor.rgb = clamp(tint * lum * 0.55, 0.0, 1.0);
+        float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        vec3 tint = mix(uPanel * 0.55, uBase, smoothstep(0.05, 0.3, lum)) * mix(0.3, 1.0, smoothstep(0.015, 0.06, lum));
+        diffuseColor.rgb = mix(c, tint, 0.7);
       }`);
   };
   m.customProgramCacheKey = () => 'soldier-kit';
@@ -81,7 +84,7 @@ export function soldierMaterial(kit = 'rifle', jitter = 0) {
   return m;
 }
 export const soldierGeo = (pivot) => soldierGeos[pivot];
-export const soldierJoint = (pivot) => SOLDIER[pivot].at;
+export const soldierJoint = (pivot) => TROOPER[pivot].at;
 
 // ---------- machine endoskeleton (tools/cut-robot.py; rigged base mesh, CC0) ----------
 const robotGeos = {};
@@ -94,7 +97,7 @@ export const koriGeo = (pivot) => (koriGeos[pivot] ||= decodeGeo(KORI[pivot].g))
 export const koriJoint = (pivot) => KORI[pivot].at;
 let koriMat = null;
 export function koriMaterial() {
-  if (!koriMat) { koriMat = new THREE.MeshStandardMaterial({ map: modelTexture('kori.webp'), roughness: 0.85, metalness: 0 }); koriMat.userData.heat = 0.9; }
+  if (!koriMat) { koriMat = new THREE.MeshStandardMaterial({ map: modelTexture('kori.webp', true), roughness: 0.85, metalness: 0 }); koriMat.userData.heat = 0.9; }
   return koriMat;
 }
 

@@ -426,6 +426,12 @@
         <label for="opt-adsmode">Aim down sights</label>
         <div class="row"><select id="opt-adsmode"><option value="hold">Hold to aim</option><option value="toggle">Toggle aim</option></select></div>
         <label class="check"><input type="checkbox" id="opt-invert"> Invert look Y</label>
+        <label for="opt-radio">Drone controller (Mode 2)</label>
+        <div class="row"><select id="opt-radio">
+          <option value="auto" selected>Auto: radios are recognised by name</option>
+          <option value="gamepad">Gamepad (Xbox / PlayStation)</option>
+          <option value="radio">RC radio, USB joystick (EdgeTX / ExpressLRS, AETR)</option>
+        </select></div>
         <label class="check"><input type="checkbox" id="opt-fs"> Full screen when playing</label>
         <label class="check"><input type="checkbox" id="opt-hudmin" checked> Minimal HUD on phones: no boxes, small text, thin bars</label>
         <fieldset class="pad-opts">
@@ -495,6 +501,7 @@
             <option value="4">Sunbaked — haze, warm light, cool shadows, glow</option>
           </select></div>
           <label class="check"><input type="checkbox" id="opt-flatlight" checked> Flat light ramp — sunlight in clean low-poly bands (applies on reload)</label>
+          <label class="check"><input type="checkbox" id="opt-wear" checked> Screen wear — salvaged-terminal glass: cracks as you bleed, glitch on hits, part tag</label>
           <label class="check"><input type="checkbox" id="perf-fps"> Show FPS</label>
           <p class="hint">Changes apply immediately, even mid-game.</p>
         </div>

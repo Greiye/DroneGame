@@ -1,5 +1,5 @@
 /* Field HUD (src/ui/fieldHud.js): thin, quiet, readable over a bright sky. */
-#field-hud { position: absolute; inset: 0; pointer-events: none; z-index: 6; font: 600 12px/1.2 "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif; color: #f4efe6; letter-spacing: .06em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0,0,0,.55); --fh-accent: #f2b544; --fh-hp: #5fd3c9; }
+#field-hud { position: absolute; inset: 0; pointer-events: none; z-index: 6; font: 600 12px/1.2 "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif; color: #f4efe6; letter-spacing: .06em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0,0,0,.55); --fh-accent: #f2b544; }
 #field-hud[hidden] { display: none; }
 
 .fh-compass { position: absolute; top: 14px; left: 50%; width: 520px; height: 54px; margin-left: -260px; }
@@ -19,10 +19,10 @@
 .fh-timer.low { color: #ff8a5b; }
 
 .fh-vitals { position: absolute; left: 22px; bottom: 22px; width: 220px; }
-.fh-name { font-size: 12px; margin-bottom: 4px; padding-left: 6px; border-left: 3px solid var(--fh-hp); text-transform: none; letter-spacing: .02em; }
+.fh-name { font-size: 12px; margin-bottom: 4px; padding-left: 6px; border-left: 3px solid var(--fh-hp, #f2efe8); text-transform: none; letter-spacing: .02em; }
 .fh-bar { position: relative; height: 7px; margin-top: 3px; background: rgba(10,12,14,.5); border: 1px solid rgba(244,239,230,.25); }
 .fh-bar i { display: block; height: 100%; width: 100%; transition: width .2s; }
-.fh-bar.hp i { background: var(--fh-hp); -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
+.fh-bar.hp i { background: var(--fh-hp, #f2efe8); -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
 .fh-bar.hp.low i { background: #ff6b4a; }
 .fh-bar.st { height: 4px; }
 .fh-bar.st i { background: #f4efe6; }
@@ -39,10 +39,6 @@
 .fh-card.big small { margin-left: 6px; font-size: 11px; opacity: .7; }
 .fh-card.big::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--fh-accent); }
 
-/* The older HUD pieces the field HUD replaces on foot. */
-body.field.mode-human #bars, body.field.mode-human #h-mode, body.field.mode-human #score, body.field.mode-human #human-hud, body.field.mode-human #stamina, body.field.mode-human #watch { display: none !important; }
-body.field.mode-human #body-hud, body.field.mode-human #objectives, body.field.mode-human #money { opacity: 0; transition: opacity .6s; }
-body.field.mode-human #body-hud.show, body.field.mode-human #objectives.show, body.field.mode-human #money.show { opacity: 1; transition: opacity .15s; }
 /* World markers: a small diamond and a distance, nothing more. */
 body.field.mode-human #targets .mk span { font: 600 10.5px "Segoe UI", Roboto, system-ui, sans-serif; letter-spacing: .05em; background: none; border: 0; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
 
@@ -51,6 +47,65 @@ body.field.mode-human #targets .mk span { font: 600 10.5px "Segoe UI", Roboto, s
   .fh-vitals { width: 150px; left: 10px; bottom: 10px; }
   .fh-cards { transform: scale(.8); transform-origin: bottom right; right: 10px; bottom: 10px; }
 }
-body.touch #field-hud .fh-cards, body.touch #field-hud .fh-vitals { bottom: auto; top: 86px; }
-/* The Sparrow chip moves off the bottom edge, which the vitals and cards own. */
-body.field.mode-human:not(.touch) #drone-chip { bottom: auto !important; top: 92px; left: 50%; font-size: .6rem !important; opacity: .7; background: rgba(12,14,16,.35) !important; border: 0 !important; }
+
+/* Blank slate on foot: every older HUD piece is hidden; only what is listed here comes back.
+   Kept: the field HUD (compass with objective pip and postern timer, health and stamina, the active
+   weapon card), the crosshair, world markers, the interact prompt, toasts, the cold-open steps, the
+   touch controls, and the full-screen moments (posters, briefing, scoreboard, mission end, death). */
+body.field.mode-human :is(#readouts, #h-mode, #score, #objectives, #drone-chip, #warn, #human-hud, #money, #parts-hud, #style-pop,
+  #race-hud, #alert-chip, #bird-orders, #exit-chip, #watch, #npc-tags, #detect, #bodycam-ts, #bars, #body-hud, #tools-panel,
+  #hint, #breath, #stamina, #signal-lost, #cam-tilt) { display: none !important; }
+body.field.mode-human #field-hud .fh-card:not(.big) { display: none; }
+
+/* Phones: everything shrinks and keeps clear of the touch sticks and buttons. Vitals top left beside the
+   menu keys, the weapon card top right under the top keys, the compass scaled down. */
+body.touch #field-hud .fh-compass { transform: scale(.66); transform-origin: top center; top: 4px; }
+body.touch #field-hud .fh-timer { font-size: 18px; }
+body.touch #field-hud .fh-vitals { top: calc(10px + env(safe-area-inset-top)); bottom: auto; left: calc(64px + env(safe-area-inset-left)); width: 130px; }
+body.touch #field-hud .fh-name { font-size: 10px; margin-bottom: 2px; }
+body.touch #field-hud .fh-bar { height: 5px; }
+body.touch #field-hud .fh-bar.st { height: 3px; }
+body.touch #field-hud .fh-cards { top: calc(52px + env(safe-area-inset-top)); bottom: auto; right: calc(10px + env(safe-area-inset-right)); transform: none; }
+body.touch #field-hud .fh-card.big { width: 112px; height: 46px; padding: 3px 6px; }
+body.touch #field-hud .fh-card.big .nm, body.touch #field-hud .fh-card.big .slot { font-size: 9px; }
+body.touch #field-hud .fh-card.big .mag { font-size: 20px; }
+body.touch #field-hud .fh-card.big small { font-size: 9px; }
+body.touch #field-hud .fh-card.big .ammo { bottom: 3px; left: 6px; }
+
+/* White HUD: every Falconer HUD colour that was green or blue is now white (the Host keeps its red). */
+body.mode-human:not(.side-machine), body.mode-drone:not(.side-machine) {
+  --phos: #f2efe8; --good: #f2efe8; --blue: #f2efe8; --accent: #f2efe8; --accent-2: #f2efe8; --gem: #f2efe8; --gem-hi: #ffffff;
+  --tp-bg: rgba(8, 9, 10, .7); --fh-hp: #f2efe8;
+}
+body.mode-human:not(.side-machine) #targets .mk.op, body.mode-drone:not(.side-machine) #targets .mk.op { --c: #f2efe8; }
+body.mode-human:not(.side-machine) .hud-btn:active, body.mode-human:not(.side-machine) .hud-btn.on, body.mode-drone:not(.side-machine) .hud-btn.on { color: #111 !important; }
+body.mode-human:not(.side-machine) kbd, body.mode-drone:not(.side-machine) kbd { color: #111; }
+body:not(.side-machine) #hint { background: rgba(8,9,10,.85); border-color: rgba(242,239,232,.45); color: #f2efe8; text-shadow: 0 0 4px rgba(0,0,0,.6); }
+body:not(.side-machine) #hint b { color: #fff; }
+body:not(.side-machine) #drone-chip { background: linear-gradient(90deg, rgba(242,239,232,.35) var(--hold, 0%), transparent 0), var(--glass); }
+body:not(.side-machine) #race-hud, body:not(.side-machine) #dronecam span { color: #f2efe8; }
+body:not(.side-machine) #dronecam { border-color: #f2efe8; }
+body.diegetic.mode-human:not(.side-machine) #objectives { border-left-color: rgba(242,239,232,.7); }
+body:not(.side-machine) #bird-orders.armed { border-left-color: #f2efe8; }
+
+/* Action wheel (src/ui/actionWheel.js). */
+#action-wheel { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 40; --r: min(150px, 30vh); font: 600 11px/1.2 "Segoe UI", Roboto, system-ui, sans-serif; color: #f2efe8; text-transform: uppercase; letter-spacing: .06em; }
+#action-wheel[hidden] { display: none; }
+#action-wheel::before { content: ''; position: absolute; left: calc(var(--r) * -1.32); top: calc(var(--r) * -1.32); width: calc(var(--r) * 2.64); height: calc(var(--r) * 2.64); border-radius: 50%; background: radial-gradient(circle, rgba(8,9,10,.25) 0 30%, rgba(8,9,10,.6) 31% 100%); border: 1px solid rgba(242,239,232,.25); }
+.aw-item { position: absolute; left: 0; top: 0; width: 76px; height: 50px; margin: -25px 0 0 -38px; transform: translate(calc(var(--x) * var(--r)), calc(var(--y) * var(--r))); display: grid; place-items: center; text-align: center; border-radius: 6px; pointer-events: auto; transition: background .08s; }
+.aw-item b { font-size: 20px; font-weight: 400; line-height: 1; }
+.aw-item span { font-size: 9px; opacity: .8; }
+.aw-item.on { background: #f2efe8; color: #111; }
+.aw-label { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); font-size: 13px; white-space: nowrap; }
+#btn-wheel { display: none; }
+body.touch.mode-human #btn-wheel { display: grid; right: calc(214px + env(safe-area-inset-right)); bottom: 172px; font-size: 1.3rem; }
+/* The wheel holds these on touch, so their buttons go (they stay on the keyboard and gamepad). */
+body.touch.mode-human :is(#btn-heal, #btn-kit, #btn-check, #btn-launch, #btn-deploy, #btn-view) { display: none !important; }
+
+/* Touch zones on foot (input.bindZones): the whole screen under the buttons. */
+#touch-zones, #zone-stick { display: none; }
+body.touch.mode-human #touch-zones { display: block; position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+body.touch.mode-human #stick-l, body.touch.mode-human #stick-r { display: none !important; }
+body.touch.mode-human #zone-stick:not([hidden]) { display: block; position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 3; }
+#zone-stick::before { content: ''; position: absolute; left: -56px; top: -56px; width: 112px; height: 112px; border-radius: 50%; border: 1px solid rgba(242,239,232,.35); background: rgba(8,9,10,.18); }
+#zone-stick i { position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border-radius: 50%; background: rgba(242,239,232,.55); }

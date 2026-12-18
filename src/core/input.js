@@ -1,4 +1,5 @@
 /* Unified keyboard / mouse / gamepad / touch input with separate human and drone control schemes. */
+import { readRadio } from '../bots/acro.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const pick = (...vals) => vals.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
@@ -80,11 +81,19 @@ export class Input {
     this.invertY = false;
     this.scheme = 'human';
     this.pad = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, a: false, buttons: [], connected: false };
-    this.touch = { l: { x: 0, y: 0 }, r: { x: 0, y: 0 }, held: new Set(), lookX: 0, lookY: 0 };
+    // Drone sticks from the pad, Mode 2 (src/bots/acro.js readRadio): 'auto' tells an RC radio
+    // (EdgeTX / ELRS in USB joystick mode) from an Xbox / PlayStation pad by its id.
+    this.radioProfile = 'auto';
+    this.radio = { throttle: 0, throttleSigned: 0, yaw: 0, pitch: 0, roll: 0, profile: 'gamepad' };
+    this.touch = { l: { x: 0, y: 0 }, r: { x: 0, y: 0 }, held: new Set(), lookX: 0, lookY: 0, dragX: 0, dragY: 0 };
     this.prev = new Set();
     this.now = new Set();
     this.enabled = true;
     this.aimToggle = false; this.crouchToggle = false; // touch buttons latch these
+    this.pulses = new Map(); // one-shot actions from the action wheel: name -> { until, polls }
+    // Action wheel (radial menu): on a gamepad, hold RB and point the right stick; a quick RB tap still
+    // throws a grenade. On touch, src/ui/actionWheel.js drives it. x, y: the pointing direction.
+    this.radial = { open: false, src: null, x: 0, y: 0, down: 0, pick: null };
 
     const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
     addEventListener('keydown', (e) => {
@@ -158,6 +167,43 @@ export class Input {
     el.addEventListener('pointercancel', end);
   }
 
+  /* On-foot touch zones: drag anywhere on the left half to move (a stick appears where the thumb lands),
+     anywhere on the right half to turn the camera (the drag turns it directly, like a mouse). Buttons
+     sit above the zones, so they still take their own presses. ring: the floating stick's visual. */
+  bindZones(el, ring) {
+    const ptrs = new Map(), R = 56;
+    el.addEventListener('pointerdown', (e) => {
+      const side = e.clientX < innerWidth / 2 ? 'l' : 'r';
+      for (const q of ptrs.values()) if (q.side === side) return;
+      e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { /* synthetic or lost pointer */ }
+      ptrs.set(e.pointerId, { side, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY });
+      if (side === 'l' && ring) { ring.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`; ring.hidden = false; ring.firstChild.style.transform = ''; }
+    });
+    el.addEventListener('pointermove', (e) => {
+      const q = ptrs.get(e.pointerId);
+      if (!q) return;
+      if (q.side === 'l') {
+        let dx = e.clientX - q.x0, dy = e.clientY - q.y0;
+        const d = Math.hypot(dx, dy);
+        if (d > R) { dx *= R / d; dy *= R / d; }
+        this.touch.l.x = dx / R; this.touch.l.y = dy / R;
+        if (ring) ring.firstChild.style.transform = `translate(${dx}px, ${dy}px)`;
+      } else { this.touch.dragX += e.clientX - q.x; this.touch.dragY += e.clientY - q.y; }
+      q.x = e.clientX; q.y = e.clientY;
+    });
+    const end = (e) => {
+      const q = ptrs.get(e.pointerId);
+      if (!q) return;
+      ptrs.delete(e.pointerId);
+      if (q.side === 'l') { this.touch.l.x = this.touch.l.y = 0; if (ring) ring.hidden = true; }
+    };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
+
+  // Fire an action as if its button were pressed (held at least two polls, or for ms).
+  // Timed in polls (about 60 a second), not wall-clock: poll() runs inside replays, which must stay deterministic.
+  pulse(name, ms = 0) { this.pulses.set(name, { polls: Math.max(2, Math.ceil(ms / 16.7)) }); }
+
   // Touch button that holds an action while pressed.
   bindButton(el, action) {
     const on = (e) => { e.preventDefault(); this.touch.held.add(action); };
@@ -179,8 +225,10 @@ export class Input {
       p.buttons = B.map((b, i) => (i === 6 || i === 7 ? b.value > 0.5 : b.pressed));
       if (p.buttons.some(Boolean) || Math.abs(p.lx) + Math.abs(p.ly) + Math.abs(p.rx) + Math.abs(p.ry) > 0.3) this.setDevice('pad');
       p.pad = gp;
+      readRadio(gp, this.radio, this.radioProfile);
     } else {
       p.lx = p.ly = p.rx = p.ry = p.lt = p.rt = 0; p.a = false; p.buttons = [];
+      const r = this.radio; r.throttle = r.throttleSigned = r.yaw = r.pitch = r.roll = 0;
     }
     this.prev = this.now;
     this.now = new Set();
@@ -189,6 +237,21 @@ export class Input {
       if (m.keys?.some((k) => this.keys.has(k)) || m.mouse?.some((b) => this.mouse.has(b)) ||
         m.pad?.some((i) => p.buttons[i]) || this.touch.held.has(name)) this.now.add(name);
     }
+    // Gamepad action wheel: RB held past 0.22 s opens it, the right stick points, letting go picks.
+    const W = this.radial;
+    if (this.scheme === 'human' && !this.hackMode && p.connected) {
+      const rb = !!p.buttons[5], t = (this.polls = (this.polls || 0) + 1);
+      if (!this.keys.has('KeyG')) this.now.delete('grenade'); // RB is the wheel now; a tap still throws (below)
+      if (rb && !W.down) W.down = t;
+      if (rb && !W.open && t - W.down > 13) { W.open = true; W.src = 'pad'; W.x = W.y = 0; } // ~0.22 s
+      if (W.open && W.src === 'pad') { W.x = p.rx; W.y = p.ry; }
+      if (!rb && W.down) {
+        if (W.open && W.src === 'pad') { W.open = false; W.pick = 'release'; } else if (!W.open) this.pulse('grenade');
+        W.down = 0;
+      }
+    } else if (W.src === 'pad' && W.open) { W.open = false; W.down = 0; }
+    // After the wheel block: it drops RB's own grenade press, and must not drop a pulsed one.
+    for (const [n, q] of this.pulses) { this.now.add(n); if (--q.polls <= 0) this.pulses.delete(n); }
     // Hack terminal open: X / Y / B answer options 1 / 2 / 3 instead of reload / swap / crouch.
     if (this.hackMode && this.scheme === 'human' && this.device === 'pad') {
       this.now.delete('reload'); this.now.delete('swap'); this.now.delete('crouch');
@@ -232,9 +295,11 @@ export class Input {
     const mouseK = 0.0022 * this.sensitivity;
     const padK = 2.6 * this.sensitivity * dt;
     const inv = this.invertY ? -1 : 1;
-    let lookX = this.lookX * mouseK + p.rx * padK + t.r.x * padK * 1.2;
-    let lookY = (this.lookY * mouseK + p.ry * padK + t.r.y * padK) * inv;
-    this.lookX = 0; this.lookY = 0;
+    const wheelPad = this.radial.open && this.radial.src === 'pad' ? 0 : 1; // the stick points at the wheel instead
+    const dragK = 0.0062 * this.sensitivity; // radians per CSS pixel of a right-half drag
+    let lookX = this.lookX * mouseK + p.rx * padK * wheelPad + t.r.x * padK * 1.2 + t.dragX * dragK;
+    let lookY = (this.lookY * mouseK + p.ry * padK * wheelPad + t.r.y * padK + t.dragY * dragK) * inv;
+    this.lookX = 0; this.lookY = 0; t.dragX = 0; t.dragY = 0;
     if (!this.enabled) return { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
     const y = this.padHoldY(dt), padY = !!p.buttons?.[3] && !this.hackMode;
     return {
@@ -260,14 +325,17 @@ export class Input {
     const boost = this.held('boost');
     let out;
     if (type === 'quad' || type === 'wing') {
+      // Pad: Mode 2 via this.radio (left = throttle/yaw, right = pitch/roll, 0.04 deadband, linear throttle).
+      const r = this.radio, touchThr = t.l.x !== 0 || t.l.y !== 0;
       out = {
-        pitch: pick(k('KeyW') - k('KeyS'), -p.ry, -t.r.y),
-        roll: pick(k('KeyD') - k('KeyA'), p.rx, t.r.x),
-        yaw: pick(k('KeyE') + k('ArrowRight') - k('KeyQ') - k('ArrowLeft'), p.lx, t.l.x),
-        throttle: pick(k('Space') + k('ArrowUp') - k('KeyC') - k('ArrowDown') - k('ControlLeft'), -p.ly, type === 'wing' ? p.rt - p.lt : 0, -t.l.y),
+        pitch: pick(k('KeyW') - k('KeyS'), r.pitch, -t.r.y),
+        roll: pick(k('KeyD') - k('KeyA'), r.roll, t.r.x),
+        yaw: pick(k('KeyE') + k('ArrowRight') - k('KeyQ') - k('ArrowLeft'), r.yaw, t.l.x),
+        throttle: pick(k('Space') + k('ArrowUp') - k('KeyC') - k('ArrowDown') - k('ControlLeft'), r.throttleSigned, type === 'wing' ? p.rt - p.lt : 0, -t.l.y),
         thrKey: k('Space') + k('ArrowUp') - k('KeyC') - k('ArrowDown') - k('ControlLeft'),
-        thrStick: pick(-p.ly, -t.l.y),
-        stickActive: p.connected || t.l.x !== 0 || t.l.y !== 0,
+        thrStick: pick(r.throttleSigned, -t.l.y),
+        thr01: touchThr ? Math.max(0, -t.l.y) : p.connected ? r.throttle : 0,
+        stickActive: p.connected || touchThr,
       };
     } else if (type === 'sub') {
       out = {
