@@ -21,6 +21,7 @@ import { Mercs } from './game/mercs.js';
 import { glyph } from './core/input.js';
 import { wardMode, normalizeWardSize } from './game/wardmodes.js';
 import { Bot, UP, FLIGHT_MODES } from './bots/bot.js';
+import { CAM_UPTILT_DEG } from './bots/acro.js';
 import { resolve, computeStats, loadDesigns } from './bots/parts.js';
 import { Combat } from './game/combat.js';
 import { Human, AURA_RADIUS, partAt, HUMAN_WEAPONS } from './game/human.js';
@@ -950,7 +951,7 @@ function launchDrone(swap = false) {
   if (kit.motors && kit.motors.length === game.bot.parts.motors.length) { game.bot.parts.motors = kit.motors.slice(); kit.motors.forEach((v, i) => { if (v <= 0) game.bot.partBroken(i); }); }
   game.bot.parts.camera = kit.camera ?? 100;
   game.droneState = 'deployed';
-  game.gimbal = (type === 'quad' && (game.flightMode === 'acro' || game.flightMode === '3d') ? 32 : { quad: 24, wing: 0, wheels: -4, boat: -2, avian: 8 }[type] ?? -4) * DEG;
+  game.gimbal = (type === 'quad' && (game.flightMode === 'acro' || game.flightMode === '3d') ? CAM_UPTILT_DEG : { quad: 24, wing: 0, wheels: -4, boat: -2, avian: 8 }[type] ?? -4) * DEG;
   hud.setupDrone(game.bot);
   game.chase = null;
   if (game.controlMode === 'drone') { setControl('drone'); hud.toast(`Cast ${kit.design.name || 'the Familiar'}`, 1200); }
@@ -2869,6 +2870,7 @@ function syncMenu() {
   writePerfUI();
   $('#opt-sens').value = settings.sens || 1;
   $('#opt-invert').checked = !!settings.invert;
+  $('#opt-radio').value = settings.radio || 'auto';
   $('#opt-fs').checked = settings.fullscreen ?? matchMedia('(pointer: coarse)').matches;
   $('#mission-select').value = settings.mission || 'random';
   document.querySelectorAll('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === (settings.mode || 'skirmish'))));
@@ -2922,6 +2924,7 @@ function readMenu() {
   renderer.shadowMap.enabled = settings.shadows;
   settings.sens = +$('#opt-sens').value; input.sensitivity = settings.sens;
   settings.invert = $('#opt-invert').checked; input.invertY = settings.invert;
+  settings.radio = $('#opt-radio').value; input.radioProfile = settings.radio;
   settings.fullscreen = $('#opt-fs').checked;
   settings.mission = $('#mission-select').value;
   game.side = $('#side').value; settings.side = game.side;
@@ -2990,7 +2993,7 @@ $('#enemy-unlock').addEventListener('change', (e) => {
 });
 $('#enemy-count').addEventListener('input', syncCountLabel);
 $('#net-kind').addEventListener('change', () => { $('#ws-url').hidden = $('#net-kind').value !== 'websocket'; readMenu(); });
-['#side', '#npc-on', '#npc-squads', '#ws-url', '#pilot', '#flight-mode', '#opt-fs', '#opt-static', '#opt-blackhot', '#opt-sens', '#opt-invert', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
+['#side', '#npc-on', '#npc-squads', '#ws-url', '#pilot', '#flight-mode', '#opt-fs', '#opt-static', '#opt-blackhot', '#opt-sens', '#opt-invert', '#opt-radio', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
   .forEach((s) => $(s).addEventListener('change', readMenu));
 document.querySelector('#enemy-types').addEventListener('change', readMenu);
 document.querySelector('#enemy-weapons').addEventListener('change', readMenu);
@@ -3396,6 +3399,7 @@ buildEnemyChecks();
 syncMenu();
 input.sensitivity = settings.sens || 1;
 input.invertY = !!settings.invert;
+input.radioProfile = settings.radio || 'auto';
 loading('Loading physics…');
 initPhysics().then(() => loading(null)).catch((e) => { loading(null); msg('Physics failed to load: ' + e.message, true); });
 
