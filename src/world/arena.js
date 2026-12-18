@@ -13,6 +13,7 @@ import { BUILDING_POOL } from './buildings/index.js';
 import { MAT_COL } from './gridward.js';
 import { bakeGrid, withPacks, wardSig, COLLIDER_TYPES } from './bake/bake.js';
 import { buildOvergrowth } from './overgrowth.js';
+import { prefabVines } from './grid/vines.js';
 import { propGeo, propSize, paletteMaterial, kitGeo, kitSize, kitTexture } from '../game/models.js';
 
 export function rng(seed) {
@@ -964,6 +965,26 @@ export function createArena(ctx, opts = {}) {
   // they stand on a footing like any building, block the nav grid and can collapse.
   const PREFABS = new Map(BUILDING_POOL.map((p) => [p.id, p]));
   const PREFAB_LIST = { concrete: concreteGeos, wood: woodGeos, metal: metalGeos, plaster: plasterGeos, roof: roofGeos };
+  // Vines hanging off wall tops, slab rims and roof edges, and short ones under ceilings inside
+  // (src/world/grid/vines.js). Their own rng stream, so they never move the rest of the ward; they go
+  // into vineGeos, the merged vine mesh, so they add no draw calls, and fall with the building.
+  const vineR = rng(seed + 211), VINE_AMOUNT = veg * (opts.lite ? 0.5 : 1);
+  const VINE_GREEN = new THREE.Color();
+  function prefabVineQuads(P) {
+    for (const v of prefabVines(P, vineR, { amount: VINE_AMOUNT })) {
+      const g = new THREE.PlaneGeometry(v.w, v.len, 1, 3), ph = (v.x + v.z) * 3;
+      const pp = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < pp.count; i++) {
+        const y = pp.getY(i);
+        pp.setX(i, pp.getX(i) * (0.75 + 0.25 * Math.sin(y * 2 + ph)));                  // a ragged outline
+        if (y < -v.len / 2 + 0.01) pp.setY(i, y + (0.5 + 0.5 * Math.sin(pp.getX(i) * 5 + ph)) * Math.min(0.5, v.len * 0.3)); // uneven tips
+        uv.setXY(i, uv.getX(i) * v.w / 1.5, 1 - (1 - uv.getY(i)) * v.len / 3);         // texture top at the edge
+      }
+      g.rotateY(Math.atan2(v.nx, v.nz)); g.translate(v.x, v.y - v.len / 2, v.z);
+      const n = Math.sin(v.x * 12.9898 + v.z * 78.233 + v.y) * 43758.5453;
+      vineGeos.push(tinted(g, VINE_GREEN.setHSL(0.23 + (n - Math.floor(n)) * 0.05, 0.28, 0.66 + (n * 7 - Math.floor(n * 7)) * 0.3)));
+    }
+  }
   function buildPrefab(spec, P, tint, rise) {
     const { cx, cz, w, d, yaw } = spec;
     const ft = footing(cx, cz, yaw - Math.PI / 2, d, w), base = ft.base;
@@ -979,6 +1000,7 @@ export function createArena(ctx, opts = {}) {
         (PREFAB_LIST[q.mat] || concreteGeos).push(tinted(g, new THREE.Color(MAT_COL[q.mat] || MAT_COL.concrete).multiplyScalar(shade)));
         addStatic(R.ColliderDesc.cuboid(q.w / 2, q.h / 2, q.d / 2).setTranslation(q.x, q.y, q.z).setRotation(rq), 'building');
       }
+      prefabVineQuads(P);
     });
     const parts = { cols: statics.slice(r0.col), lads: [], window: [winInst.length, winInst.length], door: [doorInst.length, doorInst.length] };
     const box = obbRect(fk, -w / 2, -d / 2, w / 2, d / 2);
