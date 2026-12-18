@@ -171,8 +171,8 @@ Lore in [LORE.md](LORE.md): "When a Falconer falls", "Eyrie stops on the road", 
 1. **Losable runs: the lance of three.** Three Falconers per run (per player in co-op), for the whole road through
    Ward 5. Replaces infinite respawns: a fall for good moves the player to the next Falconer on the roll (pack, bird
    and silver carry over, less a burial tithe); the third fall ends the run (pack lost, stash kept). Roll shown at the
-   arming screen, the postern and the death card. Open: whether the Margrave fight gets any reprieve; whether a lost
-   writ costs anything beyond the bounty (standing, or a harder next node); whether an Eyrie can sell a replacement.
+   arming screen, the postern and the death card. The Margrave fight has no reprieve: the lance fights it with the
+   lives it has left (decided). Open: whether a lost writ costs anything beyond the bounty (standing, or a harder next node); whether an Eyrie can sell a replacement.
 2. **Eyrie stops.** Hand-made, fixed Eyrie maps (not the ward generator), visited between two wards; at most two per
    run, placed on the route map (`route.js`) as their own node kind, not a ward. Stores sell bolts, physick, wind-cells,
    Sparrow parts and frames, scrap, kit and spare glass / creance-boxes for silver, priced per Eyrie (see LORE). This

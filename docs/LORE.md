@@ -782,7 +782,8 @@ once. Solo, being downed with no one to revive you ends the mission.
 > Falconers**, named on the arming roll. The player is whichever of them holds the creance-box. When one falls for
 > good, the next takes up the box, the bird and what is left of the pack, and the dead one's name is struck through
 > on the roll. When the third falls, the lance is lost and so is the run. Three lives, for the whole road to the
-> Margrave: no Eyrie can send more once the lance has gone down. In co-op every player has their own three.
+> Margrave and the fight with it: whoever is left on the roll faces it, and no Eyrie can send more once the lance
+> has gone down. In co-op every player has their own three.
 >
 > *"Three go down. The roll says how many come up."* (Kestrel's Rest, over the rack door)
 
