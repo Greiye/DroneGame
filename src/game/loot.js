@@ -8,6 +8,7 @@ import { tierOf, catechism } from './song.js';
 import { sfx } from '../core/audio.js';
 import { rng } from '../world/arena.js';
 import { buildHumanoid, poseHumanoid } from './humanoid.js';
+import { SOLDIER_MODELS } from './models.js';
 import { HUMAN_WEAPONS } from './human.js';
 import { MEDS, MEDKIT_MAX } from './wounds.js';
 import { GRENADE_MAX } from './stash.js';
@@ -120,7 +121,7 @@ export class Loot {
     if (kind === 'body') {
       // A fallen soldier, face down, with gear beside them.
       g = new THREE.Group();
-      const h = buildHumanoid('soldier', { kit: ['rifle', 'gunner', 'marksman', 'breacher'][Math.floor(r() * 4)], jitter: -0.06 });
+      const h = buildHumanoid('soldier', { kit: ['rifle', 'gunner', 'marksman', 'breacher'][Math.floor(r() * 4)], jitter: -0.06, model: SOLDIER_MODELS[[...id].reduce((h, c) => h + c.charCodeAt(0), 0) % 2] }) // from the id: no extra rng draw, same on every peer;
       h.root.rotation.set(-Math.PI / 2 + 0.05, r() * 6, 0, 'YXZ');
       h.root.position.y = 0.18;
       poseHumanoid(h, { phase: 0, move: 0, aim: 0 });
