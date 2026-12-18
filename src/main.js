@@ -83,6 +83,7 @@ import { patchFlatLight } from './core/flatLight.js';
 import { ScreenFx } from './ui/screenFx.js';
 import { ActionWheel } from './ui/actionWheel.js';
 import { AiDebug } from './ui/aiDebug.js';
+import { DevDebug } from './ui/devDebug.js';
 import { ISSUE, surplus, apply as applyPack, fit as fitPack, deposit, loadStash, saveStash, takeOutbound, clean as cleanPack, add as addPack, isEmpty, describe as describePack, total as packTotal } from './game/stash.js';
 import { openStash } from './ui/stashScreen.js';
 import { modStats } from './game/gunsmith.js';
@@ -270,6 +271,41 @@ const screenFx = new ScreenFx((Date.now() / 86400000) | 0); // same wear all day
 // F8 (or ?aidebug): what every nearby machine is thinking, drawn over the game.
 const aiDebug = new AiDebug();
 aiDebug.onToggle = (on) => hud.toast(on ? 'AI debug overlay on (F8)' : 'AI debug overlay off', 1400);
+// F9 (or ?debug, or Settings): developer debug mode for testing, spawning and getting around a ward.
+const devFocus = () => (game.controlMode === 'drone' && game.bot ? game.bot : game.human?.alive ? game.human : null);
+function devTeleport(where) {
+  const who = devFocus(), w = game.world; if (!who || !w) return;
+  let x, z;
+  if (where === 'home') ({ x, z } = w.home);
+  else if (where === 'random') { const p = w.randomGroundPoint?.(); if (!p) return; ({ x, z } = p); }
+  else { const yaw = who === game.human ? who.yaw : Math.atan2(-camera.getWorldDirection(_devV).x, -_devV.z); x = who.pos.x - Math.sin(yaw) * 30; z = who.pos.z - Math.cos(yaw) * 30; }
+  const y = w.groundAt(x, z);
+  if (who === game.human) {
+    if (who.vehicle) return hud.toast('Leave the vehicle first', 1200);
+    who.body.setTranslation({ x, y: y + who.S.center + 0.1, z }, true); who.pos.set(x, y, z); who.vel.set(0, 0, 0); who.vy = 0;
+  } else {
+    who.body.setTranslation({ x, y: y + 3, z }, true); who.body.setLinvel({ x: 0, y: 0, z: 0 }, true); who.pos?.set(x, y + 3, z);
+  }
+}
+const _devV = new THREE.Vector3();
+const devDebug = new DevDebug({
+  onToggle: (on) => { settings.devDebug = on; saveSettings(); const c = $('#opt-devdebug'); if (c) c.checked = on; hud.toast(on ? 'Debug mode on (F9)' : 'Debug mode off', 1400); },
+  toggleAi: () => aiDebug.toggle(),
+  aiOn: () => aiDebug.on,
+  spawn: (type) => {
+    const who = devFocus(); if (!who || !game.enemies) return;
+    camera.getWorldDirection(_devV); _devV.y = 0; _devV.normalize();
+    const x = who.pos.x + _devV.x * 14, z = who.pos.z + _devV.z * 14;
+    const e = game.enemies.spawn(type, new THREE.Vector3(x, game.world.groundAt(x, z) + 0.3, z));
+    hud.toast(e ? `Spawned ${e.T?.name || type}` : 'Machine cap reached', 900);
+  },
+  teleport: devTeleport,
+  clear: () => { for (const e of [...(game.enemies?.list || [])]) game.enemies.kill(e, null, null, true); },
+  readout: () => {
+    const who = devFocus(), p = who?.pos;
+    return `pos ${p ? `${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}` : '-'}\nseed ${game.world?.seed ?? '-'}  machines ${game.enemies?.list.length ?? 0}\n${fpsAvg.toFixed(0)} fps${devDebug.god ? '  GOD' : ''}`;
+  },
+});
 let builder = null;
 const ensureBuilder = async () => builder ||= new (await import('./ui/builder.js')).Builder();
 input.onDevice = () => { applyPadUI(); if (game.bot) hud.setupDrone(game.bot); };
@@ -322,7 +358,6 @@ const game = {
   gimbal: 0,
   heatOn: false,
   blackHot: !!settings.blackHot,
-  staticOn: settings.static !== false,
   flightMode: settings.flightMode || 'beginner',
   rangeScale: 1,
   crouchMode: settings.crouchMode || 'toggle',
@@ -868,6 +903,9 @@ const game = {
     game.net?.send({ t: 'mnew', mission: cfg });
   },
 };
+game.dev = devDebug;
+if (settings.devDebug && !devDebug.on) devDebug.toggle(true, true);
+{ const c = $('#opt-devdebug'); if (c) { c.checked = devDebug.on; c.addEventListener('change', () => devDebug.toggle(c.checked)); } }
 
 // ---------- operator / drone ----------
 function setControl(mode) {
@@ -1119,6 +1157,8 @@ function frame(now) {
     if (!game.paused) updateDynamicResolution(dt);
     game.enemies.render(camera.position);
     aiDebug.draw(game, camera);
+    devDebug.update(dt);
+    if (devDebug.god && game.bot) game.bot.energy = game.bot.stats.energy;
     updateFeed(now);
     trackLateShaders();
     goggleFx(dt);
@@ -2293,7 +2333,6 @@ function handleActions(dt) {
   if (drone) {
     if (input.pressed('view')) { game.camMode = game.camMode === 'fpv' ? 'chase' : 'fpv'; settings.cam = game.camMode; saveSettings(); }
     if (input.pressed('heat')) setHeat(!game.heatOn);
-    if (input.pressed('static')) { game.staticOn = !game.staticOn; settings.static = game.staticOn; saveSettings(); hud.toast(`Analog static ${game.staticOn ? 'on' : 'off'}`, 900); }
     if (input.pressed('mode') && game.bot.type === 'quad') {
       const i = FLIGHT_MODES.findIndex((m) => m.id === game.flightMode);
       const m = FLIGHT_MODES[(i + 1) % FLIGHT_MODES.length];
@@ -2455,7 +2494,7 @@ function updateFeed(now) {
   const cam = bot?.P.camera;
   const ratio = drone ? bot.signalRatio : 0;
   const lost = drone && bot.lost && bot.alive;
-  u.analog.value = fpv && cam.analog && game.staticOn ? 1 : 0;
+  u.analog.value = fpv && cam.analog ? 1 : 0; // analog static is always on (Dec 17 canon)
   let st = 0.05 + (game.upg.has('fovea') ? 0.45 : 0.9) * smooth(0.55, 1, ratio); // Foveated Feed: half the weak-signal static
   document.body.classList.toggle('fovea', !!(drone && fpv && game.upg.has('fovea')));
   if (drone && bot.energy < bot.stats.energy * 0.1) st += 0.12;
@@ -2464,12 +2503,12 @@ function updateFeed(now) {
   if (drone && bot.throttleT > 0) st += 0.55;
   if (drone && (bot.hijackT > 0 || bot.hopT > 0)) st += bot.hopT > 0 ? 0.8 : 0.35;
   u.staticAmt.value = lost ? 0.93 : clamp(st, 0, 0.95);
-  u.pixelate.value = fpv && !cam.analog && game.staticOn ? smooth(0.7, 1, ratio) * 0.5 + (bot.empT > 0 ? 0.4 : 0) : 0;
+  u.pixelate.value = fpv && !cam.analog ? smooth(0.7, 1, ratio) * 0.5 + (bot.empT > 0 ? 0.4 : 0) : 0;
   feed.frozen = !!(fpv && !cam.analog && lost);
   // The OSD rides on the same analog signal: as static rises it jitters, rolls and drops out.
   // Digital feeds stutter instead (the overlay holds still, then jumps).
   let hn = 0;
-  if (fpv && game.staticOn) hn = cam.analog ? clamp((u.staticAmt.value - 0.1) / 0.8, 0, 1) : u.pixelate.value * 1.4 + (lost ? 1 : 0);
+  if (fpv) hn = cam.analog ? clamp((u.staticAmt.value - 0.1) / 0.8, 0, 1) : u.pixelate.value * 1.4 + (lost ? 1 : 0);
   hudStatic(hn, cam?.analog);
   u.thermal.value = game.heatOn && drone ? 1 : 0;
   u.blackHot.value = game.blackHot ? 1 : 0;
@@ -2878,7 +2917,6 @@ function syncMenu() {
   document.querySelectorAll('#mp-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mp === mp)));
   $('#join-opts').hidden = mp !== 'join';
   $('#ff-opt').hidden = mp !== 'host';
-  $('#opt-static').checked = game.staticOn;
   $('#flight-mode').value = game.flightMode;
   $('#opt-blackhot').checked = game.blackHot;
   $('#opt-shadows').checked = settings.shadows !== false;
@@ -2932,7 +2970,6 @@ function syncMenu() {
 function readMenu() {
   game.pilotName = ($('#pilot').value || 'Pilot').trim().slice(0, 16);
   settings.pilot = game.pilotName;
-  game.staticOn = $('#opt-static').checked; settings.static = game.staticOn;
   game.flightMode = $('#flight-mode').value; settings.flightMode = game.flightMode;
   game.blackHot = $('#opt-blackhot').checked; settings.blackHot = game.blackHot;
   settings.shadows = $('#opt-shadows').checked;
@@ -3010,7 +3047,7 @@ $('#enemy-unlock').addEventListener('change', (e) => {
 });
 $('#enemy-count').addEventListener('input', syncCountLabel);
 $('#net-kind').addEventListener('change', () => { $('#ws-url').hidden = $('#net-kind').value !== 'websocket'; readMenu(); });
-['#side', '#npc-on', '#npc-squads', '#ws-url', '#pilot', '#flight-mode', '#opt-fs', '#opt-static', '#opt-blackhot', '#opt-sens', '#opt-invert', '#opt-radio', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
+['#side', '#npc-on', '#npc-squads', '#ws-url', '#pilot', '#flight-mode', '#opt-fs', '#opt-blackhot', '#opt-sens', '#opt-invert', '#opt-radio', '#mission-select', '#enemy-count', '#enemy-behavior', '#enemy-difficulty']
   .forEach((s) => $(s).addEventListener('change', readMenu));
 document.querySelector('#enemy-types').addEventListener('change', readMenu);
 document.querySelector('#enemy-weapons').addEventListener('change', readMenu);

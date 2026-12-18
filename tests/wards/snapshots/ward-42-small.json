@@ -12,7 +12,7 @@
     "kind": "4be12dd7",
     "level": "a3ab2f8f",
     "ramp": "1caff8e2",
-    "props": "dab4b791"
+    "props": "23825783"
   },
   "districts": [
     "downtown",
@@ -157,19 +157,19 @@
     "wall.top": 2014
   },
   "props": {
-    "barrel": 96,
+    "barrel": 92,
     "barricade": 11,
     "beam": 36,
     "bench": 72,
     "burntcart": 24,
     "cart": 48,
     "container": 36,
-    "crate": 96,
+    "crate": 92,
     "debris": 96,
-    "fence": 143,
+    "fence": 129,
     "hedgehog": 2,
     "husk": 24,
-    "lamp": 371,
+    "lamp": 351,
     "laundry": 48,
     "nest": 67,
     "pallet": 96,

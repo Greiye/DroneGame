@@ -337,6 +337,7 @@ Feedback rules: every Hex shows its cost before commit; every failure states its
 3. Software never explodes a wind-cell (BMS/fuse are independent).
 4. Heat trips before melting; Fever is a window, not a kill.
 5. T2 sealed machines require seal, exact-version flaw, or physical access. No universal key.
+5a. A lost or missing seal never makes a forgery pass by itself. Unsigned traffic is accepted only through Stale Writ (unrotated seals drop an aging catechism into wartime fail-open) or through an unauthenticated lower layer (Spine, MAVLink, CAN, telnet) beneath the sealed order. See `LORE.md` › Lost seals and forged verses.
 6. T3 Margrave is unreachable by slate/radio.
 7. Brain compromise does not override watchdog or BMS.
 8. Falconer upgrades strengthen the tether; autonomy only via the forbidden branch.

@@ -259,7 +259,34 @@ export function buildWeapon(kind) {
   return g;
 }
 
+/* Back gear for the operator, hung on spring-driven pivots (bodyFeel.js feelGear): a cradle holding
+   the spare Sparrow, and a two-segment whip antenna on it. Pivots sit at the top strap so the load
+   swings below them. ~3 meshes per pivot, built once. Returns { cradle, whip, tip }. */
+export function addGear(h) {
+  const cradle = new THREE.Group(); cradle.position.set(0, 0.3, 0.19); h.chest.add(cradle);
+  const whip = new THREE.Group(); whip.position.set(-0.13, -0.02, 0.05); cradle.add(whip);
+  const tip = new THREE.Group(); tip.position.set(0, 0.3, 0); whip.add(tip);
+  const { pieces, add } = piecer();
+  add(cradle, B(0.3, 0.34, 0.03), 'vest', 0, -0.16, 0); // frame plate
+  add(cradle, B(0.04, 0.05, 0.08), 'dark', -0.1, 0, -0.03); add(cradle, B(0.04, 0.05, 0.08), 'dark', 0.1, 0, -0.03); // strap hooks
+  // The folded Sparrow: hull, two cross arms, four rotor discs.
+  add(cradle, B(0.12, 0.2, 0.08), 'gun', 0, -0.17, 0.06);
+  add(cradle, B(0.36, 0.025, 0.025), 'dark', 0, -0.08, 0.06); add(cradle, B(0.36, 0.025, 0.025), 'dark', 0, -0.26, 0.06);
+  for (const [x, y] of [[-0.18, -0.08], [0.18, -0.08], [-0.18, -0.26], [0.18, -0.26]]) add(cradle, C(0.07, 0.012, 8), 'dark', x, y, 0.08, Math.PI / 2);
+  // Whip antenna: base and tip segments, thinning, with a lit bead.
+  add(whip, C(0.012, 0.06, 6), 'dark', 0, 0.03, 0);
+  add(whip, C(0.006, 0.3, 4), 'gun', 0, 0.15, 0);
+  add(tip, C(0.004, 0.3, 4), 'gun', 0, 0.15, 0);
+  add(tip, S(0.012), 'eye', 0, 0.3, 0);
+  for (const p of finish(pieces)) { h.parts.push(p); }
+  h.gear = { cradle, whip, tip };
+  return h.gear;
+}
+
 /* Pose a humanoid. a = { phase, move (0..1 walk blend), aim (0..1), run, pilot, swing, crouch, look }
+   Optional body-feel fields (bodyFeel.js feelPose; all default 0): lp / cp pelvis and chest forward
+   pitch, hp / hr head counter pitch and roll, cr chest roll, dip knees giving (m), crouchK how far
+   crouched (0..1, default from crouch: a barricade pop-up sits part way).
    Figures face -z, so +x rotation swings a limb forward: hips and shoulders flex forward with +x,
    elbows bend forward (+x) and knees bend backward (-x). */
 const CROUCH = 0.35;
@@ -268,14 +295,16 @@ export function poseHumanoid(h, a) {
   const sw = Math.sin(a.phase) * (a.run ? 0.8 : 0.55) * k;
   // Crouch: two-bone IK keeps the soles on the ground under the hips while the pelvis drops.
   let ch = 0, ck = 0;
-  if (a.crouch) {
+  const crouchK = a.crouchK ?? (a.crouch ? 1 : 0);
+  const drop = CROUCH * crouchK + Math.max(0, a.dip || 0);
+  if (drop > 1e-4) {
     const L = h.legLen ||= legLengths(h);
-    const D = L.a + L.b - CROUCH;
+    const D = L.a + L.b - drop;
     ck = Math.PI - Math.acos(clamp1((L.a * L.a + L.b * L.b - D * D) / (2 * L.a * L.b)));
     ch = Math.acos(clamp1((L.a * L.a + D * D - L.b * L.b) / (2 * L.a * D)));
   }
   for (const l of h.legs) {
-    l.hip.rotation.set(ch + sw * l.side * (a.crouch ? 0.6 : 1), 0, 0);
+    l.hip.rotation.set(ch + sw * l.side * (crouchK > 0.5 ? 0.6 : 1), 0, 0);
     // Knee folds most while the foot swings through (leg behind and travelling forward).
     const swing = Math.max(0, Math.cos(a.phase + Math.PI / 4 + (l.side > 0 ? 0 : Math.PI)));
     l.kn.rotation.set(-(ck + (0.08 + swing * (a.run ? 1.1 : 0.85)) * k), 0, 0);
@@ -292,11 +321,12 @@ export function poseHumanoid(h, a) {
       arm.el.rotation.set(0.3 * (1 - aim) + 0.75 * aim, 0, 0);
     }
   }
-  h.pelvis.position.y = 0.98 + Math.abs(Math.cos(a.phase)) * 0.03 * k - (a.crouch ? CROUCH : 0);
-  h.pelvis.rotation.x = a.run ? -0.12 * k : 0;
-  h.chest.rotation.x = a.crouch ? -0.3 : 0;
-  h.head.rotation.x = a.crouch ? 0.25 : a.run ? 0.1 * k : 0;
+  h.pelvis.position.y = 0.98 + Math.abs(Math.cos(a.phase)) * 0.03 * k - drop;
+  h.pelvis.rotation.x = (a.run ? -0.12 * k : 0) - (a.lp || 0); // figures face -z: forward pitch is -x
+  h.chest.rotation.set(-0.3 * crouchK - (a.cp || 0), 0, a.cr || 0);
+  h.head.rotation.x = (a.crouch ? 0.25 : a.run ? 0.1 * k : 0) + (a.hp || 0);
   h.head.rotation.y = a.look || 0;
+  h.head.rotation.z = a.hr || 0;
   // Keep a held gun level: undo the pitch the shoulder, elbow and torso give the hand.
   const arm = h.arms[0];
   for (const w of h.hand.children) if (w.userData.weapon) w.rotation.x = -(arm.sh.rotation.x + arm.el.rotation.x + h.chest.rotation.x + h.pelvis.rotation.x) * (a.pilot ? 0 : 1);

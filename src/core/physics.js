@@ -66,5 +66,18 @@ export function raycast(origin, dir, maxDist, opts = {}) {
   };
 }
 
+// Distance-only ray (cover probes, auto lean): reuses one Ray, so it allocates no vectors. Returns
+// the hit distance or -1; the hit normal lands in `out` ({ x, y, z }) when given.
+let _ray = null;
+export function rayDist(ox, oy, oz, dx, dy, dz, maxDist, opts = {}, out = null) {
+  if (!_ray) _ray = new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+  const o = _ray.origin, d = _ray.dir;
+  o.x = ox; o.y = oy; o.z = oz; d.x = dx; d.y = dy; d.z = dz;
+  const hit = phys.world.castRayAndGetNormal(_ray, maxDist, true, undefined, opts.groups, undefined, opts.excludeBody, opts.filter);
+  if (!hit) return -1;
+  if (out) { out.x = hit.normal.x; out.y = hit.normal.y; out.z = hit.normal.z; }
+  return hit.timeOfImpact;
+}
+
 export const v3 = (v) => new THREE.Vector3(v.x, v.y, v.z);
 export const quat = (q) => new THREE.Quaternion(q.x, q.y, q.z, q.w);

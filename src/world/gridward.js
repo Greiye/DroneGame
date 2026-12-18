@@ -154,6 +154,59 @@ export function prefabBoxes(b, prefab, base = 0) {
 
 /* ---------- props ---------- */
 const P = (x, z, yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw); return (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c]; };
+/* Blockade heaps across a road (local x spans the road, local z runs along it). Every kind reaches
+   ~4 m somewhere and the collider is 4.5 m, above any vault (2.3 m). */
+function blockade(rec, B, r) {
+  const W = rec.w, half = W / 2;
+  const car = (lx, ly, lz, yaw, pitch, col) => { // a dead car: body and cabin
+    B(lx, ly + 0.45, lz, 1.8, 0.8, 4.2, 'metal', { yaw, pitch, col });
+    B(lx, ly + 1.1, lz - 0.2, 1.6, 0.6, 2.2, 'metal', { yaw, pitch, col: col * 0.8 });
+  };
+  switch (rec.sub) {
+    case 'cars': { // two courses of cars pushed across, a third tipped on top
+      const n = Math.max(2, Math.round(W / 2.1));
+      for (let i = 0; i < n; i++) car(-half + (i + 0.5) * (W / n), 0, (r() - 0.5) * 1.2, Math.PI / 2 + (r() - 0.5) * 0.5, 0, 0.45 + r() * 0.4);
+      for (let i = 0; i < n - 1; i++) car(-half + (i + 1) * (W / n), 1.5, (r() - 0.5) * 0.8, Math.PI / 2 + (r() - 0.5) * 0.7, (r() - 0.5) * 0.4, 0.4 + r() * 0.4);
+      car((r() - 0.5) * W * 0.4, 3.0, 0, r() * 3, 0.5, 0.35 + r() * 0.3);
+      break;
+    }
+    case 'collapse': { // a building came down across the street: slabs, a floor plate, broken columns
+      B(0, 1.2, 0, W + 1.2, 2.4, 3.4, 'concrete', { col: 0.8 });
+      B((r() - 0.5) * 2, 3.0, 0.4, W * 0.9, 0.5, 4.2, 'concrete', { pitch: 0.35, col: 0.9 });
+      B(-half * 0.5, 3.6, -0.6, W * 0.45, 1.6, 1.0, 'concrete', { yaw: 0.3, col: 0.7 });
+      for (let i = 0; i < 4; i++) B(-half + r() * W, 0.6, (r() - 0.5) * 4.5, 1 + r() * 1.5, 1.2, 1 + r(), 'concrete', { yaw: r() * 3, col: 0.6 + r() * 0.3 });
+      for (let i = 0; i < 3; i++) B(-half + r() * W, 3.4, (r() - 0.5) * 2, 0.5, 2.6, 0.5, 'plaster', { pitch: (r() - 0.5) * 0.9, yaw: r() * 3 });
+      break;
+    }
+    case 'mech': { // a war-mech fell on its face across the road; one leg still up
+      B(0, 1.5, 0, Math.min(W, 6), 3.0, 3.2, 'metal', { col: 0.45, yaw: 0.15 });           // torso
+      B(-half * 0.55, 3.5, 0.3, 2.0, 1.6, 2.0, 'metal', { col: 0.35, yaw: 0.4 });         // head
+      B(half * 0.7, 2.0, -0.8, 1.2, 4.2, 1.2, 'metal', { col: 0.4, pitch: 0.5 });         // raised leg
+      B(-half * 0.8, 0.8, 1.2, 1.1, 1.1, 4.0, 'metal', { col: 0.42, yaw: 1.1 });          // arm
+      for (let i = 0; i < 4; i++) B(-half + r() * W, 0.3, (r() - 0.5) * 4, 0.8 + r(), 0.5, 0.6 + r(), 'metal', { yaw: r() * 3, col: 0.3 + r() * 0.3 });
+      break;
+    }
+    case 'tank': { // a dead tank broadside, with a wreck wedged beside it
+      B(0, 1.0, 0, Math.min(W - 1, 7), 1.6, 3.4, 'metal', { col: 0.5 });                   // hull
+      for (const s of [-1, 1]) B(0, 0.55, s * 1.75, Math.min(W - 1, 7.4), 1.1, 0.7, 'metal', { col: 0.3 }); // treads
+      B(0.4, 2.3, 0, 2.6, 1.0, 2.4, 'metal', { col: 0.48, yaw: 0.3 });                    // turret
+      B(2.6, 2.4, -0.6, 3.6, 0.3, 0.3, 'metal', { col: 0.35, yaw: 0.3, pitch: -0.1 });    // barrel
+      car(-half + 1.2, 1.8, 0.4, 0.4, 0.8, 0.35);
+      B(0, 3.6, 0, Math.min(W - 1, 5), 0.6, 1.0, 'metal', { col: 0.3, yaw: 0.8 });        // armour sheet thrown on top
+      break;
+    }
+    default: { // military roadblock: concrete blocks two high, a container, sandbags, hedgehogs
+      const n = Math.max(2, Math.round(W / 1.6));
+      for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) B(-half + (i + 0.5) * (W / n), 0.55 + k * 1.1, k * 0.15, W / n - 0.08, 1.1, 1.2, 'concrete', { col: 0.75 + ((i + k) % 3) * 0.08 });
+      B((r() - 0.5) * (W - 6), 3.4, 0.2, Math.min(W, 6), 1.2, 2.4, 'metal', { col: 0.55 });
+      for (let i = 0; i < 3; i++) B(-half + r() * W, 0.3, -1.4, 1.2, 0.6, 0.6, 'sand', { col: 0.9 });
+      for (let i = 0; i < 3; i++) { const lx = -half + (i + 0.5) * (W / 3); for (const a of [0.62, -0.62]) B(lx, 0.62, 1.6, 0.16, 1.9, 0.16, 'metal', { yaw: a, pitch: 0.7 * a }); }
+      for (let i = 0; i < 4; i++) B(-half + (i + 0.5) * (W / 4), 3.0, -0.5, 0.08, 1.8, 0.08, 'metal');       // wire posts
+      B(0, 3.8, -0.5, W, 0.05, 0.05, 'metal');
+    }
+  }
+}
+
 export function propBoxes(rec, r = Math.random) {
   const { x, y, z, yaw } = rec, at = P(x, z, yaw), out = { boxes: [], collider: null, cover: null, nav: rec.blocksNav, lamp: null, dynamic: [] };
   const B = (lx, ly, lz, w, h, d, mat, extra = {}) => { const [wx, wz] = at(lx, lz); out.boxes.push({ x: wx, y: y + ly, z: wz, w, h, d, yaw: yaw + (extra.yaw || 0), pitch: extra.pitch || 0, mat, col: extra.col }); };
@@ -204,6 +257,7 @@ export function propBoxes(rec, r = Math.random) {
     case 'debris': for (let i = 0; i < 3; i++) B((r() - 0.5) * 1.5, 0.3, (r() - 0.5) * 1.5, 1.2 + r(), 0.25, 0.8 + r() * 0.6, 'concrete', { yaw: r() * 3, pitch: (r() - 0.5) * 0.5 }); solid(0.6); out.cover = 'low'; break;
     case 'beam': B(0, 0.5, 0, 5, 0.45, 0.45, 'wood', { pitch: 0.18, col: 0.75 }); solid(0.8); out.cover = 'low'; break;
     case 'container': out.container = { x, z, y, yaw }; out.boxes = []; out.cover = 'high'; break;
+    case 'blockade': blockade(rec, B, r); out.collider = { x, y: y + 2.25, z, w: rec.w, h: 4.5, d: rec.d, yaw, pitch: 0 }; out.cover = 'high'; break;
     default: B(0, 0.5, 0, rec.w, 1, rec.d, 'concrete'); solid(1);
   }
   return out;
