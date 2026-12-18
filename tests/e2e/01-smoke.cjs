@@ -24,4 +24,6 @@ module.exports = async (t) => {
     t.noErrors(errors, mobile ? 'mobile' : 'desktop');
   }
 };
-module.exports.timeout = 420;
+// Two full ward loads (desktop, then phone). Locally ~130 s; GitHub runners on software GL take 200-400 s and vary
+// run to run with the same code, so 420 s was cut off mid phone run (PRs 41, 47).
+module.exports.timeout = 720;
