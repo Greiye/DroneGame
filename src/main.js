@@ -2,6 +2,7 @@ import './styles.css';
 import './ui/theme.css';
 import './ui/menu.css';
 import './ui/coldOpen.css';
+import './ui/accent.css';
 import './ui/fieldHud.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
