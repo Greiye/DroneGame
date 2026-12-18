@@ -16,6 +16,21 @@ Iron Sparrow is set in **Artheria**, the shared world of the Artheria lore (cano
   left are **rogue hosts**, swarms that roam the Unending Burgh on their own, each keeping its own last orders.
   The Free Folk still say "the Iron Host" for every machine, the way sailors say "the sea" for every sea.
 - **Why the old words.** The Free Folk name everything the old way, as if the world had slid back a thousand years.
+- **Safety rules hardened into liturgy.** The early engineers learned that breaking a seal, altering a catechism or
+  cutting the tether (the Vow) got whole settlements killed. So they wrote the safety manuals as sacred rites, to be
+  obeyed by people who would never understand the math. It also kept the guilds and the Order in charge.
+- **Tagline.** *Falconers on foot, Sparrows in the air, the Iron Host in the streets of the Unending Burgh.*
+- **Look.** Illuminated manuscript and gothic vellum, fused with a retro phosphor terminal and grounded
+  embedded-systems realism.
+
+### Why cars died and drones live
+There was **no EMP**. The infrastructure simply failed: fuel rotted, tyres and seals perished, EV packs discharged
+and swelled, roads silted or flooded. Moving a two-tonne car needs a grid and a fuel chain; a small tethered drone
+needs light motors and a scavenged wind-cell, which the Free Folk can keep alive.
+- Free Folk mend frames, crossbows and copper windings locally, and strip dead cars for **tinker's scrap**.
+- Usable chips, optics, capacitors and intact seals come only from hermetically **Sealed Vaults** or salvaged Demon
+  Forge output, never from century-old open-air cellar parts.
+- The Eyries certify **cut-and-stamped conductor silver** for trade (see [Silver](#silver)).
 
 ### Rogue hosts: how a swarm lives with no master
 With no master and no outside network, a swarm is **local, self-organising and stubborn**. It talks over its own
@@ -33,7 +48,7 @@ radios, decides things on board, and obeys the last orders it heard for a very l
 | Inertial / visual navigation, no GPS | **reckoning** | Nothing in the sky answers any more. Machines dead-reckon and drift, then re-anchor on known landmarks: towers, forges, wardstones. |
 | Shared clock | **the Bell** | Hosts keep time among themselves; two hosts' bells rarely agree. |
 | Firmware · learned habits | **catechism** (deep · shallow) | The deep catechism is firmware, access tier and seals; it changes only docked at a forge. The shallow catechism is habit, and it spreads by Song. See [Two catechisms](#two-catechisms). |
-| Signing keys | **seals** | Hardened machines were sealed when made, before the fall. The root seals are lost; a forge can only derive short-lived ward seals. |
+| Signing keys | **seals** | Hardened machines were sealed when made, before the fall. The root seals are lost, and no forge can make a seal. Losing a seal does not make a forgery pass: see [Lost seals and forged verses](#lost-seals-and-forged-verses). |
 | Last standing orders | **the Last Word** | What a machine does when the Song goes quiet: the last tasking it heard. Some hosts are still carrying out a Last Word from decades ago. |
 
 **Logistics set the borders.** Machines need charge, so a host **orbits its forges**: its territory is as far as a
@@ -88,9 +103,10 @@ emptying a ward is a siege. That is why Seal-Theft and relaying through captured
   parts drag a machine's tier down as often as up.
 - **Shallow catechism:** habits. Patrol routes, Claim thresholds, which noises matter, local adaptations. It spreads
   by Song, slowly and unevenly, which is why no two machines behave quite alike.
-- **Seals.** Hardened machines were sealed when made, before the fall. The root seals are lost: a forge can derive
-  short-lived ward seals from what it still holds, but it cannot cut a new root. Seal rotation is rationed, so a
-  stolen seal stays valuable until the ward spends a rotation.
+- **Seals.** Hardened machines were sealed when made, before the fall. The root seals are lost and no forge can make
+  a seal. A forge can only re-issue short-lived ward seals from the pre-fall sealed stock it still holds, and every
+  rotation spends some of it, so rotation is rationed and a stolen seal stays valuable until the ward spends one.
+  When a ward can no longer rotate, its seals go stale (see [Lost seals and forged verses](#lost-seals-and-forged-verses)).
 
 > *There are two catechisms. The deep one is written in the machine's bones and changes only docked at a forge, if
 > the bones can bear it. The shallow one is habit, and habit travels by Song. A host can learn a new patrol in a
@@ -173,9 +189,32 @@ impossible places, because the street they were set on has drowned or fallen sin
 - **Stale writs.** With no Host left to cancel them, machines carry out old tasking for ever: guarding an empty
   square, patrolling a road that flooded years ago, mustering at a mast that no longer answers. The eeriest wards
   are the ones still obeying.
-- **Forged verses.** Where a host sings unsealed, a forged verse is heard as gladly as a true one, but heard is not
-  obeyed: small lies move a machine for seconds, big lies must be sustained and laundered (see
+- **Forged verses.** Where a host sings unsealed, or a stale writ has dropped it into fail-open, a forged verse is
+  heard as gladly as a true one, but heard is not obeyed: small lies move a machine for seconds, big lies must be sustained and laundered (see
   [A verse is not a command](#a-verse-is-not-a-command)). That is what a cunning-man does with the Scrying-slate.
+
+### Lost seals and forged verses
+Losing the old root seals does **not** make forgeries pass. A sealed catechism still rejects an unsigned order. Every
+exploit works through one of two grounded doors:
+1. **Stale Writ (fail-open).** Seals expire. When a ward's seals go unrotated past their date, aging catechisms fall
+   back to the wartime emergency mode they were written with: *keep fighting, accept unsigned local traffic*. A
+   stale-writ ward listens to anyone close enough to sing.
+2. **The lower layers.** A seal guards the high-level order, not the wire beneath it. Cunning-men work the
+   unauthenticated layers under sealed orders: the **Spine** and **CAN** inside a chassis, raw **MAVLink** on the
+   flight link, **telnet** on old walkers.
+
+| Protocol on the Scrying-slate | Machine class | What it is |
+|---|---|---|
+| MAVLink | Drones (Hornet, Wyvern) | Telemetry and flight control |
+| MQTT · telnet | Walkers and runners (Ironclad, Reaver) | Light messaging, remote console |
+| SSH · TLS | Hardened models (Siegebreaker, Fetch) | Encrypted, authenticated channels |
+| CAN | Crawlers (Testudo) | The chassis bus |
+
+**Listening is free. Probing builds Trace**; at 100% Trace the slate takes a feedback shock and the ward is alerted.
+
+> *The seals were never broken. They were outlived. A seal that no one can renew goes stale, and a stale machine
+> falls back on the last rule of the war: fight on, and take orders from whoever is near. The cunning-man does not
+> forge the seal. He waits for it to die, or he goes under it.*
 
 ### What this explains in the game
 - **Demon Forges are hubs.** Quenching one doesn't just cut power: it wounds that ward's Choir. Quenching every one
@@ -232,7 +271,7 @@ There was no single day. Most people living through it didn't notice.
    stayed.
 5. **The machines took the streets.** People stopped flying, then stopped using radios, then stopped going out by
    day.
-6. **The Last Light.** The final lit district went dark. That night is **Year 0 AU** (After the Unmaking).
+6. **The Darkening.** The night the last lit district went dark. That night is **Year 0 AU** (After the Unmaking).
 
 > *"It wasn't like a storm. It was like a tide going out. You only noticed when you looked back at the shore."*
 
@@ -256,7 +295,7 @@ Dates are **AU** for history and the **Sparrow-year** for the present: *"150 AU,
 | Year | Event |
 |---|---|
 | ~−40 AU | The Last War turns into the long decline |
-| **0 AU** | **The Last Light**; the Unmaking ends |
+| **0 AU** | **The Darkening**; the Unmaking ends |
 | ~60 AU | Abbot Anselm opens the medieval shelves; the Great Copying begins |
 | **119 AU** | **Ada Wren flies the first tethered Sparrow**; the Era of the Iron Sparrows begins |
 | ~130 AU | Gideon the Hollowed |
@@ -265,8 +304,13 @@ Dates are **AU** for history and the **Sparrow-year** for the present: *"150 AU,
 The Eyries don't agree on the exact year. Records were lost, and each Eyrie kept its own count.
 
 ### What the machines are, to the Free Folk
-- **Seals can never be re-cut.** The signing keys were lost with the old Host. Where seals were lost, a forged verse
-  is obeyed as gladly as a true one: that is hacking.
+- **Seals can never be re-cut.** The signing keys were lost with the old Host. That alone lets no forgery through:
+  hacking is waiting for a seal to go stale, or slipping under it (see
+  [Lost seals and forged verses](#lost-seals-and-forged-verses)).
+- **The Host is finite.** Forges make plate, cable and shot, never eyes, chips or seals, so every host is slowly
+  eating itself. It patrols bare roads, muster-masts and wardstone halos and does not waste itself sweeping
+  overgrown smallfolk lots. It is still carrying out the last Red and Blue order, waiting for a command that never
+  comes.
 - **Machine names are roles, not models.** Ironclad, Reaver, Longeye, Fetch: the Free Folk name machines by shape
   and behaviour. Two hosts' "Ironclads" can share no part.
 - **Machines don't clear the green.** Clearing costs charge, and no stale order says "deforest". Hosts clear only
@@ -295,7 +339,7 @@ The Eyries don't agree on the exact year. Records were lost, and each Eyrie kept
 | Signal-scent | Radio silence by custom; runners, mirror-flash, pigeons, short fibre |
 | Sight | Blackout, indoor walkways, netted roof gardens |
 
-**Kinds of settlement**: **Eyries** (high keeps, a few hundred to two thousand people) · **Bastions** (Yeomanry
+**Kinds of settlement**: **Eyries** (high keeps, 100 to 600 people) · **Bastions** (Yeomanry
 front camps, temporary and loud) · **Drowned holds** (boats and flooded upper floors) · **Smallfolk warrens**
 (basements and tunnels) · **Stale-order neighbours** (people living beside a predictable host: predictable machines
 are safer than smart ones).
@@ -325,7 +369,10 @@ has little but salvage and sells it to anyone, **Coldspire** will not trade with
 - A **lord or lady** holds the Eyrie, its stores and its oaths. **Falconers** are the knightly class: raids and
   defence for rations, a Sparrow and status. A lord without Falconers is a lord in name only. **Serjeants** lead
   **lances** of **Yeomanry**. **Smallfolk** farm the roofs, haul water and pay tithes in food and labour.
-- **The Order** stands outside the lord's authority but negotiates: every Sparrow needs Clerks.
+- **The Order** stands outside the lord's authority but negotiates: every Sparrow needs Clerks. The Order and the
+  Eyries are never one bloc, and it varies ward by ward: some Eyries are devout, some deal with the Order only for
+  seals and records, and some quietly bend orthodoxy in the mud to survive. That is where the rare cunning-men slip
+  through.
 - **The Moot** meets yearly at Lanternhold (lords, Abbots, Free Company captains). It cannot compel; it works by
   honour and debt. **Feuds** run over water, relics, poached Falconers and "your flying drew them to us".
 
@@ -381,7 +428,9 @@ bolt. The **Vault Abbots** say a bound demon is fire kept in a hearth. **The Unb
 fight.
 
 ### Daily life
-- **Population** ~20,000–40,000 across a few dozen Eyries and many warrens. Life expectancy ~40 (child mortality);
+- **Population** ~5,000–15,000 Free Folk across ~500 square miles (10–30 per square mile), in 15–40 Eyries and
+  smallfolk lots of 100–600 people each. Empty enough that dead roads feel abandoned, big enough to keep the Order,
+  the Falconers and the rare cunning-man. Life expectancy ~40 (child mortality);
   survivors often reach 55–60.
 - **Health**: infection is the great killer. Relic antibiotics are kept by the Order and given by lot or rank.
   **Physick** is herb-lore, boiling, honey and moss dressings.
@@ -399,7 +448,7 @@ fight.
 ### Calendar, sayings and songs
 | Festival | When | What |
 |---|---|---|
-| **The Last Light** | Midwinter | Every lamp out; one lit per Eyrie at dawn |
+| **Darkening Night** | Midwinter | Every lamp out; one lit per Eyrie at dawn |
 | **First Flight** | Spring | Ada Wren's anniversary; Falconers sworn, Sparrows anointed |
 | **Bone-Day** | Autumn | Salvage gangs to the bone-yards; Red and Blue dead honoured alike |
 | **The Moot** | Late summer | Lanternhold: trade, marriages, contests between lances |
@@ -470,6 +519,12 @@ A city with no outer wall. Walk out of any gate and the streets go on: new wards
 merged before the fall, so large and so flooded that no living person has crossed it or mapped its edge. It is
 finite, but unending at walking speed, especially flooded and hostile. Wards repeat because the old city built the
 same districts everywhere, and that repetition is why reckoning drifts.
+- **Size.** An L.A.-sized coastal basin, about 500 square miles. Failed pump stations flooded the low streets and
+  drainage channels; the elevated freeways are still choked with dead cars, standing over brackish canals.
+- **One city, three names.** The Order says **the Unending Burgh**. Smallfolk and scavengers say **the Valley of the
+  Shadow of Death** (and worse). The Iron Host uses sterile sector designations.
+- **Reading the ground.** Bare roads belong to machines; thick overgrowth marks where they don't go. Crows wheel over
+  a host. Grey **forge-blight** rings a Demon Forge. A **postern** marks where a host's Song stops.
 - **Supply is local:** rooftop gardens, pigeon lofts, canal fish, Smallfolk farming flooded lots and trading upward.
   Salvage is the main export.
 - **Posterns are ward borders**, not city gates: the edge of a host's Song reach, a flood gate, a collapsed span.
