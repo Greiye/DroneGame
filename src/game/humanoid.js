@@ -33,8 +33,9 @@ const STYLES = {
   soldier: { body: 'fabric', joint: 'fabric', limb: 0.065, torso: [0.42, 0.42, 0.24], shoulder: 0.27, soldier: true },
 };
 
-// Human soldiers use the Modern Rebel Soldier model (assets-src, CC0), baked onto the same pivot
-// skeleton as the procedural figures so poseHumanoid drives both. opts.kit picks the suit colours.
+// Human soldiers use the trooper (tools/make-trooper.py, an original camo soldier), baked onto the same
+// pivot skeleton as the procedural figures by tools/cut-kori.py so poseHumanoid drives both.
+// opts.kit picks the camo colours.
 function buildSoldier(opts) {
   const mat = soldierMaterial(opts.kit || 'rifle', opts.jitter || 0);
   const root = new THREE.Group(), parts = [];

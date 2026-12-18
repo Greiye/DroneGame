@@ -1,4 +1,5 @@
 /* Unified keyboard / mouse / gamepad / touch input with separate human and drone control schemes. */
+import { readRadio } from '../bots/acro.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const pick = (...vals) => vals.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
@@ -81,6 +82,10 @@ export class Input {
     this.invertY = false;
     this.scheme = 'human';
     this.pad = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, a: false, buttons: [], connected: false };
+    // Drone sticks from the pad, Mode 2 (src/bots/acro.js readRadio): 'auto' tells an RC radio
+    // (EdgeTX / ELRS in USB joystick mode) from an Xbox / PlayStation pad by its id.
+    this.radioProfile = 'auto';
+    this.radio = { throttle: 0, throttleSigned: 0, yaw: 0, pitch: 0, roll: 0, profile: 'gamepad' };
     this.touch = { l: { x: 0, y: 0 }, r: { x: 0, y: 0 }, held: new Set(), lookX: 0, lookY: 0, dragX: 0, dragY: 0 };
     this.prev = new Set();
     this.now = new Set();
@@ -221,8 +226,10 @@ export class Input {
       p.buttons = B.map((b, i) => (i === 6 || i === 7 ? b.value > 0.5 : b.pressed));
       if (p.buttons.some(Boolean) || Math.abs(p.lx) + Math.abs(p.ly) + Math.abs(p.rx) + Math.abs(p.ry) > 0.3) this.setDevice('pad');
       p.pad = gp;
+      readRadio(gp, this.radio, this.radioProfile);
     } else {
       p.lx = p.ly = p.rx = p.ry = p.lt = p.rt = 0; p.a = false; p.buttons = [];
+      const r = this.radio; r.throttle = r.throttleSigned = r.yaw = r.pitch = r.roll = 0;
     }
     this.prev = this.now;
     this.now = new Set();
@@ -231,20 +238,21 @@ export class Input {
       if (m.keys?.some((k) => this.keys.has(k)) || m.mouse?.some((b) => this.mouse.has(b)) ||
         m.pad?.some((i) => p.buttons[i]) || this.touch.held.has(name)) this.now.add(name);
     }
-    for (const [n, q] of this.pulses) { this.now.add(n); if (--q.polls <= 0) this.pulses.delete(n); }
     // Gamepad action wheel: RB held past 0.22 s opens it, the right stick points, letting go picks.
     const W = this.radial;
     if (this.scheme === 'human' && !this.hackMode && p.connected) {
       const rb = !!p.buttons[5], t = (this.polls = (this.polls || 0) + 1);
       if (!this.keys.has('KeyG')) this.now.delete('grenade'); // RB is the wheel now; a tap still throws (below)
       if (rb && !W.down) W.down = t;
-      if (rb && !W.open && t - W.down > 13) // ~0.22 s { W.open = true; W.src = 'pad'; W.x = W.y = 0; }
+      if (rb && !W.open && t - W.down > 13) { W.open = true; W.src = 'pad'; W.x = W.y = 0; } // ~0.22 s
       if (W.open && W.src === 'pad') { W.x = p.rx; W.y = p.ry; }
       if (!rb && W.down) {
         if (W.open && W.src === 'pad') { W.open = false; W.pick = 'release'; } else if (!W.open) this.pulse('grenade');
         W.down = 0;
       }
     } else if (W.src === 'pad' && W.open) { W.open = false; W.down = 0; }
+    // After the wheel block: it drops RB's own grenade press, and must not drop a pulsed one.
+    for (const [n, q] of this.pulses) { this.now.add(n); if (--q.polls <= 0) this.pulses.delete(n); }
     // Hack terminal open: X / Y / B answer options 1 / 2 / 3 instead of reload / swap / crouch.
     if (this.hackMode && this.scheme === 'human' && this.device === 'pad') {
       this.now.delete('reload'); this.now.delete('swap'); this.now.delete('crouch');
@@ -318,14 +326,17 @@ export class Input {
     const boost = this.held('boost');
     let out;
     if (type === 'quad' || type === 'wing') {
+      // Pad: Mode 2 via this.radio (left = throttle/yaw, right = pitch/roll, 0.04 deadband, linear throttle).
+      const r = this.radio, touchThr = t.l.x !== 0 || t.l.y !== 0;
       out = {
-        pitch: pick(k('KeyW') - k('KeyS'), -p.ry, -t.r.y),
-        roll: pick(k('KeyD') - k('KeyA'), p.rx, t.r.x),
-        yaw: pick(k('KeyE') + k('ArrowRight') - k('KeyQ') - k('ArrowLeft'), p.lx, t.l.x),
-        throttle: pick(k('Space') + k('ArrowUp') - k('KeyC') - k('ArrowDown') - k('ControlLeft'), -p.ly, type === 'wing' ? p.rt - p.lt : 0, -t.l.y),
+        pitch: pick(k('KeyW') - k('KeyS'), r.pitch, -t.r.y),
+        roll: pick(k('KeyD') - k('KeyA'), r.roll, t.r.x),
+        yaw: pick(k('KeyE') + k('ArrowRight') - k('KeyQ') - k('ArrowLeft'), r.yaw, t.l.x),
+        throttle: pick(k('Space') + k('ArrowUp') - k('KeyC') - k('ArrowDown') - k('ControlLeft'), r.throttleSigned, type === 'wing' ? p.rt - p.lt : 0, -t.l.y),
         thrKey: k('Space') + k('ArrowUp') - k('KeyC') - k('ArrowDown') - k('ControlLeft'),
-        thrStick: pick(-p.ly, -t.l.y),
-        stickActive: p.connected || t.l.x !== 0 || t.l.y !== 0,
+        thrStick: pick(r.throttleSigned, -t.l.y),
+        thr01: touchThr ? Math.max(0, -t.l.y) : p.connected ? r.throttle : 0,
+        stickActive: p.connected || touchThr,
       };
     } else if (type === 'sub') {
       out = {

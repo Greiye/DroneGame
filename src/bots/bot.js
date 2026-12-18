@@ -9,6 +9,7 @@ import { createTool } from './tools.js';
 import { sfx } from '../core/audio.js';
 import { tetherPath } from './tether.js';
 import { subDepthStep, subBallastForce, subThrust, subPower } from './ballast.js';
+import { RateLoop, stickRates, propwashAmp, propwashNoise, impactSpin, MOTOR_TAU, IMPACT_MIN_DV } from './acro.js';
 
 export const UP = new THREE.Vector3(0, 1, 0);
 export const FWD = new THREE.Vector3(0, 0, -1);
@@ -34,12 +35,16 @@ function rateServo(body, q, localRates, rate, dt) {
 }
 
 // ---------- locomotion ----------
-// Betaflight-style rate curve: stick (-1..1) -> deg/s.
+// Betaflight-style rate curve (legacy RC-rate/super form), still used by Level mode's yaw.
 function bfRate(x, rc = 1.0, sup = 0.7, expo = 0.0) {
   const ax = Math.abs(x);
   const e = x * ax * ax * ax * expo + x * (1 - expo);
   return (200 * rc * e) / Math.max(0.01, 1 - Math.abs(e) * sup);
 }
+
+// Scratch for the quad's acro path (one quad steps at a time, so sharing is safe).
+const _qInv = new THREE.Quaternion(), _wLoc = new THREE.Vector3(), _tgt = new THREE.Vector3(), _pw = new THREE.Vector3();
+const _dv = new THREE.Vector3(), _spin = new THREE.Vector3(), _bUp = new THREE.Vector3(), _bFwd = new THREE.Vector3();
 
 export const FLIGHT_MODES = [
   { id: 'beginner', name: 'Beginner', desc: 'Self-levelling + altitude hold' },
@@ -49,11 +54,12 @@ export const FLIGHT_MODES = [
 ];
 
 class Quad {
-  constructor(bot, yaw) { this.bot = bot; this.yaw = yaw; this.thrust = 0; this.thr = 0; }
+  constructor(bot, yaw) { this.bot = bot; this.yaw = yaw; this.thrust = 0; this.thr = 0; this.rate = new RateLoop(); this.t = 0; }
   update(inp, dt) {
     const bot = this.bot, b = bot.body, q = bot.q, h = bot.stats.handling, L = bot.P.loco;
     // An unpiloted drone (operator on foot) holds position like Beginner mode.
     const mode = inp.hold ? 'beginner' : bot.game.flightMode || 'beginner';
+    if (mode !== this.mode) { this.mode = mode; this.rate.reset(); }
     if (!bot.powered) { this.thrust = 0; return 0; }
     const up = UP.clone().applyQuaternion(q);
     const v = bot.preVel;
@@ -79,7 +85,8 @@ class Quad {
     } else {
       // Raw throttle: gamepad/touch stick is absolute, keyboard nudges a held throttle level.
       const three = mode === '3d';
-      if (inp.stickActive && inp.thrKey === 0) this.thr = three ? inp.thrStick : Math.max(0, inp.thrStick);
+      // thr01: a radio's full-travel throttle (or a pad stick's upper half), linear 0..1.
+      if (inp.stickActive && inp.thrKey === 0) this.thr = three ? inp.thrStick : inp.thr01 ?? Math.max(0, inp.thrStick);
       else this.thr = clamp(this.thr + inp.thrKey * 0.9 * dt, three ? -1 : 0, 1);
       Tcmd = this.thr * maxT;
       if (mode === 'level') {
@@ -89,20 +96,29 @@ class Quad {
         const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(-inp.pitch * tilt, this.yaw, -inp.roll * tilt, 'YXZ'));
         servo(b, q, target, 12 * h, 20, dt);
       } else {
-        // Rate mode: sticks command body angular rates; the gyro loop holds them.
-        const k = (inp.boost ? 1.25 : 1) * DEG;
-        rateServo(b, q, new THREE.Vector3(-bfRate(inp.pitch) * k, -bfRate(inp.yaw) * k, -bfRate(inp.roll) * k), 28 * Math.min(1.2, h), dt);
+        // Rate mode (src/bots/acro.js): Actual Rates -> target body rates; a damped P/D loop, sub-stepped
+        // at 240 Hz inside this 60 Hz physics step, drives the body toward them. Sticks centred = hold attitude.
+        const a = acroRates.call(this, inp, q, b, dt, h, vAxial, v, up);
+        b.setAngvel(a, true);
+        this.washDone = true;
       }
     }
-    // Prop wash: descending fast through your own downwash makes the quad wobble.
-    const horiz = Math.hypot(v.x - up.x * vAxial, v.z - up.z * vAxial);
-    if (vAxial < -3 && horiz < 4) {
-      const k = Math.min(1, (-vAxial - 3) / 6) * 3;
-      b.setAngvel(v3(b.angvel()).add(new THREE.Vector3((Math.random() - 0.5) * k, 0, (Math.random() - 0.5) * k)), true);
+    // Prop wash (angle modes; acro feeds it through the rate loop above): sinking through your own
+    // downwash, or pulling out of a dive on full throttle, shakes pitch and roll.
+    this.t += dt;
+    if (!this.washDone) {
+      const horiz = Math.hypot(v.x - up.x * vAxial, v.z - up.z * vAxial);
+      const amp = propwashAmp(vAxial, horiz, this.level);
+      if (amp > 0) {
+        propwashNoise(this.t, _pw).multiplyScalar(amp * dt).applyQuaternion(q);
+        const w = b.angvel();
+        b.setAngvel({ x: w.x + _pw.x, y: w.y + _pw.y, z: w.z + _pw.z }, true);
+      }
     }
-    // Motor response lag (~30 ms), thrust along the body's up axis.
+    this.washDone = false;
+    // Motor spool lag, thrust along the body's up axis.
     Tcmd = clamp(Tcmd, mode === '3d' ? -maxT : 0, maxT);
-    this.thrust += (Tcmd - this.thrust) * Math.min(1, dt / 0.03);
+    this.thrust += (Tcmd - this.thrust) * (1 - Math.exp(-dt / MOTOR_TAU));
     // A dead motor leaves its corner without lift: the quad wants to tip toward it.
     bot.parts.motors.forEach((hp, i) => {
       if (hp > 0) return;
@@ -114,6 +130,30 @@ class Quad {
     return motorPower(this.thrust);
   }
   get level() { return Math.abs(this.thrust) / this.bot.P.loco.thrust; }
+
+  // A hit (from Bot.postStep): tumble over the struck side; the rate loop restarts from there.
+  impact(dv) {
+    const bot = this.bot, q = bot.q;
+    impactSpin(dv, _bUp.set(0, 1, 0).applyQuaternion(q), _bFwd.set(0, 0, -1).applyQuaternion(q), _spin);
+    if (_spin.lengthSq() === 0) return;
+    const w = bot.body.angvel();
+    bot.body.setAngvel({ x: w.x + _spin.x, y: w.y + _spin.y, z: w.z + _spin.z }, true);
+    this.rate.reset();
+  }
+}
+
+// Acro step for a Quad (this = the Quad). Returns world angular velocity to set on the body.
+function acroRates(inp, q, b, dt, h, vAxial, v, up) {
+  _qInv.copy(q).invert();
+  const w = b.angvel();
+  _wLoc.set(w.x, w.y, w.z).applyQuaternion(_qInv); // start from the real rates, so collisions count
+  stickRates(inp, _tgt, inp.boost ? 1.25 : 1);
+  const horiz = Math.hypot(v.x - up.x * vAxial, v.z - up.z * vAxial);
+  const amp = propwashAmp(vAxial, horiz, this.level);
+  if (amp > 0) propwashNoise(this.t, _pw).multiplyScalar(amp);
+  // Better handling = stiffer, quicker motors.
+  this.rate.step(_wLoc, _tgt, amp > 0 ? _pw : null, dt, 10 * clamp(h, 0.6, 1.2));
+  return _wLoc.applyQuaternion(q);
 }
 
 class Wing {
@@ -517,6 +557,7 @@ export class Bot {
     const v = v3(this.body.linvel());
     const dv = v.distanceTo(this.preVel);
     if (this.blastT > 0) { this.blastT -= 1 / 60; return; }
+    if (dv > IMPACT_MIN_DV && this.alive && this.loco.impact) this.loco.impact(_dv.copy(v).sub(this.preVel));
     if (dv > 7 && this.alive) {
       const dmg = (dv - 7) * this.mass * 4 * (1 - this.stats.armor);
       this.damage(dmg, 'impact');
